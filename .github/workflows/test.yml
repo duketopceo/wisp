@@ -29,6 +29,13 @@ jobs:
           WISP_CI_REQUIRE_TOOLS: node
         run: python -m unittest discover -s tests -v
 
+  lint:lessons:
+    # Agent-made error regression checks (scripts/check-*), run by npm.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm run lint:lessons
+
   extension:
     # The Chrome extension: types, unit tests, the built manifest against
     # its committed snapshot, then a headless Chromium (with the real native
