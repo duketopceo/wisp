@@ -24,6 +24,19 @@ a fresh-box install and the learning loop; see `ROADMAP.md`). Linux
 (Omarchy/Hyprland) is the full-app target. The [macOS](docs/MACOS.md) and
 [Windows](docs/WINDOWS.md) adapters are experimental, not complete desktop ports.
 
+<!-- hero:start -->
+<picture>
+  <source srcset="assets/readme/hero-dmg.svg#gh-dark-mode-only">
+  <img src="assets/readme/hero-dmg-light.svg#gh-light-mode-only" alt="Wisp — the voice companion for your desktop. Apple Silicon .dmg release artifact." style="width:100%;">
+</picture>
+<!-- hero:end -->
+
+## Support Wisp
+
+Wisp is free and open. If you use it and want to support the project:
+
+- [GitHub Sponsors](https://github.com/sponsors/duketopceo)
+
 ## Website previews
 
 `site/` remains the lightweight, no-script site (served at `/plain/`). The
