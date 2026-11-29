@@ -128,6 +128,7 @@ TestCase {
     verify(s !== null && s.text !== "");
     verify(!s.truncated, "summary elides: " + s.text);
     verify(s.width <= card.width);
+    verify(s.contentWidth <= s.width + 0.5, "summary runs to " + s.contentWidth + " in " + s.width);
     verify(s.text.indexOf(String(card.run.steps)) >= 0);
     wholeParts(s, 4);
   }
@@ -138,6 +139,7 @@ TestCase {
     var s = find(card, "runStep");
     verify(s !== null && s.text !== "");
     verify(!s.truncated);
+    verify(s.contentWidth <= s.width + 0.5, "step line runs to " + s.contentWidth + " in " + s.width);
     // the count holds; the step's own name may wrap
     wholeParts(s, 1);
   }
