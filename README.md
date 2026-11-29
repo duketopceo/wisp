@@ -125,15 +125,16 @@ notes are in `docs/INSTALL.md`; every config key is in `docs/CONFIG.md`.
   Panel Now tab, not a separate console window.
 - **Panel**: opened from the bar. Four tabs (five with the Dev tab): Now (the current turn and
   steps), Agents (background tasks), Memory (skills and recent
-  decisions) and Settings (health, spend caps, pointer and cua safety,
-  connectors). A first-run card sits on top until setup is finished.
+  decisions) and Quick (a health line, quick settings and an "open
+  settings" link to the full settings window). A first-run card sits on top until setup is finished.
   With `[dev] panel = true` a fifth tab, Dev, shows the v1 gate tally,
   recent turns with per-stage time and the top misses (local only; the
   same data as `wispd dev turns`).
-- **Desktop entry**: "Wisp" in the app menu, with Listen, Stop and Panel
+- **Desktop entry**: "Wisp" in the app menu, with Listen, Stop and Settings
   actions. No tray icon is shipped (see `docs/INSTALL.md`).
-- **Management app and TUI**: Health, Spend, Audit and Binds views over
-  the same data. `wispd tui` is the terminal version.
+- **Settings window and TUI**: `wispd settings` opens every setting with
+  search, plus the Home, Activity, Memory, Tasks, Health, Spend, Audit and
+  Binds views over the same data. `wispd tui` is the terminal version.
 
 Every surface reads one state stream from the daemon
 (`docs/IPC_CONTRACT.md`), so they never disagree.
