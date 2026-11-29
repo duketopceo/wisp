@@ -1,4 +1,4 @@
-# Handoff — current (2026-10-11)
+# Handoff snapshot (2026-10-11, historical)
 
 > Historical snapshot from 2026-10-11. It is not kept up to date; for the
 > current state and direction read [`ROADMAP.md`](../ROADMAP.md).

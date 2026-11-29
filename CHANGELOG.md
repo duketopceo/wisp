@@ -26,7 +26,7 @@ How this file is kept:
 - Screen readers now name the Panel tabs, the settings sidebar, the Quick tab's health line and the answer box for a question, and the settings window shows where focus is when you move to a new page.
 - The bar now uses the same words as the Panel and overlay: working, hearing, your call and that failed, instead of acting, thinking, needs you and error.
 - The settings window now has every setting on its page, with search across names, help and keys. Values are saved one at a time with saving, saved and error shown on the row, and the window says when Wisp is not running or a page cannot be read.
-- `wispd settings` opens a separate settings window, or brings it forward if it is already open; the launcher has a Settings action too. Its pages arrive in a later update; until then each page says where those settings live.
+- `wispd settings` opens a separate settings window, or brings it forward if it is already open; the launcher has a Settings action too.
 - Wisp's own windows and bar use its ink and paper surfaces in your Omarchy theme's light or dark mode, with the accent and the ember still taken from your theme.
 - Renaming a file to a name with an extension no longer doubles it (final.txt.txt): Wisp selects the whole old name before typing the new one.
 - "Focus the browser" with several browser windows open goes to the one you used last, and Wisp only says it worked once that window is in front.

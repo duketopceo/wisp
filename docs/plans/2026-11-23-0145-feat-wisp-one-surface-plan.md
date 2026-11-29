@@ -5,6 +5,7 @@ date: 2026-11-23
 artifact_contract: ce-unified-plan/v1
 product_contract_source: ce-plan-bootstrap
 execution: code
+status: completed (U1-U7 merged in #422-#431)
 supersedes: docs/plans/2026-10-31-1754-feat-wisp-ui-overhaul-plan.md (units U6, U7, U8 only)
 ---
 
