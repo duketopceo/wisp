@@ -61,9 +61,43 @@ NAMED = re.compile(
     r"cyan|magenta|brown|silver|gold)\"", re.I)
 
 
+def strip_comments(text):
+    return _LINE.sub(lambda m: m.group(1), _BLOCK.sub("", text))
+
+
 def code(path):
-    src = _BLOCK.sub("", path.read_text())
-    return _LINE.sub(lambda m: m.group(1), src)
+    return strip_comments(path.read_text())
+
+
+# R2 / one-surface U4: metrics.js lost its old `font` and `spacing` blocks.
+# These find a definition of either in metrics.js, and a read of either
+# through the name a file imports metrics.js as.
+OLD_BLOCKS = "font|spacing"
+_METRICS_ALIAS = re.compile(
+    r"""import\s+["'][^"']*metrics\.js["']\s+as\s+(\w+)""")
+_OLD_DEF = re.compile(
+    rf"(?m)^\s*(?:var|let|const|function)\s+({OLD_BLOCKS})\b")
+
+
+def old_block_defs(text):
+    """Names of old blocks that metrics.js source `text` defines."""
+    return _OLD_DEF.findall(strip_comments(text))
+
+
+def old_block_reads(text):
+    """(alias, block) for each read of an old block in QML/JS `text`."""
+    # strip_comments() does not know about strings, so a read after "//"
+    # inside a string would vanish; also search the raw text with only
+    # whole-line comments removed
+    raw = re.sub(r"(?m)^\s*(//|\*|/\*).*$", "", text)
+    found = []
+    for a in _METRICS_ALIAS.findall(raw):
+        dot = rf"\b{a}\.({OLD_BLOCKS})\b"
+        bracket = rf"""\b{a}\[\s*["']({OLD_BLOCKS})["']\s*\]"""
+        for src in (strip_comments(text), raw):
+            for pattern in (dot, bracket):
+                found += [(a, m) for m in re.findall(pattern, src)]
+    return sorted(set(found))
 
 
 def service_members(text):
@@ -195,29 +229,53 @@ class TestComponentRules(unittest.TestCase):
     def test_old_type_and_spacing_blocks_stay_gone(self):
         """R2 / one-surface U4: every surface reads the one scale
         (M.scale, M.fontSize). The old font and spacing blocks are deleted
-        from metrics.js, and no QML or JS file reads them through whatever
-        name it imports metrics.js as."""
-        metrics = code(PLUGIN / "lib" / "metrics.js")
-        self.assertNotRegex(metrics, r"(?m)^\s*var\s+(font|spacing)\b")
-        files = [p for d in (PLUGIN, ROOT / "shells")
+        from metrics.js, and no QML or JS file in the plugin, the shells,
+        the tests or the scripts reads them through whatever name it
+        imports metrics.js as."""
+        self.assertEqual(old_block_defs((PLUGIN / "lib" / "metrics.js").read_text()), [])
+        files = [p for d in (PLUGIN, ROOT / "shells", ROOT / "tests", ROOT / "scripts")
                  for p in sorted(d.rglob("*")) if p.suffix in (".qml", ".js")]
-        # the floors only guard against a walk that silently finds nothing
-        self.assertGreater(len(files), 50)
+        # the floors guard against a walk that silently finds nothing; the
+        # plugin and shells alone hold under 100 files, so 120 also proves
+        # tests/ and scripts/ were walked
+        self.assertGreater(len(files), 120)
         seen = 0
         for p in files:
-            # code() strips comments without knowing about strings, so a
-            # read after "//" inside a string would vanish; also search the
-            # raw text with only whole-line comments removed
-            raw = re.sub(r"(?m)^\s*(//|\*|/\*).*$", "", p.read_text())
-            aliases = re.findall(
-                r"""import\s+["'][^"']*metrics\.js["']\s+as\s+(\w+)""", raw)
-            seen += bool(aliases)
-            for a in aliases:
-                for src in (code(p), raw):
-                    self.assertIsNone(
-                        re.search(rf"\b{a}\.(font|spacing)\b", src),
-                        f"{p.relative_to(ROOT)} reads {a}.font or {a}.spacing")
-        self.assertGreater(seen, 40)
+            text = p.read_text()
+            seen += bool(_METRICS_ALIAS.search(text))
+            self.assertEqual(old_block_reads(text), [],
+                             f"{p.relative_to(ROOT)} reads an old metrics block")
+        self.assertGreater(seen, 58)
+
+    def test_old_block_guard_catches_planted_reads(self):
+        """The guard above is not blind: planted reads in every form are
+        reported, and lookalikes are not."""
+        imp = 'import "../lib/metrics.js" as M\n'
+        planted = {
+            'M.font.body': [("M", "font")],
+            'M["font"]': [("M", "font")],
+            "M['spacing']": [("M", "spacing")],
+            'M[ "font" ]': [("M", "font")],
+            'M.fontSize("body", 1)': [],
+            'M["fontSize"]': [],
+            'XM["font"]': [],
+            'other.font': [],
+        }
+        for line, want in planted.items():
+            self.assertEqual(old_block_reads(imp + line + "\n"), want, line)
+        self.assertEqual(
+            old_block_reads('import "metrics.js" as Metrics\nMetrics[\'spacing\'].md\n'),
+            [("Metrics", "spacing")])
+        # no metrics.js import: nothing to read through
+        self.assertEqual(old_block_reads('x["font"]\nx.spacing\n'), [])
+
+    def test_old_block_guard_catches_planted_definitions(self):
+        for src in ("var font = {}", "let font = 1", "const spacing = {}",
+                    "function font() {}", "  var spacing = { sm: 8 }"):
+            self.assertTrue(old_block_defs(src + "\n"), src)
+        for src in ("var fontSize = 1", "function fontSize(n) {}",
+                    "// var font = {}", "var scale = { font: {} }"):
+            self.assertEqual(old_block_defs(src + "\n"), [], src)
 
     def test_motion_respects_service_mode(self):
         for p in sorted(COMP.glob("*.qml")):
