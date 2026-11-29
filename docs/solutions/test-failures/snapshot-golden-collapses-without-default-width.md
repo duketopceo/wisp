@@ -130,8 +130,9 @@ happened.
   `python3 scripts/ui/snap.py check` before `update`. A size diff like
   `(w, H) vs (w, 28)` is this failure, not a real redesign, so do not accept
   it with `update`.
-- A golden that is taller than its component, with empty canvas under it,
-  is the same first-pass problem. Give the scene `"settle": 80`. Do not change
+- A golden that is taller than its component plus `2 * pad` (the scene's
+  `pad`, 10 px by default, is empty canvas on purpose), with empty canvas
+  under it, is the same first-pass problem. Give the scene `"settle": 80`. Do not change
   the component to dodge it.
 - To see `console.log` from the snapshot renderer while you debug, set
   `QT_FORCE_STDERR_LOGGING=1` in the environment `render_env` builds.
