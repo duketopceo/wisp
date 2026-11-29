@@ -30,8 +30,10 @@ TestCase {
   }
 
   function test_old_blocks_are_gone() {
-    compare(M.font, undefined)
-    compare(M.spacing, undefined)
+    // asked by name, so the static guard (test_components) still flags
+    // any real read of the old blocks
+    verify(!("font" in M))
+    verify(!("spacing" in M))
     compare(M.size.control, 28)
   }
 
