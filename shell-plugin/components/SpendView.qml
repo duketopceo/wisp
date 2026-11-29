@@ -26,7 +26,9 @@ Column {
   // tokens and cost take their widest entry (never under the text scale 1
   // width), the model column takes what is left. When the model column
   // cannot hold its widest name, a row reflows to two lines: the model,
-  // then calls, tokens and cost.
+  // then calls, tokens and cost. When those three do not fit one line
+  // either (a large day's token totals), they wrap as whole cells, so a
+  // number never breaks and no cell is narrower than its words.
   readonly property int gap: M.scale.space.md
   function callsText(n) { return n + " " + root.service.ui("ui.manage.spend.calls") }
   readonly property int callsWidth: M.widest(fm, rows.map(function (r) { return callsText(r.calls) }), 96)
@@ -35,6 +37,7 @@ Column {
   readonly property int modelNeed: M.widest(fm, rows.map(function (r) { return r.model }), 0)
   readonly property real fixedWidth: callsWidth + tokensWidth + usdWidth + 3 * gap
   readonly property bool stacked: width - fixedWidth < modelNeed
+  readonly property bool numbersFit: callsWidth + tokensWidth + usdWidth + 2 * gap <= width
 
   width: 560
   spacing: M.scale.space.sm
@@ -142,13 +145,18 @@ Column {
       width: root.width
       // the reflowed first line: the model on its own
       Cell { objectName: "model"; visible: root.stacked; width: root.width; text: modelData.model }
-      Row {
+      // one line, or (stacked, short of room) as many as the cells need;
+      // the model width is floored so the unstacked line never wraps
+      Flow {
+        width: root.width
         spacing: root.gap
-        Cell { objectName: "model"; visible: !root.stacked; width: root.width - root.fixedWidth; text: modelData.model }
-        Cell { width: root.callsWidth; text: root.callsText(modelData.calls); color: root.tk.inkMuted }
-        Cell { width: root.tokensWidth; text: modelData.tokens; color: root.tk.inkMuted }
+        Cell { objectName: "model"; visible: !root.stacked; width: Math.floor(root.width - root.fixedWidth); text: modelData.model }
+        Cell { width: Math.min(root.callsWidth, root.width); text: root.callsText(modelData.calls); color: root.tk.inkMuted }
+        Cell { width: Math.min(root.tokensWidth, root.width); text: modelData.tokens; color: root.tk.inkMuted }
         Cell {
-          width: root.stacked ? root.width - root.callsWidth - root.tokensWidth - 2 * root.gap : root.usdWidth
+          width: !root.stacked ? root.usdWidth
+            : root.numbersFit ? root.width - root.callsWidth - root.tokensWidth - 2 * root.gap
+            : Math.min(root.usdWidth, root.width)
           text: modelData.usd
           horizontalAlignment: Text.AlignRight
         }

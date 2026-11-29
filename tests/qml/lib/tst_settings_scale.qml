@@ -75,8 +75,10 @@ TestCase {
   // the page, and each count or label cell (objectName `cell`) holds one line
   // `live`: the page opens at text scale 1 and the desktop text size
   // changes while it is open, so the columns must measure again
-  function holds(comp, scene, variant, live) {
+  // `extra`: props laid over the scene's, for data the scene does not carry
+  function holds(comp, scene, variant, live, extra) {
     var props = sceneProps(scene, variant);
+    for (var k in (extra || {})) props[k] = extra[k];
     svc.textScale = live ? 1 : 2;
     props.width = tc.pageWidth;
     props.titled = false;   // as ManagePage hosts it
@@ -103,12 +105,23 @@ TestCase {
       }
     }
     verify(cells >= 4, scene + " cells " + cells);
+    return view;
   }
 
   function test_spend_holds_at_text_scale_2() { holds(spendC, "SpendView", "ok"); }
   function test_audit_holds_at_text_scale_2() { holds(auditC, "AuditView", "rows"); }
   function test_spend_holds_a_live_text_scale_change() { holds(spendC, "SpendView", "ok", true); }
   function test_audit_holds_a_live_text_scale_change() { holds(auditC, "AuditView", "rows", true); }
+
+  // a heavy day: calls, tokens and cost no longer fit one line under the
+  // model, so they wrap as whole cells and the cost keeps its width
+  function test_spend_holds_large_totals_at_text_scale_2() {
+    var view = holds(spendC, "SpendView", "ok", false, { models: [
+      { model: "openrouter/llama-4-maverick", calls: 1200, "in": 2000000, out: 150000, usd: 12.34 },
+      { model: "groq/whisper", calls: 54321, "in": 100000000, out: 100000000, usd: 1234.56 }] });
+    verify(view.stacked);
+    verify(!view.numbersFit);
+  }
 
   // a row reflows only when the page cannot hold it: one line at text
   // scale 1 on the default 560 px view, two lines at text scale 2 on the
