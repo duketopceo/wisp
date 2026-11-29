@@ -82,12 +82,13 @@ function fitControl(contentHeight) {
 }
 
 // Width of a table column that holds every one of `texts` on one line in
-// the font of `fm` (a FontMetrics), never under `floor`. It reads fm.height
-// so a binding that calls it measures again when the font or the text
-// scale changes (advanceWidth is a method, which a binding cannot track).
+// the font of `fm` (a FontMetrics), never under `floor`. It reads fm.font
+// so a binding that calls it measures again when the font family, size or
+// text scale changes (advanceWidth is a method, which a binding cannot
+// track).
 function widest(fm, texts, floor) {
   var w = floor
-  if (!fm || !(fm.height > 0)) return w
+  if (!fm || !fm.font || !(fm.height > 0)) return w
   for (var i = 0; i < texts.length; i++) w = Math.max(w, Math.ceil(fm.advanceWidth(texts[i])))
   return w
 }
