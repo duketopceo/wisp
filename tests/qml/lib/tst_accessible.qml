@@ -203,7 +203,8 @@ Item {
       if (!f || f.cursorRectangle === undefined || !f.cursorVisible) return null
       var c = f.cursorRectangle
       var r = f.mapToItem(scene, c.x, c.y, Math.max(1, c.width), c.height)
-      return { x0: r.x - 2, y0: r.y - 2, x1: r.x + r.width + 2, y1: r.y + r.height + 2 }
+      var aa = 2   // antialiased cursor edges
+      return { x0: r.x - aa, y0: r.y - aa, x1: r.x + r.width + aa, y1: r.y + r.height + aa }
     }
 
     // true when any pixel in the control's frame, inflated by the focus

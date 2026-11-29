@@ -84,17 +84,26 @@ def old_block_defs(text):
     return _OLD_DEF.findall(strip_comments(text))
 
 
+def _drop_comment_lines(text):
+    return re.sub(r"(?m)^\s*(//|\*|/\*).*$", "", text)
+
+
+def metrics_aliases(text):
+    """Names QML/JS `text` imports metrics.js as, ignoring commented lines."""
+    return _METRICS_ALIAS.findall(_drop_comment_lines(text))
+
+
 def old_block_reads(text):
     """(alias, block) for each read of an old block in QML/JS `text`."""
     # strip_comments() does not know about strings, so a read after "//"
     # inside a string would vanish; also search the raw text with only
     # whole-line comments removed
-    raw = re.sub(r"(?m)^\s*(//|\*|/\*).*$", "", text)
+    stripped, raw = strip_comments(text), _drop_comment_lines(text)
     found = []
-    for a in _METRICS_ALIAS.findall(raw):
+    for a in metrics_aliases(text):
         dot = rf"\b{a}\.({OLD_BLOCKS})\b"
         bracket = rf"""\b{a}\[\s*["']({OLD_BLOCKS})["']\s*\]"""
-        for src in (strip_comments(text), raw):
+        for src in (stripped, raw):
             for pattern in (dot, bracket):
                 found += [(a, m) for m in re.findall(pattern, src)]
     return sorted(set(found))
@@ -242,7 +251,7 @@ class TestComponentRules(unittest.TestCase):
         seen = 0
         for p in files:
             text = p.read_text()
-            seen += bool(_METRICS_ALIAS.search(text))
+            seen += bool(metrics_aliases(text))
             self.assertEqual(old_block_reads(text), [],
                              f"{p.relative_to(ROOT)} reads an old metrics block")
         self.assertGreater(seen, 58)
