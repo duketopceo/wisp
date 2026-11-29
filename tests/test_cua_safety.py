@@ -386,7 +386,8 @@ class ActWiring(unittest.TestCase):
             {"role": "assistant", "content": None, "tool_calls": [
                 {"id": "1", "function": {"name": "click",
                                          "arguments": '{"arg":"1,2"}'}}]},
-            {"role": "assistant", "content": "done"}])
+            {"role": "assistant", "content": "done"},
+            {"role": "assistant", "content": "done"}])  # retry nudge answered
         with mock.patch.object(act, "_post", lambda m, cf: next(msgs)), \
                 mock.patch.object(act.tools, "run",
                                   lambda *a, **k: calls.append(a) or "X"), \

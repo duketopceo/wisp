@@ -8,7 +8,8 @@ Fixture block (all optional)::
       "hypr":      {"replies": {"j/activewindow": {"class": "foot"}},
                     "events": ["workspace>>2"]},
       "notify":    {},
-      "systemctl": {"units": {"llama-local.service": "inactive"}}
+      "systemctl": {"units": {"llama-local.service": "inactive"}},
+      "ydotool":   {}
     }
 
 ``{}`` means "default behaviour"; omitting a key means that fake is not
@@ -22,8 +23,9 @@ from .guard import LeakGuard
 from .hypr import FakeHypr
 from .notify import FakeNotify
 from .systemctl import FakeSystemctl
+from .ydotool import FakeYdotool
 
-NAMES = ("cua", "hypr", "notify", "systemctl")
+NAMES = ("cua", "hypr", "notify", "systemctl", "ydotool")
 
 
 def unknown_fakes(decl: dict) -> list:
@@ -45,6 +47,7 @@ class FakeSet:
         self.bins = BinDir(self.root / "fakebin")
         self.guard = LeakGuard(self.root)
         self.cua = self.hypr = self.notify = self.systemctl = None
+        self.ydotool = None
         self._started: list = []
 
     def start(self):
@@ -61,6 +64,8 @@ class FakeSet:
             self.notify = FakeNotify(self.bins, d["notify"])
         if "systemctl" in d:
             self.systemctl = FakeSystemctl(self.bins, d["systemctl"])
+        if "ydotool" in d:
+            self.ydotool = FakeYdotool(self.bins, d["ydotool"])
         self.guard.check_paths(self.paths())
         return self
 
@@ -98,6 +103,8 @@ class FakeSet:
             out["notify"] = self.notify.notifications
         if self.systemctl:
             out["systemctl"] = self.systemctl.commands()
+        if self.ydotool:
+            out["ydotool"] = self.ydotool.commands()
         return out
 
     def violations(self) -> list:

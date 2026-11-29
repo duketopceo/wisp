@@ -531,7 +531,7 @@ def context_block(transcript: str = "") -> str:
         parts.append(vol)
     sidx = skills.index_text(transcript)
     if sidx:
-        parts.append(f"[skills]\n{sidx}")
+        parts.append(f"[skills]\n{skills.SKILLS_NOTE}\n{sidx}")
     try:
         from . import context as _ctx, platform as _plat
         win = _plat.active_window() or {}

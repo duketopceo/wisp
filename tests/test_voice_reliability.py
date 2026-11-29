@@ -316,7 +316,7 @@ class PersonaCopyTest(unittest.TestCase):
 
     def test_persona_names_what_wisp_does(self):
         low = stage_speak.PERSONA.lower()
-        for word in ("screen", "point", "confirm"):
+        for word in ("screen", "point", "click", "type"):
             self.assertIn(word, low)
 
 

@@ -1,0 +1,66 @@
+{
+  "name": "act_u1_hard_always_human",
+  "description": "click on 'verify you are human checkbox' is REFUSED as an always-human surface: no card, no cua click, no retry nudge (2 brain calls).",
+  "scenario": "U1 hard stop: always human",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent tick the captcha"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "click",
+              "arg": "verify you are human checkbox"
+            }
+          ]
+        },
+        {
+          "content": "That one is yours to do."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 2,
+    "cua_calls": [
+      "start_session",
+      "start_recording",
+      "stop_recording"
+    ],
+    "steps_contain": [
+      "REFUSED"
+    ],
+    "brain_request_contains": [
+      [
+        1,
+        "hard stop: do not do this another way"
+      ]
+    ],
+    "statuses": [
+      "listening",
+      "transcribing",
+      "deciding",
+      "acting",
+      "speaking",
+      "done"
+    ]
+  },
+  "config": {
+    "pointer": {
+      "mode": "drive",
+      "backend": "auto"
+    }
+  },
+  "chooser": {
+    "pick": "no",
+    "delay_ms": 20
+  },
+  "fakes": {
+    "cua": {},
+    "hypr": {},
+    "notify": {}
+  }
+}

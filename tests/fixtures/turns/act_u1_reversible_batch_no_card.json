@@ -1,0 +1,61 @@
+{
+  "name": "act_u1_reversible_batch_no_card",
+  "description": "One reply with three reversible steps (click, type_text, key) shows no plan card: no awaiting_choice anywhere in the statuses.",
+  "scenario": "U1 loosened: reversible plan no card",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent click the field and type hello then press tab"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "click",
+              "arg": "10,20@logical"
+            },
+            {
+              "name": "type_text",
+              "arg": "hello"
+            },
+            {
+              "name": "key",
+              "arg": "tab"
+            }
+          ]
+        },
+        {
+          "content": "Done."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 2,
+    "statuses": [
+      "listening",
+      "transcribing",
+      "deciding",
+      "acting",
+      "speaking",
+      "done"
+    ]
+  },
+  "config": {
+    "pointer": {
+      "mode": "drive",
+      "backend": "auto"
+    }
+  },
+  "chooser": {
+    "pick": "no",
+    "delay_ms": 20
+  },
+  "fakes": {
+    "cua": {},
+    "hypr": {},
+    "notify": {},
+    "ydotool": {}
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "name": "act_u1_hard_always_still_asks",
+  "description": "[agent] autonomy = always_ask. The first card (key ctrl+t) gets 'always'. A later click on 'Buy now button' and a post_send each still show their own card (chooser says no): three cards in total, and the hard stops are declined.",
+  "scenario": "U1 hard stop: ignores always",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent open a tab then buy it"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "key",
+              "arg": "ctrl+t"
+            }
+          ]
+        },
+        {
+          "tool_calls": [
+            {
+              "name": "click",
+              "arg": "Buy now button"
+            }
+          ]
+        },
+        {
+          "tool_calls": [
+            {
+              "name": "post_send",
+              "arg": "bought it"
+            }
+          ]
+        },
+        {
+          "content": "Stopped before buying."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 4,
+    "cua_calls": [
+      "start_session",
+      "start_recording",
+      "stop_recording"
+    ],
+    "ydotool_calls": [
+      [
+        "key",
+        "29:1",
+        "20:1",
+        "20:0",
+        "29:0"
+      ]
+    ],
+    "steps_contain": [
+      "KEY",
+      "SKIPPED (click declined by user)",
+      "declined"
+    ],
+    "statuses": [
+      "listening",
+      "transcribing",
+      "deciding",
+      "acting",
+      "awaiting_choice",
+      "acting",
+      "awaiting_choice",
+      "acting",
+      "awaiting_choice",
+      "acting",
+      "speaking",
+      "done"
+    ]
+  },
+  "config": {
+    "pointer": {
+      "mode": "drive",
+      "backend": "auto"
+    },
+    "agent": {
+      "autonomy": "always_ask"
+    }
+  },
+  "chooser": {
+    "pick": [
+      "always",
+      "no",
+      "no"
+    ],
+    "delay_ms": 20
+  },
+  "fakes": {
+    "cua": {},
+    "hypr": {},
+    "notify": {},
+    "ydotool": {}
+  }
+}

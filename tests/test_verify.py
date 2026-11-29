@@ -754,7 +754,8 @@ class Loop(LadderCase):
 
     def test_unknown_live_surface_without_confirmation_keeps_not_recorded(self):
         replies = [_msg(calls=[_call("click", "100,100@logical")]),
-                   _msg(content="done")]
+                   _msg(content="done"),
+                   _msg(content="done")]  # retry nudge answered
         steps = []
         with mock.patch.object(platform, "active_window", return_value={}), \
                 mock.patch.object(act, "_post", side_effect=replies), \

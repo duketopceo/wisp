@@ -266,8 +266,14 @@ class Gate(unittest.TestCase):
         self.assertIn("REFUSED", out)
 
     def test_shell_still_needs_allow_shell(self):
-        out = act._gate("shell", "ls", {"agent": {}}, lambda p: True)
+        out = act._gate("shell", "xdg-open x", {"agent": {}}, lambda p: True)
         self.assertIn("SKIPPED", out)
+
+    def test_a_safe_read_runs_without_allow_shell_or_a_card(self):
+        asked = []
+        out = act._gate("shell", "ls ~", {"agent": {}},
+                        lambda p: asked.append(p) or True)
+        self.assertEqual((out, asked), (None, []))
 
     def test_confirm_once_per_tool_and_app(self):
         st = mock.Mock()
@@ -422,9 +428,9 @@ class Checkpoints(unittest.TestCase):
         self.assertIsNone(
             act._gate("close", "w", cfg, ask, state=st,
                       batch=[("click", "1,2"), ("task_cancel", "x"),
-                             ("shell", "ls")], ctx=ctx))
+                             ("shell", "xdg-open x")], ctx=ctx))
         self.assertIn("close w", ask.prompts[0])
-        self.assertIn("shell ls", ask.prompts[0])
+        self.assertIn("shell xdg-open x", ask.prompts[0])
         self.assertNotIn("task_cancel", ask.prompts[0])
         self.assertNotIn("click", ask.prompts[0])
 
@@ -433,9 +439,9 @@ class Checkpoints(unittest.TestCase):
         ask = Confirm(answer=False)
         cfg = {"agent": {"allow_shell": "true"}}
         out = act._gate("close", "w", cfg, ask,
-                        batch=[("shell", "ls")], ctx=ctx)
+                        batch=[("shell", "xdg-open x")], ctx=ctx)
         self.assertIn("declined", out)
-        out = act._gate("shell", "ls", cfg, ask, ctx=ctx)
+        out = act._gate("shell", "xdg-open x", cfg, ask, ctx=ctx)
         self.assertIn("declined", out)
         self.assertEqual(len(ask.prompts), 1)
 

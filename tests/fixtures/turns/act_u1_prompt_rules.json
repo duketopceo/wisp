@@ -1,0 +1,35 @@
+{
+  "name": "act_u1_prompt_rules",
+  "description": "The first act brain request's system message carries the no-offer rule ('Never offer') and the retry rule ('reach the same goal another way').",
+  "scenario": "U1 loosened: act prompt rules",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent check which window is focused"
+    },
+    "brain": {
+      "responses": [
+        {
+          "content": "It is a terminal."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 1,
+    "brain_request_contains": [
+      [
+        0,
+        "Never offer"
+      ],
+      [
+        0,
+        "reach the same goal another way"
+      ],
+      [
+        0,
+        "its confirmation card asks the user, and a no is final"
+      ]
+    ]
+  }
+}

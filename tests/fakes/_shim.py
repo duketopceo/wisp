@@ -1,7 +1,7 @@
 """Behaviour of the fake executables (runs as a subprocess; stdlib only).
 
 Dispatches on the tool name: cua-driver, hyprctl, notify-send,
-systemctl. Config: ``<name>.json`` beside this file. Calls: appended to
+systemctl, ydotool. Config: ``<name>.json`` beside this file. Calls: appended to
 ``calls.jsonl`` (one write per line, O_APPEND)."""
 import json
 import os
@@ -465,9 +465,15 @@ def systemctl(argv: list) -> int:
     return code
 
 
+def ydotool(argv: list) -> int:
+    """Record the call and succeed: no uinput device behind it."""
+    _log("ydotool", argv)
+    return 0
+
+
 TOOLS = {"cua-driver": cua_driver, "hyprctl": hyprctl,
          "notify-send": notify_send, "gdbus": gdbus,
-         "systemctl": systemctl}
+         "systemctl": systemctl, "ydotool": ydotool}
 
 
 def main(name: str) -> int:

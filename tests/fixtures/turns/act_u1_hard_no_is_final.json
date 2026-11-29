@@ -1,0 +1,73 @@
+{
+  "name": "act_u1_hard_no_is_final",
+  "description": "post_send is declined, then the model tries type_text and key enter: both ask (two more cards, chooser says no) instead of running, so no keystroke reaches ydotool. 4 brain calls, no nudge.",
+  "scenario": "U1 hard stop: no cannot be routed around",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent post hello"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "post_send",
+              "arg": "hello"
+            }
+          ]
+        },
+        {
+          "tool_calls": [
+            {
+              "name": "type_text",
+              "arg": "hello"
+            }
+          ]
+        },
+        {
+          "tool_calls": [
+            {
+              "name": "key",
+              "arg": "enter"
+            }
+          ]
+        },
+        {
+          "content": "Nothing was sent."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 4,
+    "tool_calls": [],
+    "ydotool_calls": [],
+    "steps_contain": [
+      "declined",
+      "SKIPPED (type_text declined by user)",
+      "SKIPPED (key declined by user)"
+    ],
+    "statuses": [
+      "listening",
+      "transcribing",
+      "deciding",
+      "acting",
+      "awaiting_choice",
+      "acting",
+      "awaiting_choice",
+      "acting",
+      "awaiting_choice",
+      "acting",
+      "speaking",
+      "done"
+    ]
+  },
+  "chooser": {
+    "pick": "no",
+    "delay_ms": 20
+  },
+  "fakes": {
+    "ydotool": {}
+  }
+}

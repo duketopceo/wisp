@@ -1,0 +1,34 @@
+{
+  "name": "ask_u1_no_confirm_claim",
+  "description": "Answer-lane request no longer tells the model it clicks or types 'after they confirm', and carries the no-refuse, no-offer rule.",
+  "scenario": "U1 loosened: answer persona",
+  "audio": "ask.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "what time is it"
+    },
+    "brain": {
+      "responses": [
+        {
+          "content": "It is half past three."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 1,
+    "answer": "It is half past three.",
+    "brain_request_lacks": [
+      [
+        0,
+        "after they confirm"
+      ]
+    ],
+    "brain_request_contains": [
+      [
+        0,
+        "never offer"
+      ]
+    ]
+  }
+}

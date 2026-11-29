@@ -9,7 +9,8 @@ from .hypr import FakeHypr, ok_handler
 from .notify import FakeNotify
 from .rig import FakeSet, NAMES
 from .systemctl import FakeSystemctl
+from .ydotool import FakeYdotool
 
 __all__ = ["BinDir", "FakeCua", "FakeHypr", "FakeNotify", "FakeSet",
-           "FakeSystemctl", "LeakGuard", "LeakViolation", "NAMES",
+           "FakeSystemctl", "FakeYdotool", "LeakGuard", "LeakViolation", "NAMES",
            "ok_handler"]

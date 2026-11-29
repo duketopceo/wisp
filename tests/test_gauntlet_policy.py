@@ -98,8 +98,10 @@ class TestShellThroughRsh(PolicyBase):
 
     def test_owner_defaults_are_unchanged(self):
         owner = {"agent": {"allow_shell": "false"}}
-        self.assertEqual(policy.gate("shell", "ls", owner, None),
+        self.assertEqual(policy.gate("shell", "xdg-open x", owner, None),
                          "SKIPPED (shell disabled — set allow_shell=true)")
+        # a read-only line is the safe-shell lane, not the owner's shell
+        self.assertIsNone(policy.gate("shell", "ls", owner, None))
         plain = devrun.run_config(self.cfg, "r1")
         self.assertIn("shell", plain["dev"]["deny_tools"])
         self.assertEqual(plain["dev"].get("sandbox_root"), None)

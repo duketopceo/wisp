@@ -81,6 +81,24 @@ class ExpectationKeysTest(unittest.TestCase):
                       final={"steps": []})
         self.assertTrue(runner.check_expectations(r))
 
+    def test_brain_request_contains_and_lacks(self):
+        calls = {"brain": [
+            {"path": "/v1/chat/completions",
+             "body": {"messages": [{"role": "user",
+                                    "content": "try another way \"x\""}]}},
+            {"path": "/v1/chat/completions",
+             "body": {"messages": [{"role": "user", "content": "hi"}]}}]}
+        ok = {"brain_request_contains": [[0, "try another way"],
+                                         [0, 'another way "x"']],
+              "brain_request_lacks": [[1, "another way"]]}
+        self.assertEqual(runner.check_expectations(
+            self._res(expect=ok, calls=calls)), [])
+        for key, idx, sub in (("brain_request_contains", 1, "another way"),
+                              ("brain_request_lacks", 0, "another way"),
+                              ("brain_request_contains", 5, "hi")):
+            r = self._res(expect={key: [[idx, sub]]}, calls=calls)
+            self.assertEqual(len(runner.check_expectations(r)), 1, key)
+
     def test_jev_calls(self):
         r = self._res(expect={"jev_calls": 0},
                       calls={"jev": [{"path": "/x"}]})
@@ -163,8 +181,10 @@ class CorpusRunTest(unittest.TestCase):
         # excludes child-process spawn), so it measures the product rather
         # than how loaded the test machine is. Idle max is ~1.9 s (act
         # turns: start/stop_recording + session mint); cap is ~2x that.
-        # The whole-corpus bound below is only a hang guard.
-        self.assertLess(time.monotonic() - t0, 60.0 * runner.JITTER)
+        # The whole-corpus bound below is only a hang guard; it scales with
+        # the corpus (~0.7 s a fixture idle, so 1.5 s each is headroom).
+        self.assertLess(time.monotonic() - t0,
+                        max(60.0, 1.5 * len(FIXTURES)) * runner.JITTER)
 
 
 if __name__ == "__main__":
