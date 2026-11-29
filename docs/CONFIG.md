@@ -713,6 +713,7 @@ screen; it is click-through again when the answer goes. Parts are kept in
 | var | effect |
 |-----|--------|
 | `WISP_DESKTOP` | force the Linux desktop table (`hyprland`/`gnome`/`kde`/`x11`) |
+| `WISP_TEXT_SCALE` | text size for the bar, overlay, Panel and settings window, read from the shell's environment at start (`1.5`, `2`); clamped to 1 to 2, and unset or not a number reads 1. Controls keep their size and grow only when the words need the room |
 | `XDG_*` | standard dir resolution for config/data/runtime |
 
 ## Command line (`wispd <group> <verb>`)
