@@ -20,21 +20,45 @@ Column {
 
   readonly property var tk: service ? service.tokens : ({})
   readonly property var rows: Manage.auditRows(log, limit)
-  // the columns reflow to the width: time, decision, tool and duration are
-  // fixed, the app column takes what is left
+  // the columns size from the words at the text scale: time, decision,
+  // tool and duration take their widest entry (never under the text scale
+  // 1 widths), the app column takes what is left. When the app column
+  // cannot hold its widest entry, a row reflows to two lines: time,
+  // decision and duration, then app and tool under the decision.
   readonly property int gap: M.scale.space.lg
-  readonly property int timeWidth: 64
-  readonly property int decisionWidth: 84
-  readonly property int toolWidth: 90
-  readonly property int msWidth: 60
-  readonly property real appWidth: Math.max(48, width - (timeWidth + decisionWidth + toolWidth + msWidth) - 4 * gap)
+  function widest(texts, floor) {
+    var w = floor
+    for (var i = 0; i < texts.length; i++) w = Math.max(w, Math.ceil(fm.advanceWidth(texts[i])))
+    return w
+  }
+  function decisionText(d) { return root.service.ui("ui.manage.audit." + d) }
+  function msText(ms) { return ms + " ms" }
+  readonly property int timeWidth: widest(rows.map(function (r) { return r.time }), 64)
+  readonly property int decisionWidth: widest(rows.map(function (r) { return decisionText(r.decision) }), 84)
+  readonly property int toolWidth: widest(rows.map(function (r) { return r.tool }), 90)
+  readonly property int msWidth: widest(rows.map(function (r) { return msText(r.ms) }), 60)
+  readonly property int appNeed: widest(rows.map(function (r) { return r.app !== "" ? r.app : "-" }), 48)
+  readonly property real fixedWidth: timeWidth + decisionWidth + toolWidth + msWidth + 4 * gap
+  readonly property bool stacked: width - fixedWidth < appNeed
+  readonly property real appWidth: stacked
+    ? Math.max(0, width - timeWidth - toolWidth - 2 * gap)
+    : width - fixedWidth
 
   width: 560
   spacing: M.scale.space.sm
 
+  FontMetrics {
+    id: fm
+    font.family: root.service.fontFamily
+    font.pixelSize: M.fontSize("label", root.ts)
+  }
+
+  // a cell never elides: the column is sized to hold it, and the app
+  // column wraps an entry longer than the line
   component Cell: Text {
+    objectName: "cell"
     textFormat: Text.PlainText
-    elide: Text.ElideRight
+    wrapMode: Text.Wrap
     color: root.tk.ink
     font.family: root.service.fontFamily
     font.pixelSize: M.fontSize("label", root.ts)
@@ -59,6 +83,7 @@ Column {
     bottomPadding: M.scale.space.sm
   }
   Cell {
+    objectName: "line"
     visible: root.rows.length === 0
     width: root.width
     text: root.service.ui("ui.manage.audit.none")
@@ -69,20 +94,38 @@ Column {
     delegate: Column {
       width: root.width
       Rectangle { width: parent.width; height: M.size.keyline; color: root.tk.keyline }
+      Item { width: 1; height: M.scale.space.sm }
       Row {
         spacing: root.gap
-        topPadding: M.scale.space.sm
-        bottomPadding: M.scale.space.sm
         Cell { width: root.timeWidth; text: modelData.time; color: root.tk.inkMuted }
         Cell {
           width: root.decisionWidth
-          text: root.service.ui("ui.manage.audit." + modelData.decision)
+          text: root.decisionText(modelData.decision)
           color: root.tk[Manage.TONE_KEY[Manage.decisionTone(modelData.decision)]]
         }
-        Cell { width: root.appWidth; text: modelData.app !== "" ? modelData.app : "-" }
-        Cell { width: root.toolWidth; text: modelData.tool }
-        Cell { width: root.msWidth; text: modelData.ms + " ms"; color: root.tk.inkMuted; horizontalAlignment: Text.AlignRight }
+        Cell {
+          objectName: "app"
+          visible: !root.stacked
+          width: root.appWidth
+          text: modelData.app !== "" ? modelData.app : "-"
+        }
+        Cell { visible: !root.stacked; width: root.toolWidth; text: modelData.tool }
+        Cell {
+          width: root.stacked ? root.width - root.timeWidth - root.decisionWidth - 2 * root.gap : root.msWidth
+          text: root.msText(modelData.ms)
+          color: root.tk.inkMuted
+          horizontalAlignment: Text.AlignRight
+        }
       }
+      // the reflowed second line: app and tool, under the decision
+      Row {
+        visible: root.stacked
+        x: root.timeWidth + root.gap
+        spacing: root.gap
+        Cell { objectName: "app"; width: root.appWidth; text: modelData.app !== "" ? modelData.app : "-" }
+        Cell { width: root.toolWidth; text: modelData.tool }
+      }
+      Item { width: 1; height: M.scale.space.sm }
     }
   }
 }

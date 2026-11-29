@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtTest
 import "../../../shell-plugin/lib/tokens.js" as Tokens
 import "../../../shell-plugin/lib/metrics.js" as M
@@ -16,6 +17,7 @@ TestCase {
   height: 600
 
   FixtureService { id: svc }
+  Window { id: page; width: 720; height: 600; visible: true }
   Component { id: spendC; SpendView { width: 700 } }
   Component { id: auditC; AuditView { width: 700 } }
   Component { id: bindsC; BindsView { width: 700 } }
@@ -63,6 +65,41 @@ TestCase {
     for (var j = 0; j < t.length; j++)
       verify(t[j].font.pixelSize > before[j], scene + " " + t[j].text + " stayed " + before[j]);
   }
+
+  // the settings window at its 720 px minimum: the sidebar, the page's
+  // margins and its scroll bar leave this much for a page's content
+  readonly property int pageWidth: 720 - 200 - 2 * M.scale.space.xl
+    - (M.scale.space.sm + 2 * M.scale.focusRing)
+
+  // at text scale 2 on the narrowest page no word elides, nothing runs past
+  // the page, and each count or label cell (objectName `cell`) holds one line
+  function holds(comp, scene, variant) {
+    var props = sceneProps(scene, variant);
+    svc.textScale = 2;
+    props.width = tc.pageWidth;
+    props.titled = false;   // as ManagePage hosts it
+    // a shown window, so `visible` tells the rows a page hides
+    var view = createTemporaryObject(comp, page.contentItem, props);
+    verify(view !== null, scene);
+    compare(view.width, tc.pageWidth);
+    var t = texts(view, []).filter(function (x) { return x.visible; });
+    verify(t.length >= 4, scene + " words " + t.length);
+    var cells = 0;
+    for (var i = 0; i < t.length; i++) {
+      verify(!t[i].truncated, scene + " elides '" + t[i].text + "' in " + t[i].width);
+      var at = t[i].mapToItem(view, 0, 0);
+      verify(at.x + Math.min(t[i].width, t[i].implicitWidth) <= view.width + 0.5,
+        scene + " '" + t[i].text + "' runs to " + (at.x + t[i].width));
+      if (t[i].objectName === "cell") {
+        cells += 1;
+        compare(t[i].lineCount, 1, scene + " '" + t[i].text + "' wraps");
+      }
+    }
+    verify(cells >= 4, scene + " cells " + cells);
+  }
+
+  function test_spend_holds_at_text_scale_2() { holds(spendC, "SpendView", "ok"); }
+  function test_audit_holds_at_text_scale_2() { holds(auditC, "AuditView", "rows"); }
 
   function test_spend_follows_text_scale() { check(spendC, "SpendView", "ok"); }
   function test_audit_follows_text_scale() { check(auditC, "AuditView", "rows"); }
