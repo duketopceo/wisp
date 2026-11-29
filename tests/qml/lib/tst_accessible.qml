@@ -72,6 +72,38 @@ Item {
     }
   }
 
+  // fixture: two named text fields. A focused text input draws a cursor,
+  // which is not a focus indicator; only the framed one shows focus. Its
+  // input is inset inside the frame like the RunCard answer field.
+  Item {
+    id: textFixture
+    visible: false
+    width: 300; height: 60
+    Rectangle { anchors.fill: parent; color: "#101010" }
+    TextInput {
+      id: bareField; objectName: "bareField"
+      x: 10; y: 10; width: 120; height: 24
+      activeFocusOnTab: true
+      color: "#eeeeee"; text: "abc"
+      Accessible.role: Accessible.EditableText; Accessible.name: "Bare"
+    }
+    Rectangle {
+      id: ringFrame
+      x: 150; y: 6; width: 130; height: 40
+      color: "#181818"
+      border.width: 1
+      border.color: ringField.activeFocus ? "#4488ff" : "#303030"
+      TextInput {
+        id: ringField; objectName: "ringField"
+        anchors.fill: parent
+        anchors.margins: M.scale.space.sm
+        activeFocusOnTab: true
+        color: "#eeeeee"; text: "abc"
+        Accessible.role: Accessible.EditableText; Accessible.name: "Framed"
+      }
+    }
+  }
+
   TestCase {
     name: "accessible"
     when: windowShown
@@ -80,6 +112,7 @@ Item {
       body.visible = false
       host.visible = false
       fixture.visible = false
+      textFixture.visible = false
       bareCtl.Accessible.name = ""
       svc.load({ status: "idle", tasks: {} }, {})
     }
@@ -153,18 +186,41 @@ Item {
           && r.x + r.width > 0 && r.y + r.height > 0
     }
 
-    // true when any pixel in the control's rect, inflated by the focus
-    // ring width, differs between the two grabs
-    function changed(before, after, scene, item) {
+    // where a control's focus indicator may sit: an editable control's
+    // nearest bordered ancestor (the field's frame, which the input is
+    // often inset inside), otherwise the control itself
+    function frameOf(scene, item) {
+      if (!scan.editable(item)) return item
+      for (var p = item.parent; p && p !== scene; p = p.parent)
+        if (p.border !== undefined && p.border.width > 0) return p
+      return item
+    }
+
+    // the text cursor of the focused item, in scene coordinates, or null.
+    // A cursor is not a focus indicator, so its pixels are not compared.
+    function cursorMask(scene) {
+      var f = scene.Window.activeFocusItem
+      if (!f || f.cursorRectangle === undefined || !f.cursorVisible) return null
+      var c = f.cursorRectangle
+      var r = f.mapToItem(scene, c.x, c.y, Math.max(1, c.width), c.height)
+      return { x0: r.x - 2, y0: r.y - 2, x1: r.x + r.width + 2, y1: r.y + r.height + 2 }
+    }
+
+    // true when any pixel in the control's frame, inflated by the focus
+    // ring width, differs between the two grabs, outside the mask
+    function changed(before, after, scene, item, mask) {
       var pad = M.scale.focusRing + 1
-      var r = item.mapToItem(scene, 0, 0, item.width, item.height)
+      var box = frameOf(scene, item)
+      var r = box.mapToItem(scene, 0, 0, box.width, box.height)
       var x0 = Math.max(0, Math.floor(r.x - pad))
       var y0 = Math.max(0, Math.floor(r.y - pad))
       var x1 = Math.min(before.width, Math.ceil(r.x + r.width + pad))
       var y1 = Math.min(before.height, Math.ceil(r.y + r.height + pad))
       for (var y = y0; y < y1; y++)
-        for (var x = x0; x < x1; x++)
+        for (var x = x0; x < x1; x++) {
+          if (mask && x >= mask.x0 && x < mask.x1 && y >= mask.y0 && y < mask.y1) continue
           if (!Qt.colorEqual(before.pixel(x, y), after.pixel(x, y))) return true
+        }
       return false
     }
 
@@ -193,7 +249,7 @@ Item {
           continue
         }
         var after = grabImage(scene)
-        if (!changed(before, after, scene, c))
+        if (!changed(before, after, scene, c, cursorMask(scene)))
           bad.push(label + ": no visible focus " + scan.describe(c))
       }
       return { bad: bad, seen: seen, focusable: list.filter(scan.focusable).length }
@@ -233,6 +289,23 @@ Item {
       fixture.visible = true
       verify(scan.focusable(namedCtl))
       verify(!scan.focusable(findChild(fixture, "tabCtl")))
+    }
+
+    // the cursor alone changes the pixels of a focused text field, so a
+    // field with no focus ring used to pass; the audit masks it out
+    function test_text_cursor_is_not_a_focus_indicator() {
+      textFixture.visible = true
+      waitForRendering(textFixture)
+      sink.forceActiveFocus()
+      var before = grabImage(textFixture)
+      bareField.forceActiveFocus()
+      verify(bareField.cursorVisible)
+      verify(bareField.cursorRectangle.height > 0)
+      var after = grabImage(textFixture)
+      verify(changed(before, after, textFixture, bareField, null),
+             "the cursor no longer draws, so this test proves nothing")
+      compare(audit(textFixture, "fixture").bad,
+              ["fixture: no visible focus " + scan.describe(bareField)])
     }
 
     function test_panel_tabs() {
