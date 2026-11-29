@@ -22,13 +22,38 @@ Column {
   readonly property var sp: H.spendView(service.spend)
   readonly property var rows: Manage.spendModels(models)
   readonly property bool dim: service.offline || service.stale
+  // the per model table sizes from the words at the text scale: calls,
+  // tokens and cost take their widest entry (never under the text scale 1
+  // width), the model column takes what is left. When the model column
+  // cannot hold its widest name, a row reflows to two lines: the model,
+  // then calls, tokens and cost. When those three do not fit one line
+  // either (a large day's token totals), they wrap as whole cells, so a
+  // number never breaks and no cell is narrower than its words.
+  readonly property int gap: M.scale.space.md
+  function callsText(n) { return n + " " + root.service.ui("ui.manage.spend.calls") }
+  readonly property int callsWidth: M.widest(fm, rows.map(function (r) { return callsText(r.calls) }), 96)
+  readonly property int tokensWidth: M.widest(fm, rows.map(function (r) { return r.tokens }), 96)
+  readonly property int usdWidth: M.widest(fm, rows.map(function (r) { return r.usd }), 96)
+  readonly property int modelNeed: M.widest(fm, rows.map(function (r) { return r.model }), 0)
+  readonly property real fixedWidth: callsWidth + tokensWidth + usdWidth + 3 * gap
+  readonly property bool stacked: width - fixedWidth < modelNeed
+  readonly property bool numbersFit: callsWidth + tokensWidth + usdWidth + 2 * gap <= width
 
   width: 560
   spacing: M.scale.space.sm
 
+  FontMetrics {
+    id: fm
+    font.family: root.service.fontFamily
+    font.pixelSize: M.fontSize("label", root.ts)
+  }
+
+  // a cell never elides: a table column is sized to hold it, and a line
+  // longer than the page wraps
   component Cell: Text {
+    objectName: "cell"
     textFormat: Text.PlainText
-    elide: Text.ElideRight
+    wrapMode: Text.Wrap
     color: root.dim ? root.tk.inkMuted : root.tk.ink
     font.family: root.service.fontFamily
     font.pixelSize: M.fontSize("label", root.ts)
@@ -66,6 +91,7 @@ Column {
   }
 
   Cell {
+    objectName: "line"
     visible: root.sp.has
     width: root.width
     text: root.service.ui("ui.spend.today") + " " + root.sp.today + " / "
@@ -83,12 +109,14 @@ Column {
     }
   }
   Cell {
+    objectName: "line"
     visible: root.sp.blocked
     width: root.width
     text: root.service.ui("ui.spend.blocked")
     color: root.tk.fail
   }
   Cell {
+    objectName: "line"
     visible: root.sp.has
     width: root.width
     text: root.service.ui("ui.spend.month") + " " + root.sp.month + " / "
@@ -105,6 +133,7 @@ Column {
     topPadding: M.scale.space.lg
   }
   Cell {
+    objectName: "line"
     visible: root.rows.length === 0
     width: root.width
     text: root.service.ui("ui.manage.spend.none")
@@ -112,12 +141,26 @@ Column {
   }
   Repeater {
     model: root.rows
-    delegate: Row {
-      spacing: M.scale.space.md
-      Cell { width: root.width - 3 * 96 - 3 * M.scale.space.md; text: modelData.model }
-      Cell { width: 96; text: modelData.calls + " " + root.service.ui("ui.manage.spend.calls"); color: root.tk.inkMuted }
-      Cell { width: 96; text: modelData.tokens; color: root.tk.inkMuted }
-      Cell { width: 96; text: modelData.usd; horizontalAlignment: Text.AlignRight }
+    delegate: Column {
+      width: root.width
+      // the reflowed first line: the model on its own
+      Cell { objectName: "model"; visible: root.stacked; width: root.width; text: modelData.model }
+      // one line, or (stacked, short of room) as many as the cells need;
+      // the model width is floored so the unstacked line never wraps
+      Flow {
+        width: root.width
+        spacing: root.gap
+        Cell { objectName: "model"; visible: !root.stacked; width: Math.floor(root.width - root.fixedWidth); text: modelData.model }
+        Cell { width: Math.min(root.callsWidth, root.width); text: root.callsText(modelData.calls); color: root.tk.inkMuted }
+        Cell { width: Math.min(root.tokensWidth, root.width); text: modelData.tokens; color: root.tk.inkMuted }
+        Cell {
+          width: !root.stacked ? root.usdWidth
+            : root.numbersFit ? root.width - root.callsWidth - root.tokensWidth - 2 * root.gap
+            : Math.min(root.usdWidth, root.width)
+          text: modelData.usd
+          horizontalAlignment: Text.AlignRight
+        }
+      }
     }
   }
 }
