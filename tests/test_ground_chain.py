@@ -606,7 +606,8 @@ def run_loop(arg, tool_result, ground, state, mode="drive", name="click",
         {"role": "assistant", "content": None, "tool_calls": [
             {"id": "1", "function": {"name": name,
                                      "arguments": json.dumps({"arg": arg})}}]},
-        {"role": "assistant", "content": "done"}])
+        {"role": "assistant", "content": "done"},
+        {"role": "assistant", "content": "done"}])  # retry nudge answered
     ran = []
 
     def fake_run(n, a, cf, h=None):

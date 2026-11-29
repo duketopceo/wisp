@@ -1,4 +1,6 @@
-"""B11: a multi-step reply shows one plan card and stops on a stale screen."""
+"""B11: a multi-step reply of steps that would ask shows one plan card;
+any multi-step batch stops on a stale screen. Reversible steps (T1) earn
+no card, and a declined plan no longer ends the run (refusals plan U1)."""
 import json
 import sys
 import unittest
@@ -37,8 +39,16 @@ FOUR = [("click", "10,10"), ("type_text", "hello"), ("key", "enter"),
         ("scroll", "down")]
 
 
+# steps that ask on their own (T2): only these earn a plan card
+GATED = [("close", "w1"), ("close", "w2"), ("task_cancel", "helper")]
+
+
 def four_calls():
     return [call(n, a, i) for i, (n, a) in enumerate(FOUR)]
+
+
+def gated_calls():
+    return [call(n, a, i) for i, (n, a) in enumerate(GATED)]
 
 
 class Prompt(unittest.TestCase):
@@ -58,8 +68,16 @@ class Prompt(unittest.TestCase):
     def test_only_changing_steps_count(self):
         calls = [("screenshot", ""), ("click", "1,1"), ("screenshot", ""),
                  ("type_text", "x")]
-        self.assertEqual(policy.plan_steps(calls, {"agent": {}}),
+        self.assertEqual(policy.mutating_steps(calls, {"agent": {}}),
                          [("click", "1,1"), ("type_text", "x")])
+
+    def test_only_steps_that_would_ask_earn_the_card(self):
+        calls = [("click", "1,1"), ("close", "w1"), ("type_text", "x"),
+                 ("close", "w2")]
+        with mock.patch("wisp.cua_safety.sensitive_surface",
+                        return_value=""):
+            self.assertEqual(policy.plan_steps(calls, {"agent": {}}),
+                             [("close", "w1"), ("close", "w2")])
 
 
 class Preview(unittest.TestCase):
@@ -78,18 +96,34 @@ class Preview(unittest.TestCase):
             policy.plan_preview(FOUR, {"agent": {}}, lambda p: True,
                                 minimum=0), ([], None))
 
-    def test_a_no_refuses_the_plan(self):
-        steps, refusal = policy.plan_preview(FOUR, {"agent": {}},
+    def test_reversible_steps_show_no_card(self):
+        asked = []
+        with mock.patch("wisp.cua_safety.sensitive_surface",
+                        return_value=""):
+            steps, refusal = policy.plan_preview(
+                FOUR, {"agent": {}}, lambda p: asked.append(p) or True)
+        self.assertEqual((steps, refusal, asked), ([], None, []))
+
+    def test_a_no_without_a_run_context_refuses_the_plan(self):
+        steps, refusal = policy.plan_preview(GATED, {"agent": {}},
                                              lambda p: False)
-        self.assertEqual(len(steps), 4)
+        self.assertEqual(len(steps), 3)
         self.assertEqual(refusal, "SKIPPED (plan declined by user)")
+
+    def test_a_no_in_a_run_records_each_call_and_goes_on(self):
+        ctx = policy.gate_ctx()
+        steps, refusal = policy.plan_preview(GATED, {"agent": {}},
+                                             lambda p: False, ctx=ctx)
+        self.assertIsNone(refusal)
+        self.assertEqual(ctx["declined_calls"], set(GATED))
+        self.assertFalse(ctx["hard_declined"])
 
     def test_a_yes_grants_the_steps_for_the_app(self):
         st = mock.Mock()
         st.focus = {"app": "firefox"}
         st.confirmed = set()
-        policy.plan_preview(FOUR, {"agent": {}}, lambda p: True, state=st)
-        self.assertIn(("type_text", "firefox"), st.confirmed)
+        policy.plan_preview(GATED, {"agent": {}}, lambda p: True, state=st)
+        self.assertIn(("task_cancel", "firefox"), st.confirmed)
 
     def test_an_always_grant_skips_the_card(self):
         st = mock.Mock()
@@ -97,12 +131,22 @@ class Preview(unittest.TestCase):
         st.confirmed = {policy.ALWAYS_GRANT}
         asked = []
         steps, refusal = policy.plan_preview(
-            FOUR, {"agent": {}}, lambda p: asked.append(p) or True, state=st)
-        self.assertEqual((len(steps), refusal, asked), (4, None, []))
+            GATED, {"agent": {}}, lambda p: asked.append(p) or True,
+            state=st)
+        self.assertEqual((len(steps), refusal, asked), (3, None, []))
+
+
+def _state():
+    """A turn state the plan's yes can record its grant on."""
+    st = mock.Mock()
+    st.focus = {"app": "org.example.notes"}
+    st.confirmed = set()
+    return st
 
 
 class Loop(unittest.TestCase):
-    def run_loop(self, replies, confirm, windows=None, cfg=None, live_window=None):
+    def run_loop(self, replies, confirm, windows=None, cfg=None,
+                 live_window=None, state=None):
         ran = []
 
         def run(name, arg, cfg_, harness=None):
@@ -119,7 +163,7 @@ class Loop(unittest.TestCase):
                 mock.patch.object(act, "_focus_class",
                                   side_effect=lambda: next(wins, "term")):
             out = act.run_act_loop("do it", cfg or {"agent": {}},
-                                   confirm=confirm)
+                                   confirm=confirm, state=state)
         return out, ran
 
     def test_unknown_surface_is_not_authorized_by_the_plan_card(self):
@@ -132,20 +176,38 @@ class Loop(unittest.TestCase):
         self.assertTrue(cards[1].startswith("run click"))
         self.assertEqual(ran, FOUR)
 
-    def test_four_steps_make_exactly_one_card_listing_four_lines(self):
+    def test_four_reversible_steps_run_without_a_card(self):
         cards = []
         out, ran = self.run_loop(
             [msg(calls=four_calls()), msg(content="all done")],
             lambda p: cards.append(p) or True)
-        self.assertEqual(len(cards), 1)
-        self.assertEqual(len(cards[0].splitlines()) - 1, 4)
+        self.assertEqual(cards, [])
         self.assertEqual(ran, FOUR)
         self.assertTrue(out.startswith("ACTED"), out)
 
-    def test_declined_plan_runs_nothing(self):
-        out, ran = self.run_loop([msg(calls=four_calls())], lambda p: False)
-        self.assertEqual(out, "SKIPPED (plan declined by user)")
+    def test_three_gated_steps_make_exactly_one_card(self):
+        cards = []
+        out, ran = self.run_loop(
+            [msg(calls=gated_calls()), msg(content="all done")],
+            lambda p: cards.append(p) or True, state=_state())
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(len(cards[0].splitlines()) - 1, 3)
+        self.assertEqual(ran, GATED)
+
+    def test_declined_plan_runs_none_of_it_and_the_run_goes_on(self):
+        out, ran = self.run_loop(
+            [msg(calls=gated_calls()), msg(content="Left them open."),
+             msg(content="Left them open.")], lambda p: False)
         self.assertEqual(ran, [])
+        self.assertTrue(out.startswith("ACTED (3 steps)"), out)
+
+    def test_after_a_declined_plan_the_same_tool_with_another_target_runs(self):
+        # the plan card says no; the later single-step card says yes
+        out, ran = self.run_loop(
+            [msg(calls=gated_calls()), msg(calls=[call("close", "w9", 9)]),
+             msg(content="Closed w9.")],
+            lambda p: not p.startswith("run this plan"))
+        self.assertEqual(ran, [("close", "w9")])
 
     def test_a_focus_change_between_steps_stops_with_a_reason(self):
         # plan made on "term"; step 1 ok, then focus moves to "browser"
@@ -175,9 +237,10 @@ class Loop(unittest.TestCase):
     def test_the_threshold_is_configurable(self):
         cards = []
         cfg = {"agent": {}, "agents": {"act_preview_min": "2"}}
-        replies = [msg(calls=[call("click", "1,1"), call("key", "enter", 1)]),
+        replies = [msg(calls=[call("close", "a"), call("close", "b", 1)]),
                    msg(content="ok")]
-        self.run_loop(replies, lambda p: cards.append(p) or True, cfg=cfg)
+        self.run_loop(replies, lambda p: cards.append(p) or True, cfg=cfg,
+                      state=_state())
         self.assertEqual(len(cards), 1)
 
 

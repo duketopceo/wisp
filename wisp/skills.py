@@ -196,6 +196,14 @@ def index() -> list:
     return out
 
 
+# One line above the skills index: the list is shortcuts, not the edge of
+# what Wisp can do ("I don't have a weather skill" was a refusal it caused).
+SKILLS_NOTE = ("Skills are optional shortcuts. When none fits, do the job "
+               "another way (the general tools where you have them, or a "
+               "direct answer); a missing skill is never a reason to "
+               "refuse or offer.")
+
+
 def index_text(transcript: str = "") -> str:
     """One-line-per-skill block for system-context injection. Executable
     (tool:) skills always list; doc skills rank by keyword overlap with

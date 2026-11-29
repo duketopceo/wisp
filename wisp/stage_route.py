@@ -133,8 +133,25 @@ def fast_route(text: str, apps: dict | None, cfg: dict):
         return _route.heuristic_answers(h), h["rule"]
     if h["rule"] in ("question_word", "question_mark") \
             and not _FAST_ACTION.search(text):
+        if _needs_lookup_lane(text, cfg):
+            return None     # live question the answer lane cannot search
         return _route.heuristic_answers(h), h["rule"]
     return None
+
+
+def _needs_lookup_lane(text: str, cfg: dict) -> bool:
+    """True for a live question ("what's the weather") when the answer
+    lane cannot search the web for it (not OpenRouter in `auto`, or
+    `[web] search = "false"`). The act loop can: it opens a search page
+    and reads it, so the turn goes there instead of an offer."""
+    from . import brain, livequery
+    if not livequery.needs_web(text):
+        return False
+    try:
+        return livequery.web_request(brain.with_role(cfg or {}, "fast"),
+                                     text) is None
+    except Exception:
+        return False
 
 
 def route_stage(ctx) -> bool:

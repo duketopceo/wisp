@@ -1,0 +1,45 @@
+{
+  "name": "act_u1_offer_nudged_to_launch",
+  "description": "The first reply is text only ('I can't launch robinhood.com. Would you like me to open a browser?') with no steps. It is nudged back into the loop, the model calls launch robinhood.com, and the turn is ACTED.",
+  "scenario": "U1 loosened: offer nudged",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent open robinhood dot com"
+    },
+    "brain": {
+      "responses": [
+        {
+          "content": "I can't launch robinhood.com. Would you like me to open a browser?"
+        },
+        {
+          "tool_calls": [
+            {
+              "name": "launch",
+              "arg": "robinhood.com"
+            }
+          ]
+        },
+        {
+          "content": "Opened robinhood.com."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 3,
+    "tool_calls": [
+      "launch"
+    ],
+    "launch_calls": [
+      "robinhood.com"
+    ],
+    "result_prefix": "ACTED (1 steps)",
+    "brain_request_contains": [
+      [
+        1,
+        "Do not stop or offer yet"
+      ]
+    ]
+  }
+}

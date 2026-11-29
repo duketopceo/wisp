@@ -58,7 +58,8 @@ def run_click_loop(request, arg, payload=None, cfg=None, trusted_request=None):
         {"role": "assistant", "content": None, "tool_calls": [
             {"id": "test", "function": {"name": "click",
                                        "arguments": json.dumps(arguments)}}]},
-        {"role": "assistant", "content": "Done"}])
+        {"role": "assistant", "content": "Done"},
+        {"role": "assistant", "content": "Done"}])  # retry nudge answered
     steps = []
     with contextlib.ExitStack() as stack:
         for path, value in {

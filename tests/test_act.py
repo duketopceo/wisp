@@ -65,7 +65,7 @@ class Gate(unittest.TestCase):
         assert out and "SKIPPED" in out
 
     def test_shell_blocked_when_disabled(self):
-        out = act._gate("shell", "ls", {"agent": {}}, None)
+        out = act._gate("shell", "xdg-open x", {"agent": {}}, None)
         assert out and "SKIPPED" in out
 
     def test_shell_denylisted(self):
@@ -133,7 +133,9 @@ class Loop(unittest.TestCase):
 
     def test_unconfirmed_done_leaves_the_goal_open(self):
         from wisp import goals
+        # the skipped tab earns one retry nudge, then the done check
         replies = [_msg(calls=[_call("tab", "stripe")]),
+                   _msg(content="Switched to Stripe."),
                    _msg(content="Switched to Stripe."),
                    _msg(content="Switched to Stripe.")]
         self.addCleanup(setattr, goals, "CURRENT", None)
@@ -170,13 +172,16 @@ class Loop(unittest.TestCase):
                                 "I'm taking a screenshot to see if the "
                                 "settings are visible."),
                    _msg(calls=[_call("screenshot")]),
+                   _msg(content="Settings are open."),
+                   # the click was skipped (no confirm channel on an
+                   # unidentified surface): one retry nudge, same answer
                    _msg(content="Settings are open.")]
         with mock.patch.object(act, "_post", side_effect=replies) as post, \
              mock.patch.object(tools, "run", return_value="ok") as run:
             r = act.run_act_loop("open settings", self.cfg,
                                  initial_image="aGk=")
         run.assert_called_once()
-        self.assertEqual(post.call_count, 4)
+        self.assertEqual(post.call_count, 5)
         self.assertTrue(r.startswith("ACTED ("), r)
         self.assertIn("Settings are open", r)
 
@@ -825,7 +830,8 @@ class ActionStream(unittest.TestCase):
         self.assertEqual([e["target"] for e in self.entries()], ["a", "b"])
 
     def test_refused_call_lands_cancelled_with_the_reason(self):
-        replies = [_msg(calls=[_call("bogus")]), _msg(content="can't")]
+        replies = [_msg(calls=[_call("bogus")]), _msg(content="can't"),
+                   _msg(content="can't")]     # after the retry nudge
         with mock.patch.object(act, "_post", side_effect=replies), \
              mock.patch.object(tools, "run") as run:
             act.run_act_loop("break things", self.cfg, state=self.st,
@@ -836,7 +842,8 @@ class ActionStream(unittest.TestCase):
         self.assertIn("SKIPPED", e["reason"])
 
     def test_failed_tool_lands_failed(self):
-        replies = [_msg(calls=[_call("launch", "x")]), _msg(content="hm")]
+        replies = [_msg(calls=[_call("launch", "x")]), _msg(content="hm"),
+                   _msg(content="hm")]        # after the retry nudge
         with mock.patch.object(act, "_post", side_effect=replies), \
              mock.patch.object(tools, "run",
                                return_value="ERROR (nope)"):
@@ -875,7 +882,8 @@ class ActionStream(unittest.TestCase):
         broker = cancel.PromptBroker()
         token = cancel.CancelToken()
         ask = confirm.make(st, broker.waiter(token), token, "t1", {})
-        replies = [_msg(calls=[_call("close", "w1")]), _msg(content="ok")]
+        replies = [_msg(calls=[_call("close", "w1")]), _msg(content="ok"),
+                   _msg(content="ok")]        # after the retry nudge
         import threading
         done = threading.Event()
 

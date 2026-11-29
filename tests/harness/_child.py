@@ -298,9 +298,22 @@ def main(spec_path: str) -> int:
         chooser = spec.get("chooser")
         wait = None
         if chooser is not None:
+            # "pick" is one answer for every card, or a list answered in
+            # card order (the last entry repeats); "yes"/"done" means the
+            # card's first option
+            asked = {"n": 0}
+
             def wait(timeout, prompt_id=None, options=None):
                 time.sleep(chooser.get("delay_ms", 0) / 1000.0)
                 pick = chooser.get("pick")
+                if isinstance(pick, list):
+                    pick = pick[min(asked["n"], len(pick) - 1)] \
+                        if pick else None
+                    asked["n"] += 1
+                if pick in ("yes", "done") and options:
+                    # symbolic approve: the first option is the
+                    # "<prompt> — yes" / "— done" label of this card
+                    pick = options[0]
                 if not pick:
                     return None
                 # Use the real broker so replay cannot bypass stale-pick

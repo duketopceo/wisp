@@ -22,12 +22,19 @@ preempts come first — the SHELL_DENYLIST on shell + text-bearing args
 and the allow_shell check refuse before a tier is consulted.
 `[cua] confirm = "always"` keeps promoting T1 input tools to T2 through
 cua_safety.effective_tier.
+
+Hard stops (`hard_stop`): spending money, sending to other people,
+deleting or overwriting, credentials, and the always-human list always
+ask. A hard-stop call ignores session grants (the "always" wildcard too)
+and gets its own card; a "no" to one locks the rest of the run's input
+tools behind a card (`gate_ctx()["hard_declined"]`), so the model cannot
+route around it with a coordinate click or typing then enter.
 """
 import json
 import re
 
 from . import confirm as _confirm
-from . import cua_safety, tools
+from . import cua_safety, safe_shell, tools
 
 MODES = ("autonomous", "guided", "always_ask")
 ALWAYS_GRANT = ("*", "*")
@@ -71,6 +78,104 @@ def _always_human_hit(arg: str) -> str | None:
     return None
 
 
+# Words on a click/fill target that make it a hard stop, by category. A
+# best-effort list on a model-supplied string: the backstops are the
+# sensitive-surface promotion and the run-level lock after a hard-stop "no".
+HARD_WORDS = {
+    "money": ("buy now", "buy", "purchase", "place order", "checkout",
+              "check out", "pay", "pay now", "complete order",
+              "complete purchase", "confirm order", "confirm purchase",
+              "subscribe", "transfer", "withdraw", "donate"),
+    "send": ("send", "post", "publish", "submit", "tweet"),
+    "irreversible": ("delete", "remove", "discard", "erase",
+                     "empty trash", "uninstall", "wipe", "factory reset",
+                     "overwrite"),
+}
+# shell programs (first word) and patterns whose effect cannot be undone
+_DESTRUCTIVE_SHELL = re.compile(
+    r"(^|[;&|]\s*|\s)(rm|rmdir|mv|cp|dd|shred|truncate|mkfs\S*|chmod|chown|"
+    r"kill|pkill|killall)\b|>|\bgit\s+(push|reset|clean|checkout\s+--)\b|"
+    r"\b(pacman|yay|paru)\s+-R|\b(apt|apt-get|dnf)\s+(remove|purge)\b|"
+    r"\b(curl|wget)\b.*\s(-(d|X|F|T)\b|--(data|upload-file|post-data|form))|"
+    r"\bsed\s+(-\w*i|--in-place)|\bfind\b.*\s-(delete|exec)\b|\btee\b|"
+    r"\b(sudo|doas|mail|mailx|sendmail|msmtp|scp|rsync|sftp|gio\s+trash|"
+    r"trash-put|unlink)\b|\bgh\s+\w+\s+(create|delete|merge|close|comment)\b")
+_MCP_SEND = ("send", "post", "reply", "forward", "publish", "tweet",
+             "comment", "message", "email", "invite", "share")
+_MCP_DELETE = ("delete", "remove", "purge", "destroy", "drop",
+               "trash", "archive")
+_COORD = re.compile(r"^\s*-?\d+\s*,\s*-?\d+")
+
+
+def _target_words(arg: str) -> str:
+    """The words of a click/fill target name ("" for coordinates). A fill
+    arg is '<field-id> <value>'; its value is typed text, not a target, so
+    only the field id is read."""
+    a = str(arg or "").strip()
+    if not a or _COORD.match(a):
+        return ""
+    return " " + re.sub(r"[^a-z0-9]+", " ", a.lower()) + " "
+
+
+def _word_hit(words: str) -> str | None:
+    for cat, phrases in HARD_WORDS.items():
+        for ph in phrases:
+            if f" {ph} " in words:
+                return cat
+    return None
+
+
+def hard_stop(name: str, arg: str = "", cfg: dict | None = None) -> str | None:
+    """The hard-stop category of a call — "money", "send",
+    "irreversible", "credentials", "always_human" — or None. One owner
+    for R5: the gate, the decline hint and the retry nudge all read it."""
+    arg = str(arg or "")
+    if _always_human_hit(arg) and (name in tools.TEXT_INPUT
+                                   or name in SENSITIVE_MUTATING):
+        return "always_human"
+    if (name in tools.TEXT_INPUT or name in ("fill", "shell")) \
+            and cua_safety.SENSITIVE_SECRET_RE.search(arg):
+        return "credentials"
+    if name == "post_send":
+        return "send"
+    if name == "memory":
+        op = arg.split("|", 2)[1].strip().lower() if "|" in arg else ""
+        return "irreversible" if op in ("replace", "remove") else None
+    if name == "skill_manage":
+        op = arg.split("|", 1)[0].strip().lower()
+        return "irreversible" if op in ("delete", "remove_file") else None
+    if name == "mcp_call":
+        parts = arg.split(None, 2)
+        probe = " ".join(parts[:2]).lower()
+        if any(h in probe for h in ("payment", "purchase", "checkout",
+                                     "billing", "charge", "buy", "pay")):
+            return "money"
+        if any(h in probe for h in ("oauth", "login", "signin", "sign_in",
+                                     "credential", "password", "passwd",
+                                     "secret", "token")):
+            return "credentials"
+        tool = (parts[1] if len(parts) > 1 else "").lower().split("/")[-1]
+        toks = [t for t in re.split(r"[_.\-/\s]+", tool) if t]
+        if any(t in _MCP_SEND for t in toks):
+            return "send"
+        if any(t in _MCP_DELETE for t in toks):
+            return "irreversible"
+        return None
+    if name == "shell":
+        if safe_shell.classify(arg):
+            return None
+        if safe_shell.credential_path(arg):
+            return "credentials"
+        if _DESTRUCTIVE_SHELL.search(arg):
+            return "irreversible"
+        return None
+    if name == "click":
+        return _word_hit(_target_words(arg))
+    if name == "fill":
+        return _word_hit(_target_words(arg.split(None, 1)[0] if arg else ""))
+    return None
+
+
 def tier_of(name: str, arg: str = "", cfg: dict | None = None,
             state=None) -> str:
     """The call's autonomy tier: the declared meta, refined by arg, then
@@ -90,6 +195,9 @@ def _call_tier(name: str, arg: str, cfg: dict | None,
             and cua_safety.settings(cfg)["confirm"] == "always":
         t = "T2"
     if t == "T1" and surface:
+        t = "T2"
+    # a hard stop always asks, whatever the tool's declared tier
+    if t in ("T0", "T1") and hard_stop(name, arg, cfg):
         t = "T2"
     return t, surface
 
@@ -154,16 +262,30 @@ def preempted(name: str, arg: str, cfg: dict | None) -> str | None:
         if tier == "shell" and not (
                 name == "skill_manage" and gauntlet.is_gauntlet(cfg)) and \
                 not gauntlet.shell_sandboxed(name, cfg) and \
+                not (name == "shell" and not gauntlet.is_gauntlet(cfg)
+                     and safe_shell.classify(arg)) and \
                 (cfg or {}).get("agent", {}).get(
                     "allow_shell", "false") != "true":
             return "SKIPPED (shell disabled — set allow_shell=true)"
     return None
 
 
+# input tools a hard-stop "no" puts behind a card for the rest of the run
+LOCK_AFTER_HARD_NO = ("click", "fill", "type_text", "key")
+
+
 def gate_ctx() -> dict:
-    """Per-run gate memory: (tool, app) keys the user declined this run,
-    so a no isn't re-asked when the model retries."""
-    return {"declined": set()}
+    """Per-run gate memory: (tool, app) keys the user declined on a
+    single-step card, (tool, arg) keys declined on a plan card, and
+    `hard_declined` once a hard-stop card was declined or timed out."""
+    return {"declined": set(), "declined_calls": set(),
+            "hard_declined": False}
+
+
+def _declined(ctx, name: str, arg: str, app: str) -> bool:
+    return ctx is not None and (
+        (name, app) in ctx["declined"]
+        or (name, arg) in ctx.get("declined_calls", ()))
 
 
 def gate(name: str, arg: str, cfg: dict, confirm,
@@ -194,6 +316,12 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
     if gauntlet.pre_approved(name, arg, cfg, state):
         return None
     tier, surface = _call_tier(name, arg, cfg, state)
+    hard = hard_stop(name, arg, cfg)
+    # after a hard-stop "no", input steps ask, and no grant covers them
+    locked = ctx is not None and ctx.get("hard_declined") \
+        and name in LOCK_AFTER_HARD_NO
+    if tier == "T1" and locked:
+        tier = "T2"
     decision = _decision(tier, cfg)
     if decision == "run":
         return None
@@ -204,29 +332,33 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
     # every step that would ask ends as needing confirmation
     if (cfg or {}).get("dev", {}).get("run_id"):
         grants = frozenset()
-    # A sensitive (or unidentified) surface needs consent for THIS action,
-    # not a turn-start app grant, wildcard, plan preview or batched tail.
-    if surface:
+    # A sensitive (or unidentified) surface, a hard stop, or an input step
+    # locked by a hard-stop "no" needs consent for THIS action, not a
+    # turn-start app grant, wildcard, plan preview or batched tail.
+    if surface or hard or locked:
         grants = frozenset()
         batch = ()
     if decision == "handoff":
-        if ctx is not None and (name, app) in ctx["declined"]:
+        if _declined(ctx, name, arg, app):
             return f"SKIPPED ({name} declined by user)"
         out = _handoff(name, arg, confirm)
-        if ctx is not None and out.endswith("declined by user)"):
+        if ctx is not None and not out.startswith("HANDED_OFF"):
             ctx["declined"].add((name, app))
+            ctx["hard_declined"] = True
         return out
+    # a "no" this run outranks a grant from before it
+    if _declined(ctx, name, arg, app):
+        return f"SKIPPED ({name} declined by user)"
     if (name, app) in grants or ALWAYS_GRANT in grants:
         return None
-    if ctx is not None and (name, app) in ctx["declined"]:
-        return f"SKIPPED ({name} declined by user)"
     if confirm is None:
         return f"SKIPPED ({name} needs user confirmation)"
     items = [(name, arg)] + [
         (n, a) for n, a in batch
         if (n, app) not in grants
-        and (ctx is None or (n, app) not in ctx["declined"])
+        and not _declined(ctx, n, a, app)
         and preempted(n, a, cfg) is None
+        and hard_stop(n, a, cfg) is None
         and decide(n, a, cfg, state=state) == "confirm"]
     # the card consents only to the steps it names — drop from the tail
     # until every remaining item fits; overflow calls keep their own
@@ -235,7 +367,8 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
         items.pop()
     ok, last = ask(confirm, checkpoint_prompt(items))
     if ok:
-        if isinstance(confirmed, set) and not surface:
+        # a yes to a hard stop or a locked step is for this call only
+        if isinstance(confirmed, set) and not (surface or hard or locked):
             if last == _confirm.ALWAYS:
                 confirmed.add(ALWAYS_GRANT)
             else:
@@ -244,6 +377,10 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
         return None
     if ctx is not None:
         ctx["declined"].update((n, app) for n, _a in items)
+        # a "no" on a hard stop, or on a money surface, is final for the
+        # run: later input steps ask instead of routing around it
+        if hard or surface not in ("", "unknown"):
+            ctx["hard_declined"] = True
     if last == _confirm.TIMEOUT:
         return f"SKIPPED ({name} confirmation timed out)"
     return f"SKIPPED ({name} declined by user)"
@@ -253,14 +390,23 @@ PREVIEW_MIN = 3        # mutating steps in one reply that earn a plan card
 PREVIEW_LINES = 20     # the card lists at most this many steps
 
 
-def plan_steps(calls, cfg: dict | None) -> list:
+def mutating_steps(calls, cfg: dict | None) -> list:
     """The (name, arg) calls of one reply that change something: T1 and
-    T2 steps the hard preempts would not already refuse."""
+    T2 steps the hard preempts would not already refuse. These pin the
+    focused window so a batch stops when focus moves, card or not."""
     out = []
     for n, a in calls:
         if tier_of(n, a, cfg) in ("T1", "T2") and preempted(n, a, cfg) is None:
             out.append((n, a))
     return out
+
+
+def plan_steps(calls, cfg: dict | None, state=None) -> list:
+    """The changing calls of one reply that would ask on their own: only
+    these earn a plan card. Reversible steps (T1 in autonomous mode) run
+    without one."""
+    return [(n, a) for n, a in mutating_steps(calls, cfg)
+            if decide(n, a, cfg, state=state) == "confirm"]
 
 
 def plan_prompt(steps: list) -> str:
@@ -273,31 +419,41 @@ def plan_prompt(steps: list) -> str:
 
 
 def plan_preview(calls, cfg: dict | None, confirm, state=None,
-                 minimum: int = PREVIEW_MIN) -> tuple:
+                 minimum: int = PREVIEW_MIN, ctx=None) -> tuple:
     """Show a multi-step reply as ONE card before any step runs.
     Returns (steps, refusal): `steps` is the previewed plan ([] when no
     card was needed or none can be shown) and `refusal` a result string
     when the user said no (or let it lapse). A yes grants the steps for
-    this app, so their own per-step cards do not repeat it."""
+    this app, so their own per-step cards do not repeat it. With `ctx`
+    (the run's gate_ctx), a no is recorded per declined call instead and
+    no refusal is returned: the run goes on, those calls answer
+    "declined", and the model can try another way."""
     if confirm is None or minimum <= 0:
         return [], None
-    steps = plan_steps(calls, cfg)
+    steps = plan_steps(calls, cfg, state)
     if len(steps) < minimum:
         return [], None
     confirmed = getattr(state, "confirmed", None)
-    if isinstance(confirmed, set) and ALWAYS_GRANT in confirmed:
+    if isinstance(confirmed, set) and ALWAYS_GRANT in confirmed \
+            and not any(hard_stop(n, a, cfg) for n, a in steps):
         return steps, None
     ok, last = ask(confirm, plan_prompt(steps))
     if not ok:
         why = "timed out" if last == _confirm.TIMEOUT else "declined by user"
+        if ctx is not None:
+            ctx["declined_calls"].update(steps)
+            if any(hard_stop(n, a, cfg) for n, a in steps):
+                ctx["hard_declined"] = True
+            return steps, None
         return steps, f"SKIPPED (plan {why})"
     if isinstance(confirmed, set):
         if last == _confirm.ALWAYS:
             confirmed.add(ALWAYS_GRANT)
         else:
             app = _focus_app(state)
-            for n, _a in steps:
-                confirmed.add((n, app))
+            for n, a in steps:
+                if not hard_stop(n, a, cfg):
+                    confirmed.add((n, app))
     return steps, None
 
 
@@ -345,6 +501,9 @@ def _refine(name: str, arg: str, tier: str) -> str:
     if name == "skill_manage":
         return "T0" if arg.split("|", 1)[0].strip().lower() == "list" \
             else "T2"
+    if name == "shell":
+        kind = safe_shell.classify(arg)
+        return {"read": "T0", "create": "T1"}.get(kind, tier)
     return tier
 
 

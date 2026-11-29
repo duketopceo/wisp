@@ -269,7 +269,8 @@ class TestSessionLabel(RecCase):
 class TestLifecycle(RecCase):
     def test_unknown_surface_without_consent_records_no_injected_action(self):
         replies = [_msg(calls=[_call("click", "10,20@logical")]),
-                   _msg(content="done")]
+                   _msg(content="done"),
+                   _msg(content="done")]  # retry nudge answered
         with mock.patch.object(platform, "active_window", return_value={}), \
                 mock.patch.object(tools, "run") as run:
             out, steps = self.run_loop(replies)
@@ -327,7 +328,8 @@ class TestLifecycle(RecCase):
 
     def test_error_still_stops_recording(self):
         replies = [_msg(calls=[_call("click", "10,20@logical")]),
-                   _msg(content="done")]
+                   _msg(content="done"),
+                   _msg(content="done")]  # retry nudge answered
 
         def run(name, arg, cfg, harness=None):
             raise RuntimeError("boom")

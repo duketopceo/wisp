@@ -155,7 +155,12 @@ REGISTRY = {
                   "'<tool> <json-args>' e.g. 'search_graph "
                   "{\"project\":\"wisp\",\"query\":\"State\"}'",
                   {"tier": "T0", "reversible": True, "external": False}),
-    "shell": (system.shell, "shell", "run a shell command",
+    "shell": (system.shell, "shell",
+              "run a shell command — one read-only command (ls, cat, "
+              "head, grep, which, df, …) or mkdir/touch, with no pipes, "
+              "redirects or globs, on paths under ~ or /tmp that are not "
+              "dot-folders, runs at once; anything "
+              "else needs the user's shell switch and a confirmation",
               {"tier": "T2", "reversible": False, "external": True}),
     "search_files": (system.search_files, "safe",
                      "find files by name under ~",
@@ -379,6 +384,12 @@ def _run_inner(name: str, arg: str, cfg: dict,
             # a gauntlet run never reaches the owner's shell: rsh in the
             # sandbox, or a refusal
             return gauntlet.rsh_run(arg, cfg)
+        from .. import safe_shell
+        if safe_shell.classify(arg):
+            # a read-only or create-only line runs as argv, never through
+            # a shell; the gate let it through without allow_shell on the
+            # same classification
+            return safe_shell.run(arg, cfg)
     return fn(arg)
 
 

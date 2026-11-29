@@ -1,0 +1,52 @@
+{
+  "name": "act_u1_safe_shell_ls",
+  "description": "shell ls ~ with allow_shell off runs with no card (no awaiting_choice) and the step reads SHELL rc=0. Runs the real /usr/bin/ls inside the empty temp HOME (safe_shell resolves programs from /usr/bin, not PATH).",
+  "scenario": "U1 loosened: safe shell no card",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent list my home folder"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "shell",
+              "arg": "ls ~"
+            }
+          ]
+        },
+        {
+          "content": "Your home folder is empty."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 2,
+    "tool_calls": [
+      "shell"
+    ],
+    "steps_contain": [
+      "SHELL rc=0"
+    ],
+    "statuses": [
+      "listening",
+      "transcribing",
+      "deciding",
+      "acting",
+      "speaking",
+      "done"
+    ]
+  },
+  "config": {
+    "agent": {
+      "allow_shell": "false"
+    }
+  },
+  "chooser": {
+    "pick": "no",
+    "delay_ms": 20
+  }
+}

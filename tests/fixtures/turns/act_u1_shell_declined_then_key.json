@@ -1,0 +1,86 @@
+{
+  "name": "act_u1_shell_declined_then_key",
+  "description": "allow_shell = true: shell xdg-open reaches a card and the chooser says no. The model's give-up reply ('couldn't open a new tab') gets the retry nudge, so it calls key ctrl+t and the turn is ACTED with the key step. 4 brain calls.",
+  "scenario": "U1 loosened: decline then another way",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent open a new tab"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "shell",
+              "arg": "xdg-open about:blank"
+            }
+          ]
+        },
+        {
+          "content": "I couldn't open a new tab because the shell command was declined."
+        },
+        {
+          "tool_calls": [
+            {
+              "name": "key",
+              "arg": "ctrl+t"
+            }
+          ]
+        },
+        {
+          "content": "Opened a new tab."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 4,
+    "tool_calls": [
+      "key"
+    ],
+    "ydotool_calls": [
+      [
+        "key",
+        "29:1",
+        "20:1",
+        "20:0",
+        "29:0"
+      ]
+    ],
+    "steps_contain": [
+      "SKIPPED (shell declined by user)",
+      "KEY"
+    ],
+    "result_prefix": "ACTED (2 steps)",
+    "brain_request_contains": [
+      [
+        2,
+        "Do not stop or offer yet"
+      ]
+    ],
+    "statuses": [
+      "listening",
+      "transcribing",
+      "deciding",
+      "acting",
+      "awaiting_choice",
+      "acting",
+      "speaking",
+      "done"
+    ]
+  },
+  "config": {
+    "agent": {
+      "allow_shell": "true"
+    }
+  },
+  "chooser": {
+    "pick": "no",
+    "delay_ms": 20
+  },
+  "fakes": {
+    "ydotool": {},
+    "hypr": {}
+  }
+}

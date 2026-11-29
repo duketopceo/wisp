@@ -611,6 +611,9 @@ class AuditAndSteps(_Iso):
                                           "arguments":
                                           '{"arg": "hi"}'}}]},
             {"role": "assistant", "content": "done"},
+            # spare reply: if the live surface gates the step, the retry
+            # nudge asks once more
+            {"role": "assistant", "content": "done"},
         ]
         with mock.patch.object(act, "_post", side_effect=replies), \
                 mock.patch.object(tools, "run", return_value="TYPED"):

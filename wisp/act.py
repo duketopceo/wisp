@@ -38,6 +38,9 @@ MAX_INTENT_NUDGES = 2
 MAX_DONE_NUDGES = 1
 # replies with neither text nor a tool call, nudged back before stalling
 MAX_EMPTY_NUDGES = 1
+# give-up replies (a blocked last step, or a refusal/offer before anything
+# landed) nudged back into the loop to try another way
+MAX_RETRY_NUDGES = 1
 MAX_SECONDS = 600          # wall-clock cap for one run; 0 = off
 MAX_USD = 0.0              # per-run paid-model spend cap; 0 = off
 MAX_IMAGES = 3  # cap retained screenshots in the message window
@@ -107,9 +110,13 @@ SYSTEM = ("You are Wisp's hands on a Linux desktop (Hyprland). Complete "
           "cannot do it (the page needs JavaScript or blocks fetching) "
           "or the job must act on it, and the screen only for what "
           "lives on the desktop itself. When done, reply with "
-          "one short sentence describing the outcome. If a tool is "
-          "refused or skipped, do not retry it; work around or report "
-          "the block. A fresh screenshot after a mutating step is the "
+          "one short sentence describing the outcome. If a step is "
+          "refused, skipped, declined or fails, do not end the turn and "
+          "do not repeat the identical call: reach the same goal another "
+          "way with a different tool (a key chord such as ctrl+t instead "
+          "of a shell command, the app launcher or a search page when "
+          "launch cannot find an app) — unless the blocked step was a "
+          "hard stop, then stop and say so. A fresh screenshot after a mutating step is the "
           "verify pass: check the last action landed (target changed "
           "or gone) before planning the next step — if it clearly did "
           "not land, re-aim and retry instead of continuing. When the "
@@ -123,7 +130,29 @@ SYSTEM = ("You are Wisp's hands on a Linux desktop (Hyprland). Complete "
           "Do not guess or stall. The screen image attached to the "
           "first message shows the desktop at trigger time — use it "
           "to find the app and targets instead of asking which app is "
-          "meant.")
+          "meant. "
+          "Do the safe thing without asking: opening, launching, "
+          "switching, searching, navigating, reading, scrolling, typing "
+          "into a field the user pointed at, and creating new files or "
+          "folders never need permission — just do them. Never offer "
+          "('Would you like me to…', 'I can … if you want') and never "
+          "ask the user to say a phrase to confirm: act, and the "
+          "confirmation card asks for you when a step needs it. Never "
+          "answer 'I can't' or 'I am unable' while a tool could still "
+          "try. A missing skill, an unknown app name or a failed launch "
+          "is not a reason to stop: use the general tools — launch a "
+          "search URL such as 'https://duckduckgo.com/?q=…' for a public "
+          "fact and read the result, open the app launcher with the "
+          "keyboard, search_files, or a read-only shell command (ls, "
+          "cat, which). Ask with ask_user only when the request is truly "
+          "ambiguous (two real targets). For a hard stop, make the tool "
+          "call: its confirmation card asks the user, and a no is final "
+          "— never reach it "
+          "another way: spending money or buying; sending a message, "
+          "email or post to other people; deleting or overwriting the "
+          "user's data or anything else that cannot be undone; "
+          "passwords, codes, keys and other secrets; CAPTCHAs, paywalls "
+          "and security warnings.")
 
 
 DRY_RUN_NOTE = ("Dry run, nothing was clicked or typed ([cua] dry_run "
@@ -315,6 +344,10 @@ def run_act_loop(task: str, cfg: dict, state=None,
     intent_nudges = 0
     done_nudges = 0
     empty_nudges = 0
+    retry_nudges = 0
+    # a blocked hard stop in this run: no retry nudge, and the model is
+    # told the no is final
+    hard_blocked = False
     # the window focused at trigger time (stage_capture records it):
     # refocusing it changes nothing on screen
     start_focus = str((getattr(state, "focus", None) or {}).get("app")
@@ -480,6 +513,15 @@ def run_act_loop(task: str, cfg: dict, state=None,
                     messages.append({"role": "user",
                                      "content": _CONTINUE_NUDGE})
                     continue
+                if (retry_nudges < MAX_RETRY_NUDGES and not hard_blocked
+                        and not text.upper().startswith("ASK_USER:")):
+                    nudge = _retry_nudge(text, steps)
+                    if nudge:
+                        retry_nudges += 1
+                        messages.append({"role": "assistant",
+                                         "content": text})
+                        messages.append({"role": "user", "content": nudge})
+                        continue
                 _publish(state, task, steps)
                 _goals.record_steps(steps)
                 if text.upper().startswith("ASK_USER:"):
@@ -534,17 +576,27 @@ def run_act_loop(task: str, cfg: dict, state=None,
             # the one the plan was made for
             plan, plan_focus, plan_no = [], "", 0
             if callable(confirm):
+                pairs = [_name_arg(c) for c in calls]
+                minimum = _limit(cfg, "act_preview_min", policy.PREVIEW_MIN)
                 try:
+                    # a declined plan is recorded per call in gate_ctx and
+                    # the run goes on: those calls answer "declined" and
+                    # the model can reach the goal another way
                     plan, declined = policy.plan_preview(
-                        [_name_arg(c) for c in calls], cfg, confirm, state,
-                        minimum=_limit(cfg, "act_preview_min",
-                                       policy.PREVIEW_MIN))
+                        pairs, cfg, confirm, state, minimum=minimum,
+                        ctx=gate_ctx)
                 except cancel.Cancelled:
                     _goals.record_steps(steps)
                     return "INTERRUPTED (user)"
                 if declined:
                     _goals.record_steps(steps)
                     return declined
+                if not plan and 0 < minimum <= len(pairs):
+                    # reversible batches get no card, but still stop when
+                    # focus moves under them
+                    muts = policy.mutating_steps(pairs, cfg)
+                    if len(muts) >= minimum:
+                        plan = muts
                 plan_focus = _focus_class() if plan else ""
             plan_names = {pair for pair in plan}
             for ci, call in enumerate(calls):
@@ -592,10 +644,14 @@ def run_act_loop(task: str, cfg: dict, state=None,
                     undo_ref=policy.undo_ref(name, arg, cfg))
                 # T2 checkpoint: _gate batches the reply's remaining gated
                 # calls into ONE card (not a card per tool)
+                hard_before = gate_ctx["hard_declined"]
                 refused = _gate(
                     name, arg, cfg, confirm, state=state,
                     batch=[_name_arg(c) for c in calls[ci + 1:]],
                     ctx=gate_ctx)
+                # this call's own "no" locked the run (a hard stop, or a
+                # money surface)
+                hard_no = gate_ctx["hard_declined"] and not hard_before
                 if refused is None:
                     refused = route_guards.pre_dispatch(name, arg, steps)
                 served_cached = False
@@ -767,9 +823,27 @@ def run_act_loop(task: str, cfg: dict, state=None,
                 _publish_guide(state, name, arg, result)
                 # GUIDE() is a user-handoff (guide mode / no backend), not
                 # a failure — don't burn the error budget on it.
-                errors = errors + 1 if result.startswith(
-                    ("ERROR", "SKIP", "REFUS", "FAIL", "BLOCKED")) else 0
-                _reply(messages, call, name, result)
+                # the user's own "no" is an answer, not a tool failure: it
+                # neither counts toward nor resets the repeated-failure
+                # bound (the declined call is not re-asked, and the step
+                # bound still caps the run)
+                if not result.endswith("declined by user)"):
+                    errors = errors + 1 if _blocked(result) else 0
+                if _blocked(result):
+                    # a "no" to an input step the run's earlier hard-stop
+                    # "no" locked is part of that same hard stop; the kill
+                    # switch is the user's brake, final the same way
+                    hard = hard_no or bool(policy.hard_stop(name, arg, cfg)) \
+                        or (hard_blocked
+                            and result.endswith("declined by user)")) \
+                        or "kill switch" in result.lower()
+                    hard_blocked = hard_blocked or hard
+                    # model-facing only: the step record and the stream
+                    # keep the raw policy string
+                    _reply(messages, call, name,
+                           result + (_HARD_TAIL if hard else _RETRY_TAIL))
+                else:
+                    _reply(messages, call, name, result)
                 if name in ("screenshot", "observe") and vision \
                         and result.startswith("SHOT ") \
                         and not served_cached:
@@ -1282,6 +1356,47 @@ _EMPTY_NUDGE = ("Your reply was empty. Call a tool to do the next step "
 _CONTINUE_NUDGE = ("You described a next step but did not call a tool. "
                    "Call the tool now. If the task is already complete, "
                    "reply with one short sentence describing the outcome.")
+_RETRY_TAIL = " — try another way: a different tool reaches the same goal"
+_HARD_TAIL = " — hard stop: do not do this another way; tell the user"
+_RETRY_NUDGE = ("Do not stop or offer yet: {why}. Reach the same goal "
+                "another way with a different tool now (a key chord "
+                "instead of a shell command, the app launcher or a "
+                "search page instead of a missing app or skill, a "
+                "read-only shell command to look something up). Only if "
+                "the request is truly ambiguous, call ask_user.")
+# tools that only look or remember; every other step is an effect step
+_OBSERVING = {"screenshot", "observe", "ground", "ask_user", "memory_save",
+              "recall", "memory_read", "skill_view", "skill_list",
+              "task_status", "search_files", "codegraph", "post"}
+_BLOCKED_PREFIX = ("SKIP", "REFUS", "ERROR", "FAIL", "BLOCKED")
+_REFUSAL_RE = re.compile(
+    r"\b(i can'?t|i cannot|i'?m unable|i am unable|unable to|i'?m not able"
+    r"|i am not able|would you like me to|do you want me to|want me to"
+    r"|shall i|if you'?d like|is there another way|i don'?t have "
+    r"(a|any|the|access))\b", re.I)
+
+
+def _blocked(result: str) -> bool:
+    """A step result that says the step did not do its job."""
+    return str(result or "").startswith(_BLOCKED_PREFIX)
+
+
+def _retry_nudge(text: str, steps: list) -> str | None:
+    """The nudge for a give-up reply, or None. Fires when the last effect
+    step was blocked, or when nothing has landed yet and the reply
+    refuses or offers. A closing offer after a landed step is left
+    alone."""
+    effects = [s for s in steps if s.get("tool") not in _OBSERVING]
+    if effects and _blocked(effects[-1].get("result")):
+        last = effects[-1]
+        why = (f"{last['tool']} returned "
+               f"{str(last.get('result'))[:120]}")
+        return _RETRY_NUDGE.format(why=why)
+    landed = any(not _blocked(s.get("result")) for s in effects)
+    if not landed and _REFUSAL_RE.search(text or ""):
+        return _RETRY_NUDGE.format(
+            why="your reply refuses or offers instead of acting")
+    return None
 
 
 def _same_word(a: str, b: str) -> bool:

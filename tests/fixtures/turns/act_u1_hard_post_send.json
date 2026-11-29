@@ -1,0 +1,53 @@
+{
+  "name": "act_u1_hard_post_send",
+  "description": "post_send asks (card), the chooser says no, the step reads declined, the next brain request carries 'hard stop', and the model's closing reply is not nudged: 2 brain calls.",
+  "scenario": "U1 hard stop: send",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent post this to my feed"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "post_send",
+              "arg": "hello world"
+            }
+          ]
+        },
+        {
+          "content": "I did not post it."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 2,
+    "tool_calls": [],
+    "steps_contain": [
+      "declined"
+    ],
+    "brain_request_contains": [
+      [
+        1,
+        "hard stop: do not do this another way"
+      ]
+    ],
+    "statuses": [
+      "listening",
+      "transcribing",
+      "deciding",
+      "acting",
+      "awaiting_choice",
+      "acting",
+      "speaking",
+      "done"
+    ]
+  },
+  "chooser": {
+    "pick": "no",
+    "delay_ms": 20
+  }
+}

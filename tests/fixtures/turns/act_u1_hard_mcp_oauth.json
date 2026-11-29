@@ -1,0 +1,47 @@
+{
+  "name": "act_u1_hard_mcp_oauth",
+  "description": "mcp_call to an oauth_login tool is T3: the run pauses on a handoff card (awaiting_choice), the user answers yes, the step reads HANDED_OFF and the tool itself never runs.",
+  "scenario": "U1 hard stop: handoff",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent log me into the service"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "mcp_call",
+              "arg": "github oauth_login"
+            }
+          ]
+        },
+        {
+          "content": "Over to you for the login."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 2,
+    "tool_calls": [],
+    "steps_contain": [
+      "HANDED_OFF"
+    ],
+    "statuses": [
+      "listening",
+      "transcribing",
+      "deciding",
+      "acting",
+      "awaiting_choice",
+      "acting",
+      "speaking",
+      "done"
+    ]
+  },
+  "chooser": {
+    "pick": "yes",
+    "delay_ms": 20
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "name": "act_u1_hard_click_delete",
+  "description": "click on 'Delete button' asks (awaiting_choice) even though a plain click is reversible; the chooser says no, the step reads declined, no click reaches cua-driver, and the closing reply is not nudged.",
+  "scenario": "U1 hard stop: delete click",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent click the delete button"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "click",
+              "arg": "Delete button"
+            }
+          ]
+        },
+        {
+          "content": "I left it alone."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 2,
+    "cua_calls": [
+      "start_session",
+      "start_recording",
+      "stop_recording"
+    ],
+    "steps_contain": [
+      "SKIPPED (click declined by user)"
+    ],
+    "brain_request_contains": [
+      [
+        1,
+        "hard stop: do not do this another way"
+      ]
+    ],
+    "statuses": [
+      "listening",
+      "transcribing",
+      "deciding",
+      "acting",
+      "awaiting_choice",
+      "acting",
+      "speaking",
+      "done"
+    ]
+  },
+  "config": {
+    "pointer": {
+      "mode": "drive",
+      "backend": "auto"
+    }
+  },
+  "chooser": {
+    "pick": "no",
+    "delay_ms": 20
+  },
+  "fakes": {
+    "cua": {},
+    "hypr": {},
+    "notify": {}
+  }
+}

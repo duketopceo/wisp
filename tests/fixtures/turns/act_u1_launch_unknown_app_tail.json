@@ -1,0 +1,65 @@
+{
+  "name": "act_u1_launch_unknown_app_tail",
+  "description": "launch kdenlive fails as an unknown app. The next brain request carries the tail 'try another way' (and no hard-stop tail), and the model's next call (a search page) runs.",
+  "scenario": "U1 loosened: failed launch retried",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent open kdenlive"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "launch",
+              "arg": "kdenlive"
+            }
+          ]
+        },
+        {
+          "tool_calls": [
+            {
+              "name": "launch",
+              "arg": "https://duckduckgo.com/?q=kdenlive"
+            }
+          ]
+        },
+        {
+          "content": "Opened a search for kdenlive."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 3,
+    "tool_calls": [
+      "launch",
+      "launch"
+    ],
+    "launch_calls": [
+      "kdenlive",
+      "https://duckduckgo.com/?q=kdenlive"
+    ],
+    "brain_request_contains": [
+      [
+        1,
+        "try another way"
+      ]
+    ],
+    "brain_request_lacks": [
+      [
+        1,
+        "hard stop: do not do this another way"
+      ],
+      [
+        2,
+        "hard stop: do not do this another way"
+      ]
+    ],
+    "result_prefix": "ACTED (2 steps)"
+  },
+  "launch_results": {
+    "kdenlive": "ERROR unknown app 'kdenlive'"
+  }
+}

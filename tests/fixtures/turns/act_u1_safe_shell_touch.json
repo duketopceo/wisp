@@ -1,0 +1,74 @@
+{
+  "name": "act_u1_safe_shell_touch",
+  "description": "shell touch ~/note.txt with allow_shell off runs with no card, and a following ls ~ step lists note.txt, proving the file was created in the temp HOME.",
+  "scenario": "U1 loosened: safe shell create no card",
+  "audio": "act.wav",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent make a note file"
+    },
+    "brain": {
+      "responses": [
+        {
+          "tool_calls": [
+            {
+              "name": "shell",
+              "arg": "touch ~/note.txt"
+            }
+          ]
+        },
+        {
+          "tool_calls": [
+            {
+              "name": "shell",
+              "arg": "ls ~"
+            }
+          ]
+        },
+        {
+          "content": "Made note.txt."
+        }
+      ]
+    }
+  },
+  "expect": {
+    "brain_calls": 3,
+    "tool_calls": [
+      "shell",
+      "shell"
+    ],
+    "steps_contain": [
+      "SHELL rc=0",
+      "SHELL rc=0"
+    ],
+    "brain_request_contains": [
+      [
+        2,
+        "<<<shell\nnote.txt\nshell>>>"
+      ]
+    ],
+    "brain_request_lacks": [
+      [
+        1,
+        "<<<shell\nnote.txt"
+      ]
+    ],
+    "statuses": [
+      "listening",
+      "transcribing",
+      "deciding",
+      "acting",
+      "speaking",
+      "done"
+    ]
+  },
+  "config": {
+    "agent": {
+      "allow_shell": "false"
+    }
+  },
+  "chooser": {
+    "pick": "no",
+    "delay_ms": 20
+  }
+}

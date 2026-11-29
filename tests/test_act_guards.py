@@ -272,7 +272,8 @@ class PathGuard(unittest.TestCase):
         win = Win(cls="x")
         replies = [_msg(calls=[_call("type_text", guessed)]),
                    _msg(calls=[_call("ask_user", "Which folder?")]),
-                   _msg(content="asked")]
+                   _msg(content="asked"),
+                   _msg(content="asked")]   # after the retry nudge
         out, calls, seen = run_loop("open my projects folder", replies, win)
         self.assertEqual([c for c in calls if c[0] == "type_text"], [])
         self.assertIn("path guard", json.dumps(seen[1]))

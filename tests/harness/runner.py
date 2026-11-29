@@ -16,6 +16,11 @@ Events come from a ``StateBus`` subscription in the child (U2): every
 write once, in ``seq`` order, with the diff applied onto the subscribe
 snapshot. The child also audits that nothing but the bus wrote
 ``state.json`` (``TurnResult.bus``). The runner never writes state.
+
+Shell note: the child's HOME is an empty temp dir and PATH is only the
+fake bin dir, but ``wisp.safe_shell`` resolves its programs from
+/usr/bin and /bin directly (never PATH). So a safe ``ls ~`` or
+``touch ~/note.txt`` really runs, by design, inside the temp HOME.
 """
 import ipaddress
 import json
@@ -347,6 +352,25 @@ def check_expectations(res: TurnResult) -> list:
                                              or last.get("points")):
             bad.append("tag_free: points/drawings not cleared at done")
     want("tool_calls", [t["name"] for t in res.trace_events("tool_call")])
+    reqs = [json.dumps(c["body"], ensure_ascii=False)
+            for c in res.chat_calls()]
+    for key, present in (("brain_request_contains", True),
+                         ("brain_request_lacks", False)):
+        for i, sub in ex.get(key, []):
+            if i >= len(reqs):
+                bad.append(f"{key}: no brain request #{i} "
+                           f"({len(reqs)} made)")
+            else:
+                # the body is JSON-serialized, so match the escaped form
+                # of the substring too (quotes, newlines)
+                hit = sub in reqs[i] or json.dumps(
+                    sub, ensure_ascii=False)[1:-1] in reqs[i]
+                if hit != present:
+                    bad.append(f"{key}: {sub!r} "
+                               f"{'missing from' if present else 'found in'}"
+                               f" brain request #{i}")
+    if "ydotool_calls" in ex:
+        want("ydotool_calls", res.fake_calls.get("ydotool", []))
     if "brain_calls" in ex:
         want("brain_calls", len(res.chat_calls()))
     if "result_prefix" in ex and not str(
