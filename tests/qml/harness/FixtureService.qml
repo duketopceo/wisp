@@ -18,6 +18,12 @@ Item {
   property var view: Reader.initial()
   property var tokens: ({})
   property string fontFamily: "Liberation Mono"
+  // the family above, vendored: CI's container has no system fonts, and
+  // the 1em-wide placeholder glyphs it falls back to would make every
+  // measured width (columns, wraps) differ from a real font. A local
+  // file loads at once, before any test reads a width.
+  FontLoader { source: "../fonts/LiberationMono-Regular.ttf" }
+  FontLoader { source: "../fonts/LiberationMono-Bold.ttf" }
   property real textScale: 1
   property string themeMode: "dark"
   // snapshot mode: motion off, so no animation can change a frame

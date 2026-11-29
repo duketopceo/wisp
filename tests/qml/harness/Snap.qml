@@ -52,6 +52,9 @@ Window {
     for (var k in stage.children) stage.children[k].destroy();
     svc.tokens = c.tokens;
     svc.themeMode = c.theme;
+    // a scene sets the host text scale with `_fixture.textScale`; every
+    // other case renders at 1, so no case leaks into the next
+    svc.textScale = c.mods && c.mods.textScale ? c.mods.textScale : 1;
     svc.load(c.snapshot, c.mods);
     // a scene may name a harness-only composition (relative to this file)
     var comp = Qt.createComponent(c.source ? c.source
@@ -119,6 +122,13 @@ Window {
   }
 
   function grab(host, c) {
+    // after a settle, size the host from its item again: a positioner
+    // re-lays out on the frame after a wrapped line settles its width
+    if (c.settle > 0) {
+      var item = host.children[0];
+      host.width = Math.ceil(item.width) + 2 * c.pad;
+      host.height = Math.max(Math.ceil(item.height), 8) + 2 * c.pad;
+    }
     host.grabToImage(function (res) {
       if (!res.saveToFile(outDir + "/" + c.id + ".png"))
         fail(c.id + " save failed");

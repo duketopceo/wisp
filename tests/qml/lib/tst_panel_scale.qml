@@ -113,6 +113,37 @@ TestCase {
     verify(s.width > 0);
   }
 
+  // at text scale 2 the summary and the step line reflow rather than elide,
+  // and a count never parts from its word ("4 steps", "step 3/4")
+  function wholeParts(t, count) {
+    var parts = t.text.split(" · ").slice(0, count);
+    for (var i = 0; i < parts.length; i++)
+      verify(parts[i].indexOf(" ") < 0, "'" + parts[i] + "' can break inside");
+  }
+
+  function test_a_finished_run_keeps_its_counts_at_text_scale_2() {
+    load(2, "run_done");
+    var card = createTemporaryObject(runC, tc, { service: svc, width: 340 });
+    var s = find(card, "runSummary");
+    verify(s !== null && s.text !== "");
+    verify(!s.truncated, "summary elides: " + s.text);
+    verify(s.width <= card.width);
+    verify(s.contentWidth <= s.width + 0.5, "summary runs to " + s.contentWidth + " in " + s.width);
+    verify(s.text.indexOf(String(card.run.steps)) >= 0);
+    wholeParts(s, 4);
+  }
+
+  function test_a_live_run_keeps_its_step_count_at_text_scale_2() {
+    load(2, "run_active");
+    var card = createTemporaryObject(runC, tc, { service: svc, width: 340 });
+    var s = find(card, "runStep");
+    verify(s !== null && s.text !== "");
+    verify(!s.truncated);
+    verify(s.contentWidth <= s.width + 0.5, "step line runs to " + s.contentWidth + " in " + s.width);
+    // the count holds; the step's own name may wrap
+    wholeParts(s, 1);
+  }
+
   function all(item, name, out) {
     if (item.objectName === name) out.push(item);
     for (var i = 0; i < item.children.length; i++) all(item.children[i], name, out);
