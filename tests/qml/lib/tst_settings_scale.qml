@@ -73,14 +73,21 @@ TestCase {
 
   // at text scale 2 on the narrowest page no word elides, nothing runs past
   // the page, and each count or label cell (objectName `cell`) holds one line
-  function holds(comp, scene, variant) {
+  // `live`: the page opens at text scale 1 and the desktop text size
+  // changes while it is open, so the columns must measure again
+  function holds(comp, scene, variant, live) {
     var props = sceneProps(scene, variant);
-    svc.textScale = 2;
+    svc.textScale = live ? 1 : 2;
     props.width = tc.pageWidth;
     props.titled = false;   // as ManagePage hosts it
     // a shown window, so `visible` tells the rows a page hides
     var view = createTemporaryObject(comp, page.contentItem, props);
     verify(view !== null, scene);
+    if (live) {
+      svc.textScale = 2;
+      // positioners lay out again on the next frame
+      waitForRendering(view);
+    }
     compare(view.width, tc.pageWidth);
     var t = texts(view, []).filter(function (x) { return x.visible; });
     verify(t.length >= 4, scene + " words " + t.length);
@@ -100,6 +107,25 @@ TestCase {
 
   function test_spend_holds_at_text_scale_2() { holds(spendC, "SpendView", "ok"); }
   function test_audit_holds_at_text_scale_2() { holds(auditC, "AuditView", "rows"); }
+  function test_spend_holds_a_live_text_scale_change() { holds(spendC, "SpendView", "ok", true); }
+  function test_audit_holds_a_live_text_scale_change() { holds(auditC, "AuditView", "rows", true); }
+
+  // a row reflows only when the page cannot hold it: one line at text
+  // scale 1 on the default 560 px view, two lines at text scale 2 on the
+  // narrowest page
+  function test_rows_reflow_only_when_short_of_room() {
+    var pairs = [[auditC, "AuditView", "rows"], [spendC, "SpendView", "ok"]];
+    for (var i = 0; i < pairs.length; i++) {
+      var props = sceneProps(pairs[i][1], pairs[i][2]);
+      svc.textScale = 1;
+      props.width = 560;
+      var view = createTemporaryObject(pairs[i][0], page.contentItem, props);
+      verify(!view.stacked, pairs[i][1] + " stacks at text scale 1");
+      svc.textScale = 2;
+      view.width = tc.pageWidth;
+      verify(view.stacked, pairs[i][1] + " holds one line at text scale 2 on " + tc.pageWidth);
+    }
+  }
 
   function test_spend_follows_text_scale() { check(spendC, "SpendView", "ok"); }
   function test_audit_follows_text_scale() { check(auditC, "AuditView", "rows"); }

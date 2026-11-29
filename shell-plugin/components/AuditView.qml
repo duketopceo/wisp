@@ -26,18 +26,14 @@ Column {
   // cannot hold its widest entry, a row reflows to two lines: time,
   // decision and duration, then app and tool under the decision.
   readonly property int gap: M.scale.space.lg
-  function widest(texts, floor) {
-    var w = floor
-    for (var i = 0; i < texts.length; i++) w = Math.max(w, Math.ceil(fm.advanceWidth(texts[i])))
-    return w
-  }
   function decisionText(d) { return root.service.ui("ui.manage.audit." + d) }
   function msText(ms) { return ms + " ms" }
-  readonly property int timeWidth: widest(rows.map(function (r) { return r.time }), 64)
-  readonly property int decisionWidth: widest(rows.map(function (r) { return decisionText(r.decision) }), 84)
-  readonly property int toolWidth: widest(rows.map(function (r) { return r.tool }), 90)
-  readonly property int msWidth: widest(rows.map(function (r) { return msText(r.ms) }), 60)
-  readonly property int appNeed: widest(rows.map(function (r) { return r.app !== "" ? r.app : "-" }), 48)
+  function appText(app) { return app !== "" ? app : "-" }
+  readonly property int timeWidth: M.widest(fm, rows.map(function (r) { return r.time }), 64)
+  readonly property int decisionWidth: M.widest(fm, rows.map(function (r) { return decisionText(r.decision) }), 84)
+  readonly property int toolWidth: M.widest(fm, rows.map(function (r) { return r.tool }), 90)
+  readonly property int msWidth: M.widest(fm, rows.map(function (r) { return msText(r.ms) }), 60)
+  readonly property int appNeed: M.widest(fm, rows.map(function (r) { return appText(r.app) }), 48)
   readonly property real fixedWidth: timeWidth + decisionWidth + toolWidth + msWidth + 4 * gap
   readonly property bool stacked: width - fixedWidth < appNeed
   readonly property real appWidth: stacked
@@ -107,7 +103,7 @@ Column {
           objectName: "app"
           visible: !root.stacked
           width: root.appWidth
-          text: modelData.app !== "" ? modelData.app : "-"
+          text: root.appText(modelData.app)
         }
         Cell { visible: !root.stacked; width: root.toolWidth; text: modelData.tool }
         Cell {
@@ -122,7 +118,7 @@ Column {
         visible: root.stacked
         x: root.timeWidth + root.gap
         spacing: root.gap
-        Cell { objectName: "app"; width: root.appWidth; text: modelData.app !== "" ? modelData.app : "-" }
+        Cell { objectName: "app"; width: root.appWidth; text: root.appText(modelData.app) }
         Cell { width: root.toolWidth; text: modelData.tool }
       }
       Item { width: 1; height: M.scale.space.sm }

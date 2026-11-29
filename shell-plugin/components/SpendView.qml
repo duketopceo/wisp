@@ -28,16 +28,11 @@ Column {
   // cannot hold its widest name, a row reflows to two lines: the model,
   // then calls, tokens and cost.
   readonly property int gap: M.scale.space.md
-  function widest(texts, floor) {
-    var w = floor
-    for (var i = 0; i < texts.length; i++) w = Math.max(w, Math.ceil(fm.advanceWidth(texts[i])))
-    return w
-  }
   function callsText(n) { return n + " " + root.service.ui("ui.manage.spend.calls") }
-  readonly property int callsWidth: widest(rows.map(function (r) { return callsText(r.calls) }), 96)
-  readonly property int tokensWidth: widest(rows.map(function (r) { return r.tokens }), 96)
-  readonly property int usdWidth: widest(rows.map(function (r) { return r.usd }), 96)
-  readonly property int modelNeed: widest(rows.map(function (r) { return r.model }), 0)
+  readonly property int callsWidth: M.widest(fm, rows.map(function (r) { return callsText(r.calls) }), 96)
+  readonly property int tokensWidth: M.widest(fm, rows.map(function (r) { return r.tokens }), 96)
+  readonly property int usdWidth: M.widest(fm, rows.map(function (r) { return r.usd }), 96)
+  readonly property int modelNeed: M.widest(fm, rows.map(function (r) { return r.model }), 0)
   readonly property real fixedWidth: callsWidth + tokensWidth + usdWidth + 3 * gap
   readonly property bool stacked: width - fixedWidth < modelNeed
 
