@@ -153,6 +153,24 @@ class ReleasePackagingTest(unittest.TestCase):
         self.assertEqual(reverse.returncode, 0, reverse.stderr)
         self.assertEqual(reverse_output.read_bytes(), expected)
 
+    def test_checksums_accept_the_macos_dmg(self):
+        assets = []
+        for name in ("wisp-linux-x86_64.tar.gz", "Wisp-v1.2.3-rc.4.dmg"):
+            path = self.work / name
+            path.write_bytes(f"fixture for {name}\n".encode())
+            assets.append(path)
+        result, output = self.checksums(assets)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = output.read_text().splitlines()
+        self.assertTrue(any(row.endswith("Wisp-v1.2.3-rc.4.dmg") for row in rows))
+
+    def test_checksums_reject_a_mislabelled_dmg(self):
+        asset = self.work / "wisp-macos.dmg"
+        asset.write_text("inert fixture")
+        result, output = self.checksums([asset])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unexpected release asset name", result.stderr)
+
     def test_checksums_reject_unknown_attestation_bundle_names(self):
         for name in (
             "wisp-linux-ppc64.tar.gz.sigstore.json",

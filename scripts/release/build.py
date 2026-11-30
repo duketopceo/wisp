@@ -119,6 +119,7 @@ def checksums(args):
     rows = []
     for path in sorted(paths, key=lambda p: p.name):
         if not re.fullmatch(r"wisp-[A-Za-z0-9._-]+\.tar\.gz", path.name) \
+                and not re.fullmatch(r"Wisp-[A-Za-z0-9._-]+\.dmg", path.name) \
                 and path.name not in {
                     "wisp-linux-x86_64.tar.gz.sigstore.json",
                     "wisp-linux-aarch64.tar.gz.sigstore.json",
