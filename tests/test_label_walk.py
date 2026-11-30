@@ -16,7 +16,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from wisp import learn, trajectories  # noqa: E402
+from wisp import learn, session, trajectories  # noqa: E402
 from cli_env import CliEnv  # noqa: E402
 
 SINCE = "2026-11-03"
@@ -85,12 +85,11 @@ class TestSteps(unittest.TestCase):
         self.addCleanup(td.cleanup)
         self.file = pathlib.Path(td.name) / "trajectories.jsonl"
 
-    def steps(self, rows, turn, transcript, ts):
+    def steps(self, rows, turn):
         write(self.file, rows)
-        return trajectories.steps_for(turn, transcript, ts, path=self.file)
+        return trajectories.steps_for(turn, path=self.file)
 
-    def test_pack_join_beats_a_nearer_same_task_row(self):
-        ts = "2026-11-04T10:00:00+00:00"
+    def test_pack_join_picks_the_turns_own_record(self):
         rows = [
             {"ts": "2026-11-04T09:59:58+00:00", "task": "open kdenlive",
              "pack": "t-b", "steps": [{"tool": "launch", "arg": "kdenlive",
@@ -99,35 +98,24 @@ class TestSteps(unittest.TestCase):
              "pack": "t-other", "steps": [{"tool": "key", "arg": "super",
                                            "result": "OK"}]},
         ]
-        got = self.steps(rows, "t-b", "open kdenlive", ts)
-        self.assertEqual([s["tool"] for s in got], ["launch"])
+        self.assertEqual([s["tool"] for s in self.steps(rows, "t-b")],
+                         ["launch"])
 
-    def test_task_and_time_fallback_without_pack(self):
-        ts = "2026-11-04T10:00:00+00:00"
-        rows = [
-            {"ts": "2026-11-04T09:50:00+00:00", "task": "open kdenlive",
-             "steps": [{"tool": "far", "arg": "", "result": "x"}]},
-            {"ts": "2026-11-04T10:00:30+00:00", "task": "open kdenlive",
-             "steps": [{"tool": "near", "arg": "", "result": "y"}]},
-            {"ts": "2026-11-04T10:00:01+00:00", "task": "something else",
-             "steps": [{"tool": "other", "arg": "", "result": "z"}]},
-        ]
-        got = self.steps(rows, "t-b", "open kdenlive", ts)
-        self.assertEqual([s["tool"] for s in got], ["near"])
+    def test_a_record_without_a_pack_is_never_claimed(self):
+        # same request seconds apart: another turn could own this record
+        rows = [{"ts": "2026-11-04T10:00:01+00:00", "task": "open kdenlive",
+                 "steps": [{"tool": "near", "arg": "", "result": "y"}]}]
+        self.assertEqual(self.steps(rows, "t-b"), [])
+        self.assertEqual(self.steps(rows, ""), [])
 
-    def test_no_match_outside_window_and_verifier_fields_dropped(self):
-        ts = "2026-11-04T10:00:00+00:00"
-        far = [{"ts": "2026-11-04T09:00:00+00:00", "task": "open kdenlive",
-                "steps": [{"tool": "x", "arg": "", "result": ""}]}]
-        self.assertEqual(self.steps(far, "t-b", "open kdenlive", ts), [])
-        judged = [{"ts": ts, "task": "open kdenlive", "pack": "t-b",
+    def test_verifier_fields_dropped(self):
+        judged = [{"ts": "2026-11-04T10:00:00+00:00", "task": "x",
+                   "pack": "t-b",
                    "steps": [{"tool": "click", "arg": "OK", "result": "OK",
                               "verdict": "pass", "verify_source": "judge",
                               "corroborated": True}]}]
-        got = self.steps(judged, "t-b", "open kdenlive", ts)
-        self.assertEqual(got, [{"tool": "click", "arg": "OK",
-                                "result": "OK"}])
-
+        self.assertEqual(self.steps(judged, "t-b"),
+                         [{"tool": "click", "arg": "OK", "result": "OK"}])
 
     def test_verifier_text_in_the_result_is_cut(self):
         ts = "2026-11-04T10:00:00+00:00"
@@ -137,9 +125,37 @@ class TestSteps(unittest.TestCase):
             {"tool": "click", "arg": "Save", "result":
              "CLICKED Save \u2014 verify FAILED: aimed at 'Save', hit 'x'"},
         ]}]
-        got = self.steps(rows, "t-b", "open kdenlive", ts)
+        got = self.steps(rows, "t-b")
         self.assertEqual([s["result"] for s in got],
                          ["CLICKED OK", "CLICKED Save"])
+
+
+class TestReply(unittest.TestCase):
+    TS = "2026-11-04T09:00:00+00:00"
+
+    def row(self, ts, reply, transcript="what time is it",
+            result="ANSWERED"):
+        return {"ts": ts, "transcript": transcript, "result": result,
+                "reply": reply, "route": "answer", "app": ""}
+
+    def test_the_one_matching_row_gives_the_reply(self):
+        rows = [self.row("2026-11-04T08:59:59+00:00", "It is nine."),
+                self.row("2026-11-04T08:50:00+00:00", "It is ten to."),
+                self.row("2026-11-04T09:00:00+00:00", "x", transcript="hi")]
+        self.assertEqual(session.reply_for("what time is it", "ANSWERED",
+                                           self.TS, rows), "It is nine.")
+
+    def test_no_row_or_two_rows_give_none(self):
+        self.assertIsNone(session.reply_for("what time is it", "ANSWERED",
+                                            self.TS, []))
+        two = [self.row("2026-11-04T08:59:59+00:00", "a"),
+               self.row("2026-11-04T09:00:01+00:00", "b")]
+        self.assertIsNone(session.reply_for("what time is it", "ANSWERED",
+                                            self.TS, two))
+        other = [self.row("2026-11-04T08:59:59+00:00", "a",
+                          result="ACTED (1 steps): x")]
+        self.assertIsNone(session.reply_for("what time is it", "ANSWERED",
+                                            self.TS, other))
 
 
 class TestWalkCli(unittest.TestCase):
@@ -163,6 +179,12 @@ class TestWalkCli(unittest.TestCase):
              "steps": [{"tool": "launch", "arg": "kdenlive",
                         "result": "LAUNCHED kdenlive", "verdict": "pass"}]},
         ])
+        write(self.env.data / "session.jsonl", [
+            {"ts": "2026-11-04T08:59:59+00:00",
+             "transcript": "what time is it", "route": "answer",
+             "reply": "It is nine in the morning.", "result": "ANSWERED",
+             "app": ""},
+        ])
 
     def labels(self):
         p = self.env.data / "labels.jsonl"
@@ -176,6 +198,7 @@ class TestWalkCli(unittest.TestCase):
         self.assertIn("open kdenlive", out)
         self.assertIn("launch kdenlive -> LAUNCHED kdenlive", out)
         self.assertIn("no steps recorded", out)
+        self.assertIn("reply:   It is nine in the morning.", out)
         self.assertNotIn("pass", out)
         self.assertIn("needs 48 more labelled turns", out)
         rows = self.labels()[1:]

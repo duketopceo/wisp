@@ -1,9 +1,11 @@
 # Runbook: pass the v1 label gate
 
 The v1 gate is the owner's own judgement of real turns: at least 50
-labelled turns since 2026-11-03, with 60% or more right first time. Only
-labels you write count. Judge, grader and gauntlet verdicts are never
-labels, and nothing in this runbook turns one into a label.
+labelled turns since 2026-11-03, with 60% or more right first time. The
+labels that count are the ones you write, plus the `corrected-by-retry`
+rows Wisp writes when you retry a turn after a miss (see step 4). Judge,
+grader and gauntlet verdicts are never labels, and nothing in this
+runbook turns one into a label.
 
 ## 1. Set the window
 
@@ -17,8 +19,10 @@ since = "2026-11-03"
 ```
 
 `since` limits both the score and the labelling walk to turns on or after
-that date (UTC), so the gate measures the build being shipped. Check the
-starting point with `wispd eval`.
+that date (UTC). It filters by time only: turns from an older build
+recorded after that date still count. To measure one build, set `since`
+to the date that build was installed. Check the starting point with
+`wispd eval`.
 
 ## 2. Record real turns
 
@@ -34,8 +38,10 @@ wispd label walk
 ```
 
 The walk lists unlabelled turns since `since`, newest first. For each it
-shows the time, kind, what you asked, the result and the steps Wisp
-recorded. Type one key and press Enter:
+shows the time, kind, what you asked, the result, the reply Wisp gave
+and the steps it recorded. A turn whose reply or steps cannot be tied to
+it alone says so ("reply not recorded", "no steps recorded") rather than
+showing another turn's. Type one key and press Enter:
 
 | Key | Meaning |
 |---|---|

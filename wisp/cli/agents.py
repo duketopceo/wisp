@@ -279,6 +279,10 @@ def _walk_show(i: int, n: int, t: dict) -> None:
     print(f"\n[{i}/{n}] {t['ref'][:16].replace('T', ' ')} UTC  {t['kind']}")
     print(f"  request: {t['transcript']}")
     print(f"  result:  {t['result'][:200]}")
+    if t["reply"]:
+        print(f"  reply:   {t['reply'][:600]}")
+    elif t["kind"] == "answer":
+        print("  reply not recorded")
     if not t["steps"]:
         print("  no steps recorded")
     for k, s in enumerate(t["steps"], 1):
@@ -309,17 +313,19 @@ def _walk_ask() -> tuple:
          args=_walk_args)
 def label_walk(ctx, a):
     """The owner's labelling pass for the eval gate. Shows each turn's
-    request, result and recorded steps (never a judge or verifier
+    request, result, reply and recorded steps (never a judge or verifier
     verdict) and writes the owner's key through the same path as
     `wispd label set --turn`."""
-    from .. import learn, trajectories
+    from .. import learn, session, trajectories
     from .learning import _write_label
     cfg = config.load_config()
     turns = learn.eval_unlabelled(limit=a.limit, cfg=cfg)
     recs = trajectories.read_with_rotated()
+    said = session.read_all()
     for t in turns:
-        t["steps"] = trajectories.steps_for(t["turn"], t["transcript"],
-                                            t["ref"], recs=recs)
+        t["steps"] = trajectories.steps_for(t["turn"], recs=recs)
+        t["reply"] = session.reply_for(t["transcript"], t["result"],
+                                       t["ref"], said)
     data = {"turns": turns, "labelled": [], "gate": {}}
     if ctx.json:
         data["gate"] = learn.eval_report(cfg)["gate"]

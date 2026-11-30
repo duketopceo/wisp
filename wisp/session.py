@@ -98,3 +98,40 @@ def as_text(turns: list[dict]) -> str:
         if reply:
             parts.append(f"wisp: {reply}")
     return "\n".join(parts)
+
+
+REPLY_JOIN_S = 5   # the session row is written just before the decision
+
+
+def _when(ts):
+    try:
+        t = datetime.fromisoformat(str(ts))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def read_all(path=config.SESSION_FILE) -> list[dict]:
+    """Every session record; unreadable lines are skipped."""
+    from . import learn
+    return [r for r in learn._read_jsonl(path) if isinstance(r, dict)]
+
+
+def reply_for(transcript: str, result: str, ts: str,
+              rows: list[dict]) -> str | None:
+    """The reply a logged turn gave: the one session row with the same
+    transcript and result within REPLY_JOIN_S of the decision `ts`.
+    None when there is no such row or more than one, so a turn never
+    shows another turn's reply."""
+    at = _when(ts)
+    if at is None:
+        return None
+    hits = []
+    for r in rows:
+        if r.get("transcript") != transcript or r.get("result") != result:
+            continue
+        when = _when(r.get("ts", ""))
+        if when is not None and abs((when - at).total_seconds()) \
+                <= REPLY_JOIN_S:
+            hits.append(r)
+    return str(hits[0].get("reply") or "") if len(hits) == 1 else None

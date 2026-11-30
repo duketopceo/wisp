@@ -90,18 +90,9 @@ def _read_all(path=None) -> list:
     return learn._read_jsonl(path or FILE)
 
 
-STEP_JOIN_S = 120   # task-text fallback: max gap to the decision ts
 # the act loop appends the verifier's verdict (or a "verify FAILED" hint)
 # to a step result after this marker; the owner never sees it (KTD10)
 _VERIFY_TAIL = " \u2014 verify"
-
-
-def _when(ts: str):
-    try:
-        t = datetime.fromisoformat(str(ts))
-    except ValueError:
-        return None
-    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
 
 
 def _rotated(path: pathlib.Path) -> pathlib.Path:
@@ -114,29 +105,17 @@ def read_with_rotated(path=None) -> list:
     return _read_all(_rotated(path)) + _read_all(path)
 
 
-def steps_for(turn: str, transcript: str, ts: str, path=None,
-              recs: list | None = None) -> list:
-    """The act steps of one decision, as tool/arg/result only (no
-    verdict or verifier fields). Joins on the capture-pack name, which is
-    the turn id; a record with no pack falls back to the same task text
-    with the nearest ts within STEP_JOIN_S. [] when nothing matches.
-    `recs` lets a caller walking many turns read the files once."""
+def steps_for(turn: str, path=None, recs: list | None = None) -> list:
+    """The act steps of one turn, as tool/arg/result only (no verdict or
+    verifier fields). Joins on the capture-pack name, which is the turn
+    id, and nothing else: a record without a pack is never matched by
+    task text or time, because another turn could claim it. [] when the
+    turn has no record of its own. `recs` lets a caller walking many
+    turns read the files once."""
     if recs is None:
         recs = read_with_rotated(path)
     hit = next((r for r in reversed(recs)
                 if turn and r.get("pack") == turn), None)
-    if hit is None:
-        at, best = _when(ts), None
-        for r in recs:
-            if r.get("pack") or r.get("task") != transcript or at is None:
-                continue
-            when = _when(r.get("ts", ""))
-            if when is None:
-                continue
-            gap = abs((when - at).total_seconds())
-            if gap <= STEP_JOIN_S and (best is None or gap < best[0]):
-                best = (gap, r)
-        hit = best[1] if best else None
     return [{"tool": str(s.get("tool") or ""), "arg": str(s.get("arg") or ""),
              "result": str(s.get("result") or "").split(_VERIFY_TAIL)[0]}
             for s in (hit or {}).get("steps") or [] if isinstance(s, dict)]
