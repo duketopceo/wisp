@@ -19,10 +19,11 @@ by default; an optional `[router] ambiguity_model` can resolve ambiguous turns.
 Local models are optional (see Local models below); a local brain can answer
 text questions without an OpenRouter key.
 
-Status: v0.9.0 is the latest stable release and `v1.0.0-rc.3` the latest prerelease; v1.0 is a verification milestone (a labelled soak,
+Status: v0.9.0 is the latest stable release and `v1.0.0-rc.5` the latest prerelease; v1.0 is a verification milestone (a labelled soak,
 a fresh-box install and the learning loop; see `ROADMAP.md`). Linux
 (Omarchy/Hyprland) is the full-app target. The [macOS](docs/MACOS.md) and
-[Windows](docs/WINDOWS.md) adapters are experimental, not complete desktop ports.
+[Windows](docs/WINDOWS.md) adapters are experimental, not complete desktop ports;
+macOS ships an Apple Silicon `.dmg` from the release workflow.
 
 <!-- hero:start -->
 <picture>
@@ -86,6 +87,13 @@ python3 wispd install          # files, shell plugin, unit, desktop entry, bind
 systemctl --user enable --now wispd
 wispd onboard                  # guided first run, every step skippable
 ```
+
+On Apple Silicon, download `Wisp-<tag>.dmg` from the
+[releases page](https://github.com/duketopceo/wisp/releases), open it, and
+drag Wisp to Applications. The DMG is unsigned unless the release carries a
+Developer ID identity, so Gatekeeper asks once (right-click, Open). macOS
+support is experimental: `wispd doctor` will tell you which Linux-only
+pieces are missing before you rely on it.
 
 - `wispd install --units` installs only the systemd units for the daemon
   and, if `[local] enabled` is on, the optional local model services (oomd-safe, see `docs/LINUX.md`). Add
