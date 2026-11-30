@@ -5,6 +5,7 @@ date: 2026-11-29
 artifact_contract: ce-unified-plan/v1
 product_contract_source: ce-plan-bootstrap
 execution: code
+status: "completed (U1-U3 merged in #444; U3 needed no product QML change)"
 ---
 
 # One-Surface Guard Hardening - Plan
