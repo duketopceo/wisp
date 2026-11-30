@@ -13,13 +13,21 @@ README = ROOT / "README.md"
 MEDIA = ROOT / "assets" / "readme"
 BUDGET = 250 * 1024
 IMG = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")
+# `<picture>` heroes are HTML, not markdown images: src/srcset carry the
+# light/dark pair, and GitHub's #gh-…-mode-only fragment is not part of the
+# file name.
+PIC = re.compile(r'(?:src|srcset)="(assets/readme/[^"\s]+)"')
+MODE_FRAGMENT = re.compile(r"#gh-(?:dark|light)-mode-only$")
 LINK = re.compile(r"\]\((assets/readme/[^)\s]+\.mp4)\)")
 VIDEO_BUDGET = 5 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 def linked():
-    return [m.group(1) for m in IMG.finditer(README.read_text("utf-8"))]
+    text = README.read_text("utf-8")
+    markdown = [m.group(1) for m in IMG.finditer(text)]
+    pictures = [MODE_FRAGMENT.sub("", m.group(1)) for m in PIC.finditer(text)]
+    return markdown + pictures
 
 
 def videos():
@@ -41,11 +49,26 @@ class ReadmeMedia(unittest.TestCase):
 
     def test_pngs_are_valid_and_not_tiny(self):
         for rel in linked():
+            if not rel.endswith(".png"):
+                continue
             head = (ROOT / rel).read_bytes()[:24]
             self.assertEqual(head[:8], PNG_MAGIC, f"{rel} is not a PNG")
             w, h = struct.unpack(">II", head[16:24])
             self.assertGreaterEqual(w, 300, rel)
             self.assertGreaterEqual(h, 200, rel)
+
+    def test_svg_heroes_are_valid_vectors(self):
+        # A dark/light `<picture>` pair may ship as SVG: it must parse and
+        # declare a viewBox wide enough to fill the README column.
+        import xml.etree.ElementTree as ET
+        for rel in linked():
+            if not rel.endswith(".svg"):
+                continue
+            root = ET.parse(ROOT / rel).getroot()
+            box = root.get("viewBox") or ""
+            self.assertTrue(box, f"{rel}: no viewBox")
+            width = float(box.split()[2])
+            self.assertGreaterEqual(width, 1000, rel)
 
     def test_hero_video_is_local_and_in_budget(self):
         for rel in videos():

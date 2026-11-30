@@ -5,6 +5,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "lint:lessons": "python3 scripts/check-workflow-envexprs.py && python3 scripts/check-script-failures.py",
     "build:site": "python3 scripts/site/build_workers.py",
     "preview:site": "npm run build:site && wrangler dev",
     "deploy:site": "npm run build:site && wrangler deploy"

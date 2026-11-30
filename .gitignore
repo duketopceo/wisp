@@ -16,3 +16,6 @@ rs/wispd/target/
 __pycache__/
 uv.lock
 !tests/fixtures/**/*.wav
+
+# macOS release artifacts
+*.dmg
