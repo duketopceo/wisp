@@ -29,6 +29,21 @@ jobs:
           WISP_CI_REQUIRE_TOOLS: node
         run: python -m unittest discover -s tests -v
 
+  lint-lessons:
+    # Agent-made error regression checks (scripts/check-*), run by npm.
+    # (The job id cannot contain a colon: GitHub requires
+    # [A-Za-z_][A-Za-z0-9_-]* for job ids.)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install PyYAML for the workflow check
+        run: python -m pip install --quiet pyyaml
+      - run: npm run lint:lessons
+
   extension:
     # The Chrome extension: types, unit tests, the built manifest against
     # its committed snapshot, then a headless Chromium (with the real native

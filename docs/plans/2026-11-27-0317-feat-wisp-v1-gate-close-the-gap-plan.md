@@ -98,6 +98,8 @@ The ROADMAP names "the I can't refusals" as the main gap against comparable assi
 #### Deferred to Follow-Up Work
 
 - U2 and U3 below, each its own later run and PR.
+- From U2 (KTD13): cutting the model image (lower JPEG quality, smaller long edge, capture only the focused output). Revisit with an owner-run grounding comparison, since proof needs live model calls.
+- From U2: waiting longer for an in-flight press-time capture instead of starting a second inline capture after `_SPEC_WAIT_S`. Revisit if the after-numbers still show trigger spans over 1 s.
 
 ---
 
@@ -128,7 +130,14 @@ The ROADMAP names "the I can't refusals" as the main gap against comparable assi
   - When any declined or timed-out card covered a `hard_stop` match, `gate_ctx` sets `hard_declined`; every later `click`, `fill`, `type_text` and `key` in that run is promoted to T2, so a reroute (a coordinate click, typing then `enter`) still asks.
 - KTD7. **A live question the answer lane cannot look up goes to the act loop.** `stage_route.fast_route` returns no fast path when `livequery.needs_web(text)` is true and `livequery.web_request` on the fast-role config returns none (provider not OpenRouter in `auto`, or `[web] search = "false"`), so the turn reaches the act loop, which opens a search page and reads it.
 - KTD8. **Prompts say the policy out loud.** The act `SYSTEM` prompt drops "If a tool is refused or skipped, do not retry it" and gains: do the R1 actions without asking; never offer or ask the user to say a confirmation phrase; never answer "I can't" while a tool could try; missing skill or unknown app means general tools (examples: a search URL via `launch`, the app launcher by keyboard, `search_files`, safe shell reads); the R5 list as hard stops whose "no" is final; `ask_user` only for real ambiguity or hard stops. The answer `PERSONA` drops "after they confirm" and "never claim abilities you were not given", keeps "never claim to have done what you did not do" and adds "never state file, log or terminal contents you were not given", and forbids refusing and offering. The `[skills]` context block gains one line: skills are shortcuts, and when none fits, general tools do the job.
-- KTD9. **U2 measures first, from spans Wisp already records.** `trace.jsonl` carries `shot_normalize`, `shot_compress`, `llm_call` (with `img_kb`) and `tool_result`; `tests/harness/latency.py` and `wisp/budgets.json` give the budget frame. A local read of November turns already shows `shot_normalize` at a median of 400 ms (p90 1051 ms) and a median of 542 KB of image per act model call, while the screenshot tool span itself is a median of 2 ms; the ~6 s therefore sits in normalization, upload and image tokens, not in `grim`.
+- KTD9. **U2 measures first, from spans Wisp already records.** `trace.jsonl` carries `shot_normalize`, `shot_compress`, `llm_call` (with `img_kb`) and `tool_result`; `tests/harness/latency.py` and `wisp/budgets.json` give the budget frame. A first local read of November turns (test-written rows included) suggested the ~6 s sat in normalization, upload and image tokens, not in `grim`. The U2 measurement below, with test rows filtered out, supersedes those figures: the trigger-span tail is the untraced blank-frame check. Normalize, upload and image tokens are measured and recorded but not cut in U2 (KTD13).
+  - *Measured at U2 planning (2026-11-29, owner trace since 2026-11-03, real rows only: `shot_normalize` with `in_kb >= 200`, spans from turns with an `stt` span):* the trigger `screenshot` span is p50 9 ms but p90 2501 ms (max 5243), and 17 of 44 voice turns waited over 1 s for it; real `shot_normalize` is p50 488 ms, p90 1512 ms; act `llm_call` carries p50 593 KB of image.
+  - The untraced cost is the blank-frame check. `stage_capture._vetted_b64` runs `blank.vet`, whose `magick ... histogram:info:-` pass takes 2.5 s on a 3440x1440 frame and ~1 s on 1728x1080 (local benchmark on the owner's shots). It runs on every trigger capture, including the press-time speculative one; when that capture is not ready within `_SPEC_WAIT_S` (1 s), the turn starts a second, inline capture. This explains the trigger span's tail.
+  - `blank.vet` reads the frame after `_normalize_shot` has drawn the coordinate grid, so a black frame plus grid reads as content (`blank_reason` returns `''`, verified locally). B28's blank detection therefore never fires on a gridded frame.
+  - Rows the test suite writes leak into the owner's `trace.jsonl` (turn `sys`, synthetic 10336x2880 frames of 91 KB); the research note filters them out and says how.
+- KTD11. **The blank check reads luma counted during the normalize pass, before the grid is drawn.** `_normalize_shot` gains an opt-in to write a raw 8-bit gray copy of the resized frame before the grid draw, in the same `magick` process. Python counts it into the same `{level: count}` histogram `blank.verdict` already takes and caches the result by the PNG's path and its `st_mtime_ns` after the write. `blank.levels` uses that cache when the PNG is unchanged, and otherwise falls back to the existing backends. A redact rewrite changes the mtime, so a redacted frame takes the fallback. Only `stage_capture.capture_screen_meta` opts in; the act-loop `screenshot` tool never runs `blank.vet` and stays as it is. The model's image is unchanged by this decision. Rationale: this drops a second full decode (2.5 s to roughly 0.1-0.2 s at 3440x1440) and judges the frame the compositor gave, not the overlay. A side effect: B28 now actually fires on a truly blank frame (window retry, then the window's text or "I can't see that window"). That is B28's intended behavior, and the PR names it as a user-visible change.
+- KTD12. **The grid labels name a font explicitly.** With ImageMagick 7.1.2-36 (installed on the owner's machine 2026-11-20), `-draw "text ..."` with no `-font` fails with `unable to read font (null)` in some environments. The whole normalize command then exits non-zero: no resize, no grid, no model JPEG. Reproduced on the owner's machine in the owner's own shell (2026-11-29); passing `-font` fixes it. The font is a fallback only: when a normalize command exits non-zero, `_normalize_shot` resolves one font file (`fc-match -f '%{file}' sans`, once per process), retries that frame once with `-font <file>`, and keeps using it for the rest of the process. Where the default font works today, the argv and the model image stay byte-identical. Rationale: a normalize pass that silently fails sends a raw HiDPI canvas whose pixels are not logical coordinates. The owner's daemon rows after 2026-11-20 still show successful normalizes, so the daemon path is an owner gate.
+- KTD13. **The model's image is not changed in U2.** A lower JPEG quality, a smaller long edge, or a focused-output-only capture all change what the model sees. Proving that click accuracy holds would need live grounding runs, which this plan's stop conditions rule out. The `screenshot` span becomes budget row P11, the blank check gets its own `shot_vet` trace span so this cost is never invisible again, and image-size cuts are deferred.
 - KTD10. **U3 labels from the turn, not from a separate tool.** A one-command labeller (`wispd label walk`) walks unlabelled real turns since `[eval] since`, shows request, result and steps, and takes a single key per turn; labels go through `_write_label` (the daemon's label command, else `learn.label_last` by turn id), the path behind `wispd label set --turn` and `wispd dev review`, so the eval window and `labels.jsonl` format stay as they are. Judge output is neither shown in the walk nor written as a label. Cut-short turns are left out of the walk because their label never counts toward the gate.
 
 ### High-Level Technical Design
@@ -243,25 +252,36 @@ U1 first (this PR). U2 and U3 are independent of each other and of U1's code; U3
 
 ### U2. Cut screenshot time
 
-- **Goal:** screen capture, normalization and image upload take a measurably smaller share of an act turn, with no loss of click accuracy.
-- **Requirements:** R8; KTD9.
-- **Dependencies:** none (later run).
+- **Goal:** the trigger screenshot stops dominating turn start: the blank-frame check no longer decodes the frame a second time, the check judges the frame without the grid, and the cost stays visible and budgeted. R8's reduction in U2 is the trigger capture; the research note shows it as the local blank-check cost before and after, and live trigger-span p90 and the count of voice turns over 1 s are owner-gate numbers. The model's image does not change where normalize works today (only a normalize that used to fail now succeeds, KTD12), so click accuracy cannot drop.
+- **Requirements:** R8; KTD9, KTD11, KTD12, KTD13.
+- **Dependencies:** none.
+- **Execution note:** characterization first. Pin today's `blank.verdict` results for black, white, single-colour and real frames before moving the histogram source, so the new source is proven equivalent on ungridded frames.
 - **Files:**
-  - `wisp/tools/system.py` (`screenshot`, `model_image`, `_model_jpeg`)
-  - `wisp/act.py` (`_attach_image`, the #389 verify shot)
-  - `wisp/stage_capture.py`
-  - `wisp/budgets.json`, `tests/test_latency_budgets.py`, `tests/harness/latency.py`
-  - `docs/research/` (a dated measurement note)
+  - `wisp/tools/system.py` (`_normalize_shot`: the opt-in gray copy before the grid draw, the luma cache, the explicit font)
+  - `wisp/blank.py` (`levels` reads the normalize cache first; the `shot_vet` span is emitted around the check)
+  - `wisp/stage_capture.py` (`capture_screen_meta` opts in)
+  - `wisp/budgets.json` (row P11, span `screenshot`), `tests/harness/latency.py` (P11 sample), `tests/test_latency_budgets.py`
+  - `tests/test_shot_pipeline.py`, `tests/test_capture_blank.py`
+  - `docs/research/2026-11-29-screenshot-time.md` (new: before and after numbers, the trace query, the benchmark commands)
 - **Approach:**
-  1. Measure: from `trace.jsonl`, per act turn, sum `shot_normalize`, `shot_compress`, the screenshot `tool_result`, the trigger capture in `stage_capture`, and `llm_call` latency against `img_kb`; record medians and p90 for the owner's real turns since 2026-11-03 in a research note.
-  2. Rank cuts by measured share. Candidates the current numbers point at: normalize once per frame and cache by path; send a smaller JPEG (lower long edge or quality) when the provider downscales anyway; let the #389 verify shot reuse an auto re-observe taken after the same step instead of capturing twice; capture only the focused output on multi-monitor setups.
-  3. Land the cuts the numbers justify, each behind the existing grounding and replay tests, and add a budget row so a regression fails CI.
-- **Patterns to follow:** `wisp/budgets.json` rows and `tests/test_latency_budgets.py`; `docs/solutions/logic-errors/act-loop-done-claims-judged-from-a-stale-screenshot.md` for why the verify shot exists.
+  1. Write the research note's "before" section from the KTD9 numbers, including how real rows are told apart from test rows.
+  2. In `_normalize_shot`, when asked, write the pre-grid gray copy inside the same `magick` call. Give the gray copy a unique name per call (the press-time and inline captures can both write `screen.png` at once). After a successful run, stat the PNG, count the gray file, stat again, and cache `{path: (mtime_ns, size, hist)}` only when both stats match. One entry is enough. Delete the gray file either way. On a non-zero exit, retry once with `-font` (KTD12).
+  3. In `blank`, `levels(path)` returns the cached histogram when the path and mtime match, otherwise runs the existing backends. `vet` emits `shot_vet` with its ms and whether the cache served it.
+  4. `capture_screen_meta` passes the opt-in. The window-capture retry goes through the same function and gets the same benefit.
+  5. Add P11 (trigger capture, span `screenshot`) to `budgets.json` with `budget_p50_ms` 1000 (the `_SPEC_WAIT_S` threshold, so live p90 must stay under 1.9 s) and a note that the unit test guards the code path while the live tail is tracked in the research note. Map P11 in `latency.samples` and add it to the `plan` dict in `test_no_budget_is_looser_than_the_plan`.
+  6. Re-run the benchmark on the same owner shots and the same trace query, and write the "after" section. Live after-numbers from real turns are an owner gate.
+- **Patterns to follow:** the `.model.jpg` sidecar and its freshness check in `wisp/tools/system.py` (`_fresh_model_jpeg`) for "written by normalize, used once, ignored when stale"; `measure_slow_local_route` in `tests/test_latency_budgets.py` for driving one real span with a slowed seam; `docs/solutions/logic-errors/act-loop-done-claims-judged-from-a-stale-screenshot.md` for why the verify shot stays.
 - **Test scenarios:**
-  - The normalize step runs once for a frame used by both the re-observe and the verify check.
-  - A downscaled model image keeps the printed pixel space consistent with click coordinates (the existing `_img_dims` caption).
-  - The latency budget test fails when the screenshot path exceeds the new budget in the replay harness.
-- **Verification:** the research note shows before and after medians from the same span names; grounding and replay suites pass.
+  - Equivalence: for each of a black, a white, a single-colour and a real-content frame (no grid), the cached histogram from the normalize pass gives the same `blank.verdict` as `blank.levels` on the PNG.
+  - The bug KTD9 found: a black frame run through `_normalize_shot` with the grid drawn is judged `black` by `blank.vet`, and a real-content frame is judged content.
+  - With a fresh cache entry, `blank.vet` starts no `magick` subprocess (mock `subprocess.run` and `_cancel.run`).
+  - A PNG rewritten after normalize (redact path: mtime changes) ignores the cache and uses the existing backends.
+  - A second normalize of the same path landing between the first one's `magick` exit and its cache write leaves no cache entry that `blank.levels` would serve for the wrong frame; two concurrent normalizes never delete each other's gray file.
+  - Without the opt-in (the act-loop `screenshot` tool), `_normalize_shot` writes no gray file and its argv is unchanged.
+  - A normalize whose first `magick` call exits non-zero is retried once with `-font <file>` (from `fc-match`) and later calls in the process use it from the start; a normalize that succeeds first time has no `-font` in its argv; with `fc-match` missing or empty, no retry runs and today's `None` return stands.
+  - `blank.vet` emits a `shot_vet` trace event with `ms` and a cache-hit flag.
+  - Budget: a trigger capture driven through `Spans.timed("screenshot")` with fast fakes passes P11; the same capture with the capture seam slowed past the budget trips P11 by name.
+- **Verification:** the unit suite as CI runs it; the research note shows before and after numbers from the same benchmark and span names; for an input whose normalize succeeds today, the model JPEG bytes are unchanged (KTD13); live trigger-span numbers on the owner's desktop are an owner gate in the PR.
 
 ### U3. Make the label gate easy to pass
 
@@ -310,7 +330,7 @@ U1 first (this PR). U2 and U3 are independent of each other and of U1's code; U3
 ## Definition of Done
 
 - U1: every requirement R1-R7 has a passing fixture or unit test; the hard-stop fixtures all show a card, a handoff, or a refused or skipped step, with no retry nudge; the suite passes as CI runs it; the PR body lists the owner gates.
-- U2: a research note records before and after numbers; a budget row guards the result.
+- U2: a research note records before and after numbers; the "cache hit starts no magick subprocess" test guards against the double decode, and budget row P11 puts the trigger span in `wispd eval`; the blank check judges the frame without the grid; the model image is unchanged wherever normalize succeeds today.
 - U3: the labeller and runbook exist and are tested; no code path writes a judge verdict as a label.
 - Every unit: no abandoned-attempt code left in the diff.
 
@@ -322,3 +342,5 @@ U1 first (this PR). U2 and U3 are independent of each other and of U1's code; U3
 - `scripts/gauntlet/rsh` (allowlist shape for KTD1).
 - #389 write-up: `docs/solutions/logic-errors/act-loop-done-claims-judged-from-a-stale-screenshot.md`.
 - #392 (live web lookup in the answer lane): `wisp/livequery.py`.
+- U2 measurements: the owner's `trace.jsonl` since 2026-11-03 and a local `magick` benchmark on the owner's `shots/` frames (2026-11-29); recorded in `docs/research/2026-11-29-screenshot-time.md`.
+- Product Contract preservation (U2 planning run, 2026-11-29): Product Contract unchanged.
