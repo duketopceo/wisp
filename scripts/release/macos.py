@@ -14,7 +14,6 @@ An unsigned DMG is a real artifact; it is never described as notarized.
 """
 import argparse
 import json
-import os
 import plistlib
 import re
 import shutil
@@ -90,10 +89,14 @@ def build(dist_dir: Path) -> Path:
         raise ValueError(f"wispd entry missing at {entry}")
     # The daemon reads package data at runtime (budgets.json, skills_seed,
     # prompts), so it ships as bundle data next to the interpreter.
-    data = [f"{root / 'wisp' / name}:wisp" for name in sorted(os.listdir(root / "wisp"))
-            if (root / "wisp" / name).is_file()
-            and (root / "wisp" / name).suffix != ".py"]
-    data.append(f"{root / 'wisp' / 'skills_seed'}:wisp/skills_seed")
+    package = root / "wisp"
+    if not package.is_dir():
+        raise ValueError(f"wisp package missing at {package}")
+    data = [f"{item}:wisp" for item in sorted(package.iterdir())
+            if item.is_file() and item.suffix != ".py"]
+    seeds = package / "skills_seed"
+    if seeds.is_dir():
+        data.append(f"{seeds}:wisp/skills_seed")
     cmd = [sys.executable, "-m", "PyInstaller", "--target-arch",
            EXPECTED_ARCH, "-y", "--distpath", str(dist_dir),
            "--name", EXECUTABLE]
@@ -141,7 +144,6 @@ def app_bundle(built: Path, out: Path, icns: Path | None = None,
         shutil.copy2(exe, macos / EXECUTABLE)
     else:
         shutil.copy2(exe, macos / EXECUTABLE)
-    (macos / EXECUTABLE).chmod(0o755)
     (macos / EXECUTABLE).chmod(0o755)
 
     if icns is not None and Path(icns).is_file():
