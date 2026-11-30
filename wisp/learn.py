@@ -268,19 +268,31 @@ def eval_misses(decisions_file=None, labels_file=None,
 
 
 def eval_unlabelled(decisions_file=None, labels_file=None,
-                    limit: int = 20) -> list:
-    """Recent turns with no label yet, newest first: what to label
-    next to reach the gate's turn count. Turns the eval ignores (an
-    empty result) are skipped."""
+                    limit: int = 20, cfg: dict | None = None) -> list:
+    """Unlabelled real turns, newest first: what to label next to reach
+    the gate's turn count. With `cfg`, only turns at or after `[eval]
+    since` (the gate window). Skipped, because a label on them would not
+    move the gate: turns with no result, cut-short turns (their label is
+    `cut-short`, never counted), turns with an empty transcript, and rows
+    with no `turn` id (every pipeline turn logs one; fixture and harness
+    writers do not)."""
     labelled = set(_latest_labels(labels_file))
+    since = _eval_since(cfg)
     rows = []
     for d in reversed(_read_jsonl(decisions_file or config.DECISIONS)):
-        ref = d.get("ts")
-        if not ref or ref in labelled or not d.get("result"):
+        ref, result = d.get("ts"), d.get("result")
+        transcript = str(d.get("transcript") or "").strip()
+        if not isinstance(ref, str) or not ref or ref in labelled:
             continue
-        rows.append({"ref": ref, "kind": turn_kind(d["result"]),
-                     "transcript": (d.get("transcript") or "")[:60],
-                     "result": str(d["result"])[:60]})
+        if since and ref < since:
+            continue
+        if not result or str(result).startswith(_CUT_SHORT):
+            continue
+        if not transcript or not d.get("turn"):
+            continue
+        rows.append({"ref": ref, "turn": str(d["turn"]),
+                     "kind": turn_kind(result), "transcript": transcript,
+                     "result": str(result)})
         if len(rows) >= max(1, int(limit)):
             break
     return rows
@@ -444,7 +456,7 @@ def unlabelled_text(rows: list) -> str:
     lines = ["unlabelled turns (newest first):"]
     for r in rows:
         lines.append(f"  {r['ref'][11:19]} {r['kind']:<7} "
-                     f"{r['transcript']!r:<40} {r['result']}")
+                     f"{r['transcript'][:60]!r:<40} {r['result'][:60]}")
     return "\n".join(lines)
 
 
@@ -470,19 +482,24 @@ def eval_text(rep: dict) -> str:
     if rep.get("langs"):
         lines.append("by language (first time correct):")
         lines += [row(k, r) for k, r in rep["langs"].items()]
+    lines.append(gate_text(rep))
+    return "\n".join(lines)
+
+
+def gate_text(rep: dict) -> str:
+    """The gate line of an `eval_report`: state, bar and labels still
+    needed."""
     g = rep["gate"]
     if g["status"] == "invalid":
-        lines.append(f"gate invalid: [eval] gate_rate {g['value']!r} is not "
-                     "a number in 0..1 or a percentage like '60%'")
-    elif g["status"] == "unset":
-        lines.append("gate not set — set [eval] gate_rate to enable")
-    else:
-        msg = (f"gate {g['status']}: needs {100 * g['rate']:.0f}% over "
-               f"{g['min_turns']}+ turns")
-        if g["needs"]:
-            msg += f" — needs {g['needs']} more labelled turns"
-        lines.append(msg)
-    return "\n".join(lines)
+        return (f"gate invalid: [eval] gate_rate {g['value']!r} is not "
+                "a number in 0..1 or a percentage like '60%'")
+    if g["status"] == "unset":
+        return "gate not set — set [eval] gate_rate to enable"
+    msg = (f"gate {g['status']}: needs {100 * g['rate']:.0f}% over "
+           f"{g['min_turns']}+ turns")
+    if g["needs"]:
+        msg += f" — needs {g['needs']} more labelled turns"
+    return msg
 
 
 _CUES = ("no", "nope", "wrong", "that's wrong", "didn't work",

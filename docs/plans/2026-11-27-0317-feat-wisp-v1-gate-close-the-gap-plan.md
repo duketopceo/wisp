@@ -138,7 +138,7 @@ The ROADMAP names "the I can't refusals" as the main gap against comparable assi
 - KTD11. **The blank check reads luma counted during the normalize pass, before the grid is drawn.** `_normalize_shot` gains an opt-in to write a raw 8-bit gray copy of the resized frame before the grid draw, in the same `magick` process. Python counts it into the same `{level: count}` histogram `blank.verdict` already takes and caches the result by the PNG's path and its `st_mtime_ns` after the write. `blank.levels` uses that cache when the PNG is unchanged, and otherwise falls back to the existing backends. A redact rewrite changes the mtime, so a redacted frame takes the fallback. Only `stage_capture.capture_screen_meta` opts in; the act-loop `screenshot` tool never runs `blank.vet` and stays as it is. The model's image is unchanged by this decision. Rationale: this drops a second full decode (2.5 s to roughly 0.1-0.2 s at 3440x1440) and judges the frame the compositor gave, not the overlay. A side effect: B28 now actually fires on a truly blank frame (window retry, then the window's text or "I can't see that window"). That is B28's intended behavior, and the PR names it as a user-visible change.
 - KTD12. **The grid labels name a font explicitly.** With ImageMagick 7.1.2-36 (installed on the owner's machine 2026-11-20), `-draw "text ..."` with no `-font` fails with `unable to read font (null)` in some environments. The whole normalize command then exits non-zero: no resize, no grid, no model JPEG. Reproduced on the owner's machine in the owner's own shell (2026-11-29); passing `-font` fixes it. The font is a fallback only: when a normalize command exits non-zero, `_normalize_shot` resolves one font file (`fc-match -f '%{file}' sans`, once per process), retries that frame once with `-font <file>`, and keeps using it for the rest of the process. Where the default font works today, the argv and the model image stay byte-identical. Rationale: a normalize pass that silently fails sends a raw HiDPI canvas whose pixels are not logical coordinates. The owner's daemon rows after 2026-11-20 still show successful normalizes, so the daemon path is an owner gate.
 - KTD13. **The model's image is not changed in U2.** A lower JPEG quality, a smaller long edge, or a focused-output-only capture all change what the model sees. Proving that click accuracy holds would need live grounding runs, which this plan's stop conditions rule out. The `screenshot` span becomes budget row P11, the blank check gets its own `shot_vet` trace span so this cost is never invisible again, and image-size cuts are deferred.
-- KTD10. **U3 labels from the turn, not from a separate tool.** A one-command labeller walks unlabelled real turns since `[eval] since`, shows request, result and steps, and takes a single key per turn; labels go through the existing `wispd label` path so the eval window and `labels.jsonl` format stay as they are. Judge output is neither shown in the walk nor written as a label.
+- KTD10. **U3 labels from the turn, not from a separate tool.** A one-command labeller (`wispd label walk`) walks unlabelled real turns since `[eval] since`, shows request, result and steps, and takes a single key per turn; labels go through `_write_label` (the daemon's label command, else `learn.label_last` by turn id), the path behind `wispd label set --turn` and `wispd dev review`, so the eval window and `labels.jsonl` format stay as they are. Judge output is neither shown in the walk nor written as a label. Cut-short turns are left out of the walk because their label never counts toward the gate.
 
 ### High-Level Technical Design
 
@@ -289,22 +289,30 @@ U1 first (this PR). U2 and U3 are independent of each other and of U1's code; U3
 - **Requirements:** R9; KTD10.
 - **Dependencies:** none (later run).
 - **Files:**
-  - `wisp/cli/agents.py` or `wisp/cli/learning.py` (the labeller command beside `label set` and `dev import-labels`)
-  - `wisp/trajectories.py` (unlabelled real turns since `[eval] since`, excluding test-shaped rows)
+  - `wisp/learn.py` (`eval_unlabelled` gains the gate window and skips)
+  - `wisp/trajectories.py` (the act steps of one decision, read-only)
+  - `wisp/cli/agents.py` (`wispd label walk`, beside `label set`)
   - `docs/runbooks/label-gate.md` (new)
-  - `tests/test_cli.py` or a new `tests/test_label_walk.py`
+  - `tests/test_label_walk.py` (new)
 - **Approach:**
-  1. List unlabelled real turns since `[eval] since` from `decisions.jsonl` and `trajectories.jsonl`, newest first, skipping rows the test suite writes (fixed tasks such as "loop forever").
-  2. Show transcript, result and steps; one key labels correct, incorrect or skip, with an optional note; write through the existing label path.
-  3. Print the running gate status (count since 2026-11-03, percent correct, labels still needed) after each label.
-  4. Runbook: how to collect a varied set of real tasks across apps, how to label, how to read `wispd eval --by-category`, and that judge output is never a label.
-- **Patterns to follow:** `label_set` in `wisp/cli/agents.py`; `_write_label` in `wisp/cli/learning.py`; the existing `wispd eval` gate window (#310).
+  1. Extend `learn.eval_unlabelled` (one listing for both `wispd eval --unlabelled` and the walk, newest first) with an optional `cfg`; it keeps its rules (a label on the decision `ts` means labelled; an empty result is skipped), returns each row's `turn` id and full transcript and result, and also skips:
+     - turns before `[eval] since` (string compare on the UTC `ts`, as `eval_report` does);
+     - turns whose result starts with a `_CUT_SHORT` prefix, since a `cut-short` label never counts toward the gate;
+     - turns with an empty transcript (nothing for the owner to judge);
+     - test-shaped rows: a decision with no `turn` id (every pipeline turn logs one; fixture and harness writers do not). In the owner's log since 2026-11-03, all 5 rows without a `turn` id are empty-transcript cancels or errors, so this rule drops no real turn.
+  2. Steps come from `trajectories.jsonl` (and its rotated `.1`): only the record whose `pack` name equals the decision's `turn` (act runs stamp `packs/<turn>`). A record without a pack is never matched by task text or time, because another turn could claim it; in the owner's log since 2026-11-03, 578 of 582 trajectories carry a pack. A turn with no record of its own shows "no steps recorded". An answer turn also shows its reply from `session.jsonl`: the one row with the same transcript and result within 5 s of the decision, else "reply not recorded". The walk shows only each step's tool, arg and result, never `verdict` or other verifier fields.
+  3. `wispd label walk` shows each turn's time, kind, transcript, result and steps, then reads one line: `c` correct, `x` incorrect, `s` skip, `q` quit (EOF quits); any text after the key is the note (`x opened the wrong app`). Each label goes through `_write_label` in `wisp/cli/learning.py` with the decision's `turn` id: the daemon's label command when it runs, else `learn.label_last(turn=...)`, so the `labels.jsonl` row is the one `wispd label set --turn` writes. `label_last` is unchanged.
+  4. After each label it prints the gate line from `eval_report` (labelled since the window start, percent correct, labels still needed; "gate not set" when `gate_rate` is unset). `--limit N` caps the walk. The JSON listing stays `wispd eval --unlabelled --json`.
+  5. Runbook `docs/runbooks/label-gate.md`: set `[eval] since`, `gate_rate` and `gate_min_turns`; collect varied real tasks across apps; label with `wispd label walk` or `wispd label set`; label turns in the order shown and skip only turns that cannot be judged, so the rate is not a cherry-picked sample; read `wispd eval` and `wispd eval --by-category`; `corrected-by-retry` rows are written by Wisp on a retry and count as not right first time; judge or grader output is never a label (R9).
+- **Patterns to follow:** `label_set` in `wisp/cli/agents.py`; `_write_label` and the `dev review` prompt loop in `wisp/cli/learning.py`; `learn.eval_unlabelled` and `learn.eval_report` (the `[eval] since` window, #310).
 - **Test scenarios:**
-  - The walk lists only turns after `[eval] since` with no owner label.
-  - A label written by the walk is counted by `wispd eval`.
-  - Running the walk never writes a judge verdict to `labels.jsonl`.
-  - Test-written trajectory rows never appear in the walk.
-- **Verification:** unit tests pass; the runbook's commands run against a temp data dir in the test.
+  - Given decisions before and after `[eval] since`, some labelled, the listing returns only the unlabelled ones after `since`, newest first.
+  - A cut-short decision, an empty-transcript decision and a decision with no `turn` id never appear.
+  - Walking with input `c` then `x wrong app` (no daemon) writes two `labels.jsonl` rows with `ref` equal to the decisions' `ts`, the note kept, and `eval_report` then counts 2 labelled, 50% correct.
+  - `s` writes nothing; `q` and EOF stop the walk early.
+  - Steps join only by `pack` == `turn`; a pack-less record is never claimed, and a turn with no record shows "no steps recorded". An answer turn shows its reply only when exactly one session row matches.
+  - A trajectory row carrying a `verdict` field shows its tool, arg and result in the walk; no label row ever carries a `verdict` or judge field, and the walk never reads grader or judge files.
+- **Verification:** `python3 -m unittest discover -s tests` passes; the runbook's `wispd label walk` and `wispd eval` commands run in the test against a temp data dir.
 
 ---
 

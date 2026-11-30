@@ -238,7 +238,8 @@ class TestBareLabelAlias(unittest.TestCase):
 class TestEvalMisses(EvalBase):
     def dect(self, ref, result, transcript):
         with self.decs.open("a") as f:
-            f.write(json.dumps({"ts": ref, "result": result,
+            f.write(json.dumps({"ts": ref, "turn": f"turn-{ref}",
+                                "result": result,
                                 "transcript": transcript}) + "\n")
 
     def test_groups_misses_by_kind_and_pattern_biggest_first(self):

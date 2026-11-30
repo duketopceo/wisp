@@ -85,6 +85,7 @@ How this file is kept:
 - Browser lane (off by default): a small extension lets Wisp work in a tab group in your own browser. You pair it with a code, watch it work and press Stop to end it; it never fills password, one-time-code or card fields.
 - 3D parts (off unless a model host is allowed): an answer can show one small glTF model from an allow-listed host that you can turn; click a part and Wisp asks one question naming it. It needs no GPU and gives the pointer back when the answer goes.
 - `wispd config keys` now groups every setting by page (voice, pointer, agents, models, budget, connectors, advanced) and lists the push-to-talk key and the answer model keys; `wispd config set` checks them for a valid form before writing.
+- `wispd label walk` steps through the turns you have not labelled since `[eval] since`, showing what you asked, what Wisp did and its steps; one key labels each turn and the gate line updates as you go. `wispd eval --unlabelled` now lists the same turns. docs/runbooks/label-gate.md says how to reach the v1 gate.
 
 Merged since `v1.0.0-rc.2` (#261-#305), grouped by kind:
 

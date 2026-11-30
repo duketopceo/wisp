@@ -45,7 +45,9 @@ and two windows side by side.
 ## After recording
 
 - `wispd eval` shows the rate per kind and the gate state.
-- `wispd eval --unlabelled` lists recent turns you have not labelled.
+- `wispd eval --unlabelled` lists recent turns you have not labelled;
+  `wispd label walk` steps through them one key per turn (see the
+  [label gate runbook](runbooks/label-gate.md)).
 - `wispd eval --misses` groups the turns that were not right first time
   by kind and result pattern, biggest first. The top group is the next
   Phase 9 fix.

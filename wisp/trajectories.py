@@ -78,7 +78,7 @@ def record(task: str, app: str, steps: list, outcome: str,
         except OSError:
             size = 0
         if size > MAX_BYTES:
-            FILE.replace(FILE.with_suffix(".jsonl.1"))
+            FILE.replace(_rotated(FILE))
         with FILE.open("a") as f:
             f.write(json.dumps(rec) + "\n")
     except OSError:
@@ -88,6 +88,37 @@ def record(task: str, app: str, steps: list, outcome: str,
 def _read_all(path=None) -> list:
     from . import learn
     return learn._read_jsonl(path or FILE)
+
+
+# the act loop appends the verifier's verdict (or a "verify FAILED" hint)
+# to a step result after this marker; the owner never sees it (KTD10)
+_VERIFY_TAIL = " \u2014 verify"
+
+
+def _rotated(path: pathlib.Path) -> pathlib.Path:
+    return path.with_suffix(".jsonl.1")
+
+
+def read_with_rotated(path=None) -> list:
+    """Every trajectory record, the rotated file's first."""
+    path = pathlib.Path(path) if path else FILE
+    return _read_all(_rotated(path)) + _read_all(path)
+
+
+def steps_for(turn: str, path=None, recs: list | None = None) -> list:
+    """The act steps of one turn, as tool/arg/result only (no verdict or
+    verifier fields). Joins on the capture-pack name, which is the turn
+    id, and nothing else: a record without a pack is never matched by
+    task text or time, because another turn could claim it. [] when the
+    turn has no record of its own. `recs` lets a caller walking many
+    turns read the files once."""
+    if recs is None:
+        recs = read_with_rotated(path)
+    hit = next((r for r in reversed(recs)
+                if turn and r.get("pack") == turn), None)
+    return [{"tool": str(s.get("tool") or ""), "arg": str(s.get("arg") or ""),
+             "result": str(s.get("result") or "").split(_VERIFY_TAIL)[0]}
+            for s in (hit or {}).get("steps") or [] if isinstance(s, dict)]
 
 
 def _labels() -> dict:
