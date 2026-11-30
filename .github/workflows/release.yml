@@ -159,10 +159,19 @@ jobs:
           [[ "$(uname -m)" == "arm64" ]]
           test "$GITHUB_REF" = "refs/tags/$RELEASE_TAG"
           test "$GITHUB_SHA" = "$(git rev-parse "${RELEASE_TAG}^{commit}")"
-      - name: Full unit suite on the release commit
+      - name: macOS packaging checks
+        # The full suite runs on the Linux matrix; on macOS only the release
+        # surface is asserted (the app is Linux-first, so many suites need
+        # Hyprland/systemd and legitimately fail here).
         run: |
-          pip install sqlite-vec pillow
-          python -m unittest discover -s tests
+          set -euo pipefail
+          python -m py_compile scripts/release/macos.py
+          python -m unittest -v \
+            tests.test_macos_packaging \
+            tests.test_macos_dmg \
+            tests.test_macos_icon \
+            tests.test_macos_workflow \
+            tests.test_shipping_claims
       - name: Build the app icon
         run: |
           set -euo pipefail
