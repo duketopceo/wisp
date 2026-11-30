@@ -156,6 +156,7 @@ class NormalizeFontAndLuma(unittest.TestCase):
         got, argv, _ = self.normalize([1, 1])
         self.assertIsNone(got)
         self.assertEqual(len(argv), 2)
+        self.assertEqual(system._GRID_FONT, "")      # fallback cleared
         _, later, fcm = self.normalize([0])          # same process
         self.assertNotIn("-font", later[0])
         fcm.assert_not_called()
