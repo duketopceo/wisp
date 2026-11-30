@@ -27,6 +27,9 @@ Rectangle {
     undoRefs: [], question: null })
   readonly property bool active: run.active === true
   readonly property var question: run.question ? run.question : null
+  // a count and its word ("3 steps", "1m 05s", "step 2/3") never part:
+  // their spaces do not break, so a line wraps only between the parts
+  function whole(text) { return String(text).replace(/ /g, "\u00a0") }
   readonly property string summary: {
     if (active || run.outcome === "") return ""
     var parts = [root.service.ui("ui.agent." + run.outcome)]
@@ -34,7 +37,7 @@ Rectangle {
     if (run.durationS > 0) parts.push(M.elapsed(run.durationS))
     if (run.mutations > 0)
       parts.push(run.mutations + " " + root.service.ui(run.mutations === 1 ? "ui.run.change" : "ui.run.changes"))
-    return parts.join(" · ")
+    return parts.map(whole).join(" · ")
   }
   readonly property var outcomeLook: ({
     done: "ok", failed: "fail", cancelled: "inkMuted" })
@@ -82,12 +85,13 @@ Rectangle {
     // click Save" — or just the step's name when no tool ran yet
     Text {
       textFormat: Text.PlainText
+      objectName: "runStep"
       visible: root.active
       width: parent.width
       text: {
         var t = ""
         if (root.run.stepAt > 0)
-          t = root.service.ui("ui.run.step") + " " + root.run.stepAt + "/" + root.run.steps
+          t = root.whole(root.service.ui("ui.run.step") + " " + root.run.stepAt + "/" + root.run.steps)
         if (root.run.current !== "") t += (t !== "" ? " · " : "") + root.run.current
         return t
       }
@@ -189,7 +193,8 @@ Rectangle {
       visible: !root.active && root.summary !== ""
       width: parent.width
       spacing: M.scale.space.sm
-      // the outcome keeps its words; the undo note gives way first
+      // the outcome keeps its words; the undo note gives way first, and
+      // a summary longer than its line wraps between its parts
       Text {
         textFormat: Text.PlainText
         id: summaryText
@@ -198,7 +203,7 @@ Rectangle {
         width: Math.max(0, Math.min(implicitWidth, parent.width - hideText.implicitWidth
           - (undoText.visible ? 2 : 1) * M.scale.space.sm))
         text: root.summary
-        elide: Text.ElideRight
+        wrapMode: Text.Wrap
         color: root.tk[root.outcomeLook[root.run.outcome] || "inkMuted"]
         font.family: root.service.fontFamily
         font.pixelSize: M.fontSize("label", root.ts)
