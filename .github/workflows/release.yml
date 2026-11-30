@@ -150,7 +150,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11.17"
+          # The exact patch pin (3.11.17) is published for Linux only; macOS
+          # arm64 images carry the 3.11 minor line, so ask for the minor.
+          python-version: "3.11"
       - name: Assert arm64 runner and tag
         run: |
           set -euo pipefail
@@ -221,7 +223,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [build, plugin]
+    needs: [build, plugin, mac-dmg]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -250,12 +252,14 @@ jobs:
           test -s dist/wisp-linux-x86_64.tar.gz.sigstore.json
           test -s dist/wisp-linux-aarch64.tar.gz.sigstore.json
           test -f "dist/wisp-plugin-$RELEASE_TAG.tar.gz"
+          test -f "dist/Wisp-$RELEASE_TAG.dmg"
           test "$(find dist -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 3
           python scripts/release/build.py checksums --out dist/SHA256SUMS \
             dist/wisp-linux-x86_64.tar.gz dist/wisp-linux-aarch64.tar.gz \
             dist/wisp-linux-x86_64.tar.gz.sigstore.json \
             dist/wisp-linux-aarch64.tar.gz.sigstore.json \
-            "dist/wisp-plugin-$RELEASE_TAG.tar.gz"
+            "dist/wisp-plugin-$RELEASE_TAG.tar.gz" \
+            "dist/Wisp-$RELEASE_TAG.dmg"
           (cd dist && sha256sum --check SHA256SUMS)
       - name: Create verified draft release, upload everything, then publish
         shell: bash
@@ -286,7 +290,7 @@ jobs:
           fi
           gh release create "$RELEASE_TAG" --verify-tag --draft \
             --title "Wisp $RELEASE_TAG" --generate-notes \
-            dist/*.tar.gz dist/*.sigstore.json dist/SHA256SUMS
+            dist/*.tar.gz dist/*.sigstore.json dist/*.dmg dist/SHA256SUMS
           # Confirm the uploaded bytes, not just the local staging directory.
           mkdir downloaded
           gh release download "$RELEASE_TAG" --dir downloaded
