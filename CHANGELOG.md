@@ -19,6 +19,10 @@ How this file is kept:
 
 - Wisp starts acting on a spoken request sooner: the check for a black or blocked screenshot no longer reads the whole picture a second time (about 2.5 s less per turn on a 3440x1440 screen, about 1 s less on a laptop screen).
 - A black or screenshot-blocking window is caught again before Wisp answers about it: Wisp retries with a window capture, then reads the window's text or says it can't see that window. The coordinate grid had been hiding such frames.
+- `wispd label walk` steps through the turns you have not labelled since `[eval] since`, showing what you asked, what Wisp did and its steps; one key labels each turn and the gate line updates as you go. `wispd eval --unlabelled` now lists the same turns. docs/runbooks/label-gate.md says how to reach the v1 gate.
+
+## v1.0.0-rc.4 - 2026-11-30
+
 - Text on the bar, the on-screen overlay, the Panel and the settings window is one type scale, a step larger, and follows your desktop text size (WISP_TEXT_SCALE, up to 2x). The bar pill never grows past the bar, and buttons never get smaller to click; they grow only when a large text size needs the room.
 - The separate console app is gone: its views (Home, Activity, Memory, Tasks, Health, Spend, Audit and Binds) now live in the settings window. The launcher's main entry opens `wispd settings`, the Panel action is removed from the launcher menu (Listen, Stop and Settings stay), and `wispd install` rewrites the launcher entry for you.
 - The Panel now scrolls when it is taller than your screen, and its Settings tab is a short Quick tab: a health line, your quick settings, and "open settings" (on every tab) for the full settings window. Quick settings still save while Wisp is not running.
@@ -47,9 +51,10 @@ How this file is kept:
 - Wisp knows 89 apps, up from 17: Linux desktop apps first, then common web apps, each with its own shortcuts and walkthrough lessons.
 - wisp.observer has a new minimal hero: a comet mark on a three-color palette of ink, paper and ember (#353).
 - WordInk speech to text fails over to the hosted Groq path in 2.5 seconds instead of waiting up to 30: a hung or slow local transcript no longer stalls the turn.
+
+## v1.0.0-rc.3 - 2026-11-09
+
 - Walkthrough steps look like what they ask: a ring to click, a dashed ring to hover, a soft area, a small handle to grab, a curve for a drag, and a "say continue" chip with a step counter when Wisp cannot see you do it. Marks hold still when your desktop has reduced motion on.
-- `wispd update` saves a backup of the Wisp files it replaces and checks them against the release afterwards; `wispd update --rollback` restores them, and `--restart` checks the daemon answers. Install, update and `wispd doctor` show a preflight and stop before writing when something blocks.
-- Background agents are live: "agent, fix the tests" starts an OpenCode session that reports progress, asks you out loud for answers and for permission on risky steps, takes follow-ups and can be cancelled. Onboarding (or `wispd install --agents`) downloads the pinned ori and OpenCode for you, and the agent can read your memory unless you set `[agents] mcp_memory = false`.
 - Wisp tells you when OpenRouter's US region refuses a turn (`region_denied`) instead of failing silently. `region_denied` appears only when every request Wisp sent was refused by the US host; a fallback that fails another way, such as a timeout, gives `brain_down` (#340, #347).
 - `[brain.openrouter] region = "us"` routes brain calls that use the `openrouter.ai` host through the US endpoint; Jev grounding still sends target text to the global endpoint. `wispd doctor --live` shows the region check and OpenRouter's own reason (#340, #347).
 - A rule-based router decides the turn type first and uses a model only for the ambiguous leftover when `[router] ambiguity_model` is set; with `[grader] enabled = "true"` one model grades each finished task in the background and logs a lesson (#341).
@@ -58,11 +63,32 @@ How this file is kept:
 - Moving the mouse or pressing a key stops a background run, not only a real-pointer one (#335). Typed text is read back to confirm it landed (#345). Clicks on windows whose accessibility tree is blind trust a confident vision target (#334). Capture steps wait while the screen is locked instead of retrying (#337).
 - A bare "how do I..." can be answered with one spoken, pointed step (#329).
 - `wispd install --agents` works with the pinned ori build, the agent runtimes stay executable after the daemon hardens your data folder, and `wispd doctor` can read the US model list (#346).
+- "Show me how to rebase", "teach me vim macros" and "I want to learn layers" now start a walkthrough, and every step says why it matters, not only what to click. `[teach] auto = "false"` turns the new routing off.
+- The browser lane has a proper extension: connect it from a side panel with a Stop button and a step log, allow Wisp one site at a time, and it stays connected across browser restarts (`wispd browser install-host --dev`, then press Connect). It is built from source for now: see `docs/BROWSER_LANE.md`.
+- `wispd config keys` now groups every setting by page (voice, pointer, agents, models, budget, connectors, advanced) and lists the push-to-talk key and the answer model keys; `wispd config set` checks them for a valid form before writing.
+
+Merged since `v1.0.0-rc.2` (#261-#305), grouped by kind:
+
+- feat: the gauntlet, a battery of live cases for `wispd dev` (#291), and an isolated Hyprland session so test runs leave your desktop alone (#295).
+- feat: the default brain is `google/gemini-2.5-flash` (#299). Hosted models stay the default and local servers stay off.
+- feat: the first step of the settings window, a type scale and settings metadata (#288).
+- feat: terminal output is shared and width-aware: `wispd doctor` leads with the verdict (#276, #277), onboarding is a checklist (#278), and the installer shows its steps (#279).
+- feat: the site gets a playable desktop with drawings (#273) and a `/light/` preview with a real-time orb (#274, #285). The Wisp flame 3D asset is added (#293).
+- fix: clicks land where aimed on mixed-scale layouts, and fractional or loosely labelled point replies are accepted (#292, #298).
+- fix: a non-English turn on the default router gets a reply in that language (#286).
+- fix: the Jev router is fully removed (#284), after replay fixtures moved to the act router (#261).
+- fix: release and install checks: attestation sidecars in checksums (#262), first-run readiness (#264), and review findings on the safety gate, RC updates and CI (#281).
+- fix: the agent asks before running tests after it wrote executable files (#265). Gauntlet runs no longer trip wisp's own policy blocks or overlay (#302, #303).
+- test: the suite is hermetic and no longer reads your desktop or environment (#296, #304), and gauntlet results and driver fixes are recorded (#297, #300, #301).
+- docs: the roadmap and plans are synced with what merged (#275, #289), plus the gauntlet, UI overhaul, grounding post-training and light orb plans (#283, #287, #290, #294), multi-OS prep notes (#282), a next-tasks handoff (#280) and the gauntlet reruns (#305).
+
+## v1.0.0-rc.2 - 2026-10-30
+
+- `wispd update` saves a backup of the Wisp files it replaces and checks them against the release afterwards; `wispd update --rollback` restores them, and `--restart` checks the daemon answers. Install, update and `wispd doctor` show a preflight and stop before writing when something blocks.
+- Background agents are live: "agent, fix the tests" starts an OpenCode session that reports progress, asks you out loud for answers and for permission on risky steps, takes follow-ups and can be cancelled. Onboarding (or `wispd install --agents`) downloads the pinned ori and OpenCode for you, and the agent can read your memory unless you set `[agents] mcp_memory = false`.
 - Draw on your screen and ask about it: Wisp draws rings, arrows and highlights, and you can scribble on the screen to point at what you mean.
 - Your agent tasks and short dictations no longer appear in a command line another account on the machine could read: Wisp hands them to the agent runtime and to the typer on stdin.
-- "Show me how to rebase", "teach me vim macros" and "I want to learn layers" now start a walkthrough, and every step says why it matters, not only what to click. `[teach] auto = "false"` turns the new routing off.
 - Walkthroughs: Wisp can teach you a task step by step, spoken and pointed, and you can save a lesson, replay it and resume one you paused.
-- The browser lane has a proper extension: connect it from a side panel with a Stop button and a step log, allow Wisp one site at a time, and it stays connected across browser restarts (`wispd browser install-host --dev`, then press Connect). It is built from source for now: see `docs/BROWSER_LANE.md`.
 - Answers start sooner: the first clause is spoken as soon as it is ready, speech is transcribed while you still hold the key, and pressing the key while Wisp thinks cancels that turn and starts a new one.
 - Ask chips: a quick tap of the talk key shows up to three things you can ask in the app you are in, for your first seven days.
 - Selected text, a copied image or a file you pointed at can ride along with a question that says "this" or "that". Nothing is read between key presses.
@@ -84,23 +110,6 @@ How this file is kept:
 - Voice polish: a captions toggle (say "turn off captions"), a fallback to your default mic when the one you picked is gone, the answer on your clipboard when the speaker is muted, and no announcements while you are on a call or sharing your screen.
 - Browser lane (off by default): a small extension lets Wisp work in a tab group in your own browser. You pair it with a code, watch it work and press Stop to end it; it never fills password, one-time-code or card fields.
 - 3D parts (off unless a model host is allowed): an answer can show one small glTF model from an allow-listed host that you can turn; click a part and Wisp asks one question naming it. It needs no GPU and gives the pointer back when the answer goes.
-- `wispd config keys` now groups every setting by page (voice, pointer, agents, models, budget, connectors, advanced) and lists the push-to-talk key and the answer model keys; `wispd config set` checks them for a valid form before writing.
-- `wispd label walk` steps through the turns you have not labelled since `[eval] since`, showing what you asked, what Wisp did and its steps; one key labels each turn and the gate line updates as you go. `wispd eval --unlabelled` now lists the same turns. docs/runbooks/label-gate.md says how to reach the v1 gate.
-
-Merged since `v1.0.0-rc.2` (#261-#305), grouped by kind:
-
-- feat: the gauntlet, a battery of live cases for `wispd dev` (#291), and an isolated Hyprland session so test runs leave your desktop alone (#295).
-- feat: the default brain is `google/gemini-2.5-flash` (#299). Hosted models stay the default and local servers stay off.
-- feat: the first step of the settings window, a type scale and settings metadata (#288).
-- feat: terminal output is shared and width-aware: `wispd doctor` leads with the verdict (#276, #277), onboarding is a checklist (#278), and the installer shows its steps (#279).
-- feat: the site gets a playable desktop with drawings (#273) and a `/light/` preview with a real-time orb (#274, #285). The Wisp flame 3D asset is added (#293).
-- fix: clicks land where aimed on mixed-scale layouts, and fractional or loosely labelled point replies are accepted (#292, #298).
-- fix: a non-English turn on the default router gets a reply in that language (#286).
-- fix: the Jev router is fully removed (#284), after replay fixtures moved to the act router (#261).
-- fix: release and install checks: attestation sidecars in checksums (#262), first-run readiness (#264), and review findings on the safety gate, RC updates and CI (#281).
-- fix: the agent asks before running tests after it wrote executable files (#265). Gauntlet runs no longer trip wisp's own policy blocks or overlay (#302, #303).
-- test: the suite is hermetic and no longer reads your desktop or environment (#296, #304), and gauntlet results and driver fixes are recorded (#297, #300, #301).
-- docs: the roadmap and plans are synced with what merged (#275, #289), plus the gauntlet, UI overhaul, grounding post-training and light orb plans (#283, #287, #290, #294), multi-OS prep notes (#282), a next-tasks handoff (#280) and the gauntlet reruns (#305).
 
 ## v0.9.0 - 2026-09-30
 

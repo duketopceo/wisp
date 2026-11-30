@@ -5,6 +5,7 @@ date: 2026-10-31
 artifact_contract: ce-unified-plan/v1
 product_contract_source: ce-plan-bootstrap
 execution: code
+status: "partly superseded (U1-U2 #288, U3 #410, U4 #411, U5 #420 merged; U6-U8 superseded by docs/plans/2026-11-23-0145-feat-wisp-one-surface-plan.md; U9-U10 open)"
 ---
 
 # Wisp GUI and TUI Overhaul - Plan

@@ -5,6 +5,7 @@ date: 2026-11-23
 artifact_contract: ce-unified-plan/v1
 product_contract_source: ce-plan-bootstrap
 execution: code
+status: "implemented (U1-U6 merged in #426; release fixes #447, #449; no release has published a .dmg yet, and signing and notarization are owner gates)"
 ---
 
 # Wisp macOS arm64 DMG Release - Plan

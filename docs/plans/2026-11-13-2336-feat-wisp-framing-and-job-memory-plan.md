@@ -7,6 +7,7 @@ product_contract_source: ce-plan-bootstrap
 execution: code
 depth: standard
 related: ~/research/CLICKY-TO-WISP.md (the transfer research this plan executes); docs/plans/2026-10-26-0031-feat-wisp-v1-roadmap-plan.md and ROADMAP.md (the live board); docs/plans/2026-11-02-1800-feat-wisp-chrome-extension-plan.md (owns `keep`'s transport changes; U6 here extends it); docs/plans/2026-10-25-0151-feat-heyclicky-gap-closure-plan.md (owns the paper/note surface and pixel-settle; untouched)
+status: "completed (U1-U7 merged in #387)"
 ---
 
 # Framing, Job Memory and Skill Contracts - Plan

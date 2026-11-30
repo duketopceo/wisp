@@ -5,6 +5,7 @@ date: 2026-11-27
 artifact_contract: ce-unified-plan/v1
 product_contract_source: ce-plan-bootstrap
 execution: code
+status: "completed (U1 #442, U2 #445, U3 #448; the owner gates in the Verification Contract are still open)"
 ---
 
 # Wisp v1 gate - close the gap - Plan
