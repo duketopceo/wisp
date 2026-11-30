@@ -282,10 +282,13 @@ def eval_unlabelled(decisions_file=None, labels_file=None,
     for d in reversed(_read_jsonl(decisions_file or config.DECISIONS)):
         ref, result = d.get("ts"), d.get("result")
         transcript = str(d.get("transcript") or "").strip()
-        if not ref or not isinstance(ref, str) or ref in labelled \
-                or not result or not transcript or not d.get("turn") \
-                or str(result).startswith(_CUT_SHORT) \
-                or (since and ref < since):
+        if not isinstance(ref, str) or not ref or ref in labelled:
+            continue
+        if since and ref < since:
+            continue
+        if not result or str(result).startswith(_CUT_SHORT):
+            continue
+        if not transcript or not d.get("turn"):
             continue
         rows.append({"ref": ref, "turn": str(d["turn"]),
                      "kind": turn_kind(result), "transcript": transcript,

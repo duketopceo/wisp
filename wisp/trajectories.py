@@ -78,7 +78,7 @@ def record(task: str, app: str, steps: list, outcome: str,
         except OSError:
             size = 0
         if size > MAX_BYTES:
-            FILE.replace(FILE.with_suffix(".jsonl.1"))
+            FILE.replace(_rotated(FILE))
         with FILE.open("a") as f:
             f.write(json.dumps(rec) + "\n")
     except OSError:
@@ -91,6 +91,9 @@ def _read_all(path=None) -> list:
 
 
 STEP_JOIN_S = 120   # task-text fallback: max gap to the decision ts
+# the act loop appends the verifier's verdict (or a "verify FAILED" hint)
+# to a step result after this marker; the owner never sees it (KTD10)
+_VERIFY_TAIL = " \u2014 verify"
 
 
 def _when(ts: str):
@@ -101,27 +104,41 @@ def _when(ts: str):
     return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
 
 
-def steps_for(turn: str, transcript: str, ts: str, path=None) -> list:
+def _rotated(path: pathlib.Path) -> pathlib.Path:
+    return path.with_suffix(".jsonl.1")
+
+
+def read_with_rotated(path=None) -> list:
+    """Every trajectory record, the rotated file's first."""
+    path = pathlib.Path(path) if path else FILE
+    return _read_all(_rotated(path)) + _read_all(path)
+
+
+def steps_for(turn: str, transcript: str, ts: str, path=None,
+              recs: list | None = None) -> list:
     """The act steps of one decision, as tool/arg/result only (no
     verdict or verifier fields). Joins on the capture-pack name, which is
     the turn id; a record with no pack falls back to the same task text
-    with the nearest ts within STEP_JOIN_S. [] when nothing matches."""
-    path = pathlib.Path(path) if path else FILE
-    recs = _read_all(path.with_suffix(".jsonl.1")) + _read_all(path)
+    with the nearest ts within STEP_JOIN_S. [] when nothing matches.
+    `recs` lets a caller walking many turns read the files once."""
+    if recs is None:
+        recs = read_with_rotated(path)
     hit = next((r for r in reversed(recs)
                 if turn and r.get("pack") == turn), None)
     if hit is None:
         at, best = _when(ts), None
         for r in recs:
+            if r.get("pack") or r.get("task") != transcript or at is None:
+                continue
             when = _when(r.get("ts", ""))
-            if r.get("pack") or r.get("task") != transcript \
-                    or at is None or when is None:
+            if when is None:
                 continue
             gap = abs((when - at).total_seconds())
             if gap <= STEP_JOIN_S and (best is None or gap < best[0]):
                 best = (gap, r)
         hit = best[1] if best else None
-    return [{k: str(s.get(k) or "") for k in ("tool", "arg", "result")}
+    return [{"tool": str(s.get("tool") or ""), "arg": str(s.get("arg") or ""),
+             "result": str(s.get("result") or "").split(_VERIFY_TAIL)[0]}
             for s in (hit or {}).get("steps") or [] if isinstance(s, dict)]
 
 

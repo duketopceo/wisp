@@ -316,14 +316,18 @@ def label_walk(ctx, a):
     from .learning import _write_label
     cfg = config.load_config()
     turns = learn.eval_unlabelled(limit=a.limit, cfg=cfg)
+    recs = trajectories.read_with_rotated()
     for t in turns:
         t["steps"] = trajectories.steps_for(t["turn"], t["transcript"],
-                                            t["ref"])
+                                            t["ref"], recs=recs)
     data = {"turns": turns, "labelled": [], "gate": {}}
-    if ctx.json or not turns:
+    if ctx.json:
         data["gate"] = learn.eval_report(cfg)["gate"]
-        return ctx.emit(data, "no unlabelled turns in the gate window"
-                        if not turns else None)
+        return ctx.emit(data)
+    if not turns:
+        data["gate"] = learn.eval_report(cfg)["gate"]
+        return ctx.emit(data, "no unlabelled turns in the gate window")
+    rep = None
     for i, t in enumerate(turns, 1):
         _walk_show(i, len(turns), t)
         key, note = _walk_ask()
@@ -332,13 +336,16 @@ def label_walk(ctx, a):
         if key == "s":
             continue
         label = _WALK_KEYS[key]
-        ok, text = _write_label(ctx, label, t["turn"], note)
+        # a note keeps the daemon from opening the Panel's rating-note
+        # prompt for this (often old) turn, as `dev review` does
+        ok, text = _write_label(ctx, label, t["turn"], note or "label walk")
         if not ok:
             print(f"  not labelled: {text}")
             continue
         data["labelled"].append({"turn": t["turn"], "label": label})
-        print(f"  {label}. {learn.gate_text(learn.eval_report(cfg))}")
-    rep = learn.eval_report(cfg)
+        rep = learn.eval_report(cfg)
+        print(f"  {label}. {learn.gate_text(rep)}")
+    rep = rep or learn.eval_report(cfg)
     data["gate"] = rep["gate"]
     return ctx.emit(data, f"{len(data['labelled'])} labelled. "
                     + learn.gate_text(rep))

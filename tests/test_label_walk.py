@@ -129,6 +129,19 @@ class TestSteps(unittest.TestCase):
                                 "result": "OK"}])
 
 
+    def test_verifier_text_in_the_result_is_cut(self):
+        ts = "2026-11-04T10:00:00+00:00"
+        rows = [{"ts": ts, "task": "open kdenlive", "pack": "t-b", "steps": [
+            {"tool": "click", "arg": "OK", "result":
+             'CLICKED OK \u2014 verify {"source":"judge","verdict":"landed"}'},
+            {"tool": "click", "arg": "Save", "result":
+             "CLICKED Save \u2014 verify FAILED: aimed at 'Save', hit 'x'"},
+        ]}]
+        got = self.steps(rows, "t-b", "open kdenlive", ts)
+        self.assertEqual([s["result"] for s in got],
+                         ["CLICKED OK", "CLICKED Save"])
+
+
 class TestWalkCli(unittest.TestCase):
     """The runbook's commands, against a temp data dir and no daemon."""
 
@@ -153,7 +166,8 @@ class TestWalkCli(unittest.TestCase):
 
     def labels(self):
         p = self.env.data / "labels.jsonl"
-        return [json.loads(l) for l in p.read_text().splitlines() if l]
+        return [json.loads(line) for line in p.read_text().splitlines()
+                if line]
 
     def test_walk_labels_through_the_label_path_and_eval_counts_them(self):
         code, out, err = self.env.run(["label", "walk"],
@@ -166,7 +180,7 @@ class TestWalkCli(unittest.TestCase):
         self.assertIn("needs 48 more labelled turns", out)
         rows = self.labels()[1:]
         self.assertEqual([(r["ref"], r["label"], r["note"]) for r in rows], [
-            ("2026-11-04T10:00:00+00:00", "correct", ""),
+            ("2026-11-04T10:00:00+00:00", "correct", "label walk"),
             ("2026-11-04T09:00:00+00:00", "incorrect",
              "opened the wrong app")])
         for r in rows:
@@ -190,6 +204,15 @@ class TestWalkCli(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(len(self.labels()), 1)
         self.assertIn("c, x, s or q", out)
+
+    def test_daemon_gets_turn_and_a_note_so_no_panel_prompt_opens(self):
+        self.env.start_daemon()
+        code, out, err = self.env.run(["label", "walk"], stdin="x\nc fine\n")
+        self.assertEqual(code, 0, err)
+        sent = [(c["turn"], c["label"], c["note"]) for c in self.env.ipc
+                if c.get("cmd") == "label"]
+        self.assertEqual(sent, [("t-b", "incorrect", "label walk"),
+                                ("t-a", "correct", "fine")])
 
     def test_json_lists_without_prompting(self):
         code, out, err = self.env.run(["label", "walk", "--json"])
