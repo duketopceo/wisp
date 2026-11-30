@@ -39,7 +39,7 @@ def samples(res, offline: bool = False) -> dict:
     out = {}
     for pid, name in (("P3", "stt"), ("P5", "first_token"),
                       ("P6", "tts_start"), ("P7", "first_step"),
-                      ("FV", "first_voice")):
+                      ("FV", "first_voice"), ("P11", "screenshot")):
         if name in sp:
             out[pid] = sp[name]
     if "route" in sp:

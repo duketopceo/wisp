@@ -1,6 +1,7 @@
 """B28: a blank or protected capture is detected, retried, read as text,
 and said out loud; wisp never answers about a screen it did not see."""
 import contextlib
+import os
 import pathlib
 import shutil
 import struct
@@ -198,7 +199,7 @@ class Vet(Files):
         self.assertEqual(got.reason, "black")
         self.assertTrue(got.retried)
         self.assertFalse(p.exists() or again.exists())   # no blank left behind
-        self.assertEqual(events, ["screen_blank"])
+        self.assertEqual(events, ["shot_vet", "screen_blank"])
 
     def test_the_window_retry_can_recover(self):
         p = self.save(black())
@@ -206,7 +207,8 @@ class Vet(Files):
         events = []
         got = blank.vet(p, lambda: good, trace=lambda e, f: events.append(e))
         self.assertEqual(got, good)
-        self.assertEqual(events, ["screen_blank", "screen_blank_recovered"])
+        self.assertEqual(events, ["shot_vet", "screen_blank",
+                                  "screen_blank_recovered"])
 
     def test_a_failing_or_missing_retry_is_blind_not_a_crash(self):
         for retry in (None, lambda: None, mock.Mock(side_effect=OSError)):
@@ -347,6 +349,162 @@ class Vetted(Files):
                 {"agent": {"screenshots": "true"}}, _Held(got)),
                 blank.Blind)
         again.assert_not_called()
+
+
+class NormalizeLuma(Files):
+    """The blank check reads luma the normalize pass counted before
+    the grid was drawn: no second decode, and the grid never hides a
+    blank frame."""
+
+    def setUp(self):
+        super().setUp()
+        blank.forget()
+        self.addCleanup(blank.forget)
+
+    def gray(self, rows) -> bytes:
+        """The 8-bit luma bytes magick's gray: writer would emit."""
+        return bytes((r * 299 + g * 587 + b * 114) // 1000
+                     for row in rows for r, g, b in row)
+
+    def test_counted_luma_gives_the_same_verdicts_as_the_png(self):
+        for rows in (black(), black_with_cursor(), canvas((255, 255, 255)),
+                     canvas((90, 90, 90)), dark_ui(),
+                     dark_terminal_with_prompt()):
+            want = blank.verdict(blank._png_levels(self.save(rows)))
+            self.assertEqual(blank.verdict(blank.gray_levels(
+                self.gray(rows))), want)
+
+    def test_a_remembered_frame_is_judged_without_a_subprocess(self):
+        p = self.save(dark_ui())
+        blank.remember(p, blank.gray_levels(self.gray(black())))
+        with mock.patch.object(blank.subprocess, "run") as run:
+            self.assertEqual(blank.blank_reason(p), "black")
+        run.assert_not_called()
+
+    def test_a_frame_rewritten_after_normalize_ignores_the_cache(self):
+        p = self.save(dark_ui())
+        blank.remember(p, blank.gray_levels(self.gray(black())))
+        st = p.stat()
+        p.write_bytes(png(dark_ui()))                # redact rewrite
+        os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+        self.assertEqual(blank.blank_reason(p), "")
+
+    def test_remember_refuses_a_frame_that_changed_under_it(self):
+        p = self.save(dark_ui())
+        before = p.stat()
+        p.write_bytes(png(black()))                  # a second capture
+        blank.remember(p, blank.gray_levels(self.gray(dark_ui())),
+                       before=before)
+        self.assertIsNone(blank.cached_levels(p))
+
+    def test_vet_traces_its_time_and_whether_the_cache_served_it(self):
+        p = self.save(dark_ui())
+        blank.remember(p, blank.gray_levels(self.gray(dark_ui())))
+        events = []
+        self.assertEqual(blank.vet(p, trace=lambda e, f: events.append(
+            (e, f))), p)
+        self.assertEqual(events[0][0], "shot_vet")
+        self.assertTrue(events[0][1]["cached"])
+        self.assertIsInstance(events[0][1]["ms"], int)
+
+    @unittest.skipUnless(shutil.which("magick"), "no ImageMagick")
+    def test_a_black_frame_is_still_black_after_the_grid_is_drawn(self):
+        from wisp import points
+        from wisp.tools import system
+        self.addCleanup(setattr, system, "_GRID_FONT", None)
+        for rows, want in ((black(), "black"), (dark_ui(), "")):
+            p = self.save(rows)
+            with mock.patch.object(points, "monitors", return_value=[]), \
+                    mock.patch.object(points, "logical_bbox",
+                                      return_value=(0, 0, W, H)):
+                self.assertEqual(system._normalize_shot(p, levels=True),
+                                 (0, 0))
+            self.assertEqual(blank.blank_reason(p), want)
+            self.assertEqual(list(self.d.glob("*.gray")), [])
+
+
+class OnlyTheVettedCaptureCountsLuma(unittest.TestCase):
+    """Grounding and answer-route captures never vet the frame, so only
+    the trigger capture asks normalize for the luma copy."""
+
+    def levels_seen(self, call):
+        seen = []
+
+        def norm(path, output=None, levels=False):
+            seen.append(levels)
+            return (0, 0)
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+
+        def run(cmd, **kw):
+            pathlib.Path(cmd[-1]).write_bytes(png(dark_ui()))
+            return mock.Mock(returncode=0)
+        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
+                mock.patch.object(platform, "screenshot_cmd",
+                                  lambda out, output=None: ["grim", str(out)]), \
+                mock.patch.object(stage_capture._cancel, "run", run), \
+                mock.patch("wisp.tools.system._normalize_shot", norm), \
+                mock.patch("wisp.redact.apply", return_value=""), \
+                mock.patch("wisp.config.RUN_DIR", d), \
+                mock.patch.object(stage_capture, "_png_b64",
+                                  lambda p: "data:image/png;base64,OK"):
+            call()
+        return seen
+
+    def test_the_trigger_capture_asks_for_luma(self):
+        self.assertEqual(self.levels_seen(stage_capture._vetted_b64), [True])
+
+    def test_overlapping_trigger_captures_never_share_a_file(self):
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        paths = []
+
+        def cmd(out, output=None):
+            paths.append(out)
+            return ["grim", str(out)]
+
+        def run(c, **kw):
+            pathlib.Path(c[-1]).write_bytes(png(dark_ui()))
+            return mock.Mock(returncode=0)
+        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
+                mock.patch.object(platform, "screenshot_cmd", cmd), \
+                mock.patch.object(stage_capture._cancel, "run", run), \
+                mock.patch("wisp.tools.system._normalize_shot",
+                           return_value=(0, 0)), \
+                mock.patch("wisp.redact.apply", return_value=""), \
+                mock.patch("wisp.config.RUN_DIR", d), \
+                mock.patch.object(stage_capture, "_png_b64",
+                                  lambda p: "data:image/png;base64,OK"):
+            stage_capture._vetted_b64()
+            stage_capture._vetted_b64()
+            stage_capture.capture_screen()
+        self.assertEqual(len(set(paths[:2])), 2)
+        self.assertNotIn(d / "screen.png", paths[:2])
+        self.assertEqual(paths[2], d / "screen.png")
+
+    def test_a_discarded_frame_leaves_no_model_jpeg(self):
+        from wisp.tools import system
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        frames = iter([black(), black()])
+        pl = mock.Mock()
+
+        def cap(window=False):
+            p = d / f"f{len(list(d.iterdir()))}.png"
+            p.write_bytes(png(next(frames)))
+            pathlib.Path(system._model_jpeg(p)).write_bytes(b"\xff\xd8x")
+            return p
+        pl.capture_screen.side_effect = cap
+        with mock.patch.object(stage_capture, "_pl", lambda: pl):
+            self.assertIsInstance(stage_capture._vetted_b64(), blank.Blind)
+        self.assertEqual(list(d.iterdir()), [])
+
+    def test_a_plain_capture_does_not(self):
+        self.assertEqual(self.levels_seen(stage_capture.capture_screen),
+                         [False])
+        self.assertEqual(self.levels_seen(
+            lambda: stage_capture.capture_screen_meta(output="DP-1")),
+            [False])
 
 
 class _Held:

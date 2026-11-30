@@ -17,6 +17,8 @@ How this file is kept:
 
 ## Unreleased
 
+- Wisp starts acting on a spoken request sooner: the check for a black or blocked screenshot no longer reads the whole picture a second time (about 2.5 s less per turn on a 3440x1440 screen, about 1 s less on a laptop screen).
+- A black or screenshot-blocking window is caught again before Wisp answers about it: Wisp retries with a window capture, then reads the window's text or says it can't see that window. The coordinate grid had been hiding such frames.
 - Text on the bar, the on-screen overlay, the Panel and the settings window is one type scale, a step larger, and follows your desktop text size (WISP_TEXT_SCALE, up to 2x). The bar pill never grows past the bar, and buttons never get smaller to click; they grow only when a large text size needs the room.
 - The separate console app is gone: its views (Home, Activity, Memory, Tasks, Health, Spend, Audit and Binds) now live in the settings window. The launcher's main entry opens `wispd settings`, the Panel action is removed from the launcher menu (Listen, Stop and Settings stay), and `wispd install` rewrites the launcher entry for you.
 - The Panel now scrolls when it is taller than your screen, and its Settings tab is a short Quick tab: a health line, your quick settings, and "open settings" (on every tab) for the full settings window. Quick settings still save while Wisp is not running.

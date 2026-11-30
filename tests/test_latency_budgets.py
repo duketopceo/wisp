@@ -83,6 +83,58 @@ def measure_slow_local_route(ms: int = 1500) -> dict:
     return {pid: [value] for pid, value in hl.samples(result).items()}
 
 
+def measure_trigger_capture(delay_ms: int = 0) -> dict:
+    """The real `screenshot` span around `turn_screenshot`, with a fake
+    capture (no grim, no magick) that takes `delay_ms`."""
+    from wisp import stage_capture
+    td = tempfile.TemporaryDirectory()
+    shot = pathlib.Path(td.name) / "screen.png"
+    shot.write_bytes(b"\x89PNG\r\n\x1a\n")
+    pl = mock.Mock()
+
+    def capture(window=False):
+        time.sleep(delay_ms / 1000)
+        return shot
+    pl.capture_screen.side_effect = capture
+    spans = trace.Spans()
+    events = []
+
+    def emit(turn, step, kind, data=None, ms=None):
+        events.append({"turn": turn, "step": step, "kind": kind, "ms": ms})
+    try:
+        with mock.patch.object(trace, "emit", side_effect=emit), \
+                mock.patch.object(stage_capture, "_pl", lambda: pl), \
+                mock.patch.object(stage_capture._blank, "blank_reason",
+                                  return_value=""), \
+                mock.patch.object(stage_capture, "_png_b64",
+                                  return_value="data:image/png;base64,OK"):
+            spans.bind("trigger-capture")
+            with spans.timed("screenshot"):
+                got = stage_capture.turn_screenshot(
+                    {"agent": {"screenshots": "true"}}, None)
+            if got != "data:image/png;base64,OK":
+                raise AssertionError(got)
+    finally:
+        spans.close()
+        td.cleanup()
+    result = runner.TurnResult(trace=events)
+    return {pid: [value] for pid, value in hl.samples(result).items()}
+
+
+class TriggerCaptureBudget(unittest.TestCase):
+    """The trigger screenshot has its own budget row (P11)."""
+
+    def test_a_fast_capture_passes_p11(self):
+        series = measure_trigger_capture(0)
+        self.assertIn("P11", series)
+        self.assertEqual(hl.check(series, budget_scale=hl.ci_scale()), [])
+
+    def test_a_capture_slower_than_the_budget_trips_p11(self):
+        series = measure_trigger_capture(1100)
+        bad = hl.check(series, budget_scale=1.0)
+        self.assertTrue(any(b.startswith("P11 ") for b in bad), bad)
+
+
 class SlowedStageTrips(unittest.TestCase):
     """Each slowed stage must fail its own path at the exact budget."""
 
@@ -209,7 +261,7 @@ class GateMargin(unittest.TestCase):
     def test_no_budget_is_looser_than_the_plan(self):
         plan = {"P1": 25, "P2": 25, "P3": 600, "P4": 200, "P5": 500,
                 "P6": 150, "P6G": 1500, "P7": 1200, "P8": 300, "P9": 150,
-                "P10": 1000, "E2E": 1400, "FV": 2500}
+                "P10": 1000, "E2E": 1400, "FV": 2500, "P11": 1000}
         got = {p["id"]: p["budget_p50_ms"]
                for p in telemetry.load_budgets()["paths"]}
         for pid, ms in got.items():
