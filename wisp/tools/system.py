@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import time
+import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -360,7 +361,6 @@ def _normalize_shot(path, output: str | None = None,
     global _GRID_FONT
     gray = None
     if levels:
-        import uuid
         # unique per call: the press-time and inline captures can both
         # be normalizing the same screen.png at once
         gray = f"{path}.{uuid.uuid4().hex}.gray"
@@ -394,6 +394,8 @@ def _normalize_shot(path, output: str | None = None,
             if _GRID_FONT:
                 r = _cancel.run(argv(_GRID_FONT), capture_output=True,
                                 timeout=15)
+                if r.returncode != 0:
+                    _GRID_FONT = ""     # the font was not the cause
         if gray and r.returncode == 0:
             _remember_levels(path, gray)
         from .. import trace as _trace
@@ -402,7 +404,7 @@ def _normalize_shot(path, output: str | None = None,
                      "out": f"{w}x{h}",
                      "out_kb": _os.path.getsize(path) // 1024,
                      "origin": [x, y], "levels": bool(gray),
-                     "font": bool(_GRID_FONT)},
+                     "font_fallback": bool(_GRID_FONT)},
                     ms=round((_time.monotonic() - t0) * 1000))
         return (x, y) if r.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):

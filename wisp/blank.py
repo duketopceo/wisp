@@ -21,6 +21,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import time
 import zlib
 from collections import Counter
 
@@ -168,7 +169,7 @@ def _png_levels(path) -> dict | None:
     return out
 
 
-# -- luma counted by the normalize pass (U2) ---------------------------
+# -- luma counted by the normalize pass --------------------------------
 # The screenshot normalize pass writes an 8-bit gray copy of the frame
 # before it draws the coordinate grid and hands the counts here, so the
 # check needs no second decode and never judges the grid overlay. One
@@ -183,11 +184,12 @@ def gray_levels(raw: bytes) -> dict | None:
         return None
     try:
         from PIL import Image
+        # one row of len(raw) pixels: only the histogram is read
         hist = Image.frombytes("L", (len(raw), 1), raw).histogram()
         return {i: n for i, n in enumerate(hist) if n}
     except (ImportError, ValueError):
         pass
-    return {v: n for v in range(256) if (n := raw.count(bytes((v,))))}
+    return dict(Counter(raw))
 
 
 def _stamp(st) -> tuple:
@@ -278,12 +280,11 @@ def vet(png, retry=None, trace=None):
     callable returning a path or None; `trace` gets (event, fields)."""
     if png is None:
         return None
-    import time as _time
-    t0 = _time.monotonic()
+    t0 = time.monotonic()
     cached = cached_levels(png) is not None
     why = blank_reason(png)
     if trace:
-        trace("shot_vet", {"ms": round((_time.monotonic() - t0) * 1000),
+        trace("shot_vet", {"ms": round((time.monotonic() - t0) * 1000),
                            "cached": cached, "blank": bool(why)})
     if not why:
         return png

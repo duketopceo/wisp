@@ -62,7 +62,7 @@ The same owner frames go through the real `_normalize_shot` and `blank` code. "B
 ## Owner gates
 
 - After a few days of real turns, read the P11 row (`wispd eval`) and count the voice turns whose `screenshot` span is over 1 s. Before this change: 17 of 44, p90 2501 ms.
-- Confirm that daemon `shot_normalize` rows carry `"font": false`, which means the default font works in the daemon environment.
+- Confirm that daemon `shot_normalize` rows carry `"font_fallback": false`, which means the default font works in the daemon environment.
 - A truly black or protected window now triggers B28's window retry, then its text fallback or "I can't see that window". Previously the grid hid such frames.
 
 ## Reproduce

@@ -96,7 +96,7 @@ class Sidecar(unittest.TestCase):
 
 
 class NormalizeFontAndLuma(unittest.TestCase):
-    """U2: the grid font is a fallback for a failed draw, and the blank
+    """The grid font is a fallback for a failed draw, and the blank
     check's luma comes from the same magick pass only when asked."""
 
     def setUp(self):
@@ -150,6 +150,14 @@ class NormalizeFontAndLuma(unittest.TestCase):
         self.assertLess(a.index("-font"), a.index("-draw"))
         _, later, fcm = self.normalize([0])          # same process
         self.assertIn("-font", later[0])
+        fcm.assert_not_called()
+
+    def test_a_font_that_does_not_help_is_not_kept(self):
+        got, argv, _ = self.normalize([1, 1])
+        self.assertIsNone(got)
+        self.assertEqual(len(argv), 2)
+        _, later, fcm = self.normalize([0])          # same process
+        self.assertNotIn("-font", later[0])
         fcm.assert_not_called()
 
     def test_no_font_to_be_had_means_no_retry_and_none(self):

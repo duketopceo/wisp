@@ -87,8 +87,8 @@ def measure_trigger_capture(delay_ms: int = 0) -> dict:
     """The real `screenshot` span around `turn_screenshot`, with a fake
     capture (no grim, no magick) that takes `delay_ms`."""
     from wisp import stage_capture
-    d = pathlib.Path(tempfile.mkdtemp())
-    shot = d / "screen.png"
+    td = tempfile.TemporaryDirectory()
+    shot = pathlib.Path(td.name) / "screen.png"
     shot.write_bytes(b"\x89PNG\r\n\x1a\n")
     pl = mock.Mock()
 
@@ -116,14 +116,13 @@ def measure_trigger_capture(delay_ms: int = 0) -> dict:
                 raise AssertionError(got)
     finally:
         spans.close()
-        shot.unlink(missing_ok=True)
-        d.rmdir()
+        td.cleanup()
     result = runner.TurnResult(trace=events)
     return {pid: [value] for pid, value in hl.samples(result).items()}
 
 
 class TriggerCaptureBudget(unittest.TestCase):
-    """U2: the trigger screenshot has its own budget row (P11)."""
+    """The trigger screenshot has its own budget row (P11)."""
 
     def test_a_fast_capture_passes_p11(self):
         series = measure_trigger_capture(0)

@@ -1,6 +1,7 @@
 """B28: a blank or protected capture is detected, retried, read as text,
 and said out loud; wisp never answers about a screen it did not see."""
 import contextlib
+import os
 import pathlib
 import shutil
 import struct
@@ -351,7 +352,7 @@ class Vetted(Files):
 
 
 class NormalizeLuma(Files):
-    """U2: the blank check reads luma the normalize pass counted before
+    """The blank check reads luma the normalize pass counted before
     the grid was drawn: no second decode, and the grid never hides a
     blank frame."""
 
@@ -381,11 +382,10 @@ class NormalizeLuma(Files):
         run.assert_not_called()
 
     def test_a_frame_rewritten_after_normalize_ignores_the_cache(self):
-        import os
         p = self.save(dark_ui())
         blank.remember(p, blank.gray_levels(self.gray(black())))
         st = p.stat()
-        p.write_bytes(png(dark_ui()) + b"")         # redact rewrite
+        p.write_bytes(png(dark_ui()))                # redact rewrite
         os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
         self.assertEqual(blank.blank_reason(p), "")
 
@@ -421,6 +421,45 @@ class NormalizeLuma(Files):
                                  (0, 0))
             self.assertEqual(blank.blank_reason(p), want)
             self.assertEqual(list(self.d.glob("*.gray")), [])
+
+
+class OnlyTheVettedCaptureCountsLuma(unittest.TestCase):
+    """Grounding and answer-route captures never vet the frame, so only
+    the trigger capture asks normalize for the luma copy."""
+
+    def levels_seen(self, call):
+        seen = []
+
+        def norm(path, output=None, levels=False):
+            seen.append(levels)
+            return (0, 0)
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+
+        def run(cmd, **kw):
+            (d / "screen.png").write_bytes(png(dark_ui()))
+            return mock.Mock(returncode=0)
+        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
+                mock.patch.object(platform, "screenshot_cmd",
+                                  return_value=["grim", "x"]), \
+                mock.patch.object(stage_capture._cancel, "run", run), \
+                mock.patch("wisp.tools.system._normalize_shot", norm), \
+                mock.patch("wisp.redact.apply", return_value=""), \
+                mock.patch("wisp.config.RUN_DIR", d), \
+                mock.patch.object(stage_capture, "_png_b64",
+                                  lambda p: "data:image/png;base64,OK"):
+            call()
+        return seen
+
+    def test_the_trigger_capture_asks_for_luma(self):
+        self.assertEqual(self.levels_seen(stage_capture._vetted_b64), [True])
+
+    def test_a_plain_capture_does_not(self):
+        self.assertEqual(self.levels_seen(stage_capture.capture_screen),
+                         [False])
+        self.assertEqual(self.levels_seen(
+            lambda: stage_capture.capture_screen_meta(output="DP-1")),
+            [False])
 
 
 class _Held:

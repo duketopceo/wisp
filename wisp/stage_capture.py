@@ -7,6 +7,7 @@ time so the patch still takes effect (see docs/PIPELINE_STAGES.md).
 """
 import base64
 from contextlib import suppress
+from contextvars import ContextVar
 import json
 import os
 import pathlib
@@ -467,6 +468,12 @@ def active_window() -> dict:
     return platform.active_window()
 
 
+# Set only while `_vetted_b64` captures: the normalize pass then also
+# counts the frame's luma for the blank check. Other captures (grounding,
+# the answer route) never vet, so they skip that work.
+_VETTING: ContextVar = ContextVar("wisp_capture_vetting", default=False)
+
+
 def capture_screen(window: bool = False,
                    output: str | None = None) -> pathlib.Path | None:
     """Platform screenshot → RUN_DIR/screen.png. None on fail.
@@ -506,7 +513,7 @@ def capture_screen_meta(window: bool = False, output: str | None = None
             try:
                 from .tools.system import _normalize_shot
                 got = _normalize_shot(out, output or None,
-                                      levels=True)
+                                      levels=_VETTING.get())
                 if isinstance(got, (tuple, list)) and len(got) == 2:
                     origin = (got[0], got[1])
             except Exception:
@@ -570,9 +577,13 @@ def _vetted_b64():
     frame itself, or a `blank.Blind` when it came out black or empty and
     the window retry did not help, or None when nothing was captured."""
     pl = _pl()
-    got = _blank.vet(pl.capture_screen(),
-                     retry=lambda: pl.capture_screen(window=True),
-                     trace=_trace_blank)
+    token = _VETTING.set(True)
+    try:
+        got = _blank.vet(pl.capture_screen(),
+                         retry=lambda: pl.capture_screen(window=True),
+                         trace=_trace_blank)
+    finally:
+        _VETTING.reset(token)
     if isinstance(got, _blank.Blind) or got is None:
         return got
     return _png_b64(got)
