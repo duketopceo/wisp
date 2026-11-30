@@ -35,6 +35,21 @@ class MacosDmgTest(unittest.TestCase):
             self.assertIn("verify", line,
                           f"--deep used on a signing line: {line}")
 
+    def test_unsigned_build_is_supported_and_honest(self):
+        self.assertIn("unsigned build", SCRIPT)
+        self.assertIn("Gatekeeper", SCRIPT)
+        # an unsigned dmg must never be described as notarized
+        self.assertNotIn("notarized: $DMG_NAME", SCRIPT.split("else")[0])
+
+    def test_headless_layout_fallback(self):
+        self.assertIn("--skip-jenkins", SCRIPT)
+
+    def test_failure_is_not_swallowed(self):
+        self.assertNotIn("|| true", SCRIPT)
+
+    def test_dmg_must_exist_after_create(self):
+        self.assertIn('create-dmg produced no $DMG_NAME', SCRIPT)
+
 
 if __name__ == "__main__":
     unittest.main()

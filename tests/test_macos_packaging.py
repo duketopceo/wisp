@@ -60,7 +60,83 @@ class MacosPackagingTest(unittest.TestCase):
                  str(pathlib.Path(tmp) / "nope")],
                 text=True, capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 1)
-            self.assertIn("Error", result.stderr)
+            self.assertIn("macos packaging:", result.stderr)
+
+    def test_signing_available_without_identity(self):
+        macos = self.load()
+        with mock.patch.object(macos.shutil, "which",
+                               return_value="/usr/bin/security"), \
+                mock.patch.object(macos, "_run",
+                                  return_value="0 valid identities found"):
+            self.assertFalse(macos.signing_available())
+
+    def test_signing_available_with_identity(self):
+        macos = self.load()
+        found = ('  1) ABC123 "Developer ID Application: Someone (TEAM123)"')
+        with mock.patch.object(macos.shutil, "which",
+                               return_value="/usr/bin/security"), \
+                mock.patch.object(macos, "_run", return_value=found):
+            self.assertTrue(macos.signing_available())
+
+    def test_signing_available_without_security_tool(self):
+        macos = self.load()
+        with mock.patch.object(macos.shutil, "which", return_value=None):
+            self.assertFalse(macos.signing_available())
+
+    def test_app_bundle_layout_and_plist(self):
+        macos = self.load()
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            built = work / "dist" / "wispd"
+            internal = built / "_internal"
+            internal.mkdir(parents=True)
+            (internal / "base_library.zip").write_bytes(b"zip")
+            exe = built / "wispd"
+            exe.write_text("#!/bin/sh\nexit 0\n")
+            exe.chmod(0o755)
+            icns = work / "wisp.icns"
+            icns.write_bytes(b"icns")
+
+            with mock.patch.object(macos, "assert_arm64", return_value="arm64"):
+                app = macos.app_bundle(built, work / "build", icns, "v1.2.3")
+
+            self.assertEqual(app.name, "Wisp.app")
+            self.assertTrue((app / "Contents" / "MacOS" / "wispd").is_file())
+            # the interpreter runtime sits in Frameworks, where the loader
+            # resolves it on macOS
+            self.assertTrue(
+                (app / "Contents" / "Frameworks" / "base_library.zip").is_file())
+            self.assertTrue(
+                (app / "Contents" / "Resources" / "wisp.icns").is_file())
+            plist = macos.plistlib.loads(
+                (app / "Contents" / "Info.plist").read_bytes())
+            self.assertEqual(plist["CFBundleExecutable"], "wispd")
+            self.assertEqual(plist["CFBundleIdentifier"], "observer.wisp.app")
+            self.assertEqual(plist["CFBundleShortVersionString"], "1.2.3")
+            self.assertIn("NSMicrophoneUsageDescription", plist)
+
+    def test_app_bundle_requires_the_internal_runtime(self):
+        macos = self.load()
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            built = work / "dist" / "wispd"
+            built.mkdir(parents=True)
+            (built / "wispd").write_text("x")
+            with mock.patch.object(macos, "assert_arm64", return_value="arm64"):
+                with self.assertRaises(ValueError):
+                    macos.app_bundle(built, work / "build")
+
+    def test_app_bundle_rejects_non_arm64(self):
+        macos = self.load()
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            built = work / "dist" / "wispd"
+            (built / "_internal").mkdir(parents=True)
+            (built / "wispd").write_text("x")
+            with mock.patch.object(macos, "assert_arm64",
+                                   side_effect=ValueError("x86_64")):
+                with self.assertRaises(ValueError):
+                    macos.app_bundle(built, work / "build")
 
 
 if __name__ == "__main__":
