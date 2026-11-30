@@ -129,7 +129,7 @@ The ROADMAP names "the I can't refusals" as the main gap against comparable assi
 - KTD7. **A live question the answer lane cannot look up goes to the act loop.** `stage_route.fast_route` returns no fast path when `livequery.needs_web(text)` is true and `livequery.web_request` on the fast-role config returns none (provider not OpenRouter in `auto`, or `[web] search = "false"`), so the turn reaches the act loop, which opens a search page and reads it.
 - KTD8. **Prompts say the policy out loud.** The act `SYSTEM` prompt drops "If a tool is refused or skipped, do not retry it" and gains: do the R1 actions without asking; never offer or ask the user to say a confirmation phrase; never answer "I can't" while a tool could try; missing skill or unknown app means general tools (examples: a search URL via `launch`, the app launcher by keyboard, `search_files`, safe shell reads); the R5 list as hard stops whose "no" is final; `ask_user` only for real ambiguity or hard stops. The answer `PERSONA` drops "after they confirm" and "never claim abilities you were not given", keeps "never claim to have done what you did not do" and adds "never state file, log or terminal contents you were not given", and forbids refusing and offering. The `[skills]` context block gains one line: skills are shortcuts, and when none fits, general tools do the job.
 - KTD9. **U2 measures first, from spans Wisp already records.** `trace.jsonl` carries `shot_normalize`, `shot_compress`, `llm_call` (with `img_kb`) and `tool_result`; `tests/harness/latency.py` and `wisp/budgets.json` give the budget frame. A local read of November turns already shows `shot_normalize` at a median of 400 ms (p90 1051 ms) and a median of 542 KB of image per act model call, while the screenshot tool span itself is a median of 2 ms; the ~6 s therefore sits in normalization, upload and image tokens, not in `grim`.
-- KTD10. **U3 labels from the turn, not from a separate tool.** A one-command labeller walks unlabelled real turns since `[eval] since`, shows request, result and steps, and takes a single key per turn; labels go through the existing `wispd label` path so the eval window and `labels.jsonl` format stay as they are. Judge output is neither shown in the walk nor written as a label.
+- KTD10. **U3 labels from the turn, not from a separate tool.** A one-command labeller (`wispd label walk`) walks unlabelled real turns since `[eval] since`, shows request, result and steps, and takes a single key per turn; labels go through `_write_label` (the daemon's label command, else `learn.label_last` by turn id), the path behind `wispd label set --turn` and `wispd dev review`, so the eval window and `labels.jsonl` format stay as they are. Judge output is neither shown in the walk nor written as a label. Cut-short turns are left out of the walk because their label never counts toward the gate.
 
 ### High-Level Technical Design
 
@@ -269,22 +269,30 @@ U1 first (this PR). U2 and U3 are independent of each other and of U1's code; U3
 - **Requirements:** R9; KTD10.
 - **Dependencies:** none (later run).
 - **Files:**
-  - `wisp/cli/agents.py` or `wisp/cli/learning.py` (the labeller command beside `label set` and `dev import-labels`)
-  - `wisp/trajectories.py` (unlabelled real turns since `[eval] since`, excluding test-shaped rows)
+  - `wisp/learn.py` (`eval_unlabelled` gains the gate window and skips)
+  - `wisp/trajectories.py` (the act steps of one decision, read-only)
+  - `wisp/cli/agents.py` (`wispd label walk`, beside `label set`)
   - `docs/runbooks/label-gate.md` (new)
-  - `tests/test_cli.py` or a new `tests/test_label_walk.py`
+  - `tests/test_label_walk.py` (new)
 - **Approach:**
-  1. List unlabelled real turns since `[eval] since` from `decisions.jsonl` and `trajectories.jsonl`, newest first, skipping rows the test suite writes (fixed tasks such as "loop forever").
-  2. Show transcript, result and steps; one key labels correct, incorrect or skip, with an optional note; write through the existing label path.
-  3. Print the running gate status (count since 2026-11-03, percent correct, labels still needed) after each label.
-  4. Runbook: how to collect a varied set of real tasks across apps, how to label, how to read `wispd eval --by-category`, and that judge output is never a label.
-- **Patterns to follow:** `label_set` in `wisp/cli/agents.py`; `_write_label` in `wisp/cli/learning.py`; the existing `wispd eval` gate window (#310).
+  1. Extend `learn.eval_unlabelled` (one listing for both `wispd eval --unlabelled` and the walk, newest first) with an optional `cfg`; it keeps its rules (a label on the decision `ts` means labelled; an empty result is skipped), returns each row's `turn` id and full transcript and result, and also skips:
+     - turns before `[eval] since` (string compare on the UTC `ts`, as `eval_report` does);
+     - turns whose result starts with a `_CUT_SHORT` prefix, since a `cut-short` label never counts toward the gate;
+     - turns with an empty transcript (nothing for the owner to judge);
+     - test-shaped rows: a decision with no `turn` id (every pipeline turn logs one; fixture and harness writers do not). In the owner's log since 2026-11-03, all 5 rows without a `turn` id are empty-transcript cancels or errors, so this rule drops no real turn.
+  2. Steps come from `trajectories.jsonl` (and its rotated `.1`): first the record whose `pack` name equals the decision's `turn` (act runs stamp `packs/<turn>`); for a record with no `pack`, the one whose `task` equals the transcript with the nearest `ts` within 120 s. A turn with no match is still walked, with a "no steps recorded" line. The walk shows only each step's tool, arg and result, never `verdict` or other verifier fields.
+  3. `wispd label walk` shows each turn's time, kind, transcript, result and steps, then reads one line: `c` correct, `x` incorrect, `s` skip, `q` quit (EOF quits); any text after the key is the note (`x opened the wrong app`). Each label goes through `_write_label` in `wisp/cli/learning.py` with the decision's `turn` id: the daemon's label command when it runs, else `learn.label_last(turn=...)`, so the `labels.jsonl` row is the one `wispd label set --turn` writes. `label_last` is unchanged.
+  4. After each label it prints the gate line from `eval_report` (labelled since the window start, percent correct, labels still needed; "gate not set" when `gate_rate` is unset). `--limit N` caps the walk. The JSON listing stays `wispd eval --unlabelled --json`.
+  5. Runbook `docs/runbooks/label-gate.md`: set `[eval] since`, `gate_rate` and `gate_min_turns`; collect varied real tasks across apps; label with `wispd label walk` or `wispd label set`; label turns in the order shown and skip only turns that cannot be judged, so the rate is not a cherry-picked sample; read `wispd eval` and `wispd eval --by-category`; `corrected-by-retry` rows are written by Wisp on a retry and count as not right first time; judge or grader output is never a label (R9).
+- **Patterns to follow:** `label_set` in `wisp/cli/agents.py`; `_write_label` and the `dev review` prompt loop in `wisp/cli/learning.py`; `learn.eval_unlabelled` and `learn.eval_report` (the `[eval] since` window, #310).
 - **Test scenarios:**
-  - The walk lists only turns after `[eval] since` with no owner label.
-  - A label written by the walk is counted by `wispd eval`.
-  - Running the walk never writes a judge verdict to `labels.jsonl`.
-  - Test-written trajectory rows never appear in the walk.
-- **Verification:** unit tests pass; the runbook's commands run against a temp data dir in the test.
+  - Given decisions before and after `[eval] since`, some labelled, the listing returns only the unlabelled ones after `since`, newest first.
+  - A cut-short decision, an empty-transcript decision and a decision with no `turn` id never appear.
+  - Walking with input `c` then `x wrong app` (no daemon) writes two `labels.jsonl` rows with `ref` equal to the decisions' `ts`, the note kept, and `eval_report` then counts 2 labelled, 50% correct.
+  - `s` writes nothing; `q` and EOF stop the walk early.
+  - Steps join by `pack` == `turn` even when another trajectory has the same task within 120 s; a turn with no trajectory shows "no steps recorded".
+  - A trajectory row carrying a `verdict` field shows its tool, arg and result in the walk; no label row ever carries a `verdict` or judge field, and the walk never reads grader or judge files.
+- **Verification:** `python3 -m unittest discover -s tests` passes; the runbook's `wispd label walk` and `wispd eval` commands run in the test against a temp data dir.
 
 ---
 

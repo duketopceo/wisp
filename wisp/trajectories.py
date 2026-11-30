@@ -90,6 +90,41 @@ def _read_all(path=None) -> list:
     return learn._read_jsonl(path or FILE)
 
 
+STEP_JOIN_S = 120   # task-text fallback: max gap to the decision ts
+
+
+def _when(ts: str):
+    try:
+        t = datetime.fromisoformat(str(ts))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def steps_for(turn: str, transcript: str, ts: str, path=None) -> list:
+    """The act steps of one decision, as tool/arg/result only (no
+    verdict or verifier fields). Joins on the capture-pack name, which is
+    the turn id; a record with no pack falls back to the same task text
+    with the nearest ts within STEP_JOIN_S. [] when nothing matches."""
+    path = pathlib.Path(path) if path else FILE
+    recs = _read_all(path.with_suffix(".jsonl.1")) + _read_all(path)
+    hit = next((r for r in reversed(recs)
+                if turn and r.get("pack") == turn), None)
+    if hit is None:
+        at, best = _when(ts), None
+        for r in recs:
+            when = _when(r.get("ts", ""))
+            if r.get("pack") or r.get("task") != transcript \
+                    or at is None or when is None:
+                continue
+            gap = abs((when - at).total_seconds())
+            if gap <= STEP_JOIN_S and (best is None or gap < best[0]):
+                best = (gap, r)
+        hit = best[1] if best else None
+    return [{k: str(s.get(k) or "") for k in ("tool", "arg", "result")}
+            for s in (hit or {}).get("steps") or [] if isinstance(s, dict)]
+
+
 def _labels() -> dict:
     """lookup keys → 'correct'|'incorrect' (last label wins per ref).
 

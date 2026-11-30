@@ -267,6 +267,83 @@ def label_set(ctx, a):
     return ctx.emit({"result": res}, res)
 
 
+def _walk_args(p):
+    p.add_argument("--limit", type=int, default=50, metavar="N",
+                   help="turns to walk (default 50)")
+
+
+_WALK_KEYS = {"c": "correct", "x": "incorrect"}
+
+
+def _walk_show(i: int, n: int, t: dict) -> None:
+    print(f"\n[{i}/{n}] {t['ref'][:16].replace('T', ' ')} UTC  {t['kind']}")
+    print(f"  request: {t['transcript']}")
+    print(f"  result:  {t['result'][:200]}")
+    if not t["steps"]:
+        print("  no steps recorded")
+    for k, s in enumerate(t["steps"], 1):
+        print(f"  {k:>2}. {s['tool']} {s['arg']} -> {s['result']}".rstrip())
+
+
+def _walk_ask() -> tuple:
+    """One line: a key, then an optional note. EOF quits."""
+    import sys
+    while True:
+        print("  label? c correct, x incorrect, s skip, q quit "
+              "(text after the key is a note): ", end="", flush=True)
+        line = sys.stdin.readline()
+        if not line:
+            return "q", ""
+        line = line.strip()
+        key, note = line[:1].lower(), line[1:].strip()
+        if key in ("c", "x", "s", "q"):
+            return key, note
+        print("  type c, x, s or q")
+
+
+@command("label walk", "Walk unlabelled turns since [eval] since; one key "
+         "labels each",
+         ["wispd label walk", "wispd label walk --limit 20",
+          "wispd label walk --json"],
+         {"turns": "list", "labelled": "list", "gate": "dict"},
+         args=_walk_args)
+def label_walk(ctx, a):
+    """The owner's labelling pass for the eval gate. Shows each turn's
+    request, result and recorded steps (never a judge or verifier
+    verdict) and writes the owner's key through the same path as
+    `wispd label set --turn`."""
+    from .. import learn, trajectories
+    from .learning import _write_label
+    cfg = config.load_config()
+    turns = learn.eval_unlabelled(limit=a.limit, cfg=cfg)
+    for t in turns:
+        t["steps"] = trajectories.steps_for(t["turn"], t["transcript"],
+                                            t["ref"])
+    data = {"turns": turns, "labelled": [], "gate": {}}
+    if ctx.json or not turns:
+        data["gate"] = learn.eval_report(cfg)["gate"]
+        return ctx.emit(data, "no unlabelled turns in the gate window"
+                        if not turns else None)
+    for i, t in enumerate(turns, 1):
+        _walk_show(i, len(turns), t)
+        key, note = _walk_ask()
+        if key == "q":
+            break
+        if key == "s":
+            continue
+        label = _WALK_KEYS[key]
+        ok, text = _write_label(ctx, label, t["turn"], note)
+        if not ok:
+            print(f"  not labelled: {text}")
+            continue
+        data["labelled"].append({"turn": t["turn"], "label": label})
+        print(f"  {label}. {learn.gate_text(learn.eval_report(cfg))}")
+    rep = learn.eval_report(cfg)
+    data["gate"] = rep["gate"]
+    return ctx.emit(data, f"{len(data['labelled'])} labelled. "
+                    + learn.gate_text(rep))
+
+
 @command("context", "Print what the daemon sees right now",
          ["wispd context"], {"result": "str"})
 def context(ctx, a):

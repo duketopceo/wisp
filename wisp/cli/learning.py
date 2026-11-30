@@ -56,7 +56,8 @@ def eval_cmd(ctx, a):
         rows = learn.eval_misses(top=a.limit)
         return ctx.emit({"misses": rows}, learn.misses_text(rows))
     if a.unlabelled:
-        rows = learn.eval_unlabelled(limit=a.limit)
+        rows = learn.eval_unlabelled(limit=a.limit,
+                                     cfg=config.load_config())
         return ctx.emit({"unlabelled": rows}, learn.unlabelled_text(rows))
     from .. import telemetry
     rep = learn.eval_report(config.load_config())
