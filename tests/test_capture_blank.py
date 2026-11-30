@@ -198,7 +198,7 @@ class Vet(Files):
         self.assertEqual(got.reason, "black")
         self.assertTrue(got.retried)
         self.assertFalse(p.exists() or again.exists())   # no blank left behind
-        self.assertEqual(events, ["screen_blank"])
+        self.assertEqual(events, ["shot_vet", "screen_blank"])
 
     def test_the_window_retry_can_recover(self):
         p = self.save(black())
@@ -206,7 +206,8 @@ class Vet(Files):
         events = []
         got = blank.vet(p, lambda: good, trace=lambda e, f: events.append(e))
         self.assertEqual(got, good)
-        self.assertEqual(events, ["screen_blank", "screen_blank_recovered"])
+        self.assertEqual(events, ["shot_vet", "screen_blank",
+                                  "screen_blank_recovered"])
 
     def test_a_failing_or_missing_retry_is_blind_not_a_crash(self):
         for retry in (None, lambda: None, mock.Mock(side_effect=OSError)):
@@ -347,6 +348,79 @@ class Vetted(Files):
                 {"agent": {"screenshots": "true"}}, _Held(got)),
                 blank.Blind)
         again.assert_not_called()
+
+
+class NormalizeLuma(Files):
+    """U2: the blank check reads luma the normalize pass counted before
+    the grid was drawn: no second decode, and the grid never hides a
+    blank frame."""
+
+    def setUp(self):
+        super().setUp()
+        blank.forget()
+        self.addCleanup(blank.forget)
+
+    def gray(self, rows) -> bytes:
+        """The 8-bit luma bytes magick's gray: writer would emit."""
+        return bytes((r * 299 + g * 587 + b * 114) // 1000
+                     for row in rows for r, g, b in row)
+
+    def test_counted_luma_gives_the_same_verdicts_as_the_png(self):
+        for rows in (black(), black_with_cursor(), canvas((255, 255, 255)),
+                     canvas((90, 90, 90)), dark_ui(),
+                     dark_terminal_with_prompt()):
+            want = blank.verdict(blank._png_levels(self.save(rows)))
+            self.assertEqual(blank.verdict(blank.gray_levels(
+                self.gray(rows))), want)
+
+    def test_a_remembered_frame_is_judged_without_a_subprocess(self):
+        p = self.save(dark_ui())
+        blank.remember(p, blank.gray_levels(self.gray(black())))
+        with mock.patch.object(blank.subprocess, "run") as run:
+            self.assertEqual(blank.blank_reason(p), "black")
+        run.assert_not_called()
+
+    def test_a_frame_rewritten_after_normalize_ignores_the_cache(self):
+        import os
+        p = self.save(dark_ui())
+        blank.remember(p, blank.gray_levels(self.gray(black())))
+        st = p.stat()
+        p.write_bytes(png(dark_ui()) + b"")         # redact rewrite
+        os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+        self.assertEqual(blank.blank_reason(p), "")
+
+    def test_remember_refuses_a_frame_that_changed_under_it(self):
+        p = self.save(dark_ui())
+        before = p.stat()
+        p.write_bytes(png(black()))                  # a second capture
+        blank.remember(p, blank.gray_levels(self.gray(dark_ui())),
+                       before=before)
+        self.assertIsNone(blank.cached_levels(p))
+
+    def test_vet_traces_its_time_and_whether_the_cache_served_it(self):
+        p = self.save(dark_ui())
+        blank.remember(p, blank.gray_levels(self.gray(dark_ui())))
+        events = []
+        self.assertEqual(blank.vet(p, trace=lambda e, f: events.append(
+            (e, f))), p)
+        self.assertEqual(events[0][0], "shot_vet")
+        self.assertTrue(events[0][1]["cached"])
+        self.assertIsInstance(events[0][1]["ms"], int)
+
+    @unittest.skipUnless(shutil.which("magick"), "no ImageMagick")
+    def test_a_black_frame_is_still_black_after_the_grid_is_drawn(self):
+        from wisp import points
+        from wisp.tools import system
+        self.addCleanup(setattr, system, "_GRID_FONT", None)
+        for rows, want in ((black(), "black"), (dark_ui(), "")):
+            p = self.save(rows)
+            with mock.patch.object(points, "monitors", return_value=[]), \
+                    mock.patch.object(points, "logical_bbox",
+                                      return_value=(0, 0, W, H)):
+                self.assertEqual(system._normalize_shot(p, levels=True),
+                                 (0, 0))
+            self.assertEqual(blank.blank_reason(p), want)
+            self.assertEqual(list(self.d.glob("*.gray")), [])
 
 
 class _Held:

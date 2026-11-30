@@ -168,8 +168,70 @@ def _png_levels(path) -> dict | None:
     return out
 
 
+# -- luma counted by the normalize pass (U2) ---------------------------
+# The screenshot normalize pass writes an 8-bit gray copy of the frame
+# before it draws the coordinate grid and hands the counts here, so the
+# check needs no second decode and never judges the grid overlay. One
+# entry: each capture replaces the last. Keyed by the PNG's mtime and
+# size, so a frame rewritten afterwards (redaction) misses the cache.
+_LUMA: dict = {}
+
+
+def gray_levels(raw: bytes) -> dict | None:
+    """{luma: count} from raw 8-bit gray bytes."""
+    if not raw:
+        return None
+    try:
+        from PIL import Image
+        hist = Image.frombytes("L", (len(raw), 1), raw).histogram()
+        return {i: n for i, n in enumerate(hist) if n}
+    except (ImportError, ValueError):
+        pass
+    return {v: n for v in range(256) if (n := raw.count(bytes((v,))))}
+
+
+def _stamp(st) -> tuple:
+    return (st.st_mtime_ns, st.st_size)
+
+
+def remember(path, hist: dict | None, before=None) -> None:
+    """Cache `hist` for the frame at `path` as it is now. `before` is a
+    stat taken when the counted pixels were written: when the file has
+    changed since (a concurrent capture of the same path), nothing is
+    cached."""
+    try:
+        st = pathlib.Path(path).stat()
+    except OSError:
+        return
+    if not hist or (before is not None and _stamp(before) != _stamp(st)):
+        _LUMA.pop(str(path), None)
+        return
+    _LUMA.clear()
+    _LUMA[str(path)] = (_stamp(st), hist)
+
+
+def forget() -> None:
+    _LUMA.clear()
+
+
+def cached_levels(path) -> dict | None:
+    """The normalize pass's counts for `path`, when the file is still the
+    frame they describe."""
+    got = _LUMA.get(str(path))
+    if not got:
+        return None
+    try:
+        st = pathlib.Path(path).stat()
+    except OSError:
+        return None
+    return got[1] if got[0] == _stamp(st) else None
+
+
 def levels(path) -> dict | None:
     """{luma 0..255: pixel count}, or None when the frame can't be read."""
+    hist = cached_levels(path)
+    if hist:
+        return hist
     for fn in (_magick_levels, _pil_levels, _png_levels):
         got = fn(path)
         if got:
@@ -216,7 +278,13 @@ def vet(png, retry=None, trace=None):
     callable returning a path or None; `trace` gets (event, fields)."""
     if png is None:
         return None
+    import time as _time
+    t0 = _time.monotonic()
+    cached = cached_levels(png) is not None
     why = blank_reason(png)
+    if trace:
+        trace("shot_vet", {"ms": round((_time.monotonic() - t0) * 1000),
+                           "cached": cached, "blank": bool(why)})
     if not why:
         return png
     if trace:

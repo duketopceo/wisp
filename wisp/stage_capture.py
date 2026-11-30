@@ -505,7 +505,8 @@ def capture_screen_meta(window: bool = False, output: str | None = None
             origin = None
             try:
                 from .tools.system import _normalize_shot
-                got = _normalize_shot(out, output or None)
+                got = _normalize_shot(out, output or None,
+                                      levels=True)
                 if isinstance(got, (tuple, list)) and len(got) == 2:
                     origin = (got[0], got[1])
             except Exception:
@@ -579,7 +580,9 @@ def _vetted_b64():
 
 def _trace_blank(event: str, fields: dict) -> None:
     from . import trace as _trace
-    _trace.emit(_trace.current(), event, "act", fields)
+    fields = dict(fields)
+    ms = fields.pop("ms", None)
+    _trace.emit(_trace.current(), event, "act", fields, ms=ms)
 
 
 _SPEC_WAIT_S = 1.0

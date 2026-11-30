@@ -95,5 +95,83 @@ class Sidecar(unittest.TestCase):
         self.assertIn("1728x1117!", a)
 
 
+class NormalizeFontAndLuma(unittest.TestCase):
+    """U2: the grid font is a fallback for a failed draw, and the blank
+    check's luma comes from the same magick pass only when asked."""
+
+    def setUp(self):
+        self.d = pathlib.Path(tempfile.mkdtemp())
+        self.png = self.d / "screen.png"
+        self.png.write_bytes(b"\x89PNG\r\n\x1a\n")
+        self.font = self.d / "Sans.ttf"
+        self.font.write_bytes(b"ttf")
+        system._GRID_FONT = None
+        self.addCleanup(setattr, system, "_GRID_FONT", None)
+
+    def tearDown(self):
+        for p in self.d.iterdir():
+            p.unlink()
+        self.d.rmdir()
+
+    def normalize(self, rcs, font=None, **kw):
+        argv = []
+        rcs = list(rcs)
+        font = str(self.font) if font is None else font
+
+        def run(a, **k):
+            argv.append(list(a))
+            return mock.Mock(returncode=rcs.pop(0) if rcs else 0)
+        fc = mock.Mock(returncode=0 if font else 1, stdout=font or "")
+        with mock.patch.object(system.shutil, "which",
+                               return_value="/usr/bin/magick"), \
+                mock.patch.object(points, "monitors", return_value=[]), \
+                mock.patch.object(points, "logical_bbox",
+                                  return_value=(0, 0, 1728, 1117)), \
+                mock.patch.object(system._cancel, "run", side_effect=run), \
+                mock.patch.object(system.subprocess, "run",
+                                  return_value=fc) as fcm:
+            got = system._normalize_shot(self.png, **kw)
+        return got, argv, fcm
+
+    def test_a_first_time_success_has_no_font_and_asks_fontconfig_nothing(self):
+        got, argv, fcm = self.normalize([0])
+        self.assertEqual(got, (0, 0))
+        self.assertEqual(len(argv), 1)
+        self.assertNotIn("-font", argv[0])
+        fcm.assert_not_called()
+
+    def test_a_failed_draw_retries_once_with_a_font_and_keeps_it(self):
+        got, argv, _ = self.normalize([1, 0])
+        self.assertEqual(got, (0, 0))
+        self.assertEqual(len(argv), 2)
+        self.assertNotIn("-font", argv[0])
+        a = argv[1]
+        self.assertEqual(a[a.index("-font") + 1], str(self.font))
+        self.assertLess(a.index("-font"), a.index("-draw"))
+        _, later, fcm = self.normalize([0])          # same process
+        self.assertIn("-font", later[0])
+        fcm.assert_not_called()
+
+    def test_no_font_to_be_had_means_no_retry_and_none(self):
+        got, argv, _ = self.normalize([1], font="")
+        self.assertIsNone(got)
+        self.assertEqual(len(argv), 1)
+
+    def test_without_the_opt_in_no_gray_copy_is_written(self):
+        _, argv, _ = self.normalize([0])
+        self.assertFalse(any(str(x).startswith("gray:") for x in argv[0]))
+
+    def test_the_opt_in_writes_a_uniquely_named_pre_grid_gray_copy(self):
+        _, a1, _ = self.normalize([0], levels=True)
+        _, a2, _ = self.normalize([0], levels=True)
+        g1 = [x for x in a1[0] if str(x).startswith("gray:")]
+        g2 = [x for x in a2[0] if str(x).startswith("gray:")]
+        self.assertEqual(len(g1), 1)
+        self.assertNotEqual(g1, g2)                  # concurrent-safe names
+        a = a1[0]
+        self.assertLess(a.index(g1[0]), a.index("-draw"))   # before grid
+        self.assertEqual(list(self.d.glob("*.gray")), [])   # cleaned up
+
+
 if __name__ == "__main__":
     unittest.main()

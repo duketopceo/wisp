@@ -289,7 +289,26 @@ def _dom_shot(path, cfg: dict) -> str:
     return f"SHOT {path}"
 
 
-def _normalize_shot(path, output: str | None = None) -> tuple | None:
+# A font for the grid labels, resolved only after a draw fails without
+# one: some ImageMagick 7.1.2 builds cannot find a default font, and the
+# whole normalize command then exits non-zero. None = not needed yet,
+# "" = none to be had.
+_GRID_FONT: str | None = None
+
+
+def _grid_font() -> str:
+    """One sans font file from fontconfig, or "" when there is none."""
+    try:
+        r = subprocess.run(["fc-match", "-f", "%{file}", "sans"],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    got = (r.stdout or "").strip() if r.returncode == 0 else ""
+    return got if got and pathlib.Path(got).is_file() else ""
+
+
+def _normalize_shot(path, output: str | None = None,
+                    levels: bool = False) -> tuple | None:
     """Resize the shot to its logical size so image pixels == Hyprland
     logical coords, then overlay a labeled 100px grid (set-of-mark
     style) — models localize noticeably better when the coordinate
@@ -299,6 +318,11 @@ def _normalize_shot(path, output: str | None = None) -> tuple | None:
     click/move 1:1 regardless. Records the shot's logical origin in
     points.SHOT_ORIGIN so coordinate mapping stays exact for
     single-output captures.
+
+    `levels=True` also writes an 8-bit gray copy of the resized frame,
+    before the grid is drawn, in the same magick process, and hands its
+    luma counts to `blank.remember`: the blank-frame check then needs no
+    second decode and never judges the grid overlay.
 
     Returns the shot's logical origin (x, y) when the image was
     rewritten to logical size, else None: the caller then holds a raw
@@ -333,33 +357,71 @@ def _normalize_shot(path, output: str | None = None) -> tuple | None:
         in_bytes = _os.path.getsize(path)
     except OSError:
         pass
+    global _GRID_FONT
+    gray = None
+    if levels:
+        import uuid
+        # unique per call: the press-time and inline captures can both
+        # be normalizing the same screen.png at once
+        gray = f"{path}.{uuid.uuid4().hex}.gray"
     try:
         draw = " ".join(
             [f"line {gx},0 {gx},{h}" for gx in range(100, w, 100)]
             + [f"line 0,{gy} {w},{gy}" for gy in range(100, h, 100)]
             + [f"text {gx + 2},12 '{gx}'" for gx in range(0, w, 100)]
             + [f"text 2,{gy + 12} '{gy}'" for gy in range(0, h, 100)])
-        # one process: resize + grid, then the on-disk PNG (fast zlib)
-        # and the model's JPEG from the same pixels, so model_image does
-        # not decode the PNG a second time
-        r = _cancel.run(
-            [magick, str(path), "-resize", f"{w}x{h}!",
-             "-stroke", "rgba(255,80,80,0.45)", "-strokewidth", "1",
-             "-fill", "rgba(255,80,80,0.9)", "-pointsize", "12",
-             "-draw", draw,
-             "-define", "png:compression-level=1", "-write", str(path),
-             "-quality", "85", _model_jpeg(path)],
-            capture_output=True, timeout=15)
+
+        def argv(font: str) -> list:
+            # one process: resize (+ pre-grid luma) + grid, then the
+            # on-disk PNG (fast zlib) and the model's JPEG from the same
+            # pixels, so model_image does not decode the PNG again
+            a = [magick, str(path), "-resize", f"{w}x{h}!"]
+            if gray:
+                a += ["(", "+clone", "-colorspace", "Gray", "-depth", "8",
+                      "-write", f"gray:{gray}", "+delete", ")"]
+            a += ["-stroke", "rgba(255,80,80,0.45)", "-strokewidth", "1",
+                  "-fill", "rgba(255,80,80,0.9)"]
+            if font:
+                a += ["-font", font]
+            return a + ["-pointsize", "12", "-draw", draw,
+                        "-define", "png:compression-level=1",
+                        "-write", str(path), "-quality", "85",
+                        _model_jpeg(path)]
+        r = _cancel.run(argv(_GRID_FONT or ""), capture_output=True,
+                        timeout=15)
+        if r.returncode != 0 and _GRID_FONT is None:
+            _GRID_FONT = _grid_font()
+            if _GRID_FONT:
+                r = _cancel.run(argv(_GRID_FONT), capture_output=True,
+                                timeout=15)
+        if gray and r.returncode == 0:
+            _remember_levels(path, gray)
         from .. import trace as _trace
         _trace.emit(_trace.current(), "shot_normalize", "act",
                     {"in": f"{in_w}x{in_h}", "in_kb": in_bytes // 1024,
                      "out": f"{w}x{h}",
                      "out_kb": _os.path.getsize(path) // 1024,
-                     "origin": [x, y]},
+                     "origin": [x, y], "levels": bool(gray),
+                     "font": bool(_GRID_FONT)},
                     ms=round((_time.monotonic() - t0) * 1000))
         return (x, y) if r.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
         return None
+    finally:
+        if gray:
+            pathlib.Path(gray).unlink(missing_ok=True)
+
+
+def _remember_levels(path, gray: str) -> None:
+    """Count the pre-grid gray copy into the blank check's cache, only
+    when the PNG did not change while it was being counted."""
+    from .. import blank
+    try:
+        before = pathlib.Path(path).stat()
+        raw = pathlib.Path(gray).read_bytes()
+    except OSError:
+        return
+    blank.remember(path, blank.gray_levels(raw), before=before)
 
 
 def _model_jpeg(path) -> str:
