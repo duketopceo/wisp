@@ -437,11 +437,11 @@ class OnlyTheVettedCaptureCountsLuma(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d, True)
 
         def run(cmd, **kw):
-            (d / "screen.png").write_bytes(png(dark_ui()))
+            pathlib.Path(cmd[-1]).write_bytes(png(dark_ui()))
             return mock.Mock(returncode=0)
         with mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
                 mock.patch.object(platform, "screenshot_cmd",
-                                  return_value=["grim", "x"]), \
+                                  lambda out, output=None: ["grim", str(out)]), \
                 mock.patch.object(stage_capture._cancel, "run", run), \
                 mock.patch("wisp.tools.system._normalize_shot", norm), \
                 mock.patch("wisp.redact.apply", return_value=""), \
@@ -453,6 +453,51 @@ class OnlyTheVettedCaptureCountsLuma(unittest.TestCase):
 
     def test_the_trigger_capture_asks_for_luma(self):
         self.assertEqual(self.levels_seen(stage_capture._vetted_b64), [True])
+
+    def test_overlapping_trigger_captures_never_share_a_file(self):
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        paths = []
+
+        def cmd(out, output=None):
+            paths.append(out)
+            return ["grim", str(out)]
+
+        def run(c, **kw):
+            pathlib.Path(c[-1]).write_bytes(png(dark_ui()))
+            return mock.Mock(returncode=0)
+        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
+                mock.patch.object(platform, "screenshot_cmd", cmd), \
+                mock.patch.object(stage_capture._cancel, "run", run), \
+                mock.patch("wisp.tools.system._normalize_shot",
+                           return_value=(0, 0)), \
+                mock.patch("wisp.redact.apply", return_value=""), \
+                mock.patch("wisp.config.RUN_DIR", d), \
+                mock.patch.object(stage_capture, "_png_b64",
+                                  lambda p: "data:image/png;base64,OK"):
+            stage_capture._vetted_b64()
+            stage_capture._vetted_b64()
+            stage_capture.capture_screen()
+        self.assertEqual(len(set(paths[:2])), 2)
+        self.assertNotIn(d / "screen.png", paths[:2])
+        self.assertEqual(paths[2], d / "screen.png")
+
+    def test_a_discarded_frame_leaves_no_model_jpeg(self):
+        from wisp.tools import system
+        d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        frames = iter([black(), black()])
+        pl = mock.Mock()
+
+        def cap(window=False):
+            p = d / f"f{len(list(d.iterdir()))}.png"
+            p.write_bytes(png(next(frames)))
+            pathlib.Path(system._model_jpeg(p)).write_bytes(b"\xff\xd8x")
+            return p
+        pl.capture_screen.side_effect = cap
+        with mock.patch.object(stage_capture, "_pl", lambda: pl):
+            self.assertIsInstance(stage_capture._vetted_b64(), blank.Blind)
+        self.assertEqual(list(d.iterdir()), [])
 
     def test_a_plain_capture_does_not(self):
         self.assertEqual(self.levels_seen(stage_capture.capture_screen),

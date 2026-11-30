@@ -17,6 +17,7 @@ import subprocess
 import threading
 import time
 import urllib.error
+import uuid
 import urllib.request
 
 from . import blank as _blank
@@ -469,8 +470,10 @@ def active_window() -> dict:
 
 
 # Set only while `_vetted_b64` captures: the normalize pass then also
-# counts the frame's luma for the blank check. Other captures (grounding,
-# the answer route) never vet, so they skip that work.
+# counts the frame's luma for the blank check, and the frame gets its own
+# file, because a press-time capture can still be running when the
+# inline one starts. Other captures (grounding, the answer route) never
+# vet, so they skip that work and keep the shared screen.png.
 _VETTING: ContextVar = ContextVar("wisp_capture_vetting", default=False)
 
 
@@ -493,7 +496,8 @@ def capture_screen_meta(window: bool = False, output: str | None = None
     from . import cua_safety
     if cua_safety.capture_blocked():
         return None, None   # sensitive window focused: no shot (R13)
-    out = config.RUN_DIR / "screen.png"
+    out = config.RUN_DIR / (f"screen-{uuid.uuid4().hex}.png"
+                            if _VETTING.get() else "screen.png")
     if window:
         cmd = platform.window_screenshot_cmd(out, platform.active_geometry())
     else:
@@ -577,13 +581,23 @@ def _vetted_b64():
     frame itself, or a `blank.Blind` when it came out black or empty and
     the window retry did not help, or None when nothing was captured."""
     pl = _pl()
+    shots = []
+
+    def capture(**kw):
+        shot = pl.capture_screen(**kw)
+        shots.append(shot)
+        return shot
     token = _VETTING.set(True)
     try:
-        got = _blank.vet(pl.capture_screen(),
-                         retry=lambda: pl.capture_screen(window=True),
+        got = _blank.vet(capture(), retry=lambda: capture(window=True),
                          trace=_trace_blank)
     finally:
         _VETTING.reset(token)
+    for shot in shots:
+        if shot and shot != got:
+            # a discarded frame's model JPEG is never consumed
+            from .tools.system import _model_jpeg
+            pathlib.Path(_model_jpeg(shot)).unlink(missing_ok=True)
     if isinstance(got, _blank.Blind) or got is None:
         return got
     return _png_b64(got)
