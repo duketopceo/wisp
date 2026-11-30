@@ -100,6 +100,7 @@ Merged since `v1.0.0-rc.2` (#261-#305), grouped by kind:
 - fix: the agent asks before running tests after it wrote executable files (#265). Gauntlet runs no longer trip wisp's own policy blocks or overlay (#302, #303).
 - test: the suite is hermetic and no longer reads your desktop or environment (#296, #304), and gauntlet results and driver fixes are recorded (#297, #300, #301).
 - docs: the roadmap and plans are synced with what merged (#275, #289), plus the gauntlet, UI overhaul, grounding post-training and light orb plans (#283, #287, #290, #294), multi-OS prep notes (#282), a next-tasks handoff (#280) and the gauntlet reruns (#305).
+- `wispd label walk` steps through the turns you have not labelled since `[eval] since`, showing what you asked, what Wisp did and its steps; one key labels each turn and the gate line updates as you go. `wispd eval --unlabelled` now lists the same turns. docs/runbooks/label-gate.md says how to reach the v1 gate.
 
 ## v0.9.0 - 2026-09-30
 
