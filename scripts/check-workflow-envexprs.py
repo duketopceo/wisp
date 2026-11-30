@@ -1,29 +1,43 @@
 #!/usr/bin/env python3
-"""check-workflow-envexprs: reject the env context in jobs.<job_id>.env.
+"""check-workflow-envexprs: workflow file rules GitHub enforces at push time.
 
-GitHub runs workflow_file validation at push time: the `env` context is NOT
-listed for `jobs.<job_id>.env` (contexts: github, needs, strategy, matrix,
-vars, secrets, inputs), so a value like `DMG_NAME: Wisp-${{ env.X }}.dmg`
-there fails the workflow file validation instantly, with 0 jobs. Rule: every
-`${{ env.* }}` expression in any workflow file must not sit in a job-level
-`env` block (step-level `env` is fine). Run by `lint:lessons`.
+Two agent-made errors, each of which made a workflow run fail with
+"workflow file issue" and zero jobs:
+
+1. The `env` context is NOT allowed in `jobs.<job_id>.env`. GitHub's
+   context table lists github, needs, strategy, matrix, vars, secrets and
+   inputs only. `DMG_NAME: Wisp-${{ env.RELEASE_TAG }}.dmg` there fails
+   validation instantly. Step-level `env` is fine.
+2. A job id must match [A-Za-z_][A-Za-z0-9_-]*. `lint:lessons:` looks like
+   valid YAML but is rejected by GitHub, again with zero jobs.
+
+Run by `lint:lessons`.
 """
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
+JOB_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
+
 
 def job_env_keys(doc):
-    """Map job_id -> set of env keys used with an env.* expression."""
+    """Map job_id -> set of env keys whose value uses the env context."""
     bad = {}
     for job_id, spec in (doc.get("jobs") or {}).items():
-        env = spec.get("env") or {}
+        env = (spec or {}).get("env") or {}
         for key, value in env.items():
-            if "${{ env." in str(value) or "${{env." in str(value):
+            text = str(value)
+            if "${{ env." in text or "${{env." in text:
                 bad.setdefault(job_id, set()).add(key)
     return bad
+
+
+def invalid_job_ids(doc) -> list[str]:
+    """Job ids GitHub rejects before running anything."""
+    return [job for job in (doc.get("jobs") or {}) if not JOB_ID.match(job)]
 
 
 def main() -> int:
@@ -35,9 +49,14 @@ def main() -> int:
     failures = []
     for path in sorted(WORKFLOWS.glob("*.yml")):
         doc = yaml.safe_load(path.read_text())
+        for job in invalid_job_ids(doc):
+            failures.append(
+                f"{path}: invalid job id {job!r} "
+                "(must match [A-Za-z_][A-Za-z0-9_-]*)")
         for job_id, keys in job_env_keys(doc).items():
             failures.append(
-                f"{path}: jobs.{job_id}.env uses the env context: {sorted(keys)}")
+                f"{path}: jobs.{job_id}.env uses the env context: "
+                f"{sorted(keys)}")
     if failures:
         print("\n".join(failures))
         return 1

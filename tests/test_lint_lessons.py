@@ -59,6 +59,14 @@ class WorkflowEnvExprTest(unittest.TestCase):
     def test_no_job_env_block(self):
         self.assertEqual(self.mod.job_env_keys({"jobs": {"j": {}}}), {})
 
+    def test_rejects_a_colon_in_a_job_id(self):
+        doc = {"jobs": {"lint:lessons": {"steps": []}}}
+        self.assertEqual(self.mod.invalid_job_ids(doc), ["lint:lessons"])
+
+    def test_accepts_valid_job_ids(self):
+        doc = {"jobs": {"lint-lessons": {}, "unit": {}, "build_2": {}}}
+        self.assertEqual(self.mod.invalid_job_ids(doc), [])
+
 
 if __name__ == "__main__":
     unittest.main()

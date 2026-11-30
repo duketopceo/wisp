@@ -29,8 +29,10 @@ jobs:
           WISP_CI_REQUIRE_TOOLS: node
         run: python -m unittest discover -s tests -v
 
-  lint:lessons:
+  lint-lessons:
     # Agent-made error regression checks (scripts/check-*), run by npm.
+    # (The job id cannot contain a colon: GitHub requires
+    # [A-Za-z_][A-Za-z0-9_-]* for job ids.)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
