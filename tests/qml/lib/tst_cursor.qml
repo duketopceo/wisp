@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../../shell-plugin/lib/cursor.js" as Cur
 import "../../../shell-plugin/lib/companion.js" as Co
+import "../../../shell-plugin/lib/ink.js" as Ink
 
 // Cursor target, beacon, bubble geometry and companion surface rules.
 TestCase {
@@ -161,5 +162,68 @@ TestCase {
     compare(Cur.drawSync([a], [b, a]).kind, "reset")
     compare(Cur.drawSync([], []).kind, "none")
     compare(Cur.drawSync([a], [full(ring(1))]).kind, "none")
+  }
+
+  // ---- fixed safety ceilings (the plugin cannot know the layout) ----
+
+  function inkBox(d) {
+    var rec = Cur.drawings([d])[0]
+    var seeds = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55]
+    var worst = 0
+    for (var i = 0; i < seeds.length; i++) {
+      var m = { kind: rec.kind, x: rec.x, y: rec.y, r: rec.r, w: rec.w, h: rec.h,
+        x1: rec.x1, y1: rec.y1, x2: rec.x2, y2: rec.y2, seed: seeds[i] }
+      var b = Ink.bounds(Ink.strokesFor(m), 12)
+      worst = Math.max(worst, b.w, b.h)
+    }
+    return worst
+  }
+
+  function test_a_huge_highlight_is_capped_under_the_canvas() {
+    var d = Cur.drawings([{ kind: "hl", x: 0, y: 0, w: 1e12, h: 1 }])
+    compare(d.length, 1)
+    verify(d[0].w <= 4096 - 24)
+    verify(d[0].w > 1000)
+    verify(inkBox({ kind: "hl", x: 0, y: 0, w: 1e12, h: 1e12 }) <= 4096)
+    verify(inkBox({ kind: "region", x: 0, y: 0, w: 1e12, h: 1e12 }) <= 4096)
+  }
+
+  function test_huge_radii_and_coordinates_hit_their_ceilings() {
+    var r = Cur.drawings([{ kind: "ring", x: 5, y: 5, r: 1e9 }])[0]
+    verify(r.r <= 2048 - 12)
+    verify(r.r > 100)
+    var dr = Cur.drawings([{ kind: "dring", x: -1e9, y: 1e9, r: 10 }])[0]
+    compare(dr.x, -32768)
+    compare(dr.y, 32768)
+    var a = Cur.drawings([{ kind: "arrow", x1: -1e9, y1: 0, x2: 1e9, y2: 1e9 }])[0]
+    compare(a.x1, -32768)
+    compare(a.x2, 32768)
+    compare(a.y2, 32768)
+  }
+
+  function test_a_max_radius_mark_fits_the_canvas_cap() {
+    verify(inkBox({ kind: "ring", x: 0, y: 0, r: 1e9 }) <= 4096)
+    verify(inkBox({ kind: "dring", x: 0, y: 0, r: 1e9 }) <= 4096)
+    verify(inkBox({ kind: "handle", x: 0, y: 0, r: 1e9 }) <= 4096)
+  }
+
+  function test_a_mark_on_a_second_monitor_keeps_its_coordinates() {
+    var h = Cur.drawings([{ kind: "hl", x: 2600, y: 40, w: 300, h: 80 }])[0]
+    compare(h.x, 2600)
+    compare(h.y, 40)
+    compare(h.w, 300)
+    compare(h.h, 80)
+    var r = Cur.drawings([{ kind: "ring", x: -1200, y: 500, r: 60 }])[0]
+    compare(r.x, -1200)
+    compare(r.r, 60)
+  }
+
+  function test_on_screen_shapes_are_unchanged() {
+    var d = Cur.drawings([{ kind: "ring", x: 960, y: 540, r: 300 },
+      { kind: "region", x: 100, y: 200, w: 1920, h: 1080 },
+      { kind: "arrow", x1: 1, y1: 2, x2: 1900, y2: 1000 }])
+    compare(d[0].x, 960); compare(d[0].y, 540); compare(d[0].r, 300)
+    compare(d[1].w, 1920); compare(d[1].h, 1080)
+    compare(d[2].x2, 1900); compare(d[2].y2, 1000)
   }
 }

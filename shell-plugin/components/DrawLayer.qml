@@ -1,7 +1,9 @@
 // DrawLayer: the marks Wisp draws while it speaks: a ring around a spot, an
 // arrow between two spots, a dashed highlight frame. A renderer of
-// state.drawings (layer coordinates, like the beacons): no sockets, no
-// clamping; the overlay window clips what falls outside. Marks live exactly
+// state.drawings (layer coordinates, like the beacons): no sockets; the
+// overlay window clips what falls outside. Cursor.drawings bounds each mark
+// to fixed ceilings and every Canvas side is capped at Cursor.DRAW_CANVAS_MAX,
+// so a hostile drawing list cannot allocate an unbounded canvas. Marks live exactly
 // as long as the state list does, so they vanish at once when speech ends.
 // The model follows the list by prefix (Cursor.drawSync), so a mark that is
 // already shown never replays its pen when the list grows.
@@ -84,7 +86,7 @@ Item {
 
       readonly property var ink: Ink.strokesFor({ kind: kind, x: cx, y: cy, r: r, w: w, h: h,
         x1: ax1, y1: ay1, x2: ax2, y2: ay2, seed: seed })
-      readonly property var box: Ink.bounds(ink, Cursor.DRAW_STROKE * 4)
+      readonly property var box: Ink.bounds(ink, Cursor.DRAW_PAD)
       readonly property bool pen: Ink.animates(root.motionMode) && !root.finishing
       readonly property bool drawing: penAnim.running
       // the ring's breathing: full motion only, over once speech is
@@ -99,8 +101,8 @@ Item {
 
       x: box.x
       y: box.y
-      width: Math.max(1, box.w)
-      height: Math.max(1, box.h)
+      width: Math.min(Cursor.DRAW_CANVAS_MAX, Math.max(1, box.w))
+      height: Math.min(Cursor.DRAW_CANVAS_MAX, Math.max(1, box.h))
       visible: ink.strokes.length > 0
       antialiasing: true
       renderTarget: Canvas.Image

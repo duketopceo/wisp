@@ -52,6 +52,21 @@ function beaconSync(prev, next) {
   return { kind: "append", from: prev.length }
 }
 
+// Fixed safety ceilings for drawings. state.drawings carries
+// compositor-global logical coordinates that DrawLayer draws untranslated,
+// so the plugin cannot clip to one screen; the daemon clamps to the monitor
+// layout (wisp/points.py) and these bound whatever else reaches the state
+// file. DRAW_CANVAS_MAX is the largest Canvas side DrawLayer allocates; a
+// ring's radius and a frame's side are capped so their ink (wobble, ring
+// overshoot and the DrawLayer stroke padding included) fits inside it.
+var DRAW_COORD_MAX = 32768
+var DRAW_CANVAS_MAX = 4096
+var DRAW_PAD = 12          // DrawLayer's Ink.bounds pad (DRAW_STROKE * 4)
+var DRAW_RING_MAX = Math.floor((DRAW_CANVAS_MAX / 2 - DRAW_PAD - 2) / 1.04)
+var DRAW_SIDE_MAX = DRAW_CANVAS_MAX - 2 * DRAW_PAD - 4
+
+function coord(v) { return Math.max(-DRAW_COORD_MAX, Math.min(DRAW_COORD_MAX, v)) }
+
 // Drawings from state.drawings: [{kind:"ring"|"arrow"|"hl", ...}] ->
 // full records {kind,x,y,r,w,h,x1,y1,x2,y2,ms,tone,pulse} (unused fields 0 or "",
 // so a ListModel sees one role set), at most `max` (16 = the daemon's
@@ -60,7 +75,8 @@ function beaconSync(prev, next) {
 // "light" or "dark" for the screen under it; both optional. The teaching
 // primitives (lib/teach.js) add "dring" (dashed ring), "region" (soft
 // area, x/y/w/h), "handle" (small dot, x/y/r) and "curve" (arrow-shaped);
-// `pulse` is true on a click ring that breathes in full motion.
+// `pulse` is true on a click ring that breathes in full motion. Coordinates,
+// radii and sides are clamped to the ceilings above.
 function drawings(list, max) {
   var out = []
   var src = Array.isArray(list) ? list : []
@@ -79,11 +95,12 @@ function drawings(list, max) {
       // the daemon's pen seed for lib/ink.js; -1 seeds from the geometry
       seed: (typeof d.seed === "number" && isFinite(d.seed) && d.seed >= 0) ? d.seed : -1 }
     if ((d.kind === "ring" || d.kind === "dring" || d.kind === "handle") && nums(d, ["x", "y", "r"]) && d.r > 0) {
-      r.x = d.x; r.y = d.y; r.r = d.r
+      r.x = coord(d.x); r.y = coord(d.y); r.r = Math.min(d.r, DRAW_RING_MAX)
     } else if ((d.kind === "hl" || d.kind === "region") && nums(d, ["x", "y", "w", "h"]) && d.w > 0 && d.h > 0) {
-      r.x = d.x; r.y = d.y; r.w = d.w; r.h = d.h
+      r.x = coord(d.x); r.y = coord(d.y)
+      r.w = Math.min(d.w, DRAW_SIDE_MAX); r.h = Math.min(d.h, DRAW_SIDE_MAX)
     } else if ((d.kind === "arrow" || d.kind === "curve") && nums(d, ["x1", "y1", "x2", "y2"])) {
-      r.x1 = d.x1; r.y1 = d.y1; r.x2 = d.x2; r.y2 = d.y2
+      r.x1 = coord(d.x1); r.y1 = coord(d.y1); r.x2 = coord(d.x2); r.y2 = coord(d.y2)
     } else continue
     out.push(r)
   }
