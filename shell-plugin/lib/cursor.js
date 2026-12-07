@@ -67,6 +67,21 @@ var DRAW_SIDE_MAX = DRAW_CANVAS_MAX - 2 * DRAW_PAD - 4
 
 function coord(v) { return Math.max(-DRAW_COORD_MAX, Math.min(DRAW_COORD_MAX, v)) }
 
+// An arrow or curve whose ink would not fit DRAW_CANVAS_MAX keeps its head
+// (x2, y2: the spot it points at) and pulls its tail in along the same line.
+// `bow` is the curve's bend as a share of its length (Ink.CURVE_BOW), which
+// widens its box on both axes.
+var DRAW_ARROW_MAX = DRAW_CANVAS_MAX - 2 * DRAW_PAD - 2 * 14 - 16
+function fitArrow(r, bow) {
+  var dx = r.x2 - r.x1, dy = r.y2 - r.y1
+  var len = Math.sqrt(dx * dx + dy * dy)
+  var span = Math.max(Math.abs(dx), Math.abs(dy)) + bow * len
+  if (span <= DRAW_ARROW_MAX) return
+  var k = DRAW_ARROW_MAX / span
+  r.x1 = r.x2 - dx * k
+  r.y1 = r.y2 - dy * k
+}
+
 // Drawings from state.drawings: [{kind:"ring"|"arrow"|"hl", ...}] ->
 // full records {kind,x,y,r,w,h,x1,y1,x2,y2,ms,tone,pulse} (unused fields 0 or "",
 // so a ListModel sees one role set), at most `max` (16 = the daemon's
@@ -101,6 +116,7 @@ function drawings(list, max) {
       r.w = Math.min(d.w, DRAW_SIDE_MAX); r.h = Math.min(d.h, DRAW_SIDE_MAX)
     } else if ((d.kind === "arrow" || d.kind === "curve") && nums(d, ["x1", "y1", "x2", "y2"])) {
       r.x1 = coord(d.x1); r.y1 = coord(d.y1); r.x2 = coord(d.x2); r.y2 = coord(d.y2)
+      fitArrow(r, d.kind === "curve" ? 0.22 : 0)
     } else continue
     out.push(r)
   }

@@ -196,9 +196,9 @@ TestCase {
     compare(dr.x, -32768)
     compare(dr.y, 32768)
     var a = Cur.drawings([{ kind: "arrow", x1: -1e9, y1: 0, x2: 1e9, y2: 1e9 }])[0]
-    compare(a.x1, -32768)
     compare(a.x2, 32768)
     compare(a.y2, 32768)
+    verify(a.x1 >= -32768)
   }
 
   function test_a_max_radius_mark_fits_the_canvas_cap() {
@@ -225,5 +225,18 @@ TestCase {
     compare(d[0].x, 960); compare(d[0].y, 540); compare(d[0].r, 300)
     compare(d[1].w, 1920); compare(d[1].h, 1080)
     compare(d[2].x2, 1900); compare(d[2].y2, 1000)
+  }
+
+  // a cross-monitor arrow keeps its head; its tail is pulled in until the
+  // ink fits the canvas cap, and an on-screen 4K diagonal is untouched
+  function test_a_long_arrow_keeps_its_head_and_fits_the_canvas() {
+    var a = Cur.drawings([{ kind: "arrow", x1: 100, y1: 500, x2: 5200, y2: 700 }])[0]
+    compare(a.x2, 5200); compare(a.y2, 700)
+    verify(a.x1 > 100)
+    fuzzyCompare((a.y2 - a.y1) / (a.x2 - a.x1), 200 / 5100, 1e-9)
+    verify(inkBox({ kind: "arrow", x1: 100, y1: 500, x2: 5200, y2: 700 }) <= 4096)
+    verify(inkBox({ kind: "curve", x1: 0, y1: 0, x2: 9000, y2: 9000 }) <= 4096)
+    var k = Cur.drawings([{ kind: "arrow", x1: 0, y1: 0, x2: 3840, y2: 2160 }])[0]
+    compare(k.x1, 0); compare(k.y1, 0)
   }
 }

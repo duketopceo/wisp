@@ -230,7 +230,7 @@ def _split_screen_label(label, screen: int | None = None):
     """Move a trailing `:screenN` out of `label` -> (label, screen)."""
     lbl = str(label).strip()
     if screen is None and lbl:
-        m = re.search(r":screen(\d+)\s*$", lbl)
+        m = re.search(r":screen(\d{1,3})\s*$", lbl)
         if m:
             screen = int(m.group(1))
             lbl = lbl[:m.start()].strip()

@@ -89,7 +89,8 @@ TestCase {
     compare(repeater().count, 0)
   }
 
-  // an arrow spanning the whole coordinate range would need a 65k canvas
+  // an arrow spanning the whole coordinate range would need a 65k canvas:
+  // it keeps its head and gets a canvas no larger than the cap
   function test_a_huge_mark_gets_a_canvas_no_larger_than_the_cap() {
     svc = createTemporaryObject(svcC, tc)
     svc.tokens = tokens()
@@ -97,9 +98,12 @@ TestCase {
       extra: [{ kind: "arrow", x1: -30000, y1: -30000, x2: 30000, y2: 30000 }] })
     wait(20)
     compare(repeater().count, 1)
-    verify(repeater().itemAt(0).width <= 4096)
-    verify(repeater().itemAt(0).height <= 4096)
-    verify(repeater().itemAt(0).box.w > 4096)
+    var c = repeater().itemAt(0)
+    verify(c.width <= 4096)
+    verify(c.height <= 4096)
+    compare(c.box.w, c.width)
+    verify(c.box.x + c.box.w >= 30000)
+    verify(c.box.y + c.box.h >= 30000)
   }
 
   function test_an_on_screen_mark_keeps_its_canvas_size() {
