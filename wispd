@@ -153,7 +153,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                             wav = pipeline.record_stop(rec)
                         except RuntimeError as e:
                             return {"ok": False, "error": str(e)}
-                        return _voice_answer(st, cfg, ctl, wav, mini)
+                        return _voice_answer(st, cfg, ctl, wav, mini,
+                                             rec.get("voice_prompt"))
                     if ctl["busy"].is_set():
                         try:
                             tid = ctl.pop("turn", None) or st.current_turn()
@@ -196,13 +197,17 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                     # owns the surface; a sub-0.4s capture is discarded
                     # by the phantom check like any bounce.
                     broker = ctl.get("broker")
-                    ctl["mini"] = ("choice" if broker is not None
-                                   and broker.pending_id else "stop")
+                    snap = broker.pending() if broker is not None else None
+                    ctl["mini"] = "choice" if snap else "stop"
                     try:
                         ctl["rec"] = pipeline.record_start()
                     except RuntimeError as e:
                         ctl.pop("mini", None)
                         return {"ok": False, "error": str(e)}
+                    if snap:
+                        # the prompt this capture is answering: it
+                        # lives and dies with the recorder record
+                        ctl["rec"]["voice_prompt"] = snap
                     return {"ok": True, "recording": True,
                             "mini": ctl["mini"]}
                 # first press: start open-ended capture; [audio] seconds
@@ -727,11 +732,14 @@ def _rec_watchdog(ctl: dict, secs: int) -> None:
                 _DAEMON_CTL["busy"].clear()
 
 
-def _voice_answer(st, cfg: dict, ctl: dict, wav, kind: str) -> dict:
+def _voice_answer(st, cfg: dict, ctl: dict, wav, kind: str,
+                  snap: dict | None = None) -> dict:
     """A mini-capture released during a parked/running turn: transcribe
     the clip, then resolve the pending prompt (kind=choice) or interrupt
-    on a spoken stop (kind=stop). Never a new turn — the running turn
-    owns the state surface throughout."""
+    on a spoken stop (kind=stop). `snap` is the prompt ({"id",
+    "options"}) pending when recording started: a choice answer binds
+    to it and is dropped if that prompt is no longer the live one.
+    Never a new turn — the running turn owns the state surface."""
     from wisp import voicepick
     try:
         text = (pipeline.transcribe(wav, cfg) or "").strip()
@@ -740,7 +748,15 @@ def _voice_answer(st, cfg: dict, ctl: dict, wav, kind: str) -> dict:
         return {"ok": False, "error": "stt_down"}
     if kind == "choice":
         broker = ctl.get("broker")
-        pend = broker.pending() if broker is not None else None
+        live = broker.pending() if broker is not None else None
+        if snap is None or live != snap:
+            # the prompt the user answered is gone or replaced: never
+            # submit that speech against whatever is pending now
+            _trace.emit(st.current_turn(), "choice_voice_stale", "act", {})
+            if voicepick.is_stop(text) and ctl["busy"].is_set():
+                return _spoken_stop(st, ctl, text)
+            return {"ok": True, "mapped": False}
+        pend = snap
         if pend is not None:
             if not pend["options"]:
                 # free-form question (U4 ask_user): the utterance IS
