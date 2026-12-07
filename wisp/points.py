@@ -33,6 +33,9 @@ import shutil
 MAX_POINTS = 32
 MAX_DRAWINGS = 16  # per turn, all drawing kinds combined
 MAX_LABEL = 80
+MAX_TAG_PX = 65536  # screenshot-px magnitude cap for any tag field
+NO_LAYOUT_LOGICAL_CAP = 16384  # logical clamp when the layout is unreadable
+LOGICAL_MARGIN = 64  # logical px a mapped point may sit past the layout
 
 
 # drawing tag opener -> (kind, int fields, positive-only fields)
@@ -64,6 +67,8 @@ def _parse_drawing(opener: str, body: str) -> dict | None:
     try:
         vals = [int(v) for v in parts]
     except ValueError:
+        return None
+    if any(abs(v) > MAX_TAG_PX for v in vals):
         return None
     d = {"kind": kind, **dict(zip(fields, vals))}
     if any(d[f] <= 0 for f in positive):
@@ -130,7 +135,8 @@ def extract_marked(text: str) -> tuple[str, list[tuple[int, dict]]]:
                 for p in json.loads(blob):
                     add(p.get("x"), p.get("y"), p.get("label", ""))
             except (json.JSONDecodeError, KeyError, TypeError,
-                    ValueError, AttributeError):
+                    ValueError, AttributeError, OverflowError,
+                    RecursionError):
                 pass
             rest = tag[e + 2:]
             continue
@@ -234,8 +240,14 @@ def _split_screen_label(label, screen: int | None = None):
 def _add(points: list, x, y, label, screen: int | None = None) -> None:
     if len(points) >= MAX_POINTS:
         return
+    for v in (x, y):
+        if isinstance(v, float) and not math.isfinite(v):
+            return
+    ix, iy = int(x), int(y)
+    if abs(ix) > MAX_TAG_PX or abs(iy) > MAX_TAG_PX:
+        return
     lbl, screen = _split_screen_label(label, screen)
-    item = {"x": int(x), "y": int(y), "label": lbl[:MAX_LABEL]}
+    item = {"x": ix, "y": iy, "label": lbl[:MAX_LABEL]}
     if screen is not None:
         item["screen"] = int(screen)
     points.append(item)
@@ -351,6 +363,30 @@ def _default_screen(items: list[dict], mons: list[dict]) -> list[dict]:
     return [p if "screen" in p else {**p, "screen": focus} for p in items]
 
 
+def _has_layout(mons: list[dict]) -> bool:
+    return any(isinstance(m, dict) for m in (mons or []))
+
+
+def _layout_box(mons: list[dict]) -> tuple[int, int, int, int]:
+    """(x0, y0, x1, y1) of the monitor layout in logical coords; a fixed
+    box around the origin when the layout is unreadable."""
+    mons = [m for m in (mons or []) if isinstance(m, dict)]
+    if not mons:
+        c = NO_LAYOUT_LOGICAL_CAP
+        return -c, -c, c, c
+    x, y, w, h = logical_bbox(mons)
+    return x, y, x + w, y + h
+
+
+def _clamp_logical(x: float, y: float, mons: list[dict]) -> tuple[int, int]:
+    """Clamp a logical point into the layout bbox plus LOGICAL_MARGIN
+    (the fixed cap when there are no monitors)."""
+    x0, y0, x1, y1 = _layout_box(mons)
+    m = LOGICAL_MARGIN if _has_layout(mons) else 0
+    return (round_px(min(max(x, x0 - m), x1 + m)),
+            round_px(min(max(y, y0 - m), y1 + m)))
+
+
 def canvas_to_logical(points_img: list[dict],
                       mons: list[dict]) -> list[dict]:
     """Map points in *normalized* image space to logical coords —
@@ -359,8 +395,11 @@ def canvas_to_logical(points_img: list[dict],
         ox, oy = SHOT_ORIGIN
     else:
         ox, oy, _, _ = logical_bbox(mons)
-    return _default_screen([{**p, "x": p["x"] + ox, "y": p["y"] + oy}
-                            for p in points_img], mons)
+    out = []
+    for p in points_img:
+        cx, cy = _clamp_logical(p["x"] + ox, p["y"] + oy, mons)
+        out.append({**p, "x": cx, "y": cy})
+    return _default_screen(out, mons)
 
 
 def to_logical(points_px: list[dict], mons: list[dict]) -> list[dict]:
@@ -371,7 +410,8 @@ def to_logical(points_px: list[dict], mons: list[dict]) -> list[dict]:
     out = []
     for p in points_px:
         lx, ly = raw_canvas_to_logical(p["x"], p["y"], mons)
-        out.append({**p, "x": round_px(lx), "y": round_px(ly)})
+        cx, cy = _clamp_logical(lx, ly, mons)
+        out.append({**p, "x": cx, "y": cy})
     return _default_screen(out, mons)
 
 
@@ -388,6 +428,9 @@ def drawings_to_logical(drawings_px: list[dict], mons: list[dict],
     where ring r and HL w/h divide by the canvas scale (rounded, at
     least 1)."""
     conv = canvas_to_logical if canvas else to_logical
+    bx0, by0, bx1, by1 = _layout_box(mons)
+    extent = (max(bx1 - bx0, by1 - by0) if _has_layout(mons)
+              else NO_LAYOUT_LOGICAL_CAP)
     out = []
     for d in drawings_px:
         kind = d.get("kind")
@@ -402,10 +445,16 @@ def drawings_to_logical(drawings_px: list[dict], mons: list[dict],
         a = conv([{"x": d["x"], "y": d["y"]}], mons)[0]
         s = 1.0 if canvas else canvas_scale(mons)
         if kind == "ring":
+            r = d["r"] if canvas else _scaled(d["r"], s)
             out.append({"kind": kind, "x": a["x"], "y": a["y"],
-                        "r": d["r"] if canvas else _scaled(d["r"], s)})
-        else:
-            out.append({"kind": kind, "x": a["x"], "y": a["y"],
-                        "w": d["w"] if canvas else _scaled(d["w"], s),
-                        "h": d["h"] if canvas else _scaled(d["h"], s)})
+                        "r": min(r, extent)})
+            continue
+        w = d["w"] if canvas else _scaled(d["w"], s)
+        h = d["h"] if canvas else _scaled(d["h"], s)
+        rx0, ry0 = max(a["x"], bx0), max(a["y"], by0)
+        rx1, ry1 = min(a["x"] + w, bx1), min(a["y"] + h, by1)
+        if rx1 <= rx0 or ry1 <= ry0:
+            continue
+        out.append({"kind": kind, "x": rx0, "y": ry0,
+                    "w": rx1 - rx0, "h": ry1 - ry0})
     return out
