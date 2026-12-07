@@ -213,9 +213,11 @@ class DrawingsToLogical(unittest.TestCase):
                           "h": 200}
 
     def test_outside_every_monitor_still_maps_through_the_canvas_model(self):
+        # logical (100, 1000) is below the 900-tall first monitor: dead
+        # space inside the layout bbox, not clamped
         out = points.drawings_to_logical(
-            [{"kind": "ring", "x": 99999, "y": 5, "r": 30}], self.MON2)
-        assert out[0] == {"kind": "ring", "x": 50000, "y": 3, "r": 15}
+            [{"kind": "ring", "x": 200, "y": 2000, "r": 30}], self.MON2)
+        assert out[0] == {"kind": "ring", "x": 100, "y": 1000, "r": 15}
 
 
 class StripPartial(unittest.TestCase):
@@ -285,6 +287,88 @@ class ToLogical(unittest.TestCase):
     def test_no_monitors_passthrough(self):
         out = points.to_logical([{"x": 10, "y": 20, "label": ""}], [])
         assert out[0]["x"] == 10
+
+
+class GeometryBounds(unittest.TestCase):
+    L1080 = [{"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1}]
+
+    def test_huge_hl_dropped_and_stripped(self):
+        clean, marks = points.extract_marked("a [HL:0,0,1000000000000,1] b")
+        assert marks == [] and "HL" not in clean
+
+    def test_huge_ring_and_arrow_dropped(self):
+        clean, marks = points.extract_marked(
+            "[RING:10,10,99999999][ARROW:0,0,-99999999,5]")
+        assert marks == [] and clean == ""
+
+    def test_in_cap_drawing_kept(self):
+        _, marks = points.extract_marked("[RING:10,10,65536]")
+        assert marks[0][1] == {"kind": "ring", "x": 10, "y": 10, "r": 65536}
+
+    def test_nonfinite_and_overflow_points_dropped(self):
+        for blob in ('[{"x":1e400,"y":5}]', '[{"x":NaN,"y":5}]',
+                     '[{"x":5,"y":-Infinity}]', '[{"x":99999999,"y":5}]'):
+            clean, pts = points.extract("[POINTS:" + blob + "]]")
+            assert pts == [] and "POINTS" not in clean, blob
+
+    def test_big_point_in_simple_tag_dropped(self):
+        clean, pts = points.extract("[POINT:99999999,5:x] ok")
+        assert pts == [] and clean == "ok"
+
+    def test_deeply_nested_points_do_not_raise(self):
+        clean, pts = points.extract("a [POINTS:" + "[" * 100000 + "]] b")
+        assert pts == [] and "POINTS" not in clean and clean == "a  b"
+
+    def test_good_point_survives_next_to_overflow_one(self):
+        _, pts = points.extract(
+            '[POINTS:[{"x":1,"y":2},{"x":1e400,"y":5}]]')
+        assert pts == [{"x": 1, "y": 2, "label": ""}]
+
+    def test_hl_clipped_to_screen_edge(self):
+        out = points.drawings_to_logical(
+            [{"kind": "hl", "x": 1800, "y": 1000, "w": 500, "h": 500}],
+            self.L1080)
+        assert out == [{"kind": "hl", "x": 1800, "y": 1000, "w": 120,
+                        "h": 80}]
+
+    def test_hl_wholly_off_layout_dropped(self):
+        out = points.drawings_to_logical(
+            [{"kind": "hl", "x": 5000, "y": 5000, "w": 50, "h": 50}],
+            self.L1080)
+        assert out == []
+
+    def test_ring_radius_capped_at_layout_extent(self):
+        out = points.drawings_to_logical(
+            [{"kind": "ring", "x": 100, "y": 100, "r": 60000}], self.L1080)
+        assert out[0]["r"] == 1920
+
+    def test_arrow_far_outside_clamped_to_margin(self):
+        out = points.drawings_to_logical(
+            [{"kind": "arrow", "x1": 10, "y1": 10, "x2": 60000,
+              "y2": -60000}], self.L1080)[0]
+        m = points.LOGICAL_MARGIN
+        assert (out["x1"], out["y1"]) == (10, 10)
+        assert (out["x2"], out["y2"]) == (1920 + m, -m)
+
+    def test_no_monitors_clamped_to_fixed_cap(self):
+        c = points.NO_LAYOUT_LOGICAL_CAP
+        out = points.drawings_to_logical(
+            [{"kind": "ring", "x": 60000, "y": 5, "r": 50000}], [])
+        assert out == [{"kind": "ring", "x": c, "y": 5, "r": c}]
+
+    def test_points_clamped_in_both_mappers(self):
+        m = points.LOGICAL_MARGIN
+        a = points.to_logical([{"x": 60000, "y": -60000, "label": ""}],
+                              self.L1080)[0]
+        assert (a["x"], a["y"]) == (1920 + m, -m)
+        old = points.SHOT_ORIGIN
+        points.SHOT_ORIGIN = None
+        try:
+            b = points.canvas_to_logical(
+                [{"x": 60000, "y": -60000, "label": ""}], self.L1080)[0]
+        finally:
+            points.SHOT_ORIGIN = old
+        assert (b["x"], b["y"]) == (1920 + m, -m)
 
 
 if __name__ == "__main__":

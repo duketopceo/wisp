@@ -117,9 +117,17 @@ function arrowStrokes(d, rand, curved) {
   return strokes
 }
 
-// Cut a polyline into dashes of DASH_PX with GAP_PX between.
+// Cut a polyline into dashes of DASH_PX with GAP_PX between. A path long
+// enough to need more than MAX_DASHES dashes gets a proportionally longer
+// dash and gap instead, so the work and memory per mark stay bounded however
+// large the mark is. A non-finite path has no dashes.
+var MAX_DASHES = 360
 function dashed(poly) {
-  var out = [], cur = [], on = true, left = DASH_PX
+  var total = pathLength(poly)
+  if (!isFinite(total)) return []
+  var scale = Math.max(1, total / (MAX_DASHES * (DASH_PX + GAP_PX)))
+  var dashPx = DASH_PX * scale, gapPx = GAP_PX * scale
+  var out = [], cur = [], on = true, left = dashPx
   for (var i = 1; i < poly.length; i++) {
     var a = poly[i - 1], b = poly[i]
     var seg = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
@@ -129,8 +137,8 @@ function dashed(poly) {
       at += left
       var t = at / seg
       var p = { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) }
-      if (on) { cur.push(p); out.push(cur); cur = [] ; on = false; left = GAP_PX }
-      else { cur = [p]; on = true; left = DASH_PX }
+      if (on) { cur.push(p); out.push(cur); cur = [] ; on = false; left = gapPx }
+      else { cur = [p]; on = true; left = dashPx }
     }
     left -= seg - at
     if (on) cur.push({ x: b.x, y: b.y })

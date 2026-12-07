@@ -194,6 +194,91 @@ class VoiceOnTimingTests(StageBase):
         self.assertEqual(evs[0].args[3], {"points": [P1, P2], "drawings": []})
 
 
+class CountCapTests(StageBase):
+    """R3: a turn never publishes past MAX_DRAWINGS / MAX_POINTS, even if
+    sentences keep firing marks past what extract_marked allows."""
+
+    def fire_many(self, rounds):
+        cfg = {"voice": {"enabled": "true"}, "agent": {}}
+        with mock.patch.object(speech, "SentenceSpeaker", FakeSpeaker):
+            ctx = self.run_answer(cfg, "Hi.")
+        for _ in range(rounds):
+            ctx.speaker.on_sentence(
+                [{"kind": "ring", "x": 5, "y": 5, "r": 3}] * 10
+                + [{"x": 1, "y": 2, "label": "p"}] * 20)
+        return self.pubs[-1][0]
+
+    def test_streamed_marks_never_exceed_caps(self):
+        last = self.fire_many(5)
+        self.assertEqual(len(last["drawings"]), points.MAX_DRAWINGS)
+        self.assertEqual(len(last["points"]), points.MAX_POINTS)
+
+    def test_extract_marked_alone_already_caps_the_real_feed(self):
+        # characterization: real speaker marks come from extract_marked
+        # on the whole text, so tags beyond the cap never reach _fire
+        tags = " ".join("[RING:5,5,3] ok." for _ in range(25))
+        cfg = {"voice": {"enabled": "true"}, "agent": {}}
+        with mock.patch.object(speech, "SentenceSpeaker", FakeSpeaker):
+            ctx = self.run_answer(cfg, tags, [tags])
+        marks = ctx.speaker.finishes[-1][2]
+        self.assertEqual(len(marks), points.MAX_DRAWINGS)
+
+    def test_oversized_hl_is_clipped_voice_off(self):
+        cfg = {"voice": {"enabled": "false"}, "agent": {}}
+        seen = []
+        real = self.ts.transition
+        with mock.patch.object(
+                self.ts, "transition",
+                side_effect=lambda s, **kw: (seen.append((s, kw)),
+                                             real(s, **kw))):
+            self.run_answer(cfg, "Here [HL:0,0,60000,60000].")
+        d = [kw for s, kw in seen if s == "speaking"][-1]["drawings"][0]
+        self.assertLessEqual(d["w"], 2000 + 400)
+        self.assertLessEqual(d["h"], 1200 + 400)
+
+    def test_oversized_hl_is_clipped_voice_on(self):
+        cfg = {"voice": {"enabled": "true"}, "agent": {}}
+        with mock.patch.object(speech, "SentenceSpeaker", FakeSpeaker):
+            ctx = self.run_answer(cfg, "Hi.")
+        ctx.speaker.on_sentence(
+            [{"kind": "hl", "x": 0, "y": 0, "w": 60000, "h": 60000}])
+        d = self.pubs[-1][0]["drawings"][0]
+        self.assertLessEqual(d["w"], 2400)
+        self.assertLessEqual(d["h"], 1600)
+
+    def test_voice_off_publishes_at_most_caps(self):
+        cfg = {"voice": {"enabled": "false"}, "agent": {}}
+        many = " ".join(f"[POINT:{i},{i}:p{i}]" for i in range(40)) + " "
+        many += " ".join("[RING:5,5,3]" for _ in range(25))
+        seen = []
+        real = self.ts.transition
+        with mock.patch.object(
+                self.ts, "transition",
+                side_effect=lambda s, **kw: (seen.append((s, kw)),
+                                             real(s, **kw))):
+            self.run_answer(cfg, "Go " + many)
+        sp_ = [kw for s, kw in seen if s == "speaking"][-1]
+        self.assertLessEqual(len(sp_["points"]), points.MAX_POINTS)
+        self.assertLessEqual(len(sp_["drawings"]), points.MAX_DRAWINGS)
+
+    def test_speak_result_points_capped(self):
+        cfg = {"voice": {"enabled": "false"}, "agent": {}}
+        ctx = self.ctx(cfg)
+        ctx.result = "ACTED: ok"
+        many = " ".join(f"[POINT:{i},{i}:p{i}]" for i in range(40))
+        seen = []
+        real = self.ts.transition
+        with mock.patch.object(stage_speak, "_publish_paper"), \
+             mock.patch.object(speech, "speak", return_value=None), \
+             mock.patch.object(
+                 self.ts, "transition",
+                 side_effect=lambda s, **kw: (seen.append((s, kw)),
+                                              real(s, **kw))):
+            stage_speak._speak_result(ctx, "Done " + many)
+        sp_ = [kw for s, kw in seen if s == "speaking"][-1]
+        self.assertLessEqual(len(sp_["points"]), points.MAX_POINTS)
+
+
 class VoiceOffTests(StageBase):
     def test_all_points_publish_at_once(self):
         cfg = {"voice": {"enabled": "false"}, "agent": {}}

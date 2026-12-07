@@ -5,6 +5,8 @@ import os
 import pathlib
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -827,6 +829,145 @@ class BargeInTests(unittest.TestCase):
             out, _ = self.press()
         self.assertTrue(self.token.cancelled)
         self.assertEqual(out.get("mini"), "stop")
+
+
+class BusyVoiceAnswerBindingTests(unittest.TestCase):
+    """A busy-turn spoken answer resolves only the prompt that was live
+    when its recording started (real PromptBroker, mocked STT/TTS)."""
+
+    press = BargeInTests.press
+
+    def setUp(self):
+        BargeInTests.setUp(self)
+        from wisp import cancel
+        self.broker = cancel.PromptBroker()
+        self.ctl["broker"] = self.broker
+        self.turn = self.bus.begin_turn()
+        self.bus.turn(self.turn).transition("acting")
+        self.results = {}
+        self.threads = []
+        self.addCleanup(self._join)
+
+    def _join(self):
+        for t in self.threads:
+            t.join(2)
+
+    def park(self, pid, options):
+        out = self.results.setdefault(pid, [])
+        wait = self.broker.waiter()
+        t = threading.Thread(
+            target=lambda: out.append(wait(5, prompt_id=pid, options=options)),
+            daemon=True)
+        t.start()
+        self.threads.append(t)
+        deadline = time.monotonic() + 2
+        while self.broker.pending_id != pid and time.monotonic() < deadline:
+            time.sleep(0.005)
+        self.assertEqual(self.broker.pending_id, pid)
+
+    def end_prompt(self, pid):
+        self.assertTrue(self.broker.offer(pick="", prompt_id=pid)["ok"])
+        deadline = time.monotonic() + 2
+        while self.broker.pending_id and time.monotonic() < deadline:
+            time.sleep(0.005)
+        self.assertEqual(self.broker.pending_id, "")
+
+    def release(self, text):
+        with mock.patch.object(self.w.pipeline, "record_stop",
+                               return_value=b"wav"), \
+             mock.patch.object(self.w.pipeline, "transcribe",
+                               return_value=text), \
+             mock.patch.object(self.w.speech, "speak") as speak, \
+             mock.patch.object(self.w._trace, "emit") as emit, \
+             mock.patch.object(self.w, "dlog"):
+            out = self.handle({"cmd": "listen", "phase": "stop"})
+        return out, speak, emit
+
+    def actions(self):
+        return [a for a in self.bus.snapshot().get("actions", [])
+                if a.get("kind") == "choice"]
+
+    def stale_events(self, emit):
+        return [c for c in emit.call_args_list
+                if c.args[1] == "choice_voice_stale"]
+
+    def test_replacement_prompt_is_not_answered_by_earlier_speech(self):
+        self.park("pA", ["yes", "no"])
+        out, _ = self.press()
+        self.assertEqual(out.get("mini"), "choice")
+        self.end_prompt("pA")
+        self.park("pB", ["yes", "always", "no"])
+        out, speak, emit = self.release("yes")
+        self.assertFalse(out.get("mapped"))
+        self.assertEqual(self.broker.pending_id, "pB")
+        self.assertEqual(self.broker.pending()["options"],
+                         ["yes", "always", "no"])
+        self.assertEqual(self.actions(), [])
+        speak.assert_not_called()
+        stale = self.stale_events(emit)
+        self.assertEqual(len(stale), 1)
+        self.assertNotIn("yes", repr(stale[0]))
+        self.end_prompt("pB")
+        self.assertEqual(self.results["pB"], [None])
+
+    def test_same_prompt_still_pending_is_answered_with_its_id(self):
+        self.park("pA", ["yes", "no"])
+        self.press()
+        out, _, emit = self.release("yes")
+        self.assertTrue(out["ok"])
+        self.threads[0].join(2)
+        self.assertEqual(self.results["pA"], ["yes"])
+        self.assertEqual(self.stale_events(emit), [])
+        self.assertEqual(len(self.actions()), 1)
+
+    def test_prompt_ended_with_no_replacement_is_discarded_quietly(self):
+        self.park("pA", ["yes", "no"])
+        self.press()
+        self.end_prompt("pA")
+        out, speak, emit = self.release("yes")
+        self.assertIs(out.get("mapped"), False)
+        speak.assert_not_called()
+        self.assertEqual(self.actions(), [])
+        self.assertEqual(len(self.stale_events(emit)), 1)
+
+    def test_free_form_replacement_does_not_take_the_utterance(self):
+        self.park("pA", ["yes", "no"])
+        self.press()
+        self.end_prompt("pA")
+        self.park("pB", None)
+        out, speak, _ = self.release("yes please")
+        self.assertFalse(out.get("mapped"))
+        self.assertEqual(self.broker.pending_id, "pB")
+        self.assertEqual(self.actions(), [])
+        speak.assert_not_called()
+        self.end_prompt("pB")
+        self.assertEqual(self.results["pB"], [None])
+
+    def test_same_id_with_different_options_is_discarded(self):
+        self.park("pA", ["yes", "no"])
+        self.press()
+        self.end_prompt("pA")
+        self.park("pA", ["yes", "always", "no"])
+        out, _, emit = self.release("yes")
+        self.assertFalse(out.get("mapped"))
+        self.assertEqual(self.actions(), [])
+        self.assertEqual(len(self.stale_events(emit)), 1)
+
+    def test_spoken_stop_after_a_replacement_still_interrupts(self):
+        self.park("pA", ["yes", "no"])
+        self.press()
+        self.end_prompt("pA")
+        self.park("pB", ["yes", "always", "no"])
+        out, speak, _ = self.release("stop")
+        self.assertTrue(self.token.cancelled)
+        self.assertTrue(self.ctl["interrupt"].is_set())
+        self.assertEqual(self.broker.pending_id, "pB")
+        speak.assert_not_called()
+
+    def test_press_with_no_prompt_is_a_stop_capture_without_snapshot(self):
+        out, _ = self.press()
+        self.assertEqual(out.get("mini"), "stop")
+        self.assertNotIn("voice_prompt", self.rec)
 
 
 if __name__ == "__main__":

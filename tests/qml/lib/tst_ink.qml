@@ -90,4 +90,40 @@ TestCase {
     compare(Ink.tone(Ink.luminance(10, 10, 12)), "dark")
     compare(Ink.tone(Ink.luminance(245, 245, 240)), "light")
   }
+
+  // dashes per mark are capped, whatever the path length
+  function test_dash_count_is_capped_for_a_huge_frame() {
+    var hl = Ink.strokesFor({ kind: "hl", x: 0, y: 0, w: 1e12, h: 1, seed: 5 })
+    verify(hl.strokes.length > 0)
+    verify(hl.strokes.length <= 400)
+  }
+
+  function test_dash_count_is_capped_for_a_huge_dashed_ring() {
+    var g = Ink.strokesFor({ kind: "dring", x: 0, y: 0, r: 1e9, seed: 5 })
+    verify(g.strokes.length > 0)
+    verify(g.strokes.length <= 400)
+  }
+
+  // golden values taken from the output before the cap existed
+  function test_a_normal_highlight_keeps_its_strokes() {
+    var hl = Ink.strokesFor({ kind: "hl", x: 10, y: 20, w: 200, h: 100, seed: 5 })
+    compare(hl.strokes.length, 28)
+    compare(hl.strokes[0][0].x, 10)
+    compare(hl.strokes[0][0].y, 20)
+    fuzzyCompare(hl.strokes[0][1].x, 20, 1e-9)
+    fuzzyCompare(hl.strokes[0][1].y, 20.174433658222505, 1e-9)
+  }
+
+  function test_a_screen_sized_frame_and_big_dashed_ring_are_not_thinned() {
+    compare(Ink.strokesFor({ kind: "hl", x: 0, y: 0, w: 1920, h: 1080, seed: 5 }).strokes.length, 273)
+    compare(Ink.strokesFor({ kind: "dring", x: 300, y: 300, r: 900, seed: 5 }).strokes.length, 275)
+  }
+
+  // regression: an uncapped dashed() once built one dash per 22 px of a
+  // 1e12 px path and exhausted memory; extreme and non-finite paths stay small
+  function test_astronomic_and_non_finite_paths_stay_bounded() {
+    verify(Ink.strokesFor({ kind: "dring", x: 0, y: 0, r: 1e300, seed: 1 }).strokes.length <= 400)
+    compare(Ink.dashed([{ x: 0, y: 0 }, { x: Infinity, y: 0 }]).length, 0)
+    compare(Ink.dashed([{ x: 0, y: 0 }, { x: NaN, y: 0 }]).length, 0)
+  }
 }

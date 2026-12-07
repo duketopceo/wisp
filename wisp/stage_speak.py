@@ -307,6 +307,7 @@ def _speak_result(ctx, payload: str) -> None:
             pts = _points.canvas_to_logical(raw, _mons)
         else:
             pts = _points.to_logical(raw, _mons)
+        pts = pts[:_points.MAX_POINTS]
         _trace.emit(ctx.turn, "points", "act", {"points": pts})
     _publish_paper(state, _points.extract(payload)[0], ctx.turn)
     state.transition("speaking", result=ctx.result,
@@ -439,8 +440,8 @@ def _answer(ctx) -> None:
             if ms > 0:        # the pen's pace: this sentence's spoken time
                 for one in d:
                     one["ms"] = ms
-            pts.extend(p)
-            drws.extend(d)
+            pts.extend(p[:max(_points.MAX_POINTS - len(pts), 0)])
+            drws.extend(d[:max(_points.MAX_DRAWINGS - len(drws), 0)])
             bus = getattr(state, "_bus", None)
             if token.cancelled or (
                     bus is not None and hasattr(bus, "current_turn")
@@ -546,6 +547,8 @@ def _answer(ctx) -> None:
         if marks:
             with plock:
                 all_pts, all_drws = _split([p for _, p in marks])
+            all_pts = all_pts[:_points.MAX_POINTS]
+            all_drws = all_drws[:_points.MAX_DRAWINGS]
     vp.finish(reply)    # a muted speaker: the tag-free text, on the clipboard
     if all_pts or all_drws:
         _trace.emit(turn, "points", "act",
