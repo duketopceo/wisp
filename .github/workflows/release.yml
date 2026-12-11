@@ -50,7 +50,7 @@ jobs:
         with:
           python-version: "3.11.17"
 
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, pinned
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, pinned
         with:
           # Same compiler as the last successful CI run, not a toolchain upgrade.
           toolchain: "1.99.1"
