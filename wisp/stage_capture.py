@@ -226,10 +226,20 @@ _SAMPLER_HZ = 8000
 _LEVEL_WINDOW = _SAMPLER_HZ // 10
 
 
+# 8-bit audio has +-1 LSB of jitter even in a dead room; below this RMS
+# (in LSB, after DC removal) a window is quantisation, not sound.
+_U8_QUANT_RMS = 1.5
+
+
 def _u8_dbfs(w: bytes) -> float:
-    """dBFS of one window of unsigned 8-bit samples (centre 128)."""
-    ms = sum((b - 128) ** 2 for b in w) / len(w)
-    if ms <= 0:
+    """dBFS of one window of unsigned 8-bit samples. The window mean is
+    removed (a DC offset or a mic bias is not sound) and anything within
+    the 8-bit quantisation floor reports as digital silence."""
+    if not w:
+        return -90.0
+    mean = sum(w) / len(w)
+    ms = sum((b - mean) ** 2 for b in w) / len(w)
+    if ms <= _U8_QUANT_RMS ** 2:
         return -90.0
     return max(-90.0, 10.0 * math.log10(ms / (128.0 * 128.0)))
 
@@ -757,7 +767,7 @@ def capture_stage(ctx) -> bool:
             raise _lang.Refused(why)
         from . import vad as _vad
         if _vad.wav_is_silent(wav):
-            # R17: nothing above -55 dBFS, so no cloud STT call at all
+            # R17: nothing above -60 dBFS, so no cloud STT call at all
             from . import stt_stream
             stt_stream.discard(wav)
             _trace.emit(ctx.turn, "silence_gate", "stt",

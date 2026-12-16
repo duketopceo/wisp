@@ -3,12 +3,14 @@
 Two jobs, both pure and testable with generated audio:
 
 * `rms_dbfs` / `wav_is_silent`: a clip whose loudest 100 ms is below
-  SILENCE_GATE_DBFS (-55) carries no speech, so cloud STT is skipped. Any
+  SILENCE_GATE_DBFS (-60) carries no speech, so cloud STT is skipped. Any
   read problem fails open (the clip is transcribed as before).
 * `EnergyVAD`: speech is energy above an adaptive noise floor. An utterance
   ends after a 500 ms hangover with no speech, so a 400 ms pause inside a
   sentence is kept. Steady noise (a fan) holds the old fixed-threshold
-  endpoint open forever; here 800 ms of loud but unchanging energy ends it.
+  endpoint open forever; here 1.5 s of loud but unchanging energy ends it,
+  but only after speech was heard in the take or after NOISE_NO_SPEECH_S of
+  capture with none, so noise never cuts a take off before the user speaks.
 
 Samples are 16-bit little-endian PCM. `array` is used instead of `audioop`,
 which Python 3.13 removed.
@@ -22,10 +24,11 @@ import wave
 from pathlib import Path
 
 FLOOR_DB = -90.0              # what digital silence reports
-SILENCE_GATE_DBFS = -55.0     # below this, nothing was said
+SILENCE_GATE_DBFS = -60.0     # below this, nothing was said
 HANGOVER_S = 0.5              # speech stays open this long after the last frame
-NOISE_HOLD_S = 0.8            # steady loud energy this long is noise
-STEADY_SPREAD_DB = 4.0        # max-min over the hold window that counts steady
+NOISE_HOLD_S = 1.5            # steady loud energy this long is noise
+NOISE_NO_SPEECH_S = 4.0       # no speech yet: noise may only end the take after this
+STEADY_SPREAD_DB = 2.0        # max-min over the hold window that counts steady
 ACTIVE_DBFS = -45.0           # steady energy must be louder than this to be noise
 SPEECH_MARGIN_DB = 9.0        # speech = this far above the noise floor
 FLOOR_FALL_S = 0.2            # noise floor follows quiet down quickly
@@ -48,7 +51,9 @@ def rms_dbfs(pcm: bytes) -> float:
     a = _samples(pcm)
     if not a:
         return FLOOR_DB
-    ms = sum(x * x for x in a) / len(a)
+    n = len(a)
+    mean = sum(a) / n            # remove DC: an offset is not sound
+    ms = sum((x - mean) ** 2 for x in a) / n
     if ms <= 0:
         return FLOOR_DB
     return max(FLOOR_DB, 10.0 * math.log10(ms / (_FULL_SCALE ** 2)))
@@ -60,7 +65,8 @@ def loudest_window_dbfs(pcm: bytes, rate: int,
     clip is not mistaken for silence by whole-clip averaging."""
     win = max(2, int(rate * window_s) * 2)
     best = FLOOR_DB
-    for at in range(0, max(1, len(pcm) - win + 1), win):
+    # step through every window including the partial tail
+    for at in range(0, len(pcm), win):
         best = max(best, rms_dbfs(pcm[at:at + win]))
     return best
 
@@ -111,7 +117,9 @@ class EnergyVAD:
 
     def _steady_noise(self) -> bool:
         # needs a full hold window of history, all of it loud and flat
-        if not self._recent or self.t - self._recent[0][0] < 0:
+        if not self._recent:
+            return False
+        if not (self.heard_speech or self.t >= NOISE_NO_SPEECH_S - 1e-6):
             return False
         span = self._recent[-1][0] - self._recent[0][0]
         if span < self.noise_hold_s - 1e-6:

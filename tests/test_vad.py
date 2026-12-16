@@ -106,22 +106,47 @@ class VadScenarioTests(unittest.TestCase):
         ev, _ = run(sig)
         self.assertLess(end_time(ev), 1.0 + 0.7)
 
-    def test_steady_fan_noise_ends_after_800ms(self):
-        ev, v = run(fan(3.0))
+    def test_steady_fan_with_no_speech_ends_only_after_4s(self):
+        ev, v = run(fan(6.0))
         at = end_time(ev)
         self.assertIsNotNone(at)
-        self.assertGreaterEqual(at, 0.78)
-        self.assertLessEqual(at, 0.90)
+        self.assertGreaterEqual(at, 3.98)
+        self.assertLessEqual(at, 4.1)
         self.assertEqual(v.reason, "noise")
+
+    def test_noise_before_any_speech_does_not_end_before_4s(self):
+        ev, v = run(fan(3.9))
+        self.assertIsNone(end_time(ev))
+        self.assertFalse(v.ended)
+
+    def test_mean_128_jitter_never_fires(self):
+        # 8-bit +-1 LSB jitter around 128, through the real sampler helper
+        from wisp import stage_capture
+        r = random.Random(7)
+        v = vad.EnergyVAD()
+        for _ in range(60):                       # 6 s of 100 ms windows
+            w = bytes(128 + r.choice((-1, 0, 1)) for _ in range(800))
+            self.assertIsNone(v.feed(stage_capture._u8_dbfs(w), 0.1))
+        self.assertFalse(v.ended)
+
+    def test_dc_offset_never_fires(self):
+        from wisp import stage_capture
+        v = vad.EnergyVAD()
+        for _ in range(60):
+            self.assertIsNone(
+                v.feed(stage_capture._u8_dbfs(bytes([200] * 800)), 0.1))
+        self.assertFalse(v.ended)
+        ev, v2 = run([6000] * (RATE * 6))        # 16-bit DC, 6 s
+        self.assertIsNone(end_time(ev))
 
     def test_noise_after_speech_ends_after_800ms(self):
         sig = silence(0.3, 5) + burst(1.0) + fan(3.0, amp=4000)
         ev, v = run(sig)
         at = end_time(ev)
         self.assertIsNotNone(at)
-        # noise starts at 1.3 s and must be cut about 800 ms later (or
+        # noise starts at 1.3 s and must be cut about 1.5 s later (or
         # sooner via the speech hangover), never held to the end
-        self.assertLessEqual(at, 1.3 + 0.9)
+        self.assertLessEqual(at, 1.3 + 1.7)
         self.assertIn(v.reason, ("noise", "speech"))
 
     def test_speech_over_fan_noise_is_not_cut_mid_phrase(self):
@@ -144,13 +169,13 @@ class VadScenarioTests(unittest.TestCase):
         self.assertLess(abs(v.floor_db - floor_low), 3.0)
 
     def test_end_is_reported_once(self):
-        ev, _ = run(fan(3.0))
+        ev, _ = run(fan(6.0))
         self.assertEqual(sum(1 for e in ev if e["event"] == "end"), 1)
 
     def test_feed_level_api_matches_pcm_api(self):
         v = vad.EnergyVAD()
         out = None
-        for _ in range(20):
+        for _ in range(45):                      # 4.5 s, no speech yet
             out = v.feed(-20.0, 0.1) or out
         self.assertEqual(v.reason, "noise")
         self.assertIsNotNone(out)
@@ -180,6 +205,15 @@ class SilenceGateTests(unittest.TestCase):
     def test_short_word_in_long_silence_is_not_gated(self):
         sig = silence(4.0) + burst(0.3, amp=4000) + silence(4.0)
         self.assertFalse(vad.wav_is_silent(self._wav(sig)))
+
+    def test_short_word_in_last_80ms_is_not_silent(self):
+        sig = silence(1.0) + burst(0.08, amp=9000)
+        self.assertGreater(vad.loudest_window_dbfs(pcm_of(sig), RATE), -40.0)
+        self.assertFalse(vad.wav_is_silent(self._wav(sig)))
+
+    def test_soft_speech_above_minus_60_is_not_gated(self):
+        # ~ -57 dBFS RMS: quiet but real; the old -55 gate dropped it
+        self.assertFalse(vad.wav_is_silent(self._wav(fan(1.0, amp=65))))
 
     def test_unreadable_file_fails_open(self):
         p = pathlib.Path(tempfile.gettempdir()) / "wisp-not-a-wav.wav"

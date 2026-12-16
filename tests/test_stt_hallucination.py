@@ -114,6 +114,31 @@ class SttAudioTrimTests(unittest.TestCase):
             bad.unlink(missing_ok=True)
 
 
+class U8DbfsTests(unittest.TestCase):
+    """The 8-bit level helper behind the steady-noise endpoint."""
+
+    def test_centre_128_is_digital_silence(self):
+        self.assertEqual(stage_capture._u8_dbfs(bytes([128] * 800)), -90.0)
+
+    def test_dc_offset_is_removed(self):
+        self.assertEqual(stage_capture._u8_dbfs(bytes([200] * 800)), -90.0)
+        self.assertEqual(stage_capture._u8_dbfs(bytes([40] * 800)), -90.0)
+
+    def test_one_lsb_jitter_is_below_the_quantisation_floor(self):
+        w = bytes(128 + (1 if i % 2 else -1) for i in range(800))
+        self.assertEqual(stage_capture._u8_dbfs(w), -90.0)
+
+    def test_real_signal_reads_its_level_regardless_of_offset(self):
+        # square wave +-64 around 128 and around 90: both -6 dBFS
+        for centre in (128, 90):
+            w = bytes(centre + (64 if i % 2 else -64) for i in range(800))
+            self.assertAlmostEqual(stage_capture._u8_dbfs(w), -6.02,
+                                   delta=0.1)
+
+    def test_empty_window_is_floor(self):
+        self.assertEqual(stage_capture._u8_dbfs(b""), -90.0)
+
+
 class SilenceGateCaptureTests(unittest.TestCase):
     """R17: near-silent audio never reaches cloud STT."""
 
@@ -164,6 +189,15 @@ class SilenceGateCaptureTests(unittest.TestCase):
                 mock.patch.object(stt_stream, "discard") as disc:
             stage_capture.capture_stage(self._ctx(wav))
         disc.assert_called_once_with(wav)
+
+    def test_soft_speech_between_minus_60_and_minus_55_transcribes(self):
+        from wisp import pipeline
+        ctx = self._ctx(self._wav(65))      # about -59 dBFS RMS
+        with mock.patch.object(pipeline, "transcribe",
+                               return_value="turn it down") as tr:
+            ok = stage_capture.capture_stage(ctx)
+        self.assertTrue(ok)
+        tr.assert_called_once()
 
     def test_audible_clip_still_transcribes(self):
         from wisp import pipeline
