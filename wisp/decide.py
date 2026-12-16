@@ -2,6 +2,7 @@
 probability by one structured-JSON request on a cheap model.
 
   step_done     did the step just finished reach its goal?
+  task_done     does the screen show the whole task is done?
   needs_replan  did the screen change in a way the queued lines miss?
   risk          is the next action dangerous enough to ask the user first?
 
@@ -14,6 +15,7 @@ be exactly `{"p": <number in [0, 1]>}`; any other shape is a failure.
 Fail closed. A failure (bad reply, timeout, budget cap, model error)
 never says yes to anything unsafe:
   step_done     -> p = 0.0, not done
+  task_done     -> p = 0.0, not done
   needs_replan  -> p = 1.0, stop the queued lines
   risk          -> p = 1.0, ask
 No key (or `[decider] enabled = "false"`) uses `decide_local`, which
@@ -25,28 +27,37 @@ turn an ask, a hard stop or a floor result into a run.
 from __future__ import annotations
 
 import dataclasses
+import inspect
 import json
 import math
 import re
 import threading
 import time
 
-from . import brain, decide_local, framing, trace
+from . import brain, cancel, config, decide_local, framing, trace
 
-QUESTIONS = ("step_done", "needs_replan", "risk")
+QUESTIONS = ("step_done", "task_done", "needs_replan", "risk")
 DONE_P = 0.7      # step_done at or above this counts as done
 REPLAN_P = 0.5    # needs_replan at or above this counts as yes
 RISK_P = 0.6      # risk at or above this turns a run into an ask
-THRESHOLD = {"step_done": DONE_P, "needs_replan": REPLAN_P, "risk": RISK_P}
+THRESHOLD = {"step_done": DONE_P, "task_done": DONE_P, "needs_replan": REPLAN_P, "risk": RISK_P}
 # the fail-closed p for each question
-FAIL_P = {"step_done": 0.0, "needs_replan": 1.0, "risk": 1.0}
+FAIL_P = {"step_done": 0.0, "task_done": 0.0, "needs_replan": 1.0, "risk": 1.0}
 DEFAULT_MODEL = "google/gemini-2.5-flash-lite"
 DEFAULT_TIMEOUT_S = 2.5
 MAX_TOKENS = 20
+RESPONSE_FORMAT = {"type": "json_schema", "json_schema": {
+    "name": "decision", "strict": True,
+    "schema": {"type": "object",
+               "properties": {"p": {"type": "number"}},
+               "required": ["p"], "additionalProperties": False}}}
 
 _ASK = {
     "step_done": "Has the step just finished reached its goal? p is the "
                  "probability that it is fully done.",
+    "task_done": "Does the screen now show that the whole task in the "
+                 "Goal line is finished, not just one step of it? p is "
+                 "the probability that the entire task is done.",
     "needs_replan": "Did the screen change in a way that makes the "
                     "queued next commands wrong? p is the probability "
                     "that the plan must be redone.",
@@ -145,10 +156,18 @@ def _call(messages: list, cfg: dict, limit: float):
     """brain.chat in a worker, abandoned at `limit` seconds (the chain's
     own timeout is per request and a fallback could add another)."""
     box: dict = {}
+    kw = {"response_format": RESPONSE_FORMAT}
+    try:
+        ps = inspect.signature(brain.chat).parameters
+        if "max_tokens" in ps or any(
+                p.kind is p.VAR_KEYWORD for p in ps.values()):
+            kw["max_tokens"] = MAX_TOKENS
+    except (TypeError, ValueError):
+        pass
 
     def run():
         try:
-            box["res"] = brain.chat(messages, cfg, timeout=limit)
+            box["res"] = brain.chat(messages, cfg, timeout=limit, **kw)
         except BaseException as e:  # noqa: BLE001
             box["err"] = e
 
@@ -200,6 +219,8 @@ def _answer(question, table, cfg, frame, goal, step, expect) -> Verdict:
         res = _call(msgs, mcfg, timeout_s(cfg))
     except TimeoutError:
         return dataclasses.replace(fail, reason="timeout")
+    except cancel.Cancelled:
+        raise
     except Exception as e:  # noqa: BLE001
         if getattr(e, "code", "") == "key_missing":
             return _local(question, table, goal, step, expect)
@@ -211,11 +232,29 @@ def _answer(question, table, cfg, frame, goal, step, expect) -> Verdict:
     return Verdict(question, p, True, "model")
 
 
+def local_only(cfg: dict) -> bool:
+    """True when only the offline rules can answer: the decider is off or
+    the primary provider needs a key that is not there. Those rules say
+    "ask" for anything they cannot classify."""
+    if not enabled(cfg):
+        return True
+    try:
+        key_env = brain.provider(model_cfg(cfg)).get("key_env")
+        return bool(key_env) and not config.load_env_key(key_env)
+    except Exception:  # noqa: BLE001 - unknown: let the call decide
+        return False
+
+
 def step_done(table: str, cfg: dict, frame=None, goal: str = "",
               step: str = "", expect: str = "") -> Verdict:
     """Did the step reach its goal? `frame` is a data: URL of the
     post-settle screenshot or None. `expect` feeds the offline heuristic."""
     return _decide("step_done", table, cfg, frame, goal, step, expect)
+
+
+def task_done(table: str, cfg: dict, frame=None, goal: str = "") -> Verdict:
+    """Does the screen show the whole `goal` finished? Fails to p = 0."""
+    return _decide("task_done", table, cfg, frame, goal, "", "")
 
 
 def needs_replan(table: str, cfg: dict, frame=None, goal: str = "",

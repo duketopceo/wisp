@@ -30,6 +30,8 @@ voice:
                                default 7; 1 to 365
   voice.captions               Show the answer text in the bubble while it is spoken (off: the voice is the answer; a muted speaker still shows it)
                                default true; true or false
+  voice.preconnect             While the key is held, open a secure connection to the answer model's host so the first request skips the handshake (nothing is sent; local models are skipped)
+                               default false; true or false
   voice.enabled                Spoken answers: auto speaks when a Groq key or a local voice exists, true always, false never
                                default auto; auto, true, false
   voice.provider               Who speaks: groq (Orpheus, English; espeak or [voice] cmd when Groq cannot) or espeak (never ask Groq)
@@ -116,6 +118,10 @@ advanced:
                                default false; true or false
   act.engine                   Which act loop runs desktop tasks: v2 (tool calls) or v3 (one command per line, waits for the screen to change)
                                default v2; v2, v3
+  act.early_done               Let the decider end a v3 act task early when it is confident the screen shows the task done. The usual done checks still run first
+                               default false; true or false
+  act.replan_watch             Drop the rest of a v3 act reply when the screen changes in a way the queued commands miss. Needs the decider and a model key; without them it stays off
+                               default true; true or false
   act.first_token_s            Seconds the v3 act loop waits for the model's first token
                                default 8; 1 to 60
   act.max_tokens               Most tokens the model may write in one v3 act reply
@@ -124,6 +130,8 @@ advanced:
                                default 1.5; seconds such as 1.5
   decider.enabled              Ask a cheap model whether a step is done, whether to replan and whether an action is risky. Off uses the offline rules, which ask whenever they are unsure
                                default true; true or false
+  decider.risk_check           Ask the decider whether each action is risky before the act loop runs it (v3). Adds one model call per low-risk action. A risky or failed answer asks you first
+                               default false; true or false
   decider.model                OpenRouter model the decider asks (used only when the answer model is on OpenRouter)
                                default google/gemini-2.5-flash-lite; a model id such as vendor/model
   decider.timeout_s            Seconds the decider waits for an answer before it uses its safe default (not done, stop, ask)

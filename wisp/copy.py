@@ -475,6 +475,8 @@ STRINGS = {
     "set.decider.risk_check.label": "check each action",
     "set.decider.risk_check.help": "Ask the step checker whether each action looks risky before Wisp runs it. Costs one extra model call per action. A risky or unanswered check asks you first.",
     "set.act.early_done.label": "finish early",
+    "set.act.replan_watch.label": "watch for changes",
+    "set.act.replan_watch.help": "While Wisp works through a list of steps, watch the screen. If something unexpected pops up, drop the rest of the list and plan again. Needs the step checker and a model key. Off without them.",
     "set.act.early_done.help": "Let the step checker end a task early when it is sure the screen shows it is done. Wisp still checks the screen again before it stops.",
     "set.decider.model.label": "step checker model",
     "set.decider.model.help": "The OpenRouter model that checks steps. A small fast one works best.",

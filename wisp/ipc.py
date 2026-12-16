@@ -55,6 +55,9 @@ SAFETY_CONFIG_KEYS = frozenset({
     # which act loop runs (v2 or v3): a marked peer must not pick the
     # engine whose gates a run goes through
     "act.engine",
+    # the early-finish and replan guards decide when a run ends or drops
+    # lines; a marked peer must not switch them
+    "act.early_done", "act.replan_watch",
     # the decider's model, timeout and on/off switch feed the risk ask
     # (wisp.decide); a marked peer must not pick or disable them
     "decider.model", "decider.timeout_s", "decider.enabled",

@@ -303,6 +303,7 @@ first_token_s = "8"         # v3: seconds to the model's first token
 max_tokens = "400"          # v3: most tokens in one reply
 settle_s = "1.5"            # v3: wait this long for a changed screen
 early_done = "false"        # v3: let the decider end a task it is sure is done
+replan_watch = "true"       # v3: drop queued lines when the screen changes under them (needs a decider model)
 
 [decider]
 # typed decider (step_done, needs_replan, risk): one small JSON request
@@ -691,7 +692,8 @@ def _default_cfg_dict() -> dict:
                    "pixel_missed_max": "0.001", "pixel_eps": "16",
                    "region_px": "96", "frame_wait_s": "0.5"},
         "act": {"engine": "v2", "first_token_s": "8", "max_tokens": "400",
-                "settle_s": "1.5", "early_done": "false"},
+                "settle_s": "1.5", "early_done": "false",
+                "replan_watch": "true"},
         "decider": {"enabled": "true", "model": "google/gemini-2.5-flash-lite",
                     "timeout_s": "2.5", "risk_check": "false"},
         "agents": {"act_max_steps": "12", "act_max_errors": "2",

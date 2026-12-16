@@ -27,10 +27,10 @@ def reply(text):
 
 
 def fake_chat(text=None, exc=None, calls=None):
-    def chat(messages, cfg, tools=None, timeout=60, web=False):
+    def chat(messages, cfg, tools=None, timeout=60, web=False, **kw):
         if calls is not None:
             calls.append({"messages": messages, "cfg": cfg,
-                          "timeout": timeout})
+                          "timeout": timeout, "kw": kw})
         if exc is not None:
             raise exc
         return reply(text)
@@ -91,7 +91,7 @@ class FailClosed(unittest.TestCase):
     def test_risk_timeout_asks(self):
         done = threading.Event()
 
-        def slow(messages, cfg, tools=None, timeout=60, web=False):
+        def slow(messages, cfg, tools=None, timeout=60, web=False, **kw):
             done.wait(5)
             return reply('{"p": 0.0}')
         cfg = {**CFG, "decider": {**CFG["decider"], "timeout_s": "0.05"}}
@@ -125,6 +125,60 @@ class FailClosed(unittest.TestCase):
         v = run_q("risk", '{"p": 0.0}', cfg=cfg, calls=calls)
         self.assertEqual(calls, [])
         self.assertEqual(v.source, "local")
+
+
+class Request2(unittest.TestCase):
+    def test_request_carries_a_json_schema_and_max_tokens(self):
+        calls = []
+        run_q("step_done", '{"p": 0.5}', calls=calls)
+        kw = calls[0]["kw"]
+        rf = kw["response_format"]
+        self.assertEqual(rf["type"], "json_schema")
+        schema = rf["json_schema"]["schema"]
+        self.assertEqual(schema["properties"], {"p": {"type": "number"}})
+        self.assertEqual(schema["required"], ["p"])
+        self.assertEqual(kw["max_tokens"], decide.MAX_TOKENS)
+
+    def test_max_tokens_is_skipped_when_chat_does_not_take_it(self):
+        seen = {}
+
+        def chat(messages, cfg, tools=None, timeout=60, web=False,
+                 response_format=None):
+            seen["rf"] = response_format
+            return reply('{"p": 0.5}')
+        with mock.patch.object(decide.brain, "chat", chat), \
+                mock.patch.object(decide.trace, "emit", Spy()), \
+                mock.patch.object(decide.brain, "budget_ok",
+                                  return_value=True):
+            v = decide.step_done(TABLE, CFG)
+        self.assertTrue(v.ok)
+        self.assertIsNotNone(seen["rf"])
+
+    def test_cancel_is_not_turned_into_a_verdict(self):
+        with self.assertRaises(decide.cancel.Cancelled):
+            run_q("risk", exc=decide.cancel.Cancelled())
+
+    def test_task_done_asks_about_the_task_and_fails_to_zero(self):
+        calls = []
+        v = run_q("task_done", '{"p": 0.9}', calls=calls, goal="send it")
+        self.assertTrue(v.yes)
+        self.assertIn("whole task", calls[0]["messages"][0]["content"])
+        self.assertIn("Goal: send it", calls[0]["messages"][1]["content"])
+        for bad in ("garbage",):
+            v = run_q("task_done", bad)
+            self.assertEqual(v.p, 0.0)
+            self.assertFalse(v.yes)
+        self.assertEqual(run_q("task_done", exc=TimeoutError()).p, 0.0)
+
+    def test_local_only_when_disabled_or_keyless(self):
+        off = {**CFG, "decider": {**CFG["decider"], "enabled": "false"}}
+        self.assertTrue(decide.local_only(off))
+        with mock.patch.object(decide.config, "load_env_key",
+                               return_value=""):
+            self.assertTrue(decide.local_only(CFG))
+        with mock.patch.object(decide.config, "load_env_key",
+                               return_value="k"):
+            self.assertFalse(decide.local_only(CFG))
 
 
 class NoKey(unittest.TestCase):

@@ -226,6 +226,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     route_guards = act_guards.RunGuards(task, user_request, cfg)
     gate_ctx = policy.gate_ctx()
     early_on = watch.early_done_on(cfg)
+    replan_armed = watch.replan_armed(cfg, dec)
+    replan_drops = {"n": 0}          # per run; watch.MAX_DROPS then off
     if watch.risk_check_on(cfg):
         def _risk(name, arg):
             """p of the decider's `risk` for the next action; any failure
@@ -446,16 +448,16 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
 
             ed = None
             if early_on and prev_changed and not st["early_failed"]:
-                def _ask_done(tbl=tbl, step=st["dirty_step"]):
+                def _ask_done(tbl=tbl):
                     url = watch.shot_url(lambda: tools.run(
                         "screenshot", "", cfg, harness)) if vision else None
-                    return dec.step_done(tbl, cfg, frame=url, goal=task,
-                                         step=step)
+                    return dec.task_done(tbl, cfg, frame=url, goal=task)
                 ed = watch.EarlyDone(_ask_done, frame()).start()
             rw = watch.ReplanWatch(frame, lambda cur: dec.needs_replan(
                 fresh_table(), cfg, frame=watch.shot_url(lambda: tools.run(
                     "screenshot", "", cfg, harness)) if vision else None,
-                goal=task, step=(lines[-1] if lines else "")), clock)
+                goal=task, step=(lines[-1] if lines else "")), clock,
+                stopped=stopped, drops=replan_drops, armed=replan_armed)
 
             parser = commands.LineParser()
             worker = _Stream(stream, messages, cfg, parser,
@@ -574,7 +576,10 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 worker.abandon = True
             worker.join(5)
             err = worker.error
-            prev_changed = bool(ran and changed_any)
+            # early-done needs a clean last dispatch: nothing refused,
+            # blocked or skipped in this reply
+            prev_changed = bool(ran and changed_any) \
+                and not (blocked or skipping)
             if isinstance(err, cancel.Cancelled):
                 _goals.record_steps(steps)
                 return "INTERRUPTED (user)"

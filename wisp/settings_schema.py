@@ -90,7 +90,7 @@ _CATEGORY = {
     "act.max_tokens": "advanced", "act.settle_s": "advanced",
     "decider.model": "advanced", "decider.timeout_s": "advanced",
     "decider.enabled": "advanced", "decider.risk_check": "advanced",
-    "act.early_done": "advanced",
+    "act.early_done": "advanced", "act.replan_watch": "advanced",
     "packs.keep": "advanced", "packs.keep_days": "advanced",
     "packs.shots_keep": "advanced", "packs.shots_keep_days": "advanced",
     "dev.panel": "advanced", "dev.judge_cap_usd": "advanced",
@@ -332,6 +332,10 @@ FIELDS = (
     _f("act.early_done", "bool", "false",
        "Let the decider end a v3 act task early when it is confident the "
        "screen shows the task done. The usual done checks still run first"),
+    _f("act.replan_watch", "bool", "true",
+       "Drop the rest of a v3 act reply when the screen changes in a way "
+       "the queued commands miss. Needs the decider and a model key; "
+       "without them it stays off"),
     _f("act.first_token_s", "int", "8",
        "Seconds the v3 act loop waits for the model's first token",
        min=1, max=60),
