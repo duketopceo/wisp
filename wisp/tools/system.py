@@ -584,6 +584,7 @@ _KEYCODES = {"esc": 1, "enter": 28, "tab": 15, "space": 57,
              "backspace": 14, "up": 103, "down": 108, "left": 105,
              "right": 106, "pageup": 104, "pagedown": 109,
              "home": 102, "end": 107, "delete": 111, "insert": 110,
+             "minus": 12, "equal": 13,    # zoom chords (instant grammar)
              # linux/input-event-codes.h: KEY_F1..F10 = 59..68,
              # KEY_F11 = 87, KEY_F12 = 88 (F2 renames in file managers)
              **{f"f{i}": 58 + i for i in range(1, 11)},
@@ -625,6 +626,7 @@ _WTYPE_KEYS = {"esc": "Escape", "enter": "Return", "tab": "Tab",
                "space": "space", "backspace": "BackSpace", "up": "Up",
                "down": "Down", "left": "Left", "right": "Right",
                "pageup": "Prior", "pagedown": "Next", "home": "Home",
+               "minus": "minus", "equal": "equal",
                "end": "End", "delete": "Delete", "insert": "Insert",
                **{f"f{i}": f"F{i}" for i in range(1, 13)}}
 _WTYPE_MODS = {"ctrl": "ctrl", "control": "ctrl", "shift": "shift",
