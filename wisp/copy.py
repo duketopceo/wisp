@@ -55,6 +55,7 @@ RESULT_RULES = (
     (r"^SKIP(PED)? \(shell disabled", "shell commands are off", None),
     (r"^SKIP(PED)?\b", "couldn't do that", None),
     (r"^(ERROR|FAIL|FAILED|REFUSED)\b", "that failed", None),
+    (r"^STALLED \(stuck", "got stuck, nothing changed", None),
     (r"^(ABORTED|CANCELLED)\b", "stopped", None),
 )
 
@@ -455,6 +456,14 @@ STRINGS = {
     "set.ground.vlm_brain.help": "A model used only to find where to click, as name:model. Leave blank to use the answer model. It never falls back to another model.",
     "set.brain.first_token_s.label": "model start time",
     "set.brain.first_token_s.help": "How long a model has to start answering before Wisp tries the next one, in seconds.",
+    "set.act.engine.label": "act loop",
+    "set.act.engine.help": "Which loop runs desktop tasks. v2 is the proven one. v3 runs one command per line and checks the screen changed after each click.",
+    "set.act.first_token_s.label": "act model start time",
+    "set.act.first_token_s.help": "How long the v3 act loop waits for the model to start answering, in seconds.",
+    "set.act.max_tokens.label": "act reply size",
+    "set.act.max_tokens.help": "The most the model may write in one v3 act reply, in tokens.",
+    "set.act.settle_s.label": "screen change wait",
+    "set.act.settle_s.help": "How long the v3 act loop waits for the screen to change after a click or Enter, in seconds, before it says nothing happened.",
     "set.web.search.label": "live web lookups",
     "set.web.search.help": "Look things up on the web for questions about weather, news, scores and prices. Auto does it when your answer model is on OpenRouter; false never does. Your question is sent to OpenRouter's web search.",
     "set.web.search_max_results.label": "web results per question",

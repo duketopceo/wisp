@@ -1,0 +1,87 @@
+{
+  "audio": "act.wav",
+  "config": {
+    "pointer": {
+      "mode": "drive",
+      "backend": "auto"
+    },
+    "act": {
+      "engine": "v3"
+    }
+  },
+  "description": "DSL form of act_click_cua on act engine v3: `click 10 20` through the fake cua-driver; same cua call sequence as the v2 fixture.",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent click the save button"
+    },
+    "brain": {
+      "responses": [
+        {
+          "content": "click 10 20"
+        },
+        {
+          "content": "done \"Clicked save.\""
+        }
+      ]
+    }
+  },
+  "expect": {
+    "tool_calls": [
+      "click"
+    ],
+    "cua_calls": [
+      "start_session",
+      "start_recording",
+      "list_windows",
+      "list_windows",
+      "get_window_state",
+      "click",
+      "stop_recording"
+    ],
+    "result_prefix": "ACTED"
+  },
+  "fakes": {
+    "cua": {
+      "tools": {
+        "list_windows": {
+          "stdout": {
+            "windows": [
+              {
+                "pid": 4242,
+                "window_id": 1,
+                "focused": true,
+                "title": "Save document",
+                "frame": [
+                  0,
+                  0,
+                  200,
+                  200
+                ]
+              }
+            ]
+          }
+        },
+        "get_window_state": {
+          "stdout": {
+            "elements": [
+              {
+                "name": "Save",
+                "role": "button",
+                "frame": [
+                  0,
+                  0,
+                  40,
+                  40
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "hypr": {},
+    "notify": {}
+  },
+  "name": "act_click_cua_dsl",
+  "scenario": "act click via cua (dsl)"
+}

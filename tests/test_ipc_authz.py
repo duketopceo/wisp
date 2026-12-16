@@ -289,6 +289,12 @@ class IpcAuthzTest(unittest.TestCase):
         self.assertEqual(cua_resp["error"], "marked_peer_refused")
         self.assertEqual(cua_resp["reason"], "safety_key")
 
+        engine_resp = self.handle(
+            {"cmd": "config", "set": {"act.engine": "v3"}}, peer)
+        self.assertFalse(engine_resp["ok"])
+        self.assertEqual(engine_resp["error"], "marked_peer_refused")
+        self.assertEqual(engine_resp["reason"], "safety_key")
+
         budget_resp = self.handle(
             {"cmd": "config", "set": {"budget.some_future_cap": "1"}}, peer)
         self.assertEqual(budget_resp["reason"], "safety_key")

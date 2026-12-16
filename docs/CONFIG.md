@@ -279,6 +279,17 @@ counts as up. Results appear as `health` in state.json and a
 the units behind down endpoints; `--run` executes it. `wispd doctor`
 and `wispd models` show current health.
 
+## [act] — act loop engine (U4)
+
+| Key | Meaning |
+|---|---|
+| `engine` | `v2` (default, tool calls) or `v3` (one command per line, waits for a changed screen, refuses `done` when nothing changed, ends as STALLED (stuck) after the same commands run three times with no change). A marked agent peer cannot set it |
+| `first_token_s` | v3: seconds to the model's first token (1 to 60, default 8) |
+| `max_tokens` | v3: most tokens in one reply (50 to 4000, default 400) |
+| `settle_s` | v3: seconds to wait for a changed screen after a click, element press, Enter or `open` (default 1.5). A screen that cannot be read counts as unknown, never as unchanged |
+
+v3 also stops after 6 model turns per task, on top of the `[agents]` bounds.
+
 ## [agents]
 
 | key | meaning |
