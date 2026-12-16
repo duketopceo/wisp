@@ -8,9 +8,9 @@ sink). Nothing is sent to any host and nothing is spent.
 
 Opt-in `[voice] preconnect = "true"` goes one step further: it opens TCP and
 TLS to the host the route will call and parks the connection where the
-turn's first call finds it (the OpenRouter SDK client's httpx pool, or the
-keep-alive pool behind `cancel.urlopen` for every other host). No request,
-no header and no body is sent. Local-only brains and cancelled presses
+turn's first call finds it (the keep-alive pool behind `cancel.urlopen`;
+OpenRouter through the SDK is skipped, since its pool cannot be warmed from
+outside). No request, no header and no body is sent. Local-only brains and cancelled presses
 skip it; a cancelled press closes what it opened.
 
 Exactly one warm-up runs per press (`begin` replaces an unclaimed one). The
@@ -86,11 +86,13 @@ def route_providers(cfg: dict) -> list:
 
 def connect(p: dict):
     """Open the connection the provider's next call will use, sending no
-    request. OpenRouter through the SDK warms the SDK client's pool; every
-    other host warms the keep-alive pool `cancel.urlopen` draws from."""
-    from . import brain, cancel, openrouter_sdk
+    request. Every host on the urllib path warms the keep-alive pool
+    `cancel.urlopen` draws from. OpenRouter through the SDK is skipped
+    (None): the SDK's own pool cannot be warmed from outside, and the
+    first call connects cold."""
+    from . import cancel, openrouter_sdk
     if openrouter_sdk.wanted(p):
-        return openrouter_sdk.preconnect(brain._sdk_key(p), p["base_url"])
+        return None
     return cancel.preconnect(p["base_url"])
 
 

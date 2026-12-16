@@ -44,6 +44,8 @@ from . import cancel, errors_codes, ledger
 PINNED = "1.3.310"    # keep in step with pyproject.toml and the lock
 VENV_REL = pathlib.Path(".local/share/wisp/venv")
 LOCK_REL = pathlib.Path("requirements/openrouter.lock")
+# the venv is built on the distro Python (it must see system PyGObject)
+SYSTEM_PY = "/usr/bin/python3"
 
 _Sdk = collections.namedtuple("_Sdk", "client_cls no_retry")
 
@@ -55,7 +57,9 @@ class Unavailable(Exception):
 # -- the SDK import and the one client ------------------------------------
 
 def _import_sdk() -> _Sdk:
-    """The only place the SDK is imported. A test seam."""
+    """The only place the SDK is imported. A test seam. Any failure
+    (ImportError, or a broken install raising something else) means
+    'unavailable', and brain.py falls back to urllib."""
     import openrouter
     from openrouter.utils import BackoffStrategy, RetryConfig
     return _Sdk(openrouter.OpenRouter,
@@ -78,7 +82,7 @@ def _sdk() -> _Sdk:
     if "sdk" not in _STATE:
         try:
             _STATE["sdk"] = _import_sdk()
-        except ImportError as e:
+        except Exception as e:   # noqa: BLE001  (any import failure)
             _STATE["missing"] = f"openrouter SDK not importable: {e}"
             raise Unavailable(_STATE["missing"]) from None
     return _STATE["sdk"]
@@ -94,6 +98,22 @@ class _Silent:
     info = warning = error = debug
 
 
+def _close_client(client) -> None:
+    """Release a replaced client's pooled sockets (key or host rotated)."""
+    if client is None:
+        return
+    for obj in (client,
+                getattr(getattr(client, "sdk_configuration", None),
+                        "client", None)):
+        close = getattr(obj, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception:  # noqa: BLE001
+                pass
+            return
+
+
 def get_client(key: str, base_url: str):
     """The one SDK client per daemon (connection pool included). Rebuilt
     when the key or the host changes, so a rotated key or a region switch
@@ -103,6 +123,7 @@ def get_client(key: str, base_url: str):
     with _LOCK:
         sdk = _sdk()
         if _STATE.get("fp") != fp or "client" not in _STATE:
+            _close_client(_STATE.pop("client", None))
             _STATE["client"] = sdk.client_cls(
                 api_key=key or None, server_url=base_url,
                 http_referer=brain.APP_URL,
@@ -112,8 +133,35 @@ def get_client(key: str, base_url: str):
         return _STATE["client"], sdk
 
 
+def _venv_python():
+    """The Wisp venv's interpreter when it exists, else None. A seam."""
+    py = venv_path(pathlib.Path.home()) / "bin" / "python"
+    return py if py.exists() else None
+
+
+def _probe_venv(py) -> str:
+    """The SDK version the venv's own interpreter reports, or '' when it
+    cannot import it. Runs in a child process with a short timeout, so the
+    SDK is never imported into the CLI's interpreter. A seam."""
+    try:
+        r = subprocess.run(
+            [str(py), "-c",
+             "import openrouter; print(openrouter.__version__)"],
+            capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    lines = (r.stdout or "").strip().splitlines()
+    return lines[-1][:40] if r.returncode == 0 and lines else ""
+
+
 def status() -> tuple:
-    """(ok, detail) for `wispd doctor`: the SDK version, or 'missing'."""
+    """(ok, detail) for `wispd doctor`: the SDK version, or 'missing'.
+    With the Wisp venv present the venv's interpreter is asked; the SDK
+    is not imported into this process."""
+    py = _venv_python()
+    if py is not None:
+        v = _probe_venv(py)
+        return (True, v) if v else (False, "missing")
     try:
         with _LOCK:
             _sdk()
@@ -147,81 +195,10 @@ def wanted(p: dict, web=None) -> bool:
             and available())
 
 
-# -- preconnect (U12) -----------------------------------------------------
-
-class _PoolHandle:
-    """A connection parked in the SDK client's httpx pool. `close()`
-    takes it back out and closes it."""
-
-    def __init__(self, pool, conn):
-        self._pool, self._conn = pool, conn
-
-    def close(self) -> None:
-        try:
-            with self._pool._optional_thread_lock:
-                if self._conn in self._pool._connections:
-                    self._pool._connections.remove(self._conn)
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            self._conn.close()
-        except Exception:  # noqa: BLE001
-            pass
-
-
-def _http_client(client):
-    """The httpx.Client the SDK sends through. Looked up by attribute so a
-    release that moves it just disables preconnect (returns None)."""
-    return getattr(getattr(client, "sdk_configuration", None),
-                   "client", None)
-
-
-def _open_pool_connection(http, url: str, timeout: float):
-    """Open TCP and TLS to `url`'s host and park the connection, idle, in
-    the pool of `http`'s transport. No request is built or sent: this is
-    what `httpcore.HTTPConnection.handle_request` does first, minus the
-    request. httpx and httpcore expose no public call for it, so it uses
-    their private parts (`_transport_for_url`, `_pool`, `_connect`,
-    `_connections`; checked against httpx 0.28 / httpcore 1.0). Any
-    mismatch raises and the caller treats it as 'no preconnect'."""
-    import httpcore
-    import httpx
-    u = httpx.URL(url)
-    transport = http._transport_for_url(u)
-    pool = transport._pool
-    scheme = u.scheme.encode()
-    origin = httpcore.Origin(scheme, u.host.encode(),
-                             u.port or (443 if scheme == b"https" else 80))
-    conn = pool.create_connection(origin)
-    # never sent: `_connect` only reads its timeout extension
-    probe = httpcore.Request("GET", str(u),
-                             extensions={"timeout": {"connect": timeout}})
-    stream = conn._connect(probe)
-    ssl_obj = stream.get_extra_info("ssl_object")
-    h2 = ssl_obj is not None and ssl_obj.selected_alpn_protocol() == "h2"
-    if h2:
-        from httpcore import HTTP2Connection as Proto
-    else:
-        from httpcore import HTTP11Connection as Proto
-    conn._connection = Proto(origin=origin, stream=stream,
-                             keepalive_expiry=conn._keepalive_expiry)
-    with pool._optional_thread_lock:
-        pool._connections.append(conn)
-    return _PoolHandle(pool, conn)
-
-
-def preconnect(key: str, base_url: str, timeout: float = 5.0):
-    """Warm the single client's pool: DNS, TCP and TLS to OpenRouter, no
-    request. Returns a handle with `close()`, or None when this SDK/httpx
-    build offers no way to do it. Raises on a network failure."""
-    client, _ = get_client(key, base_url.rstrip("/"))
-    http = _http_client(client)
-    if http is None:
-        return None
-    try:
-        return _open_pool_connection(http, base_url, timeout)
-    except (AttributeError, ImportError, TypeError):
-        return None
+# There is deliberately no preconnect here. The SDK's httpx pool has no
+# public way to park a connection it would reuse, and a hand-built one is
+# never picked up nor evicted (an fd leaked per key press), so `warm`
+# does nothing for OpenRouter (docs/CONFIG.md, `voice.preconnect`).
 
 
 # -- errors ---------------------------------------------------------------
@@ -253,8 +230,12 @@ def translate(e: BaseException, key: str, url: str) -> BaseException:
                 "NetworkError", "TransportError", "CloseError",
                 "NoResponseError"}:
         return ConnectionResetError("OpenRouter connection dropped")
-    return RuntimeError(f"{type(e).__name__}: "
-                        f"{_redact(e, key)[:200]}")
+    # a fixed message: a pydantic ValidationError can echo the reply text
+    # and other exceptions the key. The detail stays on `debug_detail`,
+    # which nothing prints.
+    err = RuntimeError(f"OpenRouter SDK error: {type(e).__name__}")
+    err.debug_detail = _redact(e, key)[:200]
+    return err
 
 
 # -- the call -------------------------------------------------------------
@@ -324,6 +305,9 @@ def _request(p: dict, sdk: _Sdk, messages: list, *, stream: bool,
           "timeout_ms": int(timeout * 1000), "retries": sdk.no_retry,
           # the SDK sends X-OpenRouter-Title; the legacy name too
           "http_headers": {"X-Title": brain.APP_TITLE}}
+    # the urllib path also sends `usage: {include: true}`; the SDK has no
+    # parameter for it (spike doc), and OpenRouter reports `usage.cost`
+    # without it. Unknown cost is already handled by the ledger.
     if stream:
         kw["stream_options"] = {"include_usage": True}
     if tools:
@@ -368,7 +352,8 @@ def stream(p: dict, key: str, messages: list, on_delta, timeout: float,
     url = p["base_url"].rstrip("/") + "/chat/completions"
     t0 = time.monotonic()
     pc0 = time.perf_counter()
-    state = {"expired": False}
+    state = {"expired": False, "finished": False}
+    clean = False
     timer = None
     acc, usage, ttft_ms = "", None, None
     headers_ms = None
@@ -377,7 +362,10 @@ def stream(p: dict, key: str, messages: list, on_delta, timeout: float,
         s = _open(client, kw, tok, first_token_s)
         headers_ms = round((time.perf_counter() - pc0) * 1000)
         if tok is not None:
-            tok.register_close(lambda: _abort(s))
+            # a stale token must not shut down a socket this stream has
+            # already handed back to the pool
+            tok.register_close(
+                lambda: None if state["finished"] else _abort(s))
 
         def expire():
             state["expired"] = True
@@ -408,6 +396,7 @@ def stream(p: dict, key: str, messages: list, on_delta, timeout: float,
         cancel.check()          # a hard-closed stream ends like EOF
         if not acc and state["expired"]:
             raise TimeoutError(f"no first token within {first_token_s:g}s")
+        clean = True            # fully consumed, nothing cancelled or timed out
     except Exception as e:
         if cancel.is_cancelled():
             raise cancel.Cancelled() from e
@@ -425,8 +414,15 @@ def stream(p: dict, key: str, messages: list, on_delta, timeout: float,
     finally:
         if timer is not None:
             timer.cancel()
+        state["finished"] = True
         if s is not None:
-            _abort(s)
+            if clean:
+                try:            # a plain close keeps the socket for reuse
+                    s.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            else:
+                _abort(s)       # cancel, expiry, error, or not fully read
     lat_ms = round((time.monotonic() - t0) * 1000)
     if not usage:               # none sent: estimate (~4 chars a token)
         usage = {"in": sum(len(str(m.get("content", "")))
@@ -499,7 +495,9 @@ def ensure_venv(home, src, dry_run: bool = False, runner=None) -> list:
     AT-SPI comes from system PyGObject) and install the hash-locked SDK
     into it with --require-hashes. Nothing goes into system Python. Never
     fatal: on any failure OpenRouter keeps the urllib path and the lines
-    returned say so. `runner` defaults to `subprocess.run`."""
+    returned say so. The venv is made with /usr/bin/python3 when it exists
+    (else this interpreter); pip takes wheels only, 15 s per network try.
+    `runner` defaults to `subprocess.run`."""
     lock = pathlib.Path(src) / LOCK_REL
     if not lock.is_file():
         return []
@@ -511,12 +509,13 @@ def ensure_venv(home, src, dry_run: bool = False, runner=None) -> list:
         return ["OpenRouter SDK venv skipped (WISP_SKIP_SDK_VENV)"]
     run = runner or subprocess.run
     py = vp / "bin" / "python"
+    base_py = SYSTEM_PY if os.path.exists(SYSTEM_PY) else sys.executable
     fail = ("OpenRouter SDK not installed ({}); OpenRouter stays on the "
             "urllib path")
 
     def go(argv):
         try:
-            r = run(argv, capture_output=True, text=True, timeout=600)
+            r = run(argv, capture_output=True, text=True, timeout=180)
         except (OSError, subprocess.SubprocessError) as e:
             return False, type(e).__name__
         if r.returncode != 0:
@@ -525,12 +524,13 @@ def ensure_venv(home, src, dry_run: bool = False, runner=None) -> list:
                 else f"exit {r.returncode}"
         return True, ""
     if not py.exists():
-        ok, why = go([sys.executable, "-m", "venv",
+        ok, why = go([base_py, "-m", "venv",
                       "--system-site-packages", str(vp)])
         if not ok:
             return [fail.format(f"could not create {vp}: {why}")]
     ok, why = go([str(py), "-m", "pip", "install", "--require-hashes",
-                  "--no-input", "-r", str(lock)])
+                  "--only-binary=:all:", "--no-input", "--timeout", "15",
+                  "--retries", "1", "-r", str(lock)])
     if not ok:
         return [fail.format(f"pip install failed: {why}")]
     return [f"installed the OpenRouter SDK into {vp}"]

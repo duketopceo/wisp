@@ -490,13 +490,16 @@ touched.
 
 ## The OpenRouter SDK venv
 
-OpenRouter calls go through OpenRouter's official Python SDK (`openrouter`,
-pinned in `pyproject.toml`). `wispd install` creates `~/.local/share/wisp/venv`
-(`python3 -m venv --system-site-packages`, because AT-SPI comes from system
-PyGObject) and installs `requirements/openrouter.lock` into it with
-`pip install --require-hashes`. Nothing is installed into system Python, and
-no sudo is needed. The `wispd.service` unit starts the daemon with the venv's
-Python when it exists, and with `/usr/bin/python3` otherwise.
+OpenRouter calls go through OpenRouter's official Python SDK (`openrouter`).
+It is optional: Wisp itself has no dependencies (`pyproject.toml` lists the
+pinned SDK only under the `openrouter` extra). `wispd install` creates
+`~/.local/share/wisp/venv` with `/usr/bin/python3 -m venv
+--system-site-packages` (system PyGObject provides AT-SPI) and installs
+`requirements/openrouter.lock` into it with `pip install --require-hashes
+--only-binary=:all:` (wheels only, 15 s network timeout, one retry, 180 s in
+all). Nothing is installed into system Python, and no sudo is needed. The
+`wispd.service` unit starts the daemon with the venv's Python when it exists
+and can still `import gi`, and with `/usr/bin/python3` otherwise.
 
 If the venv cannot be created (some distros ship `python3` without `venv`, for
 example Debian and Ubuntu without `python3-venv`) or the install fails, the

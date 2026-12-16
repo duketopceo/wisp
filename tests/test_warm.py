@@ -191,12 +191,10 @@ class Preconnect(unittest.TestCase):
         self.assertFalse(warm.preconnect_enabled(CFG))
 
     def test_off_never_reaches_the_real_connectors(self):
-        with mock.patch("wisp.cancel.preconnect") as c, \
-             mock.patch("wisp.openrouter_sdk.preconnect") as s:
+        with mock.patch("wisp.cancel.preconnect") as c:
             w = warm.begin(CFG, **Rig().kw())
             w.join()
         c.assert_not_called()
-        s.assert_not_called()
 
     def test_on_opens_the_connection_the_route_will_use(self):
         w, con = self.run_warm(PRE)
@@ -276,145 +274,26 @@ class Preconnect(unittest.TestCase):
         self.assertFalse(con.handles[0].closed)
         w.close()
 
-    def test_the_default_connector_picks_the_sdk_for_openrouter(self):
+    def test_openrouter_through_the_sdk_connects_nothing(self):
         p = brain.provider(PRE)
         with mock.patch("wisp.openrouter_sdk.wanted", return_value=True), \
-             mock.patch.object(brain, "_sdk_key", return_value="k"), \
-             mock.patch("wisp.openrouter_sdk.preconnect",
-                        return_value="h") as sdk, \
              mock.patch("wisp.cancel.preconnect") as url:
-            self.assertEqual(warm.connect(p), "h")
-        sdk.assert_called_once_with("k", "https://openrouter.ai/api/v1")
+            self.assertIsNone(warm.connect(p))
         url.assert_not_called()
+
+    def test_the_sdk_module_has_no_pool_preconnect(self):
+        from wisp import openrouter_sdk
+        for name in ("preconnect", "_open_pool_connection", "_PoolHandle"):
+            self.assertFalse(hasattr(openrouter_sdk, name), name)
 
     def test_the_default_connector_uses_the_pool_for_other_hosts(self):
         p = {"kind": "openai_compat", "name": "hosted", "model": "m",
              "base_url": "https://api.example.com/v1"}
-        with mock.patch("wisp.openrouter_sdk.preconnect") as sdk, \
-             mock.patch("wisp.cancel.preconnect",
+        with mock.patch("wisp.cancel.preconnect",
                         return_value="h") as url:
             self.assertEqual(warm.connect(p), "h")
         url.assert_called_once_with("https://api.example.com/v1")
-        sdk.assert_not_called()
 
-
-class FakePool:
-    def __init__(self):
-        self.created, self._connections = [], []
-        self._optional_thread_lock = threading.Lock()
-
-    def create_connection(self, origin):
-        c = FakeConn(origin)
-        self.created.append(c)
-        return c
-
-
-class FakeConn:
-    def __init__(self, origin):
-        self.origin, self.requests, self.closed = origin, [], False
-        self._keepalive_expiry = 5.0
-        self._connection = None
-
-    def _connect(self, request):
-        self.probe = request
-        return FakeStream()
-
-    def handle_request(self, request):          # must never be called
-        self.requests.append(request)
-
-    def close(self):
-        self.closed = True
-
-
-class FakeStream:
-    def get_extra_info(self, name):
-        return None
-
-
-class SdkPreconnect(unittest.TestCase):
-    """The OpenRouter SDK client's pool is warmed through the httpx
-    transport: a connection, never a request."""
-
-    def setUp(self):
-        from wisp import openrouter_sdk as sdk
-        self.sdk = sdk
-        sdk.reset()
-        self.addCleanup(sdk.reset)
-        self.pool = FakePool()
-
-        class Http:
-            def _transport_for_url(_self, url):
-                return mock.Mock(_pool=self.pool)
-        self.http = Http()
-        self.sent = []
-
-        class Client:
-            def __init__(c, **kw):
-                c.sdk_configuration = mock.Mock(client=self.http)
-                c.chat = mock.Mock(send=lambda **k: self.sent.append(k))
-        self.Client = Client
-        fake_sdk = sdk._Sdk(Client, object())
-        p = mock.patch.object(sdk, "_import_sdk", return_value=fake_sdk)
-        p.start()
-        self.addCleanup(p.stop)
-
-        class Origin(tuple):
-            def __new__(cls, scheme, host, port):
-                return tuple.__new__(cls, (scheme, host, port))
-
-        class Proto:
-            def __init__(p, origin, stream, keepalive_expiry):
-                p.origin, p.stream = origin, stream
-
-        class Req:
-            def __init__(r, method, url, extensions=None):
-                r.method, r.url, r.extensions = method, url, extensions
-        fake_httpcore = mock.Mock(Origin=Origin, HTTP11Connection=Proto,
-                                  HTTP2Connection=Proto, Request=Req)
-
-        class URL:
-            def __init__(u, s):
-                from urllib.parse import urlparse
-                q = urlparse(s)
-                u.scheme, u.host, u.port = q.scheme, q.hostname, q.port
-
-            def __str__(u):
-                return f"{u.scheme}://{u.host}"
-        fake_httpx = mock.Mock(URL=URL)
-        p = mock.patch.dict(sys.modules, {"httpcore": fake_httpcore,
-                                          "httpx": fake_httpx})
-        p.start()
-        self.addCleanup(p.stop)
-
-    def test_it_parks_one_connection_and_sends_no_request(self):
-        h = self.sdk.preconnect("k", "https://openrouter.ai/api/v1")
-        self.assertIsNotNone(h)
-        self.assertEqual(len(self.pool._connections), 1)
-        conn = self.pool._connections[0]
-        self.assertIsNotNone(conn._connection)       # connected, idle
-        self.assertEqual(conn.requests, [])          # nothing sent
-        self.assertEqual(self.sent, [])              # no SDK call either
-        self.assertEqual(conn.probe.extensions["timeout"]["connect"], 5.0)
-
-    def test_close_takes_it_back_out_of_the_pool(self):
-        h = self.sdk.preconnect("k", "https://openrouter.ai/api/v1")
-        conn = self.pool._connections[0]
-        h.close()
-        self.assertEqual(self.pool._connections, [])
-        self.assertTrue(conn.closed)
-
-    def test_it_warms_the_one_client_the_calls_use(self):
-        self.sdk.preconnect("k", "https://openrouter.ai/api/v1")
-        a = self.sdk.get_client("k", "https://openrouter.ai/api/v1")[0]
-        b = self.sdk.get_client("k", "https://openrouter.ai/api/v1")[0]
-        self.assertIs(a, b)
-
-    def test_an_sdk_without_a_reachable_client_just_skips(self):
-        with mock.patch.object(self.sdk, "_http_client",
-                               return_value=None):
-            self.assertIsNone(
-                self.sdk.preconnect("k", "https://openrouter.ai/api/v1"))
-        self.assertEqual(self.pool._connections, [])
 
 class ModelSplit(unittest.TestCase):
     def test_unset_keeps_the_exact_config_object(self):

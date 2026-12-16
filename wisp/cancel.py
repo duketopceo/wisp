@@ -288,12 +288,15 @@ def _pool_take(key):
         _safe(conn.close)
 
 
-def _pool_forget(key, conn) -> None:
+def _pool_forget(key, conn) -> bool:
+    """Take `conn` out of the idle pool. True only when it was there."""
     with _POOL_LOCK:
         lst = _POOL.get(key) or []
+        found = any(c is conn for c, _ in lst)
         lst[:] = [(c, t) for c, t in lst if c is not conn]
         if not lst:
             _POOL.pop(key, None)
+    return found
 
 
 class _PooledResponse(http.client.HTTPResponse):
@@ -454,11 +457,11 @@ def _open_pooled(tok, req, scheme, make):
                     continue
                 raise urllib.error.URLError(err)
             return _finish(conn, req)
-        except _RETRY_STALE as err:
+        except _RETRY_STALE:
+            # the request was fully written: never send it again (a POST
+            # could run twice). Only a failed *send* on a reused socket,
+            # handled above, is retried.
             conn._release(False)
-            if reused and not tok.cancelled \
-                    and isinstance(err, http.client.RemoteDisconnected):
-                continue
             raise
         except BaseException:
             conn._release(False)
@@ -536,8 +539,10 @@ class Preconnected:
         self.key, self._conn = key, conn
 
     def close(self) -> None:
-        _pool_forget(self.key, self._conn)
-        _safe(self._conn.close)
+        # only a connection still idle in the pool is ours to close: one
+        # another call has taken is in flight and is not ours
+        if _pool_forget(self.key, self._conn):
+            _safe(self._conn.close)
 
 
 def _proxied(scheme: str, host: str) -> bool:

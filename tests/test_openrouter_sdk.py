@@ -109,6 +109,11 @@ class SdkCase(unittest.TestCase):
                               side_effect=fake_sdk)
         self.imp = p.start()
         self.addCleanup(p.stop)
+        # hermetic: never look at the real ~/.local/share/wisp/venv
+        v = mock.patch.object(openrouter_sdk, "_venv_python",
+                              return_value=None)
+        v.start()
+        self.addCleanup(v.stop)
         self.cfg = {"brain": {"default": "openrouter:m/x"}}
         env = mock.patch.object(config, "load_env_key", return_value=KEY)
         env.start()
@@ -306,6 +311,43 @@ class Streaming(SdkCase):
             brain._stream_one(self.provider(), [], lambda t: None, 60, 3)
         self.assertTrue(getattr(c.exception, "committed", False))
 
+    def test_a_clean_finish_closes_the_stream_without_aborting_it(self):
+        s = FakeStream([ev("a"), ev("b")])
+        self.script(s)
+        with mock.patch.object(openrouter_sdk, "_abort",
+                               wraps=openrouter_sdk._abort) as ab:
+            res = brain._stream_one(self.provider(), [], None, 60, 3)
+        self.assertEqual(res["content"], "ab")
+        ab.assert_not_called()                 # keep-alive survives
+        self.assertTrue(s.closed.is_set())     # but it is closed
+
+    def test_an_error_mid_stream_aborts_the_socket(self):
+        class Dies(FakeStream):
+            def __next__(self):
+                if self.sent:
+                    raise ConnectionResetError("boom")
+                self.sent = True
+                return super().__next__()
+        s = Dies([ev("Hel")])
+        s.sent = False
+        self.script(s)
+        with mock.patch.object(openrouter_sdk, "_abort",
+                               wraps=openrouter_sdk._abort) as ab:
+            with self.assertRaises(errors_codes.WispError):
+                brain._stream_one(self.provider(), [], None, 60, 3)
+        ab.assert_called_once()
+
+    def test_a_token_cancelled_after_a_clean_finish_aborts_nothing(self):
+        s = FakeStream([ev("a")])
+        self.script(s)
+        tok = cancel.CancelToken()
+        with cancel.bind(tok):
+            with mock.patch.object(openrouter_sdk, "_abort",
+                                   wraps=openrouter_sdk._abort) as ab:
+                brain._stream_one(self.provider(), [], None, 60, 3)
+                tok.cancel()                   # a stale stop, later
+        ab.assert_not_called()
+
     def test_missing_usage_is_estimated_like_urllib(self):
         self.script(FakeStream([ev("abcdefgh")]))
         res = brain._stream_one(self.provider(), [{"role": "user",
@@ -403,10 +445,71 @@ class Routing(SdkCase):
         self.assertEqual(rows["openrouter_sdk"]["level"], "warn")
         self.assertIn("urllib", rows["openrouter_sdk"]["detail"])
 
+    def test_any_import_failure_falls_back_not_just_importerror(self):
+        self.imp.side_effect = AttributeError("broken install")
+        self.assertFalse(openrouter_sdk.available())
+        self.assertFalse(openrouter_sdk.wanted(self.provider()))
+
     def test_doctor_reports_the_installed_version(self):
         ok, detail = openrouter_sdk.status()
         self.assertTrue(ok)
         self.assertEqual(detail, openrouter_sdk.PINNED)
+
+    def test_doctor_asks_the_venv_python_not_this_interpreter(self):
+        py = pathlib.Path("/v/bin/python")
+        with mock.patch.object(openrouter_sdk, "_venv_python",
+                               return_value=py), \
+             mock.patch.object(openrouter_sdk, "_probe_venv",
+                               return_value="1.3.310") as probe:
+            self.assertEqual(openrouter_sdk.status(), (True, "1.3.310"))
+        probe.assert_called_once_with(py)
+        self.imp.assert_not_called()           # nothing imported here
+
+    def test_doctor_says_missing_when_the_venv_cannot_import_it(self):
+        with mock.patch.object(openrouter_sdk, "_venv_python",
+                               return_value=pathlib.Path("/v/bin/python")), \
+             mock.patch.object(openrouter_sdk, "_probe_venv",
+                               return_value=""):
+            self.assertEqual(openrouter_sdk.status(), (False, "missing"))
+        self.imp.assert_not_called()
+
+    def test_the_venv_probe_argv_and_a_short_timeout(self):
+        done = subprocess.CompletedProcess([], 0, "1.3.310\n", "")
+        with mock.patch.object(openrouter_sdk.subprocess, "run",
+                               return_value=done) as run:
+            self.assertEqual(openrouter_sdk._probe_venv("/v/bin/python"),
+                             "1.3.310")
+        argv = run.call_args[0][0]
+        self.assertEqual(argv[:2], ["/v/bin/python", "-c"])
+        self.assertIn("import openrouter", argv[2])
+        self.assertLessEqual(run.call_args[1]["timeout"], 10)
+        with mock.patch.object(
+                openrouter_sdk.subprocess, "run",
+                side_effect=subprocess.TimeoutExpired("x", 5)):
+            self.assertEqual(openrouter_sdk._probe_venv("/p"), "")
+
+    def test_rotating_the_key_closes_the_old_client(self):
+        FakeClient.close = lambda c: setattr(c, "was_closed", True)
+        self.addCleanup(lambda: delattr(FakeClient, "close"))
+        a = openrouter_sdk.get_client("k1", "https://h/api")[0]
+        openrouter_sdk.get_client("k1", "https://h/api")
+        self.assertFalse(getattr(a, "was_closed", False))
+        b = openrouter_sdk.get_client("k2", "https://h/api")[0]
+        self.assertTrue(a.was_closed)
+        self.assertIsNot(a, b)
+        c = openrouter_sdk.get_client("k2", "https://other/api")[0]
+        self.assertTrue(b.was_closed)
+        self.assertIsNot(b, c)
+
+    def test_an_unknown_exception_gets_a_fixed_message(self):
+        ValidationError = type("ValidationError", (ValueError,), {})
+        e = ValidationError(f"input 'the user said secret words' {KEY}")
+        out = openrouter_sdk.translate(e, KEY, "u")
+        self.assertEqual(str(out), "OpenRouter SDK error: ValidationError")
+        self.assertNotIn("secret words", str(out))
+        self.assertNotIn(KEY, str(out))
+        self.assertNotIn(KEY, out.debug_detail)
+        self.assertIn("secret words", out.debug_detail)
 
 
 class ChainBehavior(SdkCase):
@@ -546,7 +649,9 @@ class Packaging(unittest.TestCase):
         version = re.search(r"^openrouter==([^\s\\]+)",
                             self.LOCK.read_text(), re.M).group(1)
         pyproject = (ROOT / "pyproject.toml").read_text()
-        self.assertIn(f'"openrouter=={version}"', pyproject)
+        self.assertIn(f'openrouter = ["openrouter=={version}"]', pyproject)
+        # stdlib-first: the SDK is an extra, never a hard dependency
+        self.assertRegex(pyproject, r"(?m)^dependencies = \[\]")
         self.assertEqual(openrouter_sdk.PINNED, version)
 
     def test_venv_install_argv_and_never_the_real_home(self):
@@ -563,12 +668,36 @@ class Packaging(unittest.TestCase):
                 return subprocess.CompletedProcess(argv, 0, "", "")
             acts = openrouter_sdk.ensure_venv(home, lock.parent.parent,
                                               runner=run)
-            self.assertEqual(ran[0], [sys.executable, "-m", "venv",
+            base = openrouter_sdk.SYSTEM_PY \
+                if pathlib.Path(openrouter_sdk.SYSTEM_PY).exists() \
+                else sys.executable
+            self.assertEqual(ran[0], [base, "-m", "venv",
                                       "--system-site-packages", str(vp)])
             self.assertEqual(ran[1], [str(vp / "bin" / "python"), "-m",
                                       "pip", "install", "--require-hashes",
-                                      "--no-input", "-r", str(lock)])
+                                      "--only-binary=:all:", "--no-input",
+                                      "--timeout", "15", "--retries", "1",
+                                      "-r", str(lock)])
             self.assertTrue(acts)
+
+    def test_venv_uses_the_system_python_when_present_else_this_one(self):
+        with contextlib_tmp() as home:
+            (home / "s/requirements").mkdir(parents=True)
+            (home / "s/requirements/openrouter.lock").write_text("x==1\n")
+            fake = home / "usr-bin-python3"
+            fake.write_text("")
+            for sysmod, want in ((str(fake), str(fake)),
+                                 (str(home / "absent"), sys.executable)):
+                ran, kws = [], []
+
+                def run(argv, **kw):
+                    ran.append(argv)
+                    kws.append(kw)
+                    return subprocess.CompletedProcess(argv, 0, "", "")
+                with mock.patch.object(openrouter_sdk, "SYSTEM_PY", sysmod):
+                    openrouter_sdk.ensure_venv(home, home / "s", runner=run)
+                self.assertEqual(ran[0][0], want)
+                self.assertTrue(all(k["timeout"] == 180 for k in kws))
 
     def test_dry_run_runs_nothing(self):
         with contextlib_tmp() as home:
@@ -612,7 +741,9 @@ class Packaging(unittest.TestCase):
         unit = (ROOT / "scripts/units/wispd.service").read_text()
         line = next(l for l in unit.splitlines()
                     if l.startswith("ExecStart="))
-        self.assertIn("%h/.local/share/wisp/venv/bin/python", line)
+        self.assertIn(".local/share/wisp/venv/bin/python", line)
+        self.assertIn('"$$py" -c "import gi"', line)  # lost PyGObject
+        self.assertTrue(line.endswith(" sh %h"))      # %h is one argument
         self.assertIn("/usr/bin/python3", line)           # the fallback
         self.assertIn("wispd daemon", line)
         self.assertIn("exec ", line)       # keep the notify main pid

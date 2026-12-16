@@ -2,6 +2,7 @@
 """U12: connection reuse for the urllib providers, and the stream timing
 spans. A local fake HTTP/1.1 server on 127.0.0.1 stands in for the
 provider: no real host, no model call."""
+import http.client
 import http.server
 import json
 import pathlib
@@ -61,6 +62,9 @@ class _H(http.server.BaseHTTPRequestHandler):
         srv.requests += 1
         n = int(self.headers.get("Content-Length") or 0)
         self.rfile.read(n)
+        if self.path.endswith("/drop"):     # read it, answer nothing
+            self.close_connection = True
+            return
         if self.path.endswith("/json"):
             body = b'{"ok": true}'
             self.send_response(200)
@@ -166,6 +170,34 @@ class Reuse(Rig):
             with cancel.urlopen(req(self.base + "/json"), timeout=5) as r:
                 self.assertEqual(json.loads(r.read()), {"ok": True})
         self.assertEqual(self.srv.requests, 2)
+
+    def test_a_dropped_reply_on_a_reused_socket_is_not_sent_again(self):
+        with cancel.bind(cancel.CancelToken()):
+            with cancel.urlopen(req(self.base + "/json"), timeout=5) as r:
+                r.read()
+            with self.assertRaises(Exception):
+                cancel.urlopen(req(self.base + "/drop"), timeout=5)
+        # the POST reached the server once; a second send would be 3
+        self.assertEqual(self.srv.requests, 2)
+
+    def test_a_failed_send_on_a_reused_socket_is_retried_once(self):
+        with cancel.bind(cancel.CancelToken()):
+            with cancel.urlopen(req(self.base + "/json"), timeout=5) as r:
+                r.read()
+            real = http.client.HTTPConnection.request
+            calls = []
+
+            def flaky(conn, *a, **k):
+                calls.append(conn)
+                if len(calls) == 1:
+                    raise BrokenPipeError("stale")
+                return real(conn, *a, **k)
+            with mock.patch.object(http.client.HTTPConnection, "request",
+                                   flaky):
+                with cancel.urlopen(req(self.base + "/json"),
+                                    timeout=5) as r:
+                    self.assertEqual(json.loads(r.read()), {"ok": True})
+        self.assertEqual(len(calls), 2)
 
     def test_the_urlopen_seam_still_wins_when_patched(self):
         sentinel = object()
@@ -277,6 +309,22 @@ class Preconnect(Rig):
         h.close()
         self.assertTrue(self.srv.closed.wait(3))
         self.assertEqual(cancel._POOL.get(h.key, []), [])
+
+
+class PreconnectedOwnership(Rig):
+    def test_close_leaves_a_connection_another_call_took(self):
+        h = cancel.preconnect(self.base + "/v1")
+        taken = cancel._pool_take(h.key)        # now in flight elsewhere
+        self.assertIs(taken, h._conn)
+        h.close()
+        self.assertIsNotNone(taken.sock)         # not closed under it
+        taken.close()
+
+    def test_forget_says_whether_it_removed_the_connection(self):
+        h = cancel.preconnect(self.base + "/v1")
+        self.assertTrue(cancel._pool_forget(h.key, h._conn))
+        self.assertFalse(cancel._pool_forget(h.key, h._conn))
+        h._conn.close()
 
 
 class StreamSpans(Rig):

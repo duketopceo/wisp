@@ -5,9 +5,13 @@ description = "Voice companion for Linux desktops: ask about any window, get poi
 readme = "README.md"
 license = "AGPL-3.0-only"
 requires-python = ">=3.11.4"  # tarfile extractall(filter=)
-# the OpenRouter provider only (KTD12); requirements/openrouter.lock pins the
-# same version with hashes for every transitive dependency
-dependencies = ["openrouter==1.3.310"]
+# stdlib only: Wisp installs offline with nothing from PyPI
+dependencies = []
+
+[project.optional-dependencies]
+# the OpenRouter SDK transport (KTD12); `wispd install` puts it in its own
+# venv from requirements/openrouter.lock (hash-locked, every transitive dep)
+openrouter = ["openrouter==1.3.310"]
 
 [project.scripts]
 wispd = "wispd:main"
