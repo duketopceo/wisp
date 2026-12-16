@@ -369,6 +369,69 @@ class IpcAuthzTest(unittest.TestCase):
         self.assertTrue(out.startswith("REFUSED"), out)
         self.assertEqual(agents._find("oauth-task", self.tf)["refused_count"], 1)
 
+    def test_confirm_pause_is_mutating_and_refused_for_marked_peers(self):
+        # U9 (R12): the countdown pill's hover pause and the Now/Cancel
+        # picks are the human's; a spawned agent can neither hold the
+        # clock nor answer the card
+        self.assertIn("confirm_pause", ipc.MUTATING_CMDS)
+        self.assertEqual(ipc.classify_cmd("confirm_pause"), "mutating")
+        p = self._spawn_sleeper()
+        self._register_task("pause-task", p.pid)
+        peer = {"pid": p.pid, "uid": os.getuid()}
+        for msg in ({"cmd": "confirm_pause", "paused": True},
+                    {"cmd": "confirm_pause", "paused": False},
+                    {"cmd": "choice", "pick": "yes", "index": 1}):
+            with self.subTest(msg=msg):
+                resp = self.handle(msg, peer)
+                self.assertFalse(resp["ok"])
+                self.assertEqual(resp["error"], "marked_peer_refused")
+                self.assertEqual(resp["reason"], "mutating_cmd")
+
+    def test_confirm_pause_refused_for_unattributed_peers(self):
+        for peer in (None, {}, {"pid": 0, "uid": 0},
+                     {"pid": "12", "uid": os.getuid()}):
+            with self.subTest(peer=peer):
+                resp = self.handle({"cmd": "confirm_pause",
+                                    "paused": True}, peer)
+                self.assertEqual(resp["error"], "unattributed_peer")
+
+    def test_human_peer_pause_holds_and_publishes_the_clock(self):
+        from wisp import cancel
+        clock = [100.0]
+        broker = cancel.PromptBroker(clock=lambda: clock[0])
+        self.ctl["broker"] = broker
+        token = cancel.CancelToken()
+        out = {}
+        th = threading.Thread(
+            target=lambda: out.update(pick=broker.waiter(token)(
+                60, prompt_id="p1", options=["go — yes", "no"])),
+            daemon=True)
+        th.start()
+        for _ in range(400):
+            if broker.pending_id:
+                break
+            threading.Event().wait(0.005)
+        self.st.transition("awaiting_choice", prompt_id="p1",
+                           choices=["go — yes", "no"],
+                           confirm={"prompt_id": "p1", "prompt": "go",
+                                    "timeout_s": 60, "kind": "confirm",
+                                    "deadline_ts": 1.0, "paused": False})
+        me = {"pid": os.getpid(), "uid": os.getuid()}
+        r = self.handle({"cmd": "confirm_pause", "paused": True,
+                         "prompt_id": "p1"}, me)
+        self.assertTrue(r["ok"], r)
+        self.assertIs(self.st.snapshot()["confirm"]["paused"], True)
+        stale = self.handle({"cmd": "confirm_pause", "paused": True,
+                             "prompt_id": "nope"}, me)
+        self.assertEqual(stale["error"], "stale_prompt")
+        r = self.handle({"cmd": "confirm_pause", "paused": False,
+                         "prompt_id": "p1"}, me)
+        self.assertTrue(r["ok"], r)
+        self.assertIs(self.st.snapshot()["confirm"]["paused"], False)
+        broker.offer(pick="no", prompt_id="p1")
+        th.join(3)
+        self.assertEqual(out["pick"], "no")
+
     def test_unix_socket_so_peercred_end_to_end(self):
         srv = ipc.Daemon(self.handle, sock_file=self.sock, bus=self.st)
         srv.start()

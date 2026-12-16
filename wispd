@@ -403,6 +403,21 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 reason="" if out.get("ok")
                 else str(out.get("error", "")))
             return out
+        if c == "confirm_pause":
+            # U9: the countdown pill's hover holds the confirm clock
+            # (capped in the broker); the daemon republishes the new
+            # deadline. Mutating: marked and unattributed peers never
+            # reach here (ipc.check_peer_authz)
+            from wisp import confirm as _confirm
+            broker = ctl.get("broker")
+            if broker is None:
+                return {"ok": False, "error": "stale_prompt"}
+            pid = cmd.get("prompt_id") or None
+            out = (broker.pause(prompt_id=pid) if cmd.get("paused") is True
+                   else broker.resume(prompt_id=pid))
+            if out.get("ok"):
+                _confirm.publish_timing(st, broker)
+            return out
         if c == "suggestions":
             from wisp import suggest
             return {"ok": True,

@@ -1,5 +1,5 @@
-usage: wispd choice [-h] [--stdin] [--prompt-id ID] [--index N] [--json]
-                    [--quiet] [--no-color]
+usage: wispd choice [-h] [--stdin] [--prompt-id ID] [--index N] [--pause |
+                    --resume] [--json] [--quiet] [--no-color]
                     [pick]
 
 Answer a pending prompt from the keyboard or a script
@@ -13,6 +13,9 @@ options:
                   private text stays off the command line
   --prompt-id ID  answer this prompt only
   --index N       1-based option number
+  --pause         hold the confirm countdown (capped at 30 s in total, then it
+                  counts as no)
+  --resume        let the held confirm countdown run again
 
 global options:
   --json          machine-readable output (one JSON object)

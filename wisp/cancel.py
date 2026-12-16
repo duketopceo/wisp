@@ -299,10 +299,19 @@ def new_prompt_id() -> str:
 _UNSET = object()
 
 
+# U9 (R12): a hover on the countdown pill holds the confirm clock, but
+# the holds add up to at most this many seconds, then the confirm is a no.
+PAUSE_CAP_S = 30.0
+
+
 class PromptBroker:
     """One pending prompt at a time (a turn offers one, waits, moves on).
     The turn calls `waiter(token)(timeout, prompt_id=, options=)`; the
-    daemon's `choice` handler calls `offer(...)` from another thread."""
+    daemon's `choice` handler calls `offer(...)` from another thread.
+    `pause`/`resume` hold the deadline (U9): the deadline shifts by the
+    paused time, total pause is capped at PAUSE_CAP_S, and at the cap the
+    prompt resolves to no. `wait.reason` names how the last wait ended
+    ("pick", "timeout", "pause_cap", "cancelled")."""
 
     def __init__(self, clock=time.monotonic):
         # `clock` is injectable so tests drive the deadline without sleeping
@@ -328,6 +337,7 @@ class PromptBroker:
     def waiter(self, token=None):
         def wait(timeout, prompt_id=None, options=None):
             pid = prompt_id or new_prompt_id()
+            wait.reason = ""
             with self._cv:
                 if self._pending is not None:
                     # single slot: a second concurrent waiter would
@@ -335,23 +345,83 @@ class PromptBroker:
                     # would cross-deliver each other's picks — refuse
                     # instead of corrupting both
                     return None
-                self._pending = {"id": pid,
-                                 "options": None if options is None
-                                 else list(options)}
+                p = self._pending = {
+                    "id": pid,
+                    "options": None if options is None else list(options),
+                    "end": self._clock() + timeout,
+                    "paused_at": None, "paused_total": 0.0}
                 self._pick = _UNSET
-                end = self._clock() + timeout
+                wait.reason = ""
                 try:
                     while self._pick is _UNSET:
                         if token is not None and token.cancelled:
+                            wait.reason = "cancelled"
                             return None
-                        left = end - self._clock()
+                        now = self._clock()
+                        if p["paused_at"] is not None:
+                            # held: the deadline does not run, but the
+                            # hold budget does
+                            if self._pause_left(p, now) <= 0:
+                                wait.reason = "pause_cap"
+                                return None
+                            self._cv.wait(0.02)
+                            continue
+                        left = p["end"] - now
                         if left <= 0:
+                            wait.reason = "timeout"
                             return None
                         self._cv.wait(min(left, 0.02))
+                    wait.reason = "pick"
                     return self._pick or None
                 finally:
                     self._pending = None
+        wait.reason = ""
         return wait
+
+    @staticmethod
+    def _pause_left(p, now) -> float:
+        used = p["paused_total"]
+        if p["paused_at"] is not None:
+            used += now - p["paused_at"]
+        return max(0.0, PAUSE_CAP_S - used)
+
+    def snapshot(self) -> dict | None:
+        """Timing of the live prompt: {paused, remaining_s, pause_left_s}
+        or None. `remaining_s` is frozen while paused."""
+        with self._cv:
+            p = self._pending
+            if p is None:
+                return None
+            now = self._clock()
+            ref = p["paused_at"] if p["paused_at"] is not None else now
+            return {"paused": p["paused_at"] is not None,
+                    "remaining_s": max(0.0, p["end"] - ref),
+                    "pause_left_s": self._pause_left(p, now)}
+
+    def _hold(self, prompt_id, paused: bool) -> dict:
+        with self._cv:
+            p = self._pending
+            if p is None or (prompt_id and prompt_id != p["id"]):
+                return {"ok": False, "error": "stale_prompt"}
+            now = self._clock()
+            if paused and p["paused_at"] is None:
+                if self._pause_left(p, now) <= 0:
+                    return {"ok": False, "error": "pause_exhausted"}
+                p["paused_at"] = now
+            elif not paused and p["paused_at"] is not None:
+                held = now - p["paused_at"]
+                p["end"] += held
+                p["paused_total"] += held
+                p["paused_at"] = None
+            self._cv.notify_all()
+        snap = self.snapshot() or {}
+        return {"ok": True, **snap}
+
+    def pause(self, prompt_id=None) -> dict:
+        return self._hold(prompt_id, True)
+
+    def resume(self, prompt_id=None) -> dict:
+        return self._hold(prompt_id, False)
 
     def offer(self, pick=None, prompt_id=None, index=None) -> dict:
         def no(code):

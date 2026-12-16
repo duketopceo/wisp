@@ -351,6 +351,12 @@ STRINGS = {
     "ui.confirm.done": "done",
     "ui.confirm.cancel": "cancel",
     "ui.confirm.hint": "no answer counts as deny",
+    # countdown pill (U9): {prompt} and {n} are filled by the shell
+    "ui.confirm.now": "now",
+    "ui.confirm.paused": "paused",
+    "ui.confirm.a11y": "Confirm: {prompt}, {n} seconds",
+    "ui.confirm.a11y.one": "Confirm: {prompt}, 1 second",
+    "ui.confirm.a11y.paused": "Confirm: {prompt}, {n} seconds, paused",
     "ui.err.format": "that does not look right",
     "set.cat.voice": "voice",
     "set.cat.pointer": "pointer",

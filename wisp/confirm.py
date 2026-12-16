@@ -16,6 +16,11 @@ prompt-id channel as every other prompt (#66, `cancel.PromptBroker`):
   - no reply inside `[agent] confirm_timeout` seconds (default 120, clamped
     5 to 600) resolves as deny. The deadline is the waiter's own, on the
     broker's clock, so it is daemon-side: no shell timer, no polling;
+  - the card also carries `deadline_ts` (wall-clock epoch seconds) and
+    `paused` (U9). A hover on the countdown pill pauses the broker's
+    clock (`PromptBroker.pause`/`resume`, `publish_timing` republishes);
+    the deadline shifts by the held time, total pause is capped at 30 s,
+    and at the cap the confirm resolves as no (`confirm_timeout`);
   - the card is cleared and the turn returns to `acting` however the
     confirm ended, except on stop (the turn unwinds to idle itself).
 
@@ -78,13 +83,17 @@ def park_prompt(state, wait_for_choice, token, kind: str, label: str,
     opts = list(options) if options else None
     aid = _state.action_add(state, kind, label, status="awaiting",
                             options=opts, prompt_id=pid)
+    if deadline is not None:
+        secs = min(secs, max(MIN_TIMEOUT, deadline - time.monotonic()))
     fields = {"choices": list(opts or []), "prompt_id": pid}
     if confirm_blob is not None:
         confirm_blob["prompt_id"] = pid
+        # U9: the daemon owns the clock; the pill only draws these
+        confirm_blob["deadline_ts"] = time.time() + secs
+        confirm_blob["paused"] = False
+        confirm_blob["remaining_s"] = secs
         fields["confirm"] = confirm_blob
     state.transition("awaiting_choice", **fields)
-    if deadline is not None:
-        secs = min(secs, max(MIN_TIMEOUT, deadline - time.monotonic()))
     pick = _UNSET
     try:
         pick = wait_for_choice(secs, prompt_id=pid, options=opts)
@@ -100,6 +109,25 @@ def park_prompt(state, wait_for_choice, token, kind: str, label: str,
     return aid, pid, pick
 
 
+def publish_timing(state, broker) -> bool:
+    """Republish `confirm.deadline_ts` and `confirm.paused` after a pause
+    or resume (U9). The deadline is wall-clock now plus the broker's
+    remaining time, so it shifts by the paused time on resume. No-op when
+    no confirm card is up or the broker holds no prompt."""
+    snap = broker.snapshot()
+    cur = state.snapshot().get("confirm")
+    if snap is None or not isinstance(cur, dict):
+        return False
+    if cur.get("prompt_id") != broker.pending_id:
+        return False
+    blob = dict(cur)
+    blob["deadline_ts"] = time.time() + snap["remaining_s"]
+    blob["paused"] = bool(snap["paused"])
+    blob["remaining_s"] = round(snap["remaining_s"], 3)
+    state.transition("awaiting_choice", confirm=blob)
+    return True
+
+
 def timeout_s(cfg) -> int:
     raw = (cfg or {}).get("agent", {}).get("confirm_timeout", DEFAULT_TIMEOUT)
     try:
@@ -107,6 +135,16 @@ def timeout_s(cfg) -> int:
     except (TypeError, ValueError):
         return DEFAULT_TIMEOUT
     return max(MIN_TIMEOUT, min(MAX_TIMEOUT, v))
+
+
+def _timed_out(wait_for_choice, elapsed: float, secs: float) -> bool:
+    """True when the wait ended on its deadline or the pause cap. The
+    broker's own reason is exact once a pause has shifted the deadline;
+    a bare waiter (a test double) falls back to elapsed time."""
+    reason = getattr(wait_for_choice, "reason", "")
+    if reason:
+        return reason in ("timeout", "pause_cap")
+    return elapsed >= secs
 
 
 def make(state, wait_for_choice, token, turn, cfg, clock=time.monotonic):
@@ -145,12 +183,15 @@ def make(state, wait_for_choice, token, turn, cfg, clock=time.monotonic):
             confirm.last = ALWAYS
             _state.action_set(state, aid, status="done",
                               reason=ALWAYS)
-        elif not pick and clock() - start >= secs:
+        elif not pick and _timed_out(wait_for_choice, clock() - start,
+                                     secs):
             confirm.last = TIMEOUT
             _state.action_set(state, aid, status="cancelled",
                               reason=TIMEOUT)
             _trace.emit(turn, "confirm_timeout", "act",
-                        {"prompt_id": pid, "timeout_s": secs})
+                        {"prompt_id": pid, "timeout_s": secs,
+                         "why": getattr(wait_for_choice, "reason", "")
+                         or "timeout"})
         else:
             confirm.last = NO
             _state.action_set(state, aid, status="cancelled",

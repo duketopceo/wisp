@@ -242,6 +242,14 @@ Item {
     if (pid) cmd = cmd.concat(["--prompt-id", pid]);
     return runAction(cmd.concat(["--json"]), "choice", null, String(pick));
   }
+  // Hold or release the confirm countdown (U9). The daemon owns the clock
+  // and caps the total hold; this only asks. No terminal action message:
+  // a missed hold costs nothing, the countdown just keeps running.
+  function confirmHold(pid, held) {
+    if (!pid || !root.confirm || root.confirm.promptId !== pid) return false;
+    return runAction([wispd, "choice", held ? "--pause" : "--resume",
+                      "--prompt-id", pid, "--json"], "confirm_hold");
+  }
   // Bar action while offline: start the user service (no daemon to ask).
   function startDaemon() { return runAction(["systemctl", "--user", "start", "wispd.service"], "daemon"); }
   // Interrupt never rides the action queue — an emergency stop that

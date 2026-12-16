@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -344,6 +345,236 @@ class TestSourceField(ConfirmBase):
         self.assertEqual(self.st.snapshot()["source"], "agent:scout")
         self.st.transition("idle", source="")
         self.assertEqual(self.st.snapshot()["source"], "")
+
+
+class TestCountdownPill(ConfirmBase):
+    """U9 (R12): the daemon owns the clock and publishes the deadline; a
+    hover pause shifts it, capped at 30 s in total; only a timeout, the
+    pause cap or a no resolves unconfirmed."""
+
+    def pause(self, pid=None):
+        return self.broker.pause(prompt_id=pid or self.broker.pending_id)
+
+    def resume(self, pid=None):
+        return self.broker.resume(prompt_id=pid or self.broker.pending_id)
+
+    def traced(self):
+        events = []
+        from wisp import trace
+        return events, mock.patch.object(
+            trace, "emit", side_effect=lambda *a, **k: events.append(a))
+
+    def test_card_publishes_deadline_and_paused(self):
+        with mock.patch.object(confirm.time, "time", return_value=5000.0):
+            th = self.run_confirm()
+        c = self.st.snapshot()["confirm"]
+        self.assertEqual(c["deadline_ts"], 5120.0)
+        self.assertEqual(c["remaining_s"], 120)
+        self.assertIs(c["paused"], False)
+        self.broker.offer(pick="no", prompt_id=self.broker.pending_id)
+        self.wait_done(th)
+
+    def test_timeout_is_not_confirmed_and_records_confirm_timeout(self):
+        events, patcher = self.traced()
+        with patcher:
+            th = self.run_confirm()
+            self.clock.t += 121
+            self.wait_done(th)
+        self.assertFalse(self.out["ok"])
+        self.assertEqual(self.ask.last, "timeout")
+        self.assertIn("confirm_timeout", [e[1] for e in events])
+
+    def test_pause_and_resume_keep_the_remaining_time(self):
+        th = self.run_confirm()
+        self.clock.t += 100.0                 # 20 s left
+        self.assertTrue(self.pause()["ok"])
+        self.clock.t += 25.0                  # paused: the clock is held
+        time.sleep(0.08)
+        self.assertTrue(th.is_alive())
+        snap = self.broker.snapshot()
+        self.assertTrue(snap["paused"])
+        self.assertAlmostEqual(snap["remaining_s"], 20.0, places=3)
+        self.assertTrue(self.resume()["ok"])
+        self.assertAlmostEqual(self.broker.snapshot()["remaining_s"], 20.0,
+                               places=3)
+        self.clock.t += 19.0
+        time.sleep(0.08)
+        self.assertTrue(th.is_alive(), "denied 1 s early after a pause")
+        self.clock.t += 2.0
+        self.wait_done(th)
+        self.assertEqual(self.ask.last, "timeout")
+
+    def test_pause_publishes_state_and_resume_shifts_the_deadline(self):
+        th = self.run_confirm()
+        pid = self.broker.pending_id
+        with mock.patch.object(confirm.time, "time", return_value=9000.0):
+            self.pause(pid)
+            confirm.publish_timing(self.st, self.broker)
+        c = self.st.snapshot()["confirm"]
+        self.assertIs(c["paused"], True)
+        self.assertEqual(c["deadline_ts"], 9120.0)
+        self.assertEqual(c["remaining_s"], 120.0)
+        self.assertEqual(c["prompt_id"], pid)
+        self.clock.t += 10
+        self.resume(pid)
+        with mock.patch.object(confirm.time, "time", return_value=9010.0):
+            confirm.publish_timing(self.st, self.broker)
+        c = self.st.snapshot()["confirm"]
+        self.assertIs(c["paused"], False)
+        self.assertEqual(c["deadline_ts"], 9130.0)
+        self.broker.offer(pick="no", prompt_id=pid)
+        self.wait_done(th)
+
+    def test_a_31s_pause_resolves_to_no(self):
+        events, patcher = self.traced()
+        with patcher:
+            th = self.run_confirm()
+            self.pause()
+            self.clock.t += 29.0
+            time.sleep(0.08)
+            self.assertTrue(th.is_alive())
+            self.clock.t += 2.0               # 31 s total
+            self.wait_done(th)
+        self.assertFalse(self.out["ok"])
+        self.assertEqual(self.ask.last, "timeout")
+        self.assertIn("confirm_timeout", [e[1] for e in events])
+        self.assertIsNone(self.st.snapshot()["confirm"])
+
+    def test_pause_budget_is_total_across_pauses(self):
+        th = self.run_confirm()
+        self.pause()
+        self.clock.t += 20
+        self.resume()
+        self.pause()
+        self.clock.t += 9
+        time.sleep(0.08)
+        self.assertTrue(th.is_alive())
+        self.assertAlmostEqual(self.broker.snapshot()["pause_left_s"], 1.0,
+                               places=3)
+        self.clock.t += 2
+        self.wait_done(th)
+        self.assertFalse(self.out["ok"])
+
+    def test_pause_after_the_confirm_ended_is_stale(self):
+        th = self.run_confirm()
+        pid = self.broker.pending_id
+        self.pause()
+        self.clock.t += 30
+        self.wait_done(th)
+        self.assertEqual(self.broker.pause(prompt_id=pid)["error"],
+                         "stale_prompt")
+
+    def test_turn_cancel_while_paused_cancels_the_confirm(self):
+        th = self.run_confirm()
+        self.pause()
+        self.token.cancel()
+        th.join(3)
+        self.assertFalse(th.is_alive())
+        self.assertTrue(self.out.get("cancelled"))
+        # the turn unwinds to idle itself (the card is cleared there), but
+        # the broker no longer holds the prompt: nothing can answer it
+        self.assertEqual(self.broker.pending_id, "")
+
+    def test_pause_for_another_prompt_or_none_is_stale(self):
+        self.assertEqual(self.broker.pause(prompt_id="p1")["error"],
+                         "stale_prompt")
+        th = self.run_confirm()
+        self.assertEqual(self.broker.pause(prompt_id="other")["error"],
+                         "stale_prompt")
+        self.assertEqual(self.broker.resume(prompt_id="other")["error"],
+                         "stale_prompt")
+        self.broker.offer(pick="no", prompt_id=self.broker.pending_id)
+        self.wait_done(th)
+
+    def test_now_is_option_one_and_cancel_is_no(self):
+        th = self.run_confirm()
+        self.assertTrue(self.broker.offer(
+            index=1, prompt_id=self.broker.pending_id)["ok"])
+        self.wait_done(th)
+        self.assertTrue(self.out["ok"])
+        th = self.run_confirm()
+        self.broker.offer(pick="no", prompt_id=self.broker.pending_id)
+        self.wait_done(th)
+        self.assertFalse(self.out["ok"])
+        self.assertEqual(self.ask.last, "no")
+
+    def test_a_pick_while_paused_still_resolves(self):
+        th = self.run_confirm()
+        self.pause()
+        self.assertTrue(self.broker.offer(
+            index=1, prompt_id=self.broker.pending_id)["ok"])
+        self.wait_done(th)
+        self.assertTrue(self.out["ok"])
+
+
+class TestCountdownSurface(unittest.TestCase):
+    """U9: static checks on the QML surface (the renderer and qmltestrunner
+    are not available everywhere; these run on the source)."""
+
+    def read(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_pill_controls_are_named_and_show_focus(self):
+        qml = self.read("shell-plugin/components/ConfirmPill.qml")
+        self.assertIn("Accessible.name: v.name", qml)
+        # Now and Cancel are Chips: each has Accessible.name from its
+        # label and a focus ring (Chip draws M.scale.focusRing when
+        # focusable); the pill sets both explicitly
+        for obj in ("confirmNow", "confirmCancel"):
+            i = qml.index(f'objectName: "{obj}"')
+            block = qml[i:i + 400]
+            self.assertIn("focusable: true", block, obj)
+            self.assertIn("Accessible.name: label", block, obj)
+        chip = self.read("shell-plugin/components/Chip.qml")
+        self.assertIn("activeFocus ? M.scale.focusRing", chip)
+        self.assertIn("activeFocus ? tk.accent", chip)
+
+    def test_now_is_option_one_and_cancel_is_the_deny(self):
+        qml = self.read("shell-plugin/components/ConfirmPill.qml")
+        self.assertRegex(qml, r"confirmNow[\s\S]*root\.card\.allow")
+        self.assertRegex(qml, r"confirmCancel[\s\S]*root\.card\.deny")
+
+    def test_pill_has_no_color_literals_or_copy_literals(self):
+        qml = self.read("shell-plugin/components/ConfirmPill.qml")
+        self.assertNotRegex(qml, r"#[0-9a-fA-F]{3,8}\b")
+        for key in ("ui.confirm.now", "ui.confirm.cancel"):
+            self.assertIn(key, qml)
+            self.assertIn(key, wcopy.STRINGS)
+        js = self.read("shell-plugin/lib/copy.js")
+        for key in ("ui.confirm.now", "ui.confirm.a11y",
+                    "ui.confirm.a11y.paused", "ui.confirm.paused"):
+            self.assertIn(key, js)
+
+    def test_scenes_cover_start_half_and_paused(self):
+        import json
+        scenes = json.loads(self.read("tests/qml/harness/scenes.json"))
+        v = scenes["ConfirmPill"]["variants"]
+        self.assertEqual(set(v), {"start", "half", "paused"})
+        total, dl = v["start"]["card"]["timeoutS"], v["start"]["card"]["deadlineTs"]
+        left = lambda x: dl - x["nowMs"] / 1000.0
+        self.assertEqual(left(v["start"]), total)
+        self.assertEqual(left(v["half"]), total / 2)
+        self.assertIs(v["paused"]["card"]["paused"], True)
+
+    def test_wiring_masks_the_pill_and_forwards_hold(self):
+        comp = self.read("shell-plugin/Companion.qml")
+        self.assertIn("layer.confirmPill", comp)
+        self.assertIn("confirmHold", comp)
+        svc = self.read("shell-plugin/WispService.qml")
+        self.assertIn("function confirmHold", svc)
+        self.assertIn('"--pause"', svc)
+
+    def test_state_reader_carries_the_deadline(self):
+        js = self.read("shell-plugin/lib/state.js")
+        for token in ("deadlineTs", "remainingS", "paused"):
+            self.assertIn(token, js)
+
+
+class TestCountdownCopy(unittest.TestCase):
+    def test_pill_words_live_in_the_copy_table(self):
+        self.assertEqual(wcopy.STRINGS["ui.confirm.now"], "now")
+        self.assertIn("{prompt}", wcopy.STRINGS["ui.confirm.a11y"])
+        self.assertIn("{n}", wcopy.STRINGS["ui.confirm.a11y"])
 
 
 if __name__ == "__main__":
