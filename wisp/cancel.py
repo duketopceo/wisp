@@ -139,6 +139,9 @@ class CancelToken:
             _kill(proc)
         for fn in closers:
             _safe(fn)
+        # a stop kills queued inputs (generation) and lets held ones up
+        from . import send as _send
+        _safe(_send.on_stop)
 
 
 def _safe(fn) -> None:
@@ -167,6 +170,11 @@ def bind(token):
     prev, _CURRENT = _CURRENT, token
     try:
         yield token
+    except BaseException:
+        # a turn that dies must not leave a key or button down
+        from . import send as _send
+        _safe(_send.release_all)
+        raise
     finally:
         _CURRENT = prev
 

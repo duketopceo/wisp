@@ -15,6 +15,8 @@ NotifyAccess=main
 WatchdogSec=60
 TimeoutStartSec=120
 ExecStart=/usr/bin/python3 %h/.local/opt/wisp/wispd daemon
+# let up any key or button the daemon held when it died (wisp/send.py)
+ExecStopPost=-/usr/bin/python3 %h/.local/opt/wisp/wispd release-all
 Restart=on-failure
 # a second start exits 78 (wisp/instance.py): leave the first one alone
 RestartPreventExitStatus=78

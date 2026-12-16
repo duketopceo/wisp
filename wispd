@@ -1013,6 +1013,8 @@ def run_daemon(cfg: dict) -> int:
     # transcripts and traces are private to this user: new files are
     # 0600 and older versions' world-readable ones are tightened
     _apply_private()
+    from wisp import send as _send
+    _send.release_all_cli()  # a SIGKILLed predecessor's held input
     from wisp import skills, theme, memory as _memory
     skills.register_tools()  # skill_<name> entries from skills/*/SKILL.md
     skills.seed()          # bundled dayflow-bridge/self-checkup skills
@@ -1660,6 +1662,11 @@ def main() -> int:
         return _agent_mcp()
     if sys.argv[1:2] == ["nmhost"]:
         return _nmhost()
+    if sys.argv[1:2] == ["release-all"]:
+        # ExecStopPost + daemon start: let up any key or button a killed
+        # daemon left down (wisp/send.py)
+        from wisp import send
+        return send.release_all_cli()
     from wisp import cli, ledger
     ledger.ACTIVE = True  # real runs record usage; library use does not
     return cli.main(sys.argv[1:], host=sys.modules[__name__])

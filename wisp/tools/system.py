@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 from .. import cancel as _cancel
+from .. import send as _send
 from .. import config
 from .. import delivery as _delivery
 from .. import gauntlet as _gauntlet
@@ -571,8 +572,11 @@ def type_text(text: str, cfg: dict | None = None) -> str:
     # so the submap steps aside as it does for a `key` step.
     from .. import keys as _keys
     with _keys.suspended():
-        r = _cancel.run(cmd, input=text.encode("utf-8"),
+        out = _send.send(_cancel.run, cmd, input=text.encode("utf-8"),
                         capture_output=True, env=env)
+        if not out.sent:
+            return "STOPPED (stopped_before_send)"
+        r = out.value
     return "TYPED" if r.returncode == 0 else "SKIP (typer failed)"
 
 
@@ -713,7 +717,10 @@ def _iso_key(name: str) -> str:
     argv = argv[:1] + _ISO_RELEASE + argv[1:]
     from .. import keys as _keys
     with _keys.suspended():
-        r = _cancel.run(argv, capture_output=True, env=env)
+        out = _send.send(_cancel.run, argv, capture_output=True, env=env)
+        if not out.sent:
+            return "STOPPED (stopped_before_send)"
+        r = out.value
     return "KEY" if r.returncode == 0 else "SKIP (wtype key failed)"
 
 
@@ -739,8 +746,11 @@ def key(arg: str, cfg: dict | None = None) -> str:
             return _iso_key(name)
         from .. import keys as _keys
         with _keys.suspended():  # the Wisp submap must not eat the chord
-            r = _cancel.run(["ydotool", "key", *seq],
+            out = _send.send(_cancel.run, ["ydotool", "key", *seq],
                             capture_output=True, env=hypr_env())
+            if not out.sent:
+                return "STOPPED (stopped_before_send)"
+            r = out.value
         return "KEY" if r.returncode == 0 else "SKIP (ydotool key failed)"
     if (cfg or {}).get("screen", {}).get("dom_page"):
         r = _dom_eval(cfg, (
@@ -768,8 +778,11 @@ def key(arg: str, cfg: dict | None = None) -> str:
         return _iso_key(name)
     from .. import keys as _keys
     with _keys.suspended():  # the Wisp submap must not eat the agent's key
-        r = _cancel.run(["ydotool", "key", f"{code}:1", f"{code}:0"],
+        out = _send.send(_cancel.run, ["ydotool", "key", f"{code}:1", f"{code}:0"],
                         capture_output=True, env=hypr_env())
+        if not out.sent:
+            return "STOPPED (stopped_before_send)"
+        r = out.value
     return "KEY" if r.returncode == 0 else "SKIP (ydotool key failed)"
 
 

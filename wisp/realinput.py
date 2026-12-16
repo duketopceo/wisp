@@ -219,6 +219,12 @@ class Watch:
         if self._armed.is_set() and self._yield.is_set():
             raise _cancel.Cancelled("real input took the pointer")
 
+    def _flag_yield(self) -> None:
+        """Real input took over: yield, and kill queued sends (U8)."""
+        self._yield.set()
+        from . import send as _send
+        _send.bump()
+
     # -- sensing --------------------------------------------------------
     def _evdev_loop(self) -> None:
         sel = selectors.DefaultSelector()
@@ -251,7 +257,7 @@ class Watch:
                     if self._armed.is_set():
                         # flag it and keep reading — the thread is the
                         # only sensor; it must outlive the yield
-                        self._yield.set()
+                        self._flag_yield()
         except Exception:
             self.mode = "off"   # dead reader must not claim a live watch
         finally:
@@ -272,7 +278,7 @@ class Watch:
                             or abs(pos[1] - exp[1]) > self._drift_px):
                         # flag it and keep polling — the thread is the
                         # only sensor; it must outlive the yield
-                        self._yield.set()
+                        self._flag_yield()
                 self._stop.wait(self._poll_s)
         except Exception:
             self.mode = "off"
