@@ -508,6 +508,8 @@ STRINGS = {
     "set.agents.writer_queue_max.help": "How many history writes wait in memory before the oldest is dropped.",
     "set.voice.captions.help": "Show the answer text in the bubble while it is spoken.",
     "set.voice.enabled.help": "Spoken answers: auto speaks when a voice is available, true always, false never.",
+    "set.voice.preconnect.label": "connect early",
+    "set.voice.preconnect.help": "Open the connection to the answer model while you hold the key, so the first request starts faster. Nothing is sent.",
     "set.voice.provider.label": "voice engine",
     "set.voice.provider.help": "Who speaks: groq for hosted voices, or espeak to keep speech on this machine.",
     "set.voice.tts_voice.help": "Which hosted voice speaks your answers.",

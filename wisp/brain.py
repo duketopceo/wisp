@@ -30,6 +30,7 @@ U20) when it imports; other providers, web-plugin calls and an SDK that
 is missing use urllib. The chain, budget gate, retries and usage records
 are the same either way.
 """
+import contextlib
 import json
 import time
 import urllib.request
@@ -374,6 +375,15 @@ def _chat_one(p: dict, messages: list, tools, timeout, web=None,
     return out
 
 
+def trace_stream(p: dict, headers_ms, ttft_ms, lat_ms, usage) -> None:
+    """Record the headers, first-token and token-count spans (U12)."""
+    from . import trace
+    with contextlib.suppress(Exception):   # tracing never breaks a turn
+        trace.stream_spans(headers_ms, ttft_ms, lat_ms,
+                           int((usage or {}).get("out") or 0),
+                           provider=p.get("name"), model=p.get("model"))
+
+
 def _relax(r, timeout) -> None:
     """After the first token the per-read socket timeout goes from the
     first-token deadline back to the normal call timeout."""
@@ -427,10 +437,12 @@ def _stream_one(p: dict, messages: list, on_delta, timeout,
         headers={"User-Agent": UA, "Content-Type": "application/json",
                  **headers}, method="POST")
     t0 = time.monotonic()
-    ttft_ms = None
+    pc0 = time.perf_counter()   # headers timing only: `t0`'s clock is
+    ttft_ms = headers_ms = None  # what tests and the budgets pin
     acc, msg, usage, notes = "", {}, {}, []
     try:
         with cancel.urlopen(req, timeout=first_token_s) as r:
+            headers_ms = round((time.perf_counter() - pc0) * 1000)
             for raw in r:
                 cancel.check()
                 line = raw.decode("utf-8", "replace").strip()
@@ -494,6 +506,7 @@ def _stream_one(p: dict, messages: list, on_delta, timeout,
                  "out": len(acc) // 4, "cost": None}
     out = {"content": acc, "raw": msg or {"content": acc},
            "usage": usage, "ttft_ms": ttft_ms, "latency_ms": lat_ms}
+    trace_stream(p, headers_ms, ttft_ms, lat_ms, usage)
     if not ollama and _web_plugin(p, web):
         out["citations"] = citations_of(msg, notes)
     return out

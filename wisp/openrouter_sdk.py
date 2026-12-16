@@ -147,6 +147,83 @@ def wanted(p: dict, web=None) -> bool:
             and available())
 
 
+# -- preconnect (U12) -----------------------------------------------------
+
+class _PoolHandle:
+    """A connection parked in the SDK client's httpx pool. `close()`
+    takes it back out and closes it."""
+
+    def __init__(self, pool, conn):
+        self._pool, self._conn = pool, conn
+
+    def close(self) -> None:
+        try:
+            with self._pool._optional_thread_lock:
+                if self._conn in self._pool._connections:
+                    self._pool._connections.remove(self._conn)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self._conn.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _http_client(client):
+    """The httpx.Client the SDK sends through. Looked up by attribute so a
+    release that moves it just disables preconnect (returns None)."""
+    return getattr(getattr(client, "sdk_configuration", None),
+                   "client", None)
+
+
+def _open_pool_connection(http, url: str, timeout: float):
+    """Open TCP and TLS to `url`'s host and park the connection, idle, in
+    the pool of `http`'s transport. No request is built or sent: this is
+    what `httpcore.HTTPConnection.handle_request` does first, minus the
+    request. httpx and httpcore expose no public call for it, so it uses
+    their private parts (`_transport_for_url`, `_pool`, `_connect`,
+    `_connections`; checked against httpx 0.28 / httpcore 1.0). Any
+    mismatch raises and the caller treats it as 'no preconnect'."""
+    import httpcore
+    import httpx
+    u = httpx.URL(url)
+    transport = http._transport_for_url(u)
+    pool = transport._pool
+    scheme = u.scheme.encode()
+    origin = httpcore.Origin(scheme, u.host.encode(),
+                             u.port or (443 if scheme == b"https" else 80))
+    conn = pool.create_connection(origin)
+    # never sent: `_connect` only reads its timeout extension
+    probe = httpcore.Request("GET", str(u),
+                             extensions={"timeout": {"connect": timeout}})
+    stream = conn._connect(probe)
+    ssl_obj = stream.get_extra_info("ssl_object")
+    h2 = ssl_obj is not None and ssl_obj.selected_alpn_protocol() == "h2"
+    if h2:
+        from httpcore import HTTP2Connection as Proto
+    else:
+        from httpcore import HTTP11Connection as Proto
+    conn._connection = Proto(origin=origin, stream=stream,
+                             keepalive_expiry=conn._keepalive_expiry)
+    with pool._optional_thread_lock:
+        pool._connections.append(conn)
+    return _PoolHandle(pool, conn)
+
+
+def preconnect(key: str, base_url: str, timeout: float = 5.0):
+    """Warm the single client's pool: DNS, TCP and TLS to OpenRouter, no
+    request. Returns a handle with `close()`, or None when this SDK/httpx
+    build offers no way to do it. Raises on a network failure."""
+    client, _ = get_client(key, base_url.rstrip("/"))
+    http = _http_client(client)
+    if http is None:
+        return None
+    try:
+        return _open_pool_connection(http, base_url, timeout)
+    except (AttributeError, ImportError, TypeError):
+        return None
+
+
 # -- errors ---------------------------------------------------------------
 
 def _redact(text: str, key: str) -> str:
@@ -290,12 +367,15 @@ def stream(p: dict, key: str, messages: list, on_delta, timeout: float,
     tok = cancel.current()
     url = p["base_url"].rstrip("/") + "/chat/completions"
     t0 = time.monotonic()
+    pc0 = time.perf_counter()
     state = {"expired": False}
     timer = None
     acc, usage, ttft_ms = "", None, None
+    headers_ms = None
     s = None
     try:
         s = _open(client, kw, tok, first_token_s)
+        headers_ms = round((time.perf_counter() - pc0) * 1000)
         if tok is not None:
             tok.register_close(lambda: _abort(s))
 
@@ -352,6 +432,7 @@ def stream(p: dict, key: str, messages: list, on_delta, timeout: float,
         usage = {"in": sum(len(str(m.get("content", "")))
                            for m in messages) // 4,
                  "out": len(acc) // 4, "cost": None}
+    brain.trace_stream(p, headers_ms, ttft_ms, lat_ms, usage)
     return {"content": acc, "raw": {"content": acc}, "usage": usage,
             "ttft_ms": ttft_ms, "latency_ms": lat_ms}
 

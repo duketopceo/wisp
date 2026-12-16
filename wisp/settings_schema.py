@@ -63,6 +63,7 @@ _CATEGORY = {
     "audio.seconds": "voice", "chips.enabled": "voice",
     "chips.days": "voice", "dictation.mode": "voice",
     "stt.provider": "voice", "voice.captions": "voice",
+    "voice.preconnect": "voice",
     "voice.enabled": "voice", "voice.provider": "voice",
     "voice.tts_voice": "voice", "quiet.on_calls": "voice",
     "pointer.mode": "pointer", "pointer.backend": "pointer",
@@ -365,6 +366,10 @@ FIELDS = (
        "Show the answer text in the bubble while it is spoken (off: the "
        "voice is the answer; a muted speaker still shows it)",
        quick=True, label="ui.set.captions"),
+    _f("voice.preconnect", "bool", "false",
+       "While the key is held, open a secure connection to the answer "
+       "model's host so the first request skips the handshake (nothing is "
+       "sent; local models are skipped)"),
     _f("voice.enabled", "choice", "auto",
        "Spoken answers: auto speaks when a Groq key or a local voice "
        "exists, true always, false never",

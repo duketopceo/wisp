@@ -592,6 +592,10 @@ lang_voices = ""
 # show the answer text in the bubble while it is spoken; false = the voice
 # is the answer (a muted speaker still shows it)
 captions = true
+# opt-in: while the key is held, open a secure connection to the answer
+# model's host (no request is sent; local models are skipped) so the first
+# call skips the handshake. Needs warm on (the default)
+preconnect = false
 
 [quiet]
 # hold announcements nobody asked for while a call or screen share is on
