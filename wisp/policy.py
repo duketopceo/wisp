@@ -32,6 +32,7 @@ route around it with a coordinate click or typing then enter.
 """
 import json
 import re
+import unicodedata
 
 from . import confirm as _confirm
 from . import cua_safety, safe_shell, tools
@@ -91,6 +92,71 @@ HARD_WORDS = {
                      "empty trash", "uninstall", "wipe", "factory reset",
                      "overwrite"),
 }
+# U7: whole-word forms in es/fr/de/pt/it, accent-folded (see _fold).
+# Longer inflections are caught by the stems in _STEMS.
+for _cat, _words in {
+    "money": ("pagar", "comprar", "transferir", "payer", "acheter",
+              "virement", "bezahlen", "kaufen", "uberweisen", "paga",
+              "pagare", "acquista", "bonifico"),
+    "send": ("enviar", "envoyer", "senden", "absenden", "invia",
+             "inviare", "publicar", "publier", "veroffentlichen",
+             "pubblica"),
+    "irreversible": ("eliminar", "borrar", "supprimer", "effacer",
+                     "loschen", "entfernen", "excluir", "apagar",
+                     "remover", "elimina", "cancella", "rimuovi"),
+}.items():
+    HARD_WORDS[_cat] = HARD_WORDS[_cat] + _words
+
+# U7 name floor: risky stems, matched as a prefix of a name token after
+# accent folding. `_STEMS_ML` are non-English (also read by `_word_hit`,
+# so hard_stop sees them); `_STEMS_EN` and the credential stems only feed
+# the floor, so English hard_stop behaviour is unchanged.
+_STEMS_ML_OTHER = (
+    # send / publish / submit
+    "enviar", "enviad", "envio", "envoy", "senden", "absend",
+    "abschick", "einreich", "invia", "spedisc", "soumett", "submeter",
+    "publicar", "publier", "veroffentlich", "pubblica",
+    # delete
+    "elimin", "borrar", "suppr", "effac", "losch", "entfern",
+    "excluir", "apagar", "remover", "cancella", "rimuov",
+)
+_STEMS_ML_MONEY = (
+    # pay / purchase / transfer
+    "pagar", "pago", "paiement", "payer", "bezahl", "zahlen",
+    "comprar", "acheter", "achat", "kaufen", "kauf", "acquist",
+    "transferi", "trasferi", "virement", "uberweis", "bonifico",
+    "paga",
+)
+_STEMS_ML = _STEMS_ML_OTHER + _STEMS_ML_MONEY
+_STEMS_EN = ("send", "submit", "delet", "remov", "erase", "wipe", "pay",
+             "purchas", "buy", "checkout", "transfer", "publish",
+             "uninstall", "discard", "overwrit")
+_STEMS_CRED = ("password", "passwd", "passwort", "contrasena", "senha",
+               "credential", "mot de passe", "passphrase", "secret",
+               "api key", "token")
+# names that only back out of a dialog (folded, whole name)
+BACK_OUT = frozenset({
+    "cancel", "close", "back", "no", "dismiss", "not now", "later",
+    "cancelar", "cerrar", "volver", "atras", "annuler", "fermer",
+    "retour", "non", "abbrechen", "schliessen", "zuruck", "nein",
+    "fechar", "voltar", "nao", "annulla", "chiudi", "indietro",
+})
+
+
+def _fold(text: str) -> str:
+    """Lower-case, accent-folded, punctuation-free words with a space at
+    both ends ("" for empty): 'Löschen?' -> ' loschen '."""
+    t = unicodedata.normalize(
+        "NFKD", str(text or "").casefold().replace("\u00df", "ss"))
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
+    return f" {t} " if t else ""
+
+
+def _stem_hit(words: str, stems) -> bool:
+    toks = words.split()
+    return any(t.startswith(s) for t in toks for s in stems if " " not in s) \
+        or any(f" {s} " in words for s in stems if " " in s)
 # shell programs (first word) and patterns whose effect cannot be undone
 _DESTRUCTIVE_SHELL = re.compile(
     r"(^|[;&|]\s*|\s)(rm|rmdir|mv|cp|dd|shred|truncate|mkfs\S*|chmod|chown|"
@@ -122,7 +188,80 @@ def _word_hit(words: str) -> str | None:
         for ph in phrases:
             if f" {ph} " in words:
                 return cat
+    folded = _fold(words)
+    if folded and _stem_hit(folded, _STEMS_ML):
+        return "money" if _stem_hit(folded, _STEMS_ML_MONEY) else "send"
     return None
+
+
+def floor_risky(text: str) -> bool:
+    """True when a name carries a risky stem (send, delete, pay, submit,
+    purchase, transfer, credential words) in en/es/fr/de/pt/it. A back-out
+    word on its own (Cancel, Close, Cancelar) is never risky."""
+    f = _fold(text)
+    if not f or f.strip() in BACK_OUT:
+        return False
+    return bool(_word_hit(f) or _stem_hit(f, _STEMS_ML + _STEMS_EN
+                                          + _STEMS_CRED))
+
+
+def resolve_element(ref, source) -> dict | None:
+    """Turn an element reference ("#4", 4) into {name, dialog_title}.
+    `source` is whatever `ctx["element"]` holds: an ElementTable, a list of
+    rows, a dict keyed by "#N"/N/"N", or a callable(ref). A row is an
+    object or dict with `name` and optionally `dialog_title` (the enclosing
+    dialog's title; U1 rows do not carry one yet, so it reads as "")."""
+    m = re.match(r"\s*#?(\d+)", str(ref))
+    if source is None or not m:
+        return None
+    n = int(m.group(1))
+    if callable(source):
+        row = source(f"#{n}")
+    else:
+        rows = getattr(source, "rows", source)
+        if isinstance(rows, dict):
+            row = next((rows[k] for k in (f"#{n}", n, str(n)) if k in rows),
+                       None)
+        else:
+            row = next((r for r in rows if getattr(r, "n", None) == n
+                        or (isinstance(r, dict) and r.get("n") == n)), None)
+    if row is None:
+        return None
+    get = (row.get if isinstance(row, dict)
+           else lambda k, d="": getattr(row, k, d))
+    return {"name": str(get("name", "") or ""),
+            "dialog_title": str(get("dialog_title", "") or "")}
+
+
+def floor(name: str, arg: str, ctx) -> str:
+    """Why this call asks whatever its tier, or "". Reads, from `ctx`:
+      ctx["element"]     element table / rows / callable (resolve_element)
+      ctx["target_desc"] the grounding description of a no-element
+                         coordinate click, e.g. "Send button"
+    Only click and fill are read. A risky element name, a risky dialog
+    title (even for a Close button; only a bare back-out name in a
+    dialog with no risky stem is exempt), an unnamed element in a risky
+    dialog, or a risky grounding description each ask. It only ever adds
+    an ask: callers raise the tier, never lower it."""
+    if ctx is None or name not in ("click", "fill"):
+        return ""
+    target = str(arg or "").strip()
+    if name == "fill":
+        target = target.split(None, 1)[0] if target else ""
+    if _COORD.match(target):
+        desc = str(ctx.get("target_desc") or "")
+        return f"target is {desc[:60]}" if floor_risky(desc) else ""
+    if not target.startswith("#"):
+        return ""
+    el = resolve_element(target, ctx.get("element"))
+    if el is None:
+        return ""
+    if floor_risky(el["name"]):
+        return f"target is {el['name'][:60]}"
+    dialog = el["dialog_title"]
+    if dialog and floor_risky(dialog):
+        return f"{el['name'] or 'unnamed element'} in dialog {dialog[:60]}"
+    return ""
 
 
 def hard_stop(name: str, arg: str = "", cfg: dict | None = None) -> str | None:
@@ -317,6 +456,11 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
         return None
     tier, surface = _call_tier(name, arg, cfg, state)
     hard = hard_stop(name, arg, cfg)
+    # U7 name floor: only ever adds an ask (T0/T1 -> T2), and no grant
+    # covers it, like a hard stop. T2 and T3 are left as they are.
+    floored = floor(name, arg, ctx)
+    if floored and tier in ("T0", "T1"):
+        tier = "T2"
     # after a hard-stop "no", input steps ask, and no grant covers them
     locked = ctx is not None and ctx.get("hard_declined") \
         and name in LOCK_AFTER_HARD_NO
@@ -335,7 +479,7 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
     # A sensitive (or unidentified) surface, a hard stop, or an input step
     # locked by a hard-stop "no" needs consent for THIS action, not a
     # turn-start app grant, wildcard, plan preview or batched tail.
-    if surface or hard or locked:
+    if surface or hard or locked or floored:
         grants = frozenset()
         batch = ()
     if decision == "handoff":
@@ -368,7 +512,7 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
     ok, last = ask(confirm, checkpoint_prompt(items))
     if ok:
         # a yes to a hard stop or a locked step is for this call only
-        if isinstance(confirmed, set) and not (surface or hard or locked):
+        if isinstance(confirmed, set) and not (surface or hard or locked or floored):
             if last == _confirm.ALWAYS:
                 confirmed.add(ALWAYS_GRANT)
             else:
