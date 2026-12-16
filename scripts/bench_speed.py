@@ -5,9 +5,12 @@ Five scenarios (answer, click, element press, scroll, instant), 30 runs each
 with seed 1. Each step advances a virtual clock by an injected cost with
 +-15% jitter drawn from a seeded RNG. Lane choice is not scripted: the
 request text goes through the real `stage_route.fast_route` (and so
-`instant.match`), so a lane that regresses to a model call shows up as extra
-model calls and extra milliseconds. The element-press lane reads a fake
-element table through `element_actions`, and takes no frame.
+`instant.match`). Each scenario's step plan is derived from the lane the
+router returns, so a regression in ANY scenario changes its plan: an instant
+or tool lane makes no model call; an answer lane is a first token; a model
+(act) lane is that scenario's act plan (frame, first token, decider for
+click). The element-press act plan reads a fake element table through
+`element_actions`, and takes no frame.
 
     python3 scripts/bench_speed.py            # print the report as JSON
     python3 scripts/bench_speed.py --check    # compare to the baseline; exit 1 on regression
@@ -38,12 +41,25 @@ JITTER = 0.15
 TOLERANCE = 0.01
 BASELINE = ROOT / "docs" / "baselines" / "bench-speed.json"
 
-# Injected costs in ms. The decider is the U5 probe p50 when one is on disk,
-# else 800; the probe is never run here, so it is a constant.
-COSTS = {"stt": 300, "first_token": 1200, "decider": 800, "ack": 20,
+PROBE = ROOT / "docs" / "baselines" / "decider-probe.json"
+DECIDER_DEFAULT = 800
+
+
+def decider_ms(path: pathlib.Path = PROBE) -> float:
+    """The U5 decider probe p50 (ms) from `path` when it exists and holds a
+    positive `p50_ms`; else 800. The probe is never run here."""
+    try:
+        v = float(json.loads(path.read_text()).get("p50_ms", 0))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return DECIDER_DEFAULT
+    return v if v > 0 else DECIDER_DEFAULT
+
+
+# Injected costs in ms.
+COSTS = {"stt": 300, "first_token": 1200, "decider": decider_ms(), "ack": 20,
          "frame": 300, "table_read": 0}
 
-# scenario -> (utterance, steps run after the lane is known)
+# scenario -> utterance; the plan comes from the lane the router returns
 SCENARIOS = {
     "answer": "what does this error mean",
     "click": "click the save button",
@@ -53,32 +69,38 @@ SCENARIOS = {
 }
 APPS = {"firefox": {"name": "Firefox"}}
 CFG = {"brain": {"fast_path": "true"}, "web": {"search": "false"}}
-_PRESS = {"element_press"}
+# the plan when the router sends the turn to the model (act loop), by scenario
+ACT_PLANS = {
+    "answer": ["stt", "first_token", "frame", "ack"],
+    "click": ["stt", "first_token", "frame", "decider", "ack", "frame"],
+    # the model picks "#N" off the element table it was shown; the press
+    # then reads the table and sends it. No frame.
+    "element_press": ["stt", "first_token", "table_read", "ack"],
+    "scroll": ["stt", "first_token", "ack", "frame"],     # settle frame
+    "instant": ["stt", "first_token", "frame", "ack"],
+}
 
 
 def lane(text: str) -> str:
-    """"instant", "answer" (no-model heuristic) or "model", by the real router."""
+    """"instant", "tool" (bare launch/media), "answer" (plain question) or
+    "model" (the act loop), by the real router."""
     instant.forget()
     hit = stage_route.fast_route(text, APPS, CFG)
     if hit is None:
         return "model"
-    return "instant" if hit[1].startswith("instant_") else "answer"
+    if hit[1].startswith("instant_"):
+        return "instant"
+    return "tool" if hit[1].startswith("bare_") else "answer"
 
 
 def steps(name: str, text: str) -> list:
     """The step list for one run, from the lane the router picks."""
     ln = lane(text)
-    if name in _PRESS:
-        # the model picks "#N" off the element table it was shown; the
-        # press then reads the table and sends it. No frame.
-        return ["stt", "first_token", "table_read", "ack"]
-    if ln == "instant":
+    if ln in ("instant", "tool"):
         return ["stt", "ack"]               # no model call
-    if name == "answer":
-        return ["stt", "first_token"]
-    if name == "scroll":
-        return ["stt", "first_token", "ack", "frame"]    # settle frame
-    return ["stt", "first_token", "frame", "decider", "ack", "frame"]
+    if ln == "answer":
+        return ["stt", "first_token"]       # the answer lane: tokens only
+    return list(ACT_PLANS[name])            # "model": the act loop
 
 
 def _table_read():
