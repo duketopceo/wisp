@@ -488,6 +488,23 @@ passes the OpenRouter key from your keyring (or opens ori's browser sign-in)
 and never edits `config.toml`. Your own OpenCode, if you have one, is not
 touched.
 
+## The OpenRouter SDK venv
+
+OpenRouter calls go through OpenRouter's official Python SDK (`openrouter`,
+pinned in `pyproject.toml`). `wispd install` creates `~/.local/share/wisp/venv`
+(`python3 -m venv --system-site-packages`, because AT-SPI comes from system
+PyGObject) and installs `requirements/openrouter.lock` into it with
+`pip install --require-hashes`. Nothing is installed into system Python, and
+no sudo is needed. The `wispd.service` unit starts the daemon with the venv's
+Python when it exists, and with `/usr/bin/python3` otherwise.
+
+If the venv cannot be created (some distros ship `python3` without `venv`, for
+example Debian and Ubuntu without `python3-venv`) or the install fails, the
+install prints why and carries on: OpenRouter then uses the built-in urllib
+path, and `wispd doctor` shows `openrouter_sdk: missing`. Groq, local and other
+providers always use urllib. Delete `~/.local/share/wisp/venv` to go back to
+urllib; `wispd install` rebuilds it.
+
 ## Uninstall
 
 ```sh
@@ -496,7 +513,7 @@ rm -rf ~/.local/opt/wisp ~/.local/bin/wispd ~/.local/bin/wisp-trigger \
        ~/.local/share/applications/wisp.desktop \
        ~/.config/omarchy/plugins/io.github.duketopceo.wisp
 # config + memory kept in ~/.config/wisp and ~/.local/share/wisp —
-# remove those too for a full wipe.
+# remove those too for a full wipe (the SDK venv is ~/.local/share/wisp/venv).
 rm -rf ~/.local/share/wisp/agent-runtime    # pinned ori + OpenCode (is under the data dir)
 secret-tool clear service wisp account openrouter   # the stored key, if any
 ```

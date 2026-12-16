@@ -14,7 +14,9 @@ Type=notify
 NotifyAccess=main
 WatchdogSec=60
 TimeoutStartSec=120
-ExecStart=/usr/bin/python3 %h/.local/opt/wisp/wispd daemon
+# the Wisp venv (OpenRouter SDK, `wispd install`) when it exists, else system Python;
+# `$$` is a literal `$` to systemd, `exec` keeps the notify main pid
+ExecStart=/bin/sh -c 'py=%h/.local/share/wisp/venv/bin/python; { [ -x "$$py" ] && "$$py" -c "" 2>/dev/null; } || py=/usr/bin/python3; exec "$$py" %h/.local/opt/wisp/wispd daemon'
 # let up any key or button the daemon held when it died (wisp/send.py)
 ExecStopPost=-/usr/bin/python3 %h/.local/opt/wisp/wispd release-all
 Restart=on-failure

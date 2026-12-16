@@ -1246,6 +1246,7 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
     # would be the new version while its already-loaded peers stay old.
     from wisp import update as _update
     from wisp import deploy as _deploy, desktop as _desktop_mod, platform as _platform, svc as _svc  # noqa: F401
+    from wisp import openrouter_sdk as _or_sdk
     plugin = plugin and _update.plugin_managed(config.HOME, opt)
     if src == opt:
         # invoked via the ~/.local/bin symlink → __file__ resolves to
@@ -1323,6 +1324,8 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
             print(f"would back up the edited file to {f}")
         if plugin and (src / "shell-plugin").is_dir():
             print(f"would write {_plugin_dir()}")
+        for line in _or_sdk.ensure_venv(config.HOME, src, dry_run=True):
+            print(line)
         print(f"would write {opt}/ (wisp, wispd, shells, assets, bin, "
               "runtime scripts, release inventory, docs including "
               "docs/baselines and docs/dev-tasks), "
@@ -1399,6 +1402,10 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
     acts = svc.install_units(config.HOME, local=config.local_enabled(cfg),
                              units_dir=src / "scripts" / "units")
     print(svc.describe(acts))
+    # the hash-locked OpenRouter SDK, in a Wisp-owned venv (KTD12); a
+    # failure here is reported and OpenRouter keeps the urllib path
+    for line in _or_sdk.ensure_venv(config.HOME, src):
+        print(line)
     # recorded last, so a failed install never claims its commit
     d = deploy or release_deploy or {"repo": src, "ref": None,
                    "commit": _deploy.head_commit(src)}

@@ -99,6 +99,14 @@ def doctor_sections(cfg: dict, cua_probe=None, agents_probe=None,
         else "set" if key == "set" or (key and key != "n/a")
         else key or "MISSING", bool(key))
 
+    from .. import openrouter_sdk
+    sdk_ok, sdk_detail = openrouter_sdk.status()
+    row("openrouter_sdk", sdk_detail, True,
+        level="ok" if sdk_ok else "warn",
+        detail=sdk_detail if sdk_ok else
+        "missing, OpenRouter uses the urllib path",
+        fix="" if sdk_ok else "run wispd install to create the SDK venv")
+
     _region_rows(section("openrouter region"), cfg, live=live,
                  opener=opener)
 

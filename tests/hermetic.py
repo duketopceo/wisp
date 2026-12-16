@@ -83,6 +83,9 @@ def install() -> str:
     os.chmod(rt, 0o700)  # XDG_RUNTIME_DIR must be 0700
     os.environ["XDG_RUNTIME_DIR"] = rt
 
+    # `wispd install` must not create a venv or pip install over the network
+    os.environ["WISP_SKIP_SDK_VENV"] = "1"
+
     # a bus that cannot exist: gdbus/dbus clients fail fast instead of
     # reaching the real notification server
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.path.join(
