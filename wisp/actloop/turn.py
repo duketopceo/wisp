@@ -57,9 +57,9 @@ def _sig_tool(cmd):
         "scroll": lambda: ("scroll", _scroll_arg(a)),
         "inspect": lambda: ("observe", f"{a['x']},{a['y']},"
                             f"{a['x'] + a['w']},{a['y'] + a['h']}"),
-        "press_el": lambda: ("press_el", str(a["el"])),
-        "type_el": lambda: ("type_el", f"{a['el']} {a['text']}"),
-        "focus_el": lambda: ("focus_el", str(a["el"])),
+        "press_el": lambda: ("press_el", f"#{a['el']}"),
+        "type_el": lambda: ("type_el", f"#{a['el']} {a['text']}"),
+        "focus_el": lambda: ("focus_el", f"#{a['el']}"),
     }
     fn = table.get(v)
     got = fn() if fn else None
@@ -270,6 +270,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
 
     def run_command(cmd, reply_text, rest_blocked):
         """Execute one tool command. Returns (result, changed|None)."""
+        gen = send.generation()      # a stop/real input after this wins
         mapped = _sig_tool(cmd)
         name, arg = mapped
         if not name:
@@ -301,7 +302,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                                              user_request=user_request):
                             from .. import element_actions
                             with element_actions.use_table(
-                                    st.get("table")):
+                                    st.get("table")), send.pinned(gen):
                                 return tools.run(name, tool_arg, cfg,
                                                  harness)
                     result = guard.run(name, tool_arg, _dispatch)
@@ -326,12 +327,20 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         _state.action_set(state, aid, **kw)
         if name == "screenshot" and result.startswith("SHOT "):
             st["dirty"] = False
+        elif name == "observe" and vision and result.startswith("SHOT "):
+            # inspect: the model sees the crop (not click coordinates)
+            act._attach_image(messages, result[5:].strip(), cfg,
+                              coords=False)
         elif name in act._SCREEN_CHANGING and not result.startswith(
                 ("ERROR", "SKIP", "REFUS", "DRYRUN", "FAIL", "BLOCKED")):
             st["dirty"] = True
             st["dirty_step"] = f"{name} {arg}".strip()[:60]
         step = {"tool": name, "arg": arg, "result": result,
                 "reply": reply_text[:500]}
+        if name == "observe":
+            odir = act._observe_dir(result)
+            if odir:
+                step["turn_dir"] = odir
         if aim_mono is not None:
             step["aim_mono"] = aim_mono
         act._record_step(step, name, tool_arg, dispatched_at, recorder, cfg,

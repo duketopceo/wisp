@@ -105,6 +105,38 @@ class Floor(unittest.TestCase):
         asked, _ = _asks("100,200", _ctx(target_desc="Search field"))
         self.assertFalse(asked)
 
+    def test_v3_element_args_reach_the_floor(self):
+        """The v3 loop's own element args (from _sig_tool) must ask on a
+        risky row, bare N included (review P0)."""
+        from wisp import commands
+        from wisp.actloop import turn
+        rows = [{"n": 3, "name": "Delete account",
+                 "rect": (600, 460, 80, 40)}]
+        for line in ("press #3", "focus #3", 'type #3 "x"'):
+            cmd = next(i for i in commands.LineParser().finish(line)
+                       if isinstance(i, commands.Command))
+            name, arg = turn._sig_tool(cmd)
+            asked, _ = _asks(arg, _ctx(rows), name=name)
+            self.assertTrue(asked, (line, name, arg))
+        for name in ("press_el", "focus_el"):
+            asked, _ = _asks("3", _ctx(rows), name=name)
+            self.assertTrue(asked, name)
+
+    def test_pixel_click_on_a_shown_risky_row_asks(self):
+        rows = [{"n": 1, "name": "Main window", "rect": (0, 0, 1920, 1080)},
+                {"n": 2, "name": "Send", "rect": (600, 460, 80, 40)}]
+        with mock.patch.object(policy, "_to_logical", return_value=None):
+            asked, _ = _asks("640,480", _ctx(rows))
+        self.assertTrue(asked)
+        # screenshot px at half scale land on the logical row
+        with mock.patch.object(policy, "_to_logical",
+                               return_value=(640, 480)):
+            asked, _ = _asks("320,240", _ctx(rows))
+        self.assertTrue(asked)
+        with mock.patch.object(policy, "_to_logical", return_value=None):
+            asked, _ = _asks("100,100", _ctx(rows))
+        self.assertFalse(asked)
+
     def test_search_field_runs(self):
         asked, _ = _asks("#5", _ctx({"#5": {"name": "Search",
                                             "role": "entry"}}))

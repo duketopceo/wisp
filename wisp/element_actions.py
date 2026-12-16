@@ -123,7 +123,7 @@ def verify(row, fresh) -> str:
         return _refuse("off_target_element",
                        f"#{row.n} belongs to another process now")
     if not row.enabled:
-        return _refuse("element_disabled", f"#{row.n} {row.name!r} is "
+        return _refuse("element_disabled", f"#{row.n} is "
                        "disabled")
     if fresh.role != row.role or fresh.name != row.name \
             or fresh.enabled != row.enabled:
@@ -158,7 +158,7 @@ def _mode(cfg, key, default):
 
 def _guide(row) -> str:
     cx, cy = row.center
-    return f"GUIDE({cx},{cy}) {row.name}"
+    return f"GUIDE({cx},{cy}) #{row.n}"
 
 
 def _sent(out, what: str) -> str:
@@ -188,7 +188,7 @@ def press_el(arg: str, cfg: dict | None = None, *, table=None,
     if idx is not None:
         iface = node.get_action_iface()
         out = _send.send(_call, iface.do_action, idx)
-        return _sent(out, f"PRESSED #{row.n} {row.name}")
+        return _sent(out, f"PRESSED #{row.n}")
     if _mode(cfg, "act", "normal") != "normal":
         return _refuse("no_action", f"#{row.n} has no action and "
                        "background or private mode never moves the pointer")
@@ -227,7 +227,7 @@ def type_el(arg: str, cfg: dict | None = None, *, table=None,
     if row is None or err:
         return err
     if not row.editable:
-        return _refuse("not_editable", f"#{row.n} {row.name!r} is not a "
+        return _refuse("not_editable", f"#{row.n} is not a "
                        "text field")
     if not rest:
         return "FAIL (type #N needs text)"
@@ -257,4 +257,4 @@ def focus_el(arg: str, cfg: dict | None = None, *, table=None,
         return _guide(row)
     comp = fresh.handle.get_component_iface()
     out = _send.send(_call, comp.grab_focus)
-    return _sent(out, f"FOCUSED #{row.n} {row.name}")
+    return _sent(out, f"FOCUSED #{row.n}")

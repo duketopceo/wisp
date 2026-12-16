@@ -157,6 +157,8 @@ class Turns(unittest.TestCase):
         from wisp import element_actions, elements
 
         class Table:
+            rows = [{"n": 3, "name": "Save", "rect": (0, 0, 20, 20)}]
+
             def render(self, seq):
                 return '#3 button "Save" @10,10'
         shown = Table()
@@ -183,8 +185,21 @@ class Turns(unittest.TestCase):
                                   side_effect=gate):
             rig.go()
         self.assertIs(seen.get("table"), shown)
-        self.assertEqual(seen.get("arg"), "3")
+        self.assertEqual(seen.get("arg"), "#3")
         self.assertIn(("press_el", shown), gates)
+
+    def test_inspect_attaches_the_crop_when_the_model_sees_images(self):
+        from wisp import act as _act, brain
+        rig = Rig(self, ["inspect 10 20 30 40", 'done "ok"'],
+                  results={"observe": "SHOT /tmp/crop.png"})
+        attached = []
+        with mock.patch.object(brain, "provider",
+                               return_value={"vision": "true"}), \
+                mock.patch.object(_act, "_attach_image",
+                                  side_effect=lambda m, path, cfg, **kw:
+                                  attached.append((path, kw))):
+            rig.go()
+        self.assertIn(("/tmp/crop.png", {"coords": False}), attached)
 
     def test_rejected_line_costs_only_that_line(self):
         rig = Rig(self, ['bogus\nopen "x"\ndone "ok"'], react=True)
@@ -274,6 +289,14 @@ class Repeats(unittest.TestCase):
         self.assertEqual(t.note(("click 1 2",), True), "")
         t.note(("click 1 2",), False)
         self.assertEqual(t.note(("click 5 6",), False), "")
+
+    def test_unknown_change_neither_counts_nor_resets(self):
+        t = repeat.Tracker()
+        for _ in range(4):
+            self.assertEqual(t.note(("scroll down 3",), None), "")
+        t.note(("click 1 2",), False)
+        t.note(("click 1 2",), None)
+        self.assertEqual(t.note(("click 1 2",), False), "repeat")
 
     def test_three_identical_no_change_turns_are_stuck_and_a_failure(self):
         rig = Rig(self, ["click 10 20"] * 4)

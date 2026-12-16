@@ -1106,6 +1106,15 @@ def target_at_point(x: int, y: int, cfg: dict | None = None) -> Target | None:
     return None
 
 
+# roles where the point inside the element is the point: a caret position,
+# a slider value, a scroll-bar page, a canvas spot. Never recentred.
+_POSITIONAL_ROLES = frozenset({
+    "text", "entry", "password text", "terminal", "slider", "scroll bar",
+    "spin button", "progress bar", "canvas", "drawing area", "image",
+    "document text", "paragraph", "editbar", "table", "tree table",
+    "list", "tree", "document web", "document frame", "map"})
+
+
 def snap_target(target: "Target", cfg: dict | None = None, tree=None):
     """Move a pixel click to the centre of the AT-SPI element under it.
 
@@ -1124,8 +1133,9 @@ def snap_target(target: "Target", cfg: dict | None = None, tree=None):
         from . import elementtree as _et
         tree = tree if tree is not None else _et.default_tree()
         el = tree.at_point(target.x, target.y)
-        if el is None:
-            return target
+        if el is None or str(getattr(el, "role", "") or "") \
+                in _POSITIONAL_ROLES:
+            return target            # where inside it you click matters
         cx, cy = el.center
         if not _et.contains(el.rect, cx, cy):
             return target

@@ -21,6 +21,8 @@ Stdlib only. Release goes straight to the backend argv, never through
 `send()`: a stop must not block its own release.
 """
 import atexit
+import contextlib
+import contextvars
 import json
 import os
 import signal
@@ -78,11 +80,28 @@ def on_stop() -> None:
 
 # -- send ---------------------------------------------------------------
 
+_PINNED = contextvars.ContextVar("wisp_send_gen", default=None)
+
+
+@contextlib.contextmanager
+def pinned(gen=None):
+    """Every send() inside defaults to `gen` (the generation when the
+    command was dequeued), so a stop or real input that bumps mid-dispatch
+    stops the rest of that dispatch's inputs."""
+    tok = _PINNED.set(generation() if gen is None else gen)
+    try:
+        yield
+    finally:
+        _PINNED.reset(tok)
+
+
 def send(fn, *args, gen=None, token=None, **kw) -> SendOutcome:
     """Run `fn(*args, **kw)` unless a stop got in first. `gen` is the
-    generation captured at queue time (None: only the token is checked).
-    `token` defaults to the current turn's."""
+    generation captured at queue time (None: the pinned one, if any;
+    else only the token is checked). `token` defaults to the turn's."""
     expire()
+    if gen is None:
+        gen = _PINNED.get()
     tok = token if token is not None else _cancel.current()
     if (tok is not None and tok.cancelled) or \
             (gen is not None and gen != _GEN):
@@ -181,17 +200,20 @@ def hold(hold_id: str, fn, *args, release, gen=None, token=None,
     return out
 
 
-def _run_release(argv) -> None:
+def _run_release(argv) -> bool:
+    """True when the release ran and exited 0."""
+    if not argv:
+        return True
     try:
         from .pipeline import hypr_env
         env = hypr_env()
     except Exception:
         env = None
     try:
-        subprocess.run(argv, capture_output=True, env=env,
-                       timeout=_RELEASE_TIMEOUT_S)
+        return subprocess.run(argv, capture_output=True, env=env,
+                              timeout=_RELEASE_TIMEOUT_S).returncode == 0
     except (OSError, subprocess.SubprocessError):
-        pass
+        return False
 
 
 _RUNNER = _run_release   # tests swap this for a recorder
@@ -217,13 +239,18 @@ def release_all() -> int:
         timers = list(_TIMERS.values())
         _TIMERS.clear()
         entries = _read()
-        if entries:
-            _write([])
     for t in timers:
         t.cancel()
-    for e in entries:
-        _RUNNER(e.get("release") or [])
-    return len(entries)
+    failed = [e for e in entries
+              if _RUNNER(e.get("release") or []) is False]
+    if entries:
+        # a release that failed stays recorded for the next release-all
+        # (daemon start, ExecStopPost) instead of being forgotten
+        with _LOCK:
+            done = {id(e) for e in entries} - {id(e) for e in failed}
+            ids = {e.get("id") for e in entries if id(e) in done}
+            _write([e for e in _read() if e.get("id") not in ids])
+    return len(entries) - len(failed)
 
 
 def expire(now: float | None = None) -> int:

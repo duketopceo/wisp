@@ -234,25 +234,93 @@ def resolve_element(ref, source) -> dict | None:
             "dialog_title": str(get("dialog_title", "") or "")}
 
 
+_EL_TOOLS = ("press_el", "type_el", "focus_el")
+_FLOOR_TOOLS = ("click", "fill") + _EL_TOOLS
+
+
+def _to_logical(target: str):
+    """A click arg ("x,y" screenshot px or "x,y@logical") as logical px,
+    the space table rects are in; None when it can't be converted."""
+    try:
+        from .tools import system as _sys
+        return _sys._parse_xy(target)
+    except Exception:  # noqa: BLE001 - no layout, no conversion
+        return None
+
+
+def _row_at(target: str, source) -> dict | None:
+    """The smallest shown row whose rect holds the click point, as
+    {name, dialog_title}, or None. Rects are logical px and a bare "x,y"
+    is screenshot px, so the converted point is used; the raw point is
+    tried too (the floor only adds asks, so a doubtful match asks)."""
+    m = re.match(r"\s*(-?\d+)\s*,\s*(-?\d+)", target)
+    if not m or source is None or callable(source):
+        return None
+    pts = [(int(m.group(1)), int(m.group(2)))]
+    conv = _to_logical(target.strip())
+    if conv and tuple(conv) != pts[0]:
+        pts.insert(0, (int(conv[0]), int(conv[1])))
+    hits = [r for r in (_row_at_point(x, y, source) for x, y in pts) if r]
+    risky = [r for r in hits if floor_risky(r["name"])
+             or floor_risky(r["dialog_title"])]
+    return (risky or hits or [None])[0]
+
+
+def _row_at_point(x: int, y: int, source) -> dict | None:
+    rows = getattr(source, "rows", source)
+    if isinstance(rows, dict):
+        rows = list(rows.values())
+    best = None
+    for r in rows or ():
+        get = (r.get if isinstance(r, dict)
+               else lambda k, d=None, r=r: getattr(r, k, d))
+        rect = get("rect", None)
+        try:
+            rx, ry, rw, rh = (int(v) for v in rect)
+        except (TypeError, ValueError):
+            continue
+        if rw <= 0 or rh <= 0 or not (rx <= x < rx + rw
+                                      and ry <= y < ry + rh):
+            continue
+        if best is None or rw * rh < best[0]:
+            best = (rw * rh, {"name": str(get("name", "") or ""),
+                              "dialog_title":
+                                  str(get("dialog_title", "") or "")})
+    return best[1] if best else None
+
+
 def floor(name: str, arg: str, ctx) -> str:
     """Why this call asks whatever its tier, or "". Reads, from `ctx`:
       ctx["element"]     element table / rows / callable (resolve_element)
       ctx["target_desc"] the grounding description of a no-element
                          coordinate click, e.g. "Send button"
-    Only click and fill are read. A risky element name, a risky dialog
+    Read for click, fill and the element tools (#N or bare N). A pixel
+    click with no target_desc is judged by the smallest shown row whose
+    rect holds the point. A risky element name, a risky dialog
     title (even for a Close button; only a bare back-out name in a
     dialog with no risky stem is exempt), an unnamed element in a risky
     dialog, or a risky grounding description each ask. It only ever adds
     an ask: callers raise the tier, never lower it."""
-    if ctx is None or name not in ("click", "fill", "press_el", "type_el"):
+    if ctx is None or name not in _FLOOR_TOOLS:
         return ""
     target = str(arg or "").strip()
     if name in ("fill", "type_el"):
         target = target.split(None, 1)[0] if target else ""
     if _COORD.match(target):
         desc = str(ctx.get("target_desc") or "")
+        if not desc:
+            # a pixel click on a row the model was shown is judged by
+            # that row's name, so `click x y` on "Send" asks like press #N
+            row = _row_at(target, ctx.get("element"))
+            desc = row["name"] if row else ""
+            if not floor_risky(desc) and row and row["dialog_title"] \
+                    and floor_risky(row["dialog_title"]):
+                return f"{desc or 'unnamed element'} in dialog " \
+                       f"{row['dialog_title'][:60]}"
         return f"target is {desc[:60]}" if floor_risky(desc) else ""
-    if not target.startswith("#"):
+    # element tools take "#N" or a bare N; click/fill only "#N"
+    if not (target.startswith("#") or (name in _EL_TOOLS
+                                        and target.isdigit())):
         return ""
     el = resolve_element(target, ctx.get("element"))
     if el is None:

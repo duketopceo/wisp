@@ -279,7 +279,7 @@ counts as up. Results appear as `health` in state.json and a
 the units behind down endpoints; `--run` executes it. `wispd doctor`
 and `wispd models` show current health.
 
-## [act] — act loop engine (U4)
+## [act] - act loop engine (U4)
 
 | Key | Meaning |
 |---|---|

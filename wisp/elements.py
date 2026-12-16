@@ -216,7 +216,11 @@ def _walk(atspi, top, frame, tab, pid, start, clock, t0) -> None:
                 tab.rows.append(row)
         if depth >= TABLE_MAX_DEPTH:
             continue
-        for k in range(node.get_child_count() - 1, -1, -1):
+        count = min(node.get_child_count(), TABLE_MAX_NODES)
+        for k in range(count - 1, -1, -1):
+            if (count - k) % 32 == 0 and clock() > deadline:
+                tab.truncated, tab.truncated_by = True, "budget"
+                return
             child = node.get_child_at_index(k)
             if child is not None:
                 stack.append((child, depth + 1, path + (k,)))

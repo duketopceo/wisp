@@ -258,7 +258,17 @@ def meta_of(name: str) -> dict:
 
 
 # tools offered only while their feature is on: name -> cfg predicate
-CONDITIONAL = {"browser": browser.enabled}
+def _v3(cfg) -> bool:
+    """Element tools need the element table only the v3 act loop shows."""
+    return str(((cfg or {}).get("act") or {}).get("engine", "")).strip() \
+        == "v3"
+
+
+# act-loop v3 only: never a Jev route, never in the v2 tool schemas
+V3_ONLY = frozenset({"press_el", "type_el", "focus_el"})
+
+CONDITIONAL = {"browser": browser.enabled,
+               **{n: _v3 for n in V3_ONLY}}
 
 
 def _offered(name: str, cfg) -> bool:
@@ -271,7 +281,7 @@ def describe() -> dict:
     LOOP_ONLY entries are advertised in tool_schemas but can't be
     dispatched as a route."""
     return {name: e[2] for name, e in REGISTRY.items()
-            if name not in LOOP_ONLY}
+            if name not in LOOP_ONLY and name not in V3_ONLY}
 
 
 def tool_schemas(cfg: dict | None = None) -> list:

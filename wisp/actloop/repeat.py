@@ -20,8 +20,10 @@ class Tracker:
     def note(self, lines, changed) -> str:
         """"" | "repeat" | "stuck". `changed` is True when the screen
         reacted this turn, False when it did not, None when it could not
-        be read (an unreadable screen is not evidence of change)."""
+        be read (no evidence either way: it neither counts nor resets)."""
         sig = tuple(lines)
+        if changed is None and sig:
+            return ""                # no evidence either way
         if not sig or changed:
             self._sig, self._n = None, 0
             return ""

@@ -283,7 +283,8 @@ class Safety(unittest.TestCase):
         self.assertIn("focus_el", cua_safety.POINTER)
 
     def test_schemas_offer_the_tools(self):
-        names = {t["function"]["name"] for t in tools.tool_schemas({})}
+        names = {t["function"]["name"]
+                 for t in tools.tool_schemas({"act": {"engine": "v3"}})}
         self.assertTrue(set(self.NEW) <= names)
 
     def test_always_human_trips_each_tool(self):
@@ -347,6 +348,14 @@ class Snap(unittest.TestCase):
         self.assertFalse(out.element_backed)
         self.assertEqual(out.source, "model")
         self.assertIsNone(out.rect)
+
+    def test_snap_leaves_positional_roles_alone(self):
+        for role in ("text", "slider", "scroll bar", "terminal"):
+            e = et.Element("x", role, (100, 100, 200, 24))
+            out = grounding.snap_target(self.tgt(105, 103),
+                                        tree=self.tree(e))
+            self.assertEqual((out.x, out.y), (105, 103), role)
+            self.assertFalse(out.snapped, role)
 
     def test_snap_never_moves_onto_a_different_element(self):
         big = et.Element("Wide", "push button", (100, 100, 200, 24))
@@ -438,6 +447,18 @@ class Norm1000(unittest.TestCase):
     def test_no_second_model_table(self):
         self.assertFalse(hasattr(ea, "_NORM1000_MODELS"))
         self.assertEqual(grounding._NORM1000_MODELS[0], "gemini")
+
+
+class V2Surface(unittest.TestCase):
+    def test_element_tools_stay_out_of_v2(self):
+        from wisp import tools
+        names = lambda cfg: {t["function"]["name"]
+                             for t in tools.tool_schemas(cfg)}
+        self.assertFalse(tools.V3_ONLY & names({"act": {"engine": "v2"}}))
+        self.assertFalse(tools.V3_ONLY & names(None))
+        self.assertTrue(tools.V3_ONLY <= names({"act": {"engine": "v3"}}))
+        self.assertFalse(tools.V3_ONLY & set(tools.describe()))
+
 
 
 if __name__ == "__main__":

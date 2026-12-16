@@ -101,6 +101,29 @@ class HeldInput(_Base):
         self.assertEqual(self.released, [rel])
         self.assertEqual(send.held(), [])
 
+    def test_failed_release_stays_recorded(self):
+        rel = send.key_release_argv(42)
+        send.hold("shift", self.backend, "shift down", release=rel,
+                  token=cancel.CancelToken())
+        send._RUNNER = lambda argv: False
+        self.assertEqual(send.release_all(), 0)
+        self.assertEqual([e["id"] for e in send.held()], ["shift"])
+        send._RUNNER = lambda argv: True
+        self.assertEqual(send.release_all(), 1)
+        self.assertEqual(send.held(), [])
+
+    def test_pinned_generation_stops_after_a_bump(self):
+        calls = []
+        with send.pinned():
+            self.assertTrue(send.send(calls.append, 1,
+                                      token=cancel.CancelToken()).sent)
+            send.bump()                      # real input / stop mid-dispatch
+            out = send.send(calls.append, 2, token=cancel.CancelToken())
+        self.assertFalse(out.sent)
+        self.assertEqual(calls, [1])
+        self.assertTrue(send.send(calls.append, 3,
+                                  token=cancel.CancelToken()).sent)
+
     def test_turn_exception_releases_held_shift(self):
         rel = send.key_release_argv(42)
         with self.assertRaises(RuntimeError):
