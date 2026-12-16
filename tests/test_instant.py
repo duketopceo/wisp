@@ -82,24 +82,99 @@ class Grammar(unittest.TestCase):
         self.assertIsNone(m("open github.com and sign in"))
         self.assertIsNone(m("open the settings page"))
 
-    def test_press_chord(self):
-        self.assertEqual(m("press control shift t").arg, "ctrl+shift+t")
-        self.assertEqual(m("press ctrl+l").arg, "ctrl+l")
-        self.assertEqual(m("hit escape").arg, "esc")
-        self.assertIsNone(m("press the big red button"))
-        self.assertIsNone(m("press ctrl shift"))
-        self.assertIsNone(m("press ctrl+l then type hello"))
+    def test_press_allowlisted_chords(self):
+        cases = {"press page down": "pagedown", "press up": "up",
+                 "hit home": "home", "press end": "end",
+                 "press tab": "tab", "press shift tab": "shift+tab",
+                 "press space": "space", "press f11": "f11",
+                 "press control plus": "ctrl+equal",
+                 "press ctrl+plus": "ctrl+equal",
+                 "press control minus": "ctrl+minus",
+                 "press ctrl 0": "ctrl+0"}
+        for t, arg in cases.items():
+            with self.subTest(t=t):
+                a = m(t, TERMINAL)
+                self.assertEqual((a.tool, a.arg), ("key", arg))
+
+    def test_press_browser_chords_need_a_browser(self):
+        for t, arg in {"press control t": "ctrl+t",
+                       "press ctrl tab": "ctrl+tab",
+                       "press control shift tab": "ctrl+shift+tab",
+                       "press ctrl page down": "ctrl+pagedown",
+                       "press alt left": "alt+left", "press f5": "f5",
+                       "press ctrl+r": "ctrl+r"}.items():
+            with self.subTest(t=t):
+                self.assertEqual(m(t).arg, arg)
+                self.assertIsNone(m(t, TERMINAL))
+
+    def test_press_destructive_or_unknown_chords_go_to_the_model(self):
+        for t in ("press enter", "hit return", "press delete",
+                  "press backspace", "hit escape", "press ctrl+w",
+                  "press control q", "press alt f4", "press super",
+                  "press super d", "press control shift delete",
+                  "press ctrl+l", "press control shift t",
+                  "press the big red button", "press ctrl shift",
+                  "press ctrl+l then type hello"):
+            with self.subTest(t=t):
+                self.assertIsNone(m(t))
 
     def test_again_repeats_the_last_instant_action(self):
         self.assertIsNone(m("again"))               # nothing to repeat
-        instant.remember(m("scroll down 2"))
+        instant.remember(m("scroll down 2"), BROWSER)
         a = m("again")
         self.assertEqual((a.tool, a.arg),
                          ("scroll", f"down {2 * instant.NOTCH_PX}"))
         self.assertEqual(m("do it again").arg, a.arg)
 
+    def test_open_url_rules(self):
+        for t in ("open notes.txt", "open readme.md", "open report.pdf",
+                  "open run.sh", "open main.py", "open index.html",
+                  "open data.json", "open sheet.csv", "open a.png",
+                  "open pic.jpg", "open foo.xyz"):
+            with self.subTest(t=t):
+                self.assertIsNone(m(t))
+        self.assertEqual(m("open www.example.xyz").arg, "www.example.xyz")
+        self.assertEqual(m("open https://example.xyz/a").arg,
+                         "https://example.xyz/a")
+        for host in ("a.com", "a.org", "a.io", "a.dev", "a.co.uk"):
+            self.assertIsNotNone(m("open " + host), host)
+
+    def test_open_url_keeps_path_case(self):
+        a = m("Open https://GitHub.com/Duke/Repo-Name/Blob/Main")
+        self.assertEqual(a.arg, "https://GitHub.com/Duke/Repo-Name/Blob/Main")
+        self.assertEqual(m("open Example.com/Some/Path").arg,
+                         "Example.com/Some/Path")
+
+    def test_last_tab_is_not_previous_tab(self):
+        self.assertIsNone(m("last tab"))
+        self.assertIsNone(m("go to the last tab"))
+        self.assertEqual(m("previous tab").arg, "ctrl+pageup")
+
+    def test_again_after_press_or_open_is_none(self):
+        for t in ("press page down", "press control t", "open github.com",
+                  "new tab", "back", "reload"):
+            with self.subTest(t=t):
+                instant.remember(m(t), BROWSER)
+                self.assertIsNone(instant.last())
+                self.assertIsNone(m("again"))
+
+    def test_again_expires_after_the_ttl(self):
+        now = [1000.0]
+        with mock.patch.object(instant, "_clock", lambda: now[0]):
+            instant.remember(m("scroll down"), BROWSER)
+            now[0] += instant.AGAIN_TTL - 1
+            self.assertIsNotNone(m("again"))
+            now[0] += 2
+            self.assertIsNone(m("again"))
+
+    def test_again_needs_the_same_focus_class(self):
+        instant.remember(m("zoom in", TERMINAL), TERMINAL)
+        self.assertIsNotNone(m("again", TERMINAL))
+        self.assertIsNone(m("again", BROWSER))
+        self.assertIsNone(m("again", ""))
+
     def test_again_keeps_the_browser_requirement(self):
-        instant.remember(m("next tab"))
+        instant.remember(m("next tab"), BROWSER)
         self.assertIsNotNone(m("again", BROWSER))
         self.assertIsNone(m("again", TERMINAL))
 
@@ -174,6 +249,25 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(out, refusal)
         run.assert_not_called()
         self.assertIsNone(instant.last())           # nothing to repeat
+
+    def test_non_instant_route_forgets_the_last_action(self):
+        instant.remember(instant.Instant("scroll", "down", "scroll"),
+                         BROWSER)
+        self.assertIsNotNone(instant.last())
+        out = stage_execute.execute(
+            {"route": {"choice": "answer"}}, {}, {}, detail="hi",
+            state=None, confirm=None)
+        self.assertEqual(out, "ANSWERED")
+        self.assertIsNone(instant.last())
+
+    def test_failed_run_forgets_the_previous_action(self):
+        instant.remember(instant.Instant("scroll", "down", "scroll"),
+                         BROWSER)
+        with mock.patch("wisp.policy.gate", return_value=None), \
+                mock.patch("wisp.tools.run", return_value="SKIP (x)"):
+            stage_execute.execute(self.answers, {}, {}, detail="x",
+                                  state=None, confirm=None)
+        self.assertIsNone(instant.last())
 
     def test_failed_run_is_not_remembered(self):
         with mock.patch("wisp.policy.gate", return_value=None), \

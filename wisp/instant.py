@@ -13,6 +13,7 @@ refusals all still apply. `[brain] fast_path = "false"` turns it off
 """
 import re
 import threading
+import time
 from dataclasses import dataclass
 
 # One scroll "notch" in the units `tools.scroll` takes (it defaults to 720).
@@ -48,8 +49,32 @@ _NAMED_KEYS = {"enter": "enter", "return": "enter", "escape": "esc",
                "minus": "minus", "plus": "equal",
                **{f"f{i}": f"f{i}" for i in range(1, 13)}}
 
-_URL = re.compile(r"^(?:https?://)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
-                  r"[a-z]{2,}(?:/\S*)?$")
+_URL = re.compile(r"^(https?://)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
+                  r"[a-z]{2,})(/\S*)?$")
+# Bare hosts must end in one of these (or carry a scheme / "www."), so
+# "open notes.txt" is a file for the model, not a website.
+_TLDS = frozenset({"com", "org", "net", "io", "dev", "app", "ai", "co",
+                   "edu", "gov", "uk", "de", "fr", "ca", "au", "us"})
+_FILE_EXTS = frozenset({"txt", "md", "pdf", "sh", "py", "html", "json",
+                        "csv", "png", "jpg"})
+
+# "press <chord>" runs unconfirmed only for these non-destructive
+# navigation chords; the browser ones also need a focused browser.
+_PRESS_ANY = frozenset({
+    "up", "down", "left", "right", "pageup", "pagedown", "home", "end",
+    "tab", "shift+tab", "ctrl+equal", "ctrl+minus", "ctrl+0", "space",
+    "f11"})
+_PRESS_BROWSER = frozenset({
+    "ctrl+t", "ctrl+tab", "ctrl+shift+tab", "ctrl+pageup", "ctrl+pagedown",
+    "alt+left", "alt+right", "ctrl+r", "f5"})
+_MOD_ORDER = ("ctrl", "alt", "shift", "super")
+
+# "again" only replays idempotent kinds, only briefly, only in the same
+# window class. Chords and launches are never repeated blindly.
+_REPEATABLE = frozenset({"scroll", "page", "zoom", "next_tab",
+                         "previous_tab"})
+AGAIN_TTL = 45.0
+_clock = time.monotonic
 
 
 @dataclass(frozen=True)
@@ -62,20 +87,28 @@ class Instant:
 
 
 _last: Instant | None = None
+_last_at = 0.0
+_last_class = ""
 _lock = threading.Lock()
 
 
-def remember(action: Instant | dict | None) -> None:
-    """Record the last instant action that actually ran, for "again"."""
-    global _last
+def remember(action: Instant | dict | None, focus_class=None) -> None:
+    """Record the last instant action that actually ran, for "again".
+    Only idempotent kinds are kept; the time and the focused window class
+    are stored so a stale or cross-window replay is refused."""
+    global _last, _last_at, _last_class
     if isinstance(action, dict):
         action = Instant(str(action.get("tool", "")),
                          str(action.get("arg", "")),
                          str(action.get("rule", "instant")),
                          bool(action.get("browser", False)))
+    ok = isinstance(action, Instant) and action.tool \
+        and action.rule in _REPEATABLE
+    cls = _focus_class(focus_class) if ok else ""
     with _lock:
-        _last = action if isinstance(action, Instant) and action.tool \
-            else None
+        _last = action if ok else None
+        _last_at = _clock() if ok else 0.0
+        _last_class = cls
 
 
 def last() -> Instant | None:
@@ -132,7 +165,7 @@ _PAGE = re.compile(r"^(?:page (up|down)|(?:go )?(page ?up|page ?down))$")
 _NEXT_TAB = re.compile(
     r"^(?:(?:go|switch|move) to )?(?:the )?next tab$|^tab right$")
 _PREV_TAB = re.compile(
-    r"^(?:(?:go|switch|move) to )?(?:the )?(?:previous|prev|last) tab$"
+    r"^(?:(?:go|switch|move) to )?(?:the )?(?:previous|prev) tab$"
     r"|^tab left$")
 _ZOOM = re.compile(r"^zoom (in|out)$")
 _BACK = re.compile(r"^(?:go )?back(?: a page)?$|^navigate back$")
@@ -150,8 +183,12 @@ _AGAIN = re.compile(
 def _chord(rest: str) -> str | None:
     """'control shift t' or 'ctrl + shift + t' -> 'ctrl+shift+t'; None
     when any token is not a known modifier or key."""
+    rest = re.sub(r"\bpage (up|down)\b", r"page\1", rest)
     toks = [t for t in rest.replace("+", " ").split()
-            if t not in ("plus", "and", "key", "button")]
+            if t not in ("and", "key", "button")]
+    # "plus" is a separator, except as the final key ("control plus")
+    toks = [t for i, t in enumerate(toks)
+            if t != "plus" or i == len(toks) - 1]
     if not toks or len(toks) > 4:
         return None
     *mods, key = toks
@@ -164,6 +201,7 @@ def _chord(rest: str) -> str | None:
     out = [_MODS[m] for m in mods]
     if len(set(out)) != len(out):
         return None
+    out.sort(key=_MOD_ORDER.index)
     return "+".join(out + [key])
 
 
@@ -191,18 +229,22 @@ def match(text: str, apps: dict | None = None, focus_class=None
     t = normalize(text)
     if not t:
         return None
-    a = _match(t, apps)
+    a = _match(t, apps, text)
     if a is None:
         return None
     if a.rule == "again":
-        prev = last()
-        if prev is None:
+        with _lock:
+            prev, at, cls = _last, _last_at, _last_class
+        if prev is None or _clock() - at > AGAIN_TTL:
+            return None
+        if not cls or _focus_class(focus_class) != cls:
             return None
         a = prev
     return a if _browser_ok(a, focus_class) else None
 
 
-def _match(t: str, apps: dict | None) -> Instant | None:
+def _match(t: str, apps: dict | None, orig: str = ""
+           ) -> Instant | None:
     if _AGAIN.match(t):
         return Instant("", "", "again")
     m = _SCROLL.match(t)
@@ -237,18 +279,37 @@ def _match(t: str, apps: dict | None) -> Instant | None:
     m = _PRESS.match(t)
     if m:
         chord = _chord(m.group(1))
-        return Instant("key", chord, "chord") if chord else None
+        if chord in _PRESS_ANY:
+            return Instant("key", chord, "chord")
+        if chord in _PRESS_BROWSER:
+            return Instant("key", chord, "chord", True)
+        return None
     m = _OPEN.match(t)
     if m:
-        return _open(m.group(1), apps)
+        return _open(m.group(1), apps, orig)
     return None
 
 
-def _open(target: str, apps: dict | None) -> Instant | None:
+def _is_url(target: str) -> bool:
+    m = _URL.match(target)
+    if not m:
+        return False
+    scheme, host = m.group(1), m.group(2)
+    tld = host.rsplit(".", 1)[-1]
+    if tld in _FILE_EXTS:
+        return False
+    return bool(scheme) or host.startswith("www.") or tld in _TLDS
+
+
+def _open(target: str, apps: dict | None, orig: str = ""
+          ) -> Instant | None:
     target = re.sub(r"^(?:the |my )", "", target.strip())
     target = re.sub(r" app$", "", target)
-    if _URL.match(target):
-        return Instant("launch", target, "open_url")
+    if _is_url(target):
+        # matching used the lower-cased text; the path keeps its case
+        hit = re.search(re.escape(target), orig, re.I)
+        return Instant("launch", hit.group(0) if hit else target,
+                       "open_url")
     if apps and target in {str(k).lower() for k in apps}:
         return Instant("launch", target, "open_app")
     return None
