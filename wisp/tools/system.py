@@ -1056,6 +1056,12 @@ return r
 """
 
 
+def cfg_snap(cfg: dict | None) -> bool:
+    """[pointer] snap (default on): move a pixel click to its element's
+    centre. Off turns the snap off, never the click contract."""
+    return bool(((cfg or {}).get("pointer") or {}).get("snap", True))
+
+
 def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
     """click/move shared core. Returns 'GUIDE(x,y) label' when the
     pointer is user-driven (mode=guide or no backend) — the act loop
@@ -1116,6 +1122,9 @@ def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
     target = _resolve_target(arg, cfg)
     if target is None:
         return f"FAIL (could not resolve coordinates or ground target {arg!r})"
+    if do_click and cfg_snap(cfg):
+        from .. import grounding as _g
+        target = _g.snap_target(target, cfg)
     x, y = target.x, target.y
     from .. import platform, points
     mons = points.monitors()
@@ -1153,7 +1162,11 @@ def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
                 and not _vp.is_isolated(cfg)
                 and not _gauntlet.is_gauntlet(cfg)):
             from .. import grounding
-            if grounding.target_at_point(x, y, cfg) is None \
+            # a snapped click is judged at the point the model chose: the
+            # snap moved it, but moving it is not evidence
+            sf = getattr(target, "snapped_from", None)
+            ex, ey = sf if isinstance(sf, tuple) else (x, y)
+            if grounding.target_at_point(ex, ey, cfg) is None \
                     and not grounding.pixel_grounded_ok(target, cfg):
                 return ("REFUSED (no element at model-chosen coordinates; "
                         "re-observe or name the target)")

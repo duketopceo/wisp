@@ -48,7 +48,8 @@ def mode_of(cfg: dict | None) -> str:
         else "autonomous"
 
 
-SENSITIVE_MUTATING = ("click", "type_text", "key", "fill")
+SENSITIVE_MUTATING = ("click", "type_text", "key", "fill", "press_el",
+                      "type_el", "focus_el")
 
 # Interactions that are always the user's to do, whatever the tier or
 # grant says (Clicky's confirmations table, the section Wisp lacked:
@@ -243,10 +244,10 @@ def floor(name: str, arg: str, ctx) -> str:
     dialog with no risky stem is exempt), an unnamed element in a risky
     dialog, or a risky grounding description each ask. It only ever adds
     an ask: callers raise the tier, never lower it."""
-    if ctx is None or name not in ("click", "fill"):
+    if ctx is None or name not in ("click", "fill", "press_el", "type_el"):
         return ""
     target = str(arg or "").strip()
-    if name == "fill":
+    if name in ("fill", "type_el"):
         target = target.split(None, 1)[0] if target else ""
     if _COORD.match(target):
         desc = str(ctx.get("target_desc") or "")
@@ -410,7 +411,8 @@ def preempted(name: str, arg: str, cfg: dict | None) -> str | None:
 
 
 # input tools a hard-stop "no" puts behind a card for the rest of the run
-LOCK_AFTER_HARD_NO = ("click", "fill", "type_text", "key")
+LOCK_AFTER_HARD_NO = ("click", "fill", "type_text", "key", "press_el",
+                      "type_el", "focus_el")
 
 
 def gate_ctx() -> dict:

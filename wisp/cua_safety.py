@@ -42,10 +42,11 @@ from . import delivery as _delivery
 
 # input tools this layer gates. move is gated (kill/deny/dry-run) but not
 # counted: it is idempotent and never changes state.
-POINTER = ("click", "move", "scroll")
-KEYBOARD = ("type_text", "key")
+POINTER = ("click", "move", "scroll", "press_el", "focus_el")
+KEYBOARD = ("type_text", "key", "type_el")
 GUARDED = POINTER + KEYBOARD
-COUNTED = ("click", "scroll", "type_text", "key")
+COUNTED = ("click", "scroll", "type_text", "key", "press_el", "type_el",
+           "focus_el")
 
 WINDOW_S = 60.0
 DEFAULT_MAX_PER_MIN = 30

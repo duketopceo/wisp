@@ -259,7 +259,12 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         try:
             from .. import elements, stage_capture
             seq = stage_capture.current_frame_seq()
-            return elements.read_table(seq).render(seq)
+            table = elements.read_table(seq)
+            # the table the model was shown backs #N actions and the
+            # name floor for this turn's commands
+            st["table"] = table
+            gate_ctx["element"] = table
+            return table.render(seq)
         except Exception:  # noqa: BLE001 - no tree, no table
             return ""
 
@@ -294,7 +299,11 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                         from ..tools.system import pointer_context
                         with pointer_context(target=tgt,
                                              user_request=user_request):
-                            return tools.run(name, tool_arg, cfg, harness)
+                            from .. import element_actions
+                            with element_actions.use_table(
+                                    st.get("table")):
+                                return tools.run(name, tool_arg, cfg,
+                                                 harness)
                     result = guard.run(name, tool_arg, _dispatch)
                     dispatched_at, mono = box.get("at"), box.get("mono")
                 act._aimed_done(state, name, tgt, result,

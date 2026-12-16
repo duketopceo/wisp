@@ -108,7 +108,9 @@ class Rig:
                 task, self.cfg, initial_image="aGk=",
                 _stream=self.stream, _frame=self.screen.frame,
                 _sleep=self.clock.sleep, _clock=self.clock.now,
-                _table=lambda: "")
+                _table=self.table_fn)
+
+    table_fn = staticmethod(lambda: "")
 
     def fed_back(self, i):
         """All text the model saw in stream call i."""
@@ -144,11 +146,45 @@ class Turns(unittest.TestCase):
         self.assertNotIn(me, rig.stream_threads)
 
     def test_a_verb_with_no_registered_tool_is_feedback_not_a_crash(self):
-        rig = Rig(self, ["press #3", 'done "gave up"'])
+        rig = Rig(self, ["double 10 20", 'done "gave up"'])
         r = rig.go()
         self.assertEqual(rig.calls, [])
-        self.assertIn("Rejected: press #3", rig.fed_back(1))
+        self.assertIn("double 10 20", rig.fed_back(1))
         self.assertTrue(r.startswith("ACTED"), r)
+
+    def test_element_press_sees_the_table_the_model_was_shown(self):
+        """U2+U4: #N actions and the name floor read the same table."""
+        from wisp import element_actions, elements
+
+        class Table:
+            def render(self, seq):
+                return '#3 button "Save" @10,10'
+        shown = Table()
+        seen = {}
+        rig = Rig(self, ["press #3", 'done "ok"'], react=True)
+        rig.table_fn = None
+        real = rig.run_tool
+
+        def run_tool(name, arg, cfg, harness=None):
+            if name == "press_el":
+                seen["table"] = element_actions.current_table()
+                seen["arg"] = arg
+            return real(name, arg, cfg, harness)
+        rig.run_tool = run_tool
+        gates = []
+        from wisp import act as _act
+        orig_gate = _act._gate
+
+        def gate(name, arg, cfg, confirm, **kw):
+            gates.append((name, (kw.get("ctx") or {}).get("element")))
+            return orig_gate(name, arg, cfg, confirm, **kw)
+        with mock.patch.object(elements, "read_table", return_value=shown), \
+                mock.patch.object(_act, "_gate",
+                                  side_effect=gate):
+            rig.go()
+        self.assertIs(seen.get("table"), shown)
+        self.assertEqual(seen.get("arg"), "3")
+        self.assertIn(("press_el", shown), gates)
 
     def test_rejected_line_costs_only_that_line(self):
         rig = Rig(self, ['bogus\nopen "x"\ndone "ok"'], react=True)
