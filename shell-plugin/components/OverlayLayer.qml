@@ -39,8 +39,9 @@ Item {
   // strokes drawn while listening, for the daemon (see ScribbleLayer)
   signal scribbled(var payload)
 
-  // a confirm card replaces the pill (it carries the question and the
-  // chips); on a v2 daemon the card is the stream's awaiting confirm
+  // a confirm card replaces the listening pill: a plain confirm shows as
+  // the ConfirmPill below, any other card (detail, "always", handoff,
+  // question) as the bubble card; on a v2 daemon the card is the stream's awaiting confirm
   // entry, normalized into service.confirm
   readonly property bool pillShown: service !== null && Companion.pillVisible(service.status) && service.confirm === null
   readonly property bool bubbleShown: service !== null && bubble.has && !bubbleDismissed

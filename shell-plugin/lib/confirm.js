@@ -5,7 +5,10 @@
 // `paused`, plus `remaining_s` (frozen while paused). The pill only draws
 // them, so a shell that stalls can never extend or shorten the deadline.
 // Only a plain "confirm" card gets the pill; a handoff or a question keeps
-// the bubble card without a countdown.
+// the bubble card without a countdown. So does a confirm the pill cannot
+// answer in full: one with a detail to read first (approving blind is no
+// approval) or an extra pick such as "always". Bubble.qml hides its own
+// card exactly when this says show, so the two never both appear.
 
 var TICK_MS = 250
 // the daemon caps the total hold; the pill says so while held
@@ -19,6 +22,8 @@ function view(card, nowMs, ui) {
   var none = { show: false, paused: false, remaining: 0, seconds: 0,
     elapsed: 0, name: "", prompt: "", word: "" }
   if (!card || card.kind !== "confirm") return none
+  if (String(card.detail || "") !== "") return none
+  if (card.middle && card.middle.length > 0) return none
   var total = num(card.timeoutS)
   var deadline = num(card.deadlineTs)
   if (total <= 0 || deadline <= 0) return none

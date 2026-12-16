@@ -7,6 +7,7 @@ reply with another id is ignored, and no reply inside `confirm_timeout`
 seconds resolves as deny. The timeout is daemon-side (the waiter's own
 deadline on an injectable clock); the shell adds no timer for it.
 """
+import os
 import pathlib
 import sys
 import tempfile
@@ -425,6 +426,67 @@ class TestCountdownPill(ConfirmBase):
         self.broker.offer(pick="no", prompt_id=pid)
         self.wait_done(th)
 
+    def test_published_timeout_is_the_effective_one_under_a_run_deadline(self):
+        # P3: park_prompt shortens the wait under the run's wall-clock
+        # bound; the pill's bar must start full against that, not drained
+        self.ask._run_deadline = time.monotonic() + 30
+        th = self.run_confirm()
+        c = self.st.snapshot()["confirm"]
+        self.assertLessEqual(c["timeout_s"], 30)
+        self.assertGreater(c["timeout_s"], 20)
+        self.assertEqual(c["timeout_s"], c["remaining_s"])
+        self.broker.offer(pick="no", prompt_id=self.broker.pending_id)
+        self.wait_done(th)
+
+    def test_published_timeout_is_unchanged_without_a_deadline(self):
+        th = self.run_confirm()
+        self.assertEqual(self.st.snapshot()["confirm"]["timeout_s"], 120)
+        self.broker.offer(pick="no", prompt_id=self.broker.pending_id)
+        self.wait_done(th)
+
+    def handler(self):
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader(
+            "wispd_confirm_test", str(ROOT / "wispd"))
+        spec = importlib.util.spec_from_loader("wispd_confirm_test", loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        ctl = {"stop": threading.Event(), "busy": threading.Event(),
+               "interrupt": threading.Event(),
+               "choice_event": threading.Event(), "choice_pick": "",
+               "broker": self.broker, "token": None, "rec": None,
+               "rec_lock": threading.Lock()}
+        return mod._handler(self.st, {}, ctl)
+
+    def test_confirm_pause_without_an_id_needs_a_pending_confirm(self):
+        me = {"pid": os.getpid(), "uid": os.getuid()}
+        handle = self.handler()
+        # nothing pending: refused, not a silent pause of nothing
+        r = handle({"cmd": "confirm_pause", "paused": True}, me)
+        self.assertEqual(r["error"], "bad_request")
+        # a pending non-confirm prompt (a question) is never paused blind
+        th = self.run_confirm()
+        pid = self.broker.pending_id
+        self.st.transition("awaiting_choice", confirm={
+            "prompt_id": pid, "prompt": "q", "timeout_s": 120,
+            "kind": "question", "deadline_ts": 1.0, "paused": False})
+        r = handle({"cmd": "confirm_pause", "paused": True}, me)
+        self.assertEqual(r["error"], "bad_request")
+        self.assertIsNone(self.broker.snapshot()["paused"] or None)
+        # a pending plain confirm may be held without the id (the CLI)
+        self.st.transition("awaiting_choice", confirm={
+            "prompt_id": pid, "prompt": "q", "timeout_s": 120,
+            "kind": "confirm", "deadline_ts": 1.0, "paused": False})
+        r = handle({"cmd": "confirm_pause", "paused": True}, me)
+        self.assertTrue(r["ok"], r)
+        # with the id it works as before
+        r = handle({"cmd": "confirm_pause", "paused": False,
+                    "prompt_id": pid}, me)
+        self.assertTrue(r["ok"], r)
+        self.broker.offer(pick="no", prompt_id=pid)
+        self.wait_done(th)
+
     def test_a_31s_pause_resolves_to_no(self):
         events, patcher = self.traced()
         with patcher:
@@ -568,6 +630,34 @@ class TestCountdownSurface(unittest.TestCase):
         js = self.read("shell-plugin/lib/state.js")
         for token in ("deadlineTs", "remainingS", "paused"):
             self.assertIn(token, js)
+
+    def test_bubble_hides_its_confirm_card_when_the_pill_shows(self):
+        # P1: one plain confirm must not draw both the pill and the card
+        bub = self.read("shell-plugin/components/Bubble.qml")
+        self.assertIn('import "../lib/confirm.js" as Confirm', bub)
+        self.assertRegex(bub, r"pilled:\s*Confirm\.view\(card,[^)]*\)[^\n]*\.show")
+        self.assertIn("cardBody: card !== null && !pilled", bub)
+        self.assertNotRegex(bub, r"visible: root\.card !== null\b")
+        self.assertIn("has: cardBody ||", bub)
+        # the pill leaves a card with a detail or an "always" pick to the
+        # bubble: it cannot show the one or answer the other
+        js = self.read("shell-plugin/lib/confirm.js")
+        self.assertIn("card.detail", js)
+        self.assertIn("card.middle", js)
+        ol = self.read("shell-plugin/components/OverlayLayer.qml")
+        self.assertNotIn("a confirm card replaces the pill (it carries", ol)
+
+    def test_confirm_hold_never_writes_last_action(self):
+        # P2: a stale_prompt or pause_exhausted reply to a hover hold must
+        # not surface in the Now tab or overwrite the real choice result
+        svc = self.read("shell-plugin/WispService.qml")
+        self.assertIn('verb !== "confirm_hold"', svc)
+        self.assertIn('verb === "confirm_hold"', svc)
+        i = svc.index("function finishAction")
+        block = svc[i:i + 900]
+        self.assertIn('actionVerb === "confirm_hold"', block)
+        self.assertLess(block.index("confirm_hold"),
+                        block.index("root.lastAction = {"))
 
 
 class TestCountdownCopy(unittest.TestCase):

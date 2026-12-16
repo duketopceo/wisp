@@ -12,6 +12,7 @@
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/cursor.js" as Cursor
+import "../lib/confirm.js" as Confirm
 
 Rectangle {
   id: root
@@ -31,7 +32,13 @@ Rectangle {
   readonly property bool failed: service.status === "error"
   readonly property var card: service.confirm
   readonly property bool question: card !== null && card.kind === "question"
-  readonly property bool has: card !== null || failed || service.answer !== "" || service.resultView.text !== ""
+  // a plain confirm with nothing to read first gets the countdown pill
+  // (OverlayLayer's ConfirmPill, same lib/confirm.js rule); the bubble
+  // keeps every card the pill does not cover: a detail to read, an
+  // "always" pick, a handoff or a question
+  readonly property bool pilled: Confirm.view(card, 0, function (k) { return k; }).show
+  readonly property bool cardBody: card !== null && !pilled
+  readonly property bool has: cardBody || (card === null && (failed || service.answer !== "" || service.resultView.text !== ""))
   readonly property bool attached: service.busy || service.status === "speaking"
 
   visible: has
@@ -51,7 +58,7 @@ Rectangle {
 
     Text {
       textFormat: Text.PlainText
-      visible: root.card !== null
+      visible: root.cardBody
       width: parent.width
       text: root.question ? root.service.ui("ui.now.asks") : root.service.ui("ui.confirm.title")
       color: root.tk.needsYou
@@ -61,7 +68,7 @@ Rectangle {
     }
     Text {
       textFormat: Text.PlainText
-      visible: root.card !== null
+      visible: root.cardBody
       width: parent.width
       text: root.card ? root.card.prompt : ""
       wrapMode: Text.Wrap
@@ -75,7 +82,7 @@ Rectangle {
       textFormat: Text.PlainText
       // the thing being approved (e.g. the dictation about to send) —
       // approving blind is no approval; daemon caps detail at 4k
-      visible: root.card !== null && root.card.detail !== ""
+      visible: root.cardBody && root.card.detail !== ""
       width: parent.width
       text: root.card ? root.card.detail : ""
       wrapMode: Text.Wrap
@@ -86,7 +93,7 @@ Rectangle {
       font.pixelSize: M.fontSize("caption", root.ts)
     }
     Row {
-      visible: root.card !== null && !root.question
+      visible: root.cardBody && !root.question
       spacing: M.scale.space.sm
       Chip {
         objectName: "allow"
@@ -118,7 +125,7 @@ Rectangle {
     }
     // a question's picks answer it verbatim — no allow/deny wording
     Flow {
-      visible: root.question && root.card.options.length > 0
+      visible: root.cardBody && root.question && root.card.options.length > 0
       width: parent.width
       spacing: M.scale.space.sm
       Repeater {
@@ -133,7 +140,7 @@ Rectangle {
     }
     Text {
       textFormat: Text.PlainText
-      visible: root.card !== null && (!root.question || root.card.options.length === 0)
+      visible: root.cardBody && (!root.question || root.card.options.length === 0)
       width: parent.width
       text: root.question ? root.service.ui("ui.question.hint") : root.service.ui("ui.confirm.hint")
       color: root.tk.inkMuted

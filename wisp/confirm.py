@@ -88,6 +88,9 @@ def park_prompt(state, wait_for_choice, token, kind: str, label: str,
     fields = {"choices": list(opts or []), "prompt_id": pid}
     if confirm_blob is not None:
         confirm_blob["prompt_id"] = pid
+        # the run deadline may have shortened the wait: the pill's bar
+        # starts full against the time it really has
+        confirm_blob["timeout_s"] = secs
         # U9: the daemon owns the clock; the pill only draws these
         confirm_blob["deadline_ts"] = time.time() + secs
         confirm_blob["paused"] = False
