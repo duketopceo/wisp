@@ -54,6 +54,9 @@ SAFETY_CONFIG_KEYS = frozenset({
     # which act loop runs (v2 or v3): a marked peer must not pick the
     # engine whose gates a run goes through
     "act.engine",
+    # the decider's model, timeout and on/off switch feed the risk ask
+    # (wisp.decide); a marked peer must not pick or disable them
+    "decider.model", "decider.timeout_s", "decider.enabled",
     # gauntlet-run internals (wisp.gauntlet): the sandbox-typing grant
     # and the spend cap; set only on a run's own config copy
     "dev.gauntlet", "dev.sandbox_windows", "dev.spend_file",

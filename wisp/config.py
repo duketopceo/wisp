@@ -303,6 +303,13 @@ first_token_s = "8"         # v3: seconds to the model's first token
 max_tokens = "400"          # v3: most tokens in one reply
 settle_s = "1.5"            # v3: wait this long for a changed screen
 
+[decider]
+# typed decider (step_done, needs_replan, risk): one small JSON request
+# per question; a late or invalid answer takes the safe default
+enabled = "true"
+model = "google/gemini-2.5-flash-lite"
+timeout_s = "2.5"
+
 [agents]
 # coding-agent runtime overrides (the router key lives in [brain])
 act_max_steps = 12
@@ -679,6 +686,8 @@ def _default_cfg_dict() -> dict:
                    "region_px": "96", "frame_wait_s": "0.5"},
         "act": {"engine": "v2", "first_token_s": "8", "max_tokens": "400",
                 "settle_s": "1.5"},
+        "decider": {"enabled": "true", "model": "google/gemini-2.5-flash-lite",
+                    "timeout_s": "2.5"},
         "agents": {"act_max_steps": "12", "act_max_errors": "2",
                    "act_max_parse_misses": "1", "act_max_seconds": "600",
                    "act_max_usd": "0", "routine_wait_s": "120",

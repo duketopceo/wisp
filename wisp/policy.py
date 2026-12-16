@@ -483,6 +483,24 @@ LOCK_AFTER_HARD_NO = ("click", "fill", "type_text", "key", "press_el",
                       "type_el", "focus_el")
 
 
+RISK_ASK_P = 0.6   # decider risk at or above this turns a run into an ask
+
+
+def risk_asks(risk_fn, name: str, arg: str) -> bool:
+    """U5 risk hook: True when the decider's `risk` for this call is at or
+    above RISK_ASK_P. A failure, an odd value or an exception also says
+    True (fail closed). Callers use it only to ADD an ask: it is read
+    after the name floor and never turns an ask, a hard stop or a floor
+    result into a run."""
+    try:
+        p = risk_fn(name, arg)
+        if isinstance(p, bool) or not isinstance(p, (int, float)):
+            return True
+        return not p < RISK_ASK_P   # NaN asks too
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def gate_ctx() -> dict:
     """Per-run gate memory: (tool, app) keys the user declined on a
     single-step card, (tool, arg) keys declined on a plan card, and
@@ -537,6 +555,15 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
     if tier == "T1" and locked:
         tier = "T2"
     decision = _decision(tier, cfg)
+    # U5 risk hook, after the floor: a high (or failed) decider risk turns
+    # a plain run of a T1 step into an ask no grant covers. It runs only
+    # when the gate would have run the call, so it cannot lift anything.
+    risked = False
+    if decision == "run" and tier == "T1" and ctx is not None \
+            and ctx.get("risk_fn") \
+            and risk_asks(ctx["risk_fn"], name, arg):
+        tier, risked = "T2", True
+        decision = _decision(tier, cfg)
     if decision == "run":
         return None
     app = _focus_app(state)
@@ -549,7 +576,7 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
     # A sensitive (or unidentified) surface, a hard stop, or an input step
     # locked by a hard-stop "no" needs consent for THIS action, not a
     # turn-start app grant, wildcard, plan preview or batched tail.
-    if surface or hard or locked or floored:
+    if surface or hard or locked or floored or risked:
         grants = frozenset()
         batch = ()
     if decision == "handoff":
@@ -582,7 +609,8 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
     ok, last = ask(confirm, checkpoint_prompt(items))
     if ok:
         # a yes to a hard stop or a locked step is for this call only
-        if isinstance(confirmed, set) and not (surface or hard or locked or floored):
+        if isinstance(confirmed, set) and not (
+                surface or hard or locked or floored or risked):
             if last == _confirm.ALWAYS:
                 confirmed.add(ALWAYS_GRANT)
             else:

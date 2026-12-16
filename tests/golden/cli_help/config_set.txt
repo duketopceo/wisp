@@ -122,6 +122,12 @@ advanced:
                                default 400; 50 to 4000
   act.settle_s                 Seconds the v3 act loop waits for the screen to change after a click, element press, Enter or open
                                default 1.5; seconds such as 1.5
+  decider.enabled              Ask a cheap model whether a step is done, whether to replan and whether an action is risky. Off uses the offline rules, which ask whenever they are unsure
+                               default true; true or false
+  decider.model                OpenRouter model the decider asks (used only when the answer model is on OpenRouter)
+                               default google/gemini-2.5-flash-lite; a model id such as vendor/model
+  decider.timeout_s            Seconds the decider waits for an answer before it uses its safe default (not done, stop, ask)
+                               default 2.5; seconds such as 2.5
   agents.writer_queue_max      Trajectory and recall writes held in memory before the oldest is dropped
                                default 256; 1 to 100000
   packs.keep                   Newest capture packs retained under packs/ (0 disables the count bound)

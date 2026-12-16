@@ -87,6 +87,8 @@ _CATEGORY = {
     "agents.writer_queue_max": "advanced",
     "act.engine": "advanced", "act.first_token_s": "advanced",
     "act.max_tokens": "advanced", "act.settle_s": "advanced",
+    "decider.model": "advanced", "decider.timeout_s": "advanced",
+    "decider.enabled": "advanced",
     "packs.keep": "advanced", "packs.keep_days": "advanced",
     "packs.shots_keep": "advanced", "packs.shots_keep_days": "advanced",
     "dev.panel": "advanced", "dev.judge_cap_usd": "advanced",
@@ -107,6 +109,7 @@ _UNIT = {
     "agents.writer_queue_max": "writes", "browser.port": "port",
     "brain.first_token_s": "seconds", "act.first_token_s": "seconds",
     "act.max_tokens": "tokens", "act.settle_s": "seconds",
+    "decider.timeout_s": "seconds",
     "packs.keep": "packs",
     "packs.keep_days": "days", "packs.shots_keep": "screenshots",
     "packs.shots_keep_days": "days", "verify.judge_timeout_s": "seconds",
@@ -334,6 +337,18 @@ FIELDS = (
        "Seconds the v3 act loop waits for the screen to change after a "
        "click, element press, Enter or open",
        pattern=r"\d{1,2}(\.\d{1,2})?", hint="seconds such as 1.5"),
+    _f("decider.enabled", "bool", "true",
+       "Ask a cheap model whether a step is done, whether to replan and "
+       "whether an action is risky. Off uses the offline rules, which "
+       "ask whenever they are unsure"),
+    _f("decider.model", "text", "google/gemini-2.5-flash-lite",
+       "OpenRouter model the decider asks (used only when the answer "
+       "model is on OpenRouter)",
+       pattern=r"[A-Za-z0-9_.:/-]+", hint="a model id such as vendor/model"),
+    _f("decider.timeout_s", "text", "2.5",
+       "Seconds the decider waits for an answer before it uses its safe "
+       "default (not done, stop, ask)",
+       pattern=r"\d{1,2}(\.\d{1,2})?", hint="seconds such as 2.5"),
     _f("agents.writer_queue_max", "int", "256",
        "Trajectory and recall writes held in memory before the oldest "
        "is dropped",

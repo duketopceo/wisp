@@ -290,6 +290,28 @@ and `wispd models` show current health.
 
 v3 also stops after 6 model turns per task, on top of the `[agents]` bounds.
 
+## [decider] - typed decider (U5)
+
+Three questions, each one small structured-JSON request through the normal
+brain chain (so the budget caps and the spend ledger apply): `step_done`,
+`needs_replan` and `risk`. The reply must be exactly `{"p": <0 to 1>}`; any
+other shape counts as a failure. The input is the screen after it settled
+plus the element table, fenced as untrusted data.
+
+| Key | Meaning |
+|---|---|
+| `enabled` | `true` (default). `false`, or no key, uses the offline rules, which answer "ask" for anything they cannot classify |
+| `model` | OpenRouter model id (default `google/gemini-2.5-flash-lite`). Used only when the answer model is on OpenRouter |
+| `timeout_s` | seconds to wait for an answer (default 2.5) |
+
+Failures are fail-closed: `step_done` fails to not done, `needs_replan` fails
+to stop the queued lines, `risk` fails to ask. A `risk` of 0.6 or more turns a
+run into an ask, after the name floor. It never turns an ask, a hard stop or
+a floor result into a run. A marked agent peer cannot set any `decider.` key.
+`scripts/decider_probe.py` (owner-run, never in CI) reports p50, p95 and the
+valid-JSON rate; `--dry-run` uses a fake model. Target: p50 at or below
+800 ms and at least 95% valid JSON.
+
 ## [agents]
 
 | key | meaning |
