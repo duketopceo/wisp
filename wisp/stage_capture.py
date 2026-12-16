@@ -464,6 +464,23 @@ def _transcribe_openai(wav: pathlib.Path, stt: dict,
                             "" if pinned else got.get("language", ""))
 
 
+# Frame counter (U1): bumped once per captured frame so an element table can
+# be tied to the frame it was read with and refused for a newer one.
+_FRAME_SEQ = 0
+_FRAME_LOCK = threading.Lock()
+
+
+def next_frame_seq() -> int:
+    global _FRAME_SEQ
+    with _FRAME_LOCK:
+        _FRAME_SEQ += 1
+        return _FRAME_SEQ
+
+
+def current_frame_seq() -> int:
+    return _FRAME_SEQ
+
+
 def active_window() -> dict:
     from . import platform
     return platform.active_window()
@@ -526,6 +543,7 @@ def capture_screen_meta(window: bool = False, output: str | None = None
             if redact.apply(out, config.load_config()):
                 out.unlink(missing_ok=True)   # a hidden window rides along
                 return None, None
+            next_frame_seq()
             return out, origin
         return None, None
     except Exception:
