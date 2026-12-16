@@ -364,7 +364,8 @@ def _relax(r, timeout) -> None:
 
 
 def _stream_one(p: dict, messages: list, on_delta, timeout,
-                first_token_s: float, web=None) -> dict:
+                first_token_s: float, web=None,
+                max_tokens: int = 600) -> dict:
     if p["kind"] == "cli" or p["name"] == "trial":
         # one reply, no token stream: a CLI answers whole and the trial
         # proxy does not stream
@@ -380,7 +381,7 @@ def _stream_one(p: dict, messages: list, on_delta, timeout,
         url, headers = f"{base}/api/chat", {}
     else:
         body = {"model": p["model"], "messages": messages,
-                "max_tokens": 600, "stream": True,
+                "max_tokens": max_tokens, "stream": True,
                 "stream_options": {"include_usage": True},
                 "usage": {"include": True}}
         prefs = _provider_prefs(p)
@@ -609,13 +610,19 @@ def chat(messages: list, cfg: dict, tools: list | None = None,
 
 
 def chat_stream(messages: list, cfg: dict, on_delta=None,
-                timeout: float = 60, web: bool | dict = False) -> dict:
+                timeout: float = 60, web: bool | dict = False,
+                first_token_s: float | None = None,
+                max_tokens: int | None = None) -> dict:
     """Streaming chat through the fallback chain. `on_delta(accumulated
     _text)` fires per chunk. OpenAI-compatible providers stream SSE;
     ollama streams NDJSON from /api/chat. The first token must arrive
     within `[brain] first_token_s` (default 3) or the next entry is
-    tried. `web` as in `chat`."""
-    ft = min(_first_token_s(cfg), timeout)
+    tried. `web` as in `chat`. `first_token_s` and `max_tokens` let a
+    caller (the act loop) override the speech defaults (3 s, 600)."""
+    ft = min(_first_token_s(cfg) if first_token_s is None
+             else float(first_token_s), timeout)
     kw = {"web": web} if web else {}
+    if max_tokens is not None:
+        kw["max_tokens"] = int(max_tokens)
     return _run_chain(
         cfg, lambda p: _stream_one(p, messages, on_delta, timeout, ft, **kw))
