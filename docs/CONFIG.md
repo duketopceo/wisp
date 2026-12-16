@@ -287,6 +287,9 @@ and `wispd models` show current health.
 | `first_token_s` | v3: seconds to the model's first token (1 to 60, default 8) |
 | `max_tokens` | v3: most tokens in one reply (50 to 4000, default 400) |
 | `settle_s` | v3: seconds to wait for a changed screen after a click, element press, Enter or `open` (default 1.5). A screen that cannot be read counts as unknown, never as unchanged |
+| `early_done` | v3: `"false"` (default) or `"true"`. After a turn whose screen changed, the decider's `step_done` runs beside the next model call. At 0.8 or more, that turn's unrun commands are dropped and the usual verify-before-done runs on a fresh frame; the task ends only if it passes (otherwise the loop continues and early-done stays off for the run). Costs one model call per such turn. Keep it off until the decider probe gate passes |
+
+While one reply's commands run, v3 also watches the screen (no setting). A change that is not small, more than 1 s after the last action went out, asks the decider's `needs_replan`; at 0.6 or more, or when the decider fails or times out, the rest of that reply is dropped and the model is told why. Changes inside the action's own settle window never count.
 
 v3 also stops after 6 model turns per task, on top of the `[agents]` bounds.
 
@@ -303,6 +306,7 @@ plus the element table, fenced as untrusted data.
 | `enabled` | `true` (default). `false`, or no key, uses the offline rules, which answer "ask" for anything they cannot classify |
 | `model` | OpenRouter model id (default `google/gemini-2.5-flash-lite`). Used only when the answer model is on OpenRouter |
 | `timeout_s` | seconds to wait for an answer (default 2.5) |
+| `risk_check` | `"false"` (default). `"true"` makes the v3 act loop ask `risk` before each action it would otherwise run, with the element table shown to the model and the current frame. At 0.6 or more, or on any failure, the action asks first. Adds one model call per such action. A marked agent peer cannot set it |
 
 Failures are fail-closed: `step_done` fails to not done, `needs_replan` fails
 to stop the queued lines, `risk` fails to ask. A `risk` of 0.6 or more turns a

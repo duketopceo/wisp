@@ -58,6 +58,8 @@ SAFETY_CONFIG_KEYS = frozenset({
     # the decider's model, timeout and on/off switch feed the risk ask
     # (wisp.decide); a marked peer must not pick or disable them
     "decider.model", "decider.timeout_s", "decider.enabled",
+    # the per-action risk check is the model leg of the risk ask
+    "decider.risk_check",
     # gauntlet-run internals (wisp.gauntlet): the sandbox-typing grant
     # and the spend cap; set only on a run's own config copy
     "dev.gauntlet", "dev.sandbox_windows", "dev.spend_file",

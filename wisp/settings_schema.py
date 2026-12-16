@@ -88,7 +88,8 @@ _CATEGORY = {
     "act.engine": "advanced", "act.first_token_s": "advanced",
     "act.max_tokens": "advanced", "act.settle_s": "advanced",
     "decider.model": "advanced", "decider.timeout_s": "advanced",
-    "decider.enabled": "advanced",
+    "decider.enabled": "advanced", "decider.risk_check": "advanced",
+    "act.early_done": "advanced",
     "packs.keep": "advanced", "packs.keep_days": "advanced",
     "packs.shots_keep": "advanced", "packs.shots_keep_days": "advanced",
     "dev.panel": "advanced", "dev.judge_cap_usd": "advanced",
@@ -327,6 +328,9 @@ FIELDS = (
        "Which act loop runs desktop tasks: v2 (tool calls) or v3 (one "
        "command per line, waits for the screen to change)",
        choices=("v2", "v3")),
+    _f("act.early_done", "bool", "false",
+       "Let the decider end a v3 act task early when it is confident the "
+       "screen shows the task done. The usual done checks still run first"),
     _f("act.first_token_s", "int", "8",
        "Seconds the v3 act loop waits for the model's first token",
        min=1, max=60),
@@ -341,6 +345,10 @@ FIELDS = (
        "Ask a cheap model whether a step is done, whether to replan and "
        "whether an action is risky. Off uses the offline rules, which "
        "ask whenever they are unsure"),
+    _f("decider.risk_check", "bool", "false",
+       "Ask the decider whether each action is risky before the act loop "
+       "runs it (v3). Adds one model call per low-risk action. A risky or "
+       "failed answer asks you first"),
     _f("decider.model", "text", "google/gemini-2.5-flash-lite",
        "OpenRouter model the decider asks (used only when the answer "
        "model is on OpenRouter)",
