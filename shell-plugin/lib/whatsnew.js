@@ -31,5 +31,5 @@ function seenCommand(wispd) { return [wispd, "whatsnew", "--seen", "--json"] }
 
 
 function linkCommand(url) {
-  return /^https:\/\/github\.com\
+  return /^https:\/\/github\.com\//.test(url || "") ? ["xdg-open", url] : []
 }
