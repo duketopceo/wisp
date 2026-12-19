@@ -2,19 +2,34 @@ version: 2
 updates:
   - package-ecosystem: pip
     directory: /
-    schedule: {interval: weekly}
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
   - package-ecosystem: npm
     directory: /
-    schedule: {interval: weekly}
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
   - package-ecosystem: npm
     directory: /browser-extension
-    schedule: {interval: weekly}
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
   - package-ecosystem: npm
     directory: /tests/browser
-    schedule: {interval: weekly}
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
   - package-ecosystem: cargo
     directory: /rs/wispd
-    schedule: {interval: weekly}
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     directory: /
-    schedule: {interval: weekly}
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      github-actions:
+        patterns: ["*"]
