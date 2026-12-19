@@ -168,7 +168,7 @@ def _call(messages: list, cfg: dict, limit: float):
     def run():
         try:
             box["res"] = brain.chat(messages, cfg, timeout=limit, **kw)
-        except BaseException as e:  # noqa: BLE001
+        except Exception as e:
             box["err"] = e
 
     t = threading.Thread(target=run, daemon=True, name="decider")

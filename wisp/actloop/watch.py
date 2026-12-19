@@ -115,7 +115,7 @@ class EarlyDone:
     def _run(self, ask):
         try:
             self._box["v"] = ask()
-        except BaseException:  # noqa: BLE001 - a failure is "not done"
+        except Exception:
             self._box["v"] = None
 
     def hit(self) -> bool:
@@ -175,7 +175,7 @@ class ReplanWatch:
         def run():
             try:
                 box["v"] = self.ask(cur)
-            except BaseException as e:  # noqa: BLE001
+            except Exception as e:
                 box["e"] = e
 
         t = threading.Thread(target=run, daemon=True, name="replan-ask")

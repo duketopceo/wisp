@@ -71,6 +71,11 @@ function finiteNum(x) {
   return isFinite(n) && n > 0 ? n : 0
 }
 
+function finiteTs(x) {
+  var n = Number(x)
+  return isFinite(n) ? n : 0
+}
+
 function normalizeConfirm(c, choices) {
   if (!isObj(c) || !str(c.prompt_id)) return null
   var t = Number(c.timeout_s)
@@ -81,7 +86,7 @@ function normalizeConfirm(c, choices) {
     kind: str(c.kind) || "confirm",
     // countdown (U9): the daemon's clock. deadlineTs is epoch seconds,
     // remainingS is the held time left while paused
-    deadlineTs: finiteNum(c.deadline_ts),
+    deadlineTs: finiteTs(c.deadline_ts),
     paused: c.paused === true,
     remainingS: finiteNum(c.remaining_s),
     options: opts,

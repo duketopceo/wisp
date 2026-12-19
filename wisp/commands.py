@@ -77,8 +77,8 @@ class _Bad(Exception):
 
 def _tokens(line: str) -> list:
     """[(is_quoted, text)]; double quotes with \\n \\t \\r \\" \\\\ escapes."""
-    out, i, n = [], 0, len(line)
-    while i < n:
+    out, i, end = [], 0, len(line)
+    while i < end:
         ch = line[i]
         if ch.isspace():
             i += 1
@@ -86,10 +86,10 @@ def _tokens(line: str) -> list:
             i += 1
             buf = []
             while True:
-                if i >= n:
+                if i >= end:
                     raise _Bad("unterminated quote")
                 c = line[i]
-                if c == "\\" and i + 1 < n:
+                if c == "\\" and i + 1 < end:
                     nxt = line[i + 1]
                     buf.append(_ESCAPES.get(nxt, "\\" + nxt))
                     i += 2
@@ -102,7 +102,7 @@ def _tokens(line: str) -> list:
             out.append((True, "".join(buf)))
         else:
             j = i
-            while j < n and not line[j].isspace():
+            while j < end and not line[j].isspace():
                 j += 1
             out.append((False, line[i:j]))
             i = j

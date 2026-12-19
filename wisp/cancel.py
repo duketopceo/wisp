@@ -435,6 +435,8 @@ def _open_pooled(tok, req, scheme, make):
     headers = {n.title(): v for n, v in headers.items()}
     timeout = _timeout_of(req)
     for attempt in (0, 1):
+        if tok is not None and tok.cancelled:
+            raise Cancelled()
         conn = _pool_take(key) if attempt == 0 else None
         reused = conn is not None
         if conn is None:
@@ -563,7 +565,11 @@ def preconnect(base_url: str, timeout: float = 5.0):
     if u.scheme not in ("http", "https") or not u.netloc or not POOLING \
             or _proxied(u.scheme, u.netloc):
         return None
-    key = (u.scheme, u.netloc.rpartition("@")[2])
+    hostport = u.netloc.rpartition("@")[2]
+    host = u.hostname or hostport.split(":")[0]
+    port = u.port
+    key = (u.scheme,
+           f"{host}:{port}" if port is not None else host)
     if u.scheme == "https":
         conn = _KeepAliveS(key[1], timeout=timeout,
                            context=ssl.create_default_context())

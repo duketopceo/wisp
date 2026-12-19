@@ -38,6 +38,7 @@ import urllib.error
 from urllib.parse import urlparse
 
 from . import cancel, config, errors_codes, ledger, openrouter_sdk
+from .openrouter_sdk import Unavailable
 from . import region as _region
 
 # set by the daemon: a health.HealthRegistry; entries it knows are down
@@ -328,7 +329,7 @@ def _chat_one(p: dict, messages: list, tools, timeout, web=None,
             return openrouter_sdk.chat(
                 p, key, messages, tools if _tools_ok(p) else None, timeout,
                 prefs=_provider_prefs(p), response_format=response_format)
-        except openrouter_sdk.Unavailable:
+        except Unavailable:
             pass                       # urllib below, for one release
     base = p["base_url"].rstrip("/")
     if p["kind"] == "ollama":
@@ -410,7 +411,7 @@ def _stream_one(p: dict, messages: list, on_delta, timeout,
                 p, key, messages, on_delta, timeout, first_token_s,
                 max_tokens, prefs=_provider_prefs(p),
                 response_format=response_format)
-        except openrouter_sdk.Unavailable:
+        except Unavailable:
             pass                       # urllib below, for one release
     base = p["base_url"].rstrip("/")
     ollama = p["kind"] == "ollama"

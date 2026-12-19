@@ -228,9 +228,9 @@ def release_one(hold_id: str) -> bool:
             _write([e for e in entries if e.get("id") != hold_id])
     if t:
         t.cancel()
-    for e in mine:
-        _RUNNER(e.get("release") or [])
-    return bool(mine)
+    if not mine:
+        return False
+    return all(_RUNNER(e.get("release") or []) is not False for e in mine)
 
 
 def release_all() -> int:
@@ -241,16 +241,14 @@ def release_all() -> int:
         entries = _read()
     for t in timers:
         t.cancel()
-    failed = [e for e in entries
-              if _RUNNER(e.get("release") or []) is False]
+    failed, ok = [], []
+    for e in entries:
+        (failed if _RUNNER(e.get("release") or []) is False else ok).append(e)
     if entries:
-        # a release that failed stays recorded for the next release-all
-        # (daemon start, ExecStopPost) instead of being forgotten
         with _LOCK:
-            done = {id(e) for e in entries} - {id(e) for e in failed}
-            ids = {e.get("id") for e in entries if id(e) in done}
+            ids = {e.get("id") for e in ok}
             _write([e for e in _read() if e.get("id") not in ids])
-    return len(entries) - len(failed)
+    return len(ok)
 
 
 def expire(now: float | None = None) -> int:
@@ -278,7 +276,7 @@ def _install_handlers() -> None:
 
         def _term(signum, frame):
             release_all()
-            if callable(prev):
+            if prev not in (signal.SIG_DFL, signal.SIG_IGN) and callable(prev):
                 prev(signum, frame)
             else:
                 signal.signal(signal.SIGTERM, signal.SIG_DFL)

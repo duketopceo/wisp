@@ -155,6 +155,8 @@ def _fold(text: str) -> str:
 
 
 def _stem_hit(words: str, stems) -> bool:
+    if not words or not words.strip():
+        return False
     toks = words.split()
     return any(t.startswith(s) for t in toks for s in stems if " " not in s) \
         or any(f" {s} " in words for s in stems if " " in s)
@@ -202,8 +204,8 @@ def floor_risky(text: str) -> bool:
     f = _fold(text)
     if not f or f.strip() in BACK_OUT:
         return False
-    return bool(_word_hit(f) or _stem_hit(f, _STEMS_ML + _STEMS_EN
-                                          + _STEMS_CRED))
+    return bool(_word_hit(text) or _stem_hit(f, _STEMS_ML + _STEMS_EN
+                                              + _STEMS_CRED))
 
 
 def resolve_element(ref, source) -> dict | None:

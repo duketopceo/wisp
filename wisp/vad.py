@@ -164,7 +164,8 @@ class EnergyVAD:
         frame = max(2, int(rate * FRAME_S) * 2)
         events = []
         for at in range(0, len(pcm) - frame + 1, frame):
-            ev = self.feed(rms_dbfs(pcm[at:at + frame]), frame / 2.0 / rate)
+            ev = self.feed(rms_dbfs(pcm[at:at + frame]),
+                           (frame // 2) / rate)
             if ev:
                 events.append(ev)
         return events

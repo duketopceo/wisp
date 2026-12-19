@@ -40,7 +40,6 @@ TestCase {
     compare(v.name, "Confirm: send it?, 45 seconds, paused")
   }
   function test_one_second_and_past_deadline() {
-    // ceil(remaining): half a second left reads as "1 second", not two.
     compare(C.view(card({}), (2000 - 0.5) * 1000, ui).name,
              "Confirm: send it?, 1 second")
     var v = C.view(card({}), 3000 * 1000, ui)

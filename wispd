@@ -412,12 +412,12 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             broker = ctl.get("broker")
             if broker is None:
                 return {"ok": False, "error": "stale_prompt"}
-            pid = cmd.get("prompt_id") or None
+            raw_pid = cmd.get("prompt_id")
+            pid = raw_pid if raw_pid not in (None, "") else None
+            view = st.snapshot()
             if pid is None:
-                # a hold must name the prompt it holds; only a pending
-                # confirm may be held without an id (the CLI case)
                 pend = broker.snapshot()
-                cur = st.snapshot().get("confirm")
+                cur = view.get("confirm")
                 if pend is None or not isinstance(cur, dict) \
                         or cur.get("kind") != "confirm" \
                         or cur.get("prompt_id") != broker.pending_id:

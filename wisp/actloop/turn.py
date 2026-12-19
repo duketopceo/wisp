@@ -65,7 +65,7 @@ def _sig_tool(cmd):
     fn = table.get(v)
     got = fn() if fn else None
     if got is None or got[1] is None or got[0] not in tools.REGISTRY:
-        return "", prompt.NO_TOOL.format(verb=v)
+        return None
     return got
 
 
@@ -302,9 +302,9 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         """Execute one tool command. Returns (result, changed|None)."""
         gen = send.generation()      # a stop/real input after this wins
         mapped = _sig_tool(cmd)
+        if mapped is None:
+            return None, prompt.NO_TOOL.format(verb=cmd.verb), None
         name, arg = mapped
-        if not name:
-            return None, arg, None
         base = frame() if _needs_settle(cmd) else None
         aid = _state.action_add(state, "tool", name, target=arg,
                                 undo_ref=policy.undo_ref(name, arg, cfg))
@@ -453,17 +453,17 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                         "screenshot", "", cfg, harness)) if vision else None
                     return dec.task_done(tbl, cfg, frame=url, goal=task)
                 ed = watch.EarlyDone(_ask_done, frame()).start()
-            rw = watch.ReplanWatch(frame, lambda cur: dec.needs_replan(
+            lines, ran, rejected = [], 0, 0
+            rw = watch.ReplanWatch(frame, lambda cur, lb=lines: dec.needs_replan(
                 fresh_table(), cfg, frame=watch.shot_url(lambda: tools.run(
                     "screenshot", "", cfg, harness)) if vision else None,
-                goal=task, step=(lines[-1] if lines else "")), clock,
+                goal=task, step=(lb[-1] if lb else "")), clock,
                 stopped=stopped, drops=replan_drops, armed=replan_armed)
 
             parser = commands.LineParser()
             worker = _Stream(stream, messages, cfg, parser,
                              _trace.current(), stream_kw)
             worker.start()
-            lines, ran, rejected = [], 0, 0
             changed_any = None      # True / False / None (unknown)
             nochange = []           # raw lines whose action changed nothing
             blocked = skipping = stale = finished = False

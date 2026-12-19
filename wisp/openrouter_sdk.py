@@ -54,6 +54,14 @@ class Unavailable(Exception):
     """The SDK cannot be imported. Raised before any request is made."""
 
 
+def _register_close(tok, fn):
+    if tok is None:
+        return
+    reg = getattr(tok, "register_close", None)
+    if callable(reg):
+        reg(fn)
+
+
 # -- the SDK import and the one client ------------------------------------
 
 def _import_sdk() -> _Sdk:
@@ -276,8 +284,7 @@ def _open(client, kw: dict, tok, deadline_s: float):
         wake.set()
 
     threading.Thread(target=work, daemon=True, name="or-sdk-open").start()
-    if tok is not None:
-        tok.register_close(wake.set)
+    _register_close(tok, wake.set)
     end = time.monotonic() + deadline_s
     while True:
         wake.wait(max(0.0, end - time.monotonic()))
@@ -361,11 +368,8 @@ def stream(p: dict, key: str, messages: list, on_delta, timeout: float,
     try:
         s = _open(client, kw, tok, first_token_s)
         headers_ms = round((time.perf_counter() - pc0) * 1000)
-        if tok is not None:
-            # a stale token must not shut down a socket this stream has
-            # already handed back to the pool
-            tok.register_close(
-                lambda: None if state["finished"] else _abort(s))
+        _register_close(
+            tok, lambda: None if state["finished"] else _abort(s))
 
         def expire():
             state["expired"] = True

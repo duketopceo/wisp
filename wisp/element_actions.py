@@ -122,13 +122,13 @@ def verify(row, fresh) -> str:
             or row.start_time is None:
         return _refuse("off_target_element",
                        f"#{row.n} belongs to another process now")
-    if not row.enabled:
-        return _refuse("element_disabled", f"#{row.n} is "
-                       "disabled")
     if fresh.role != row.role or fresh.name != row.name \
             or fresh.enabled != row.enabled:
         return _refuse("stale_target",
                        f"#{row.n} changed since it was read; re-observe")
+    if not fresh.enabled:
+        return _refuse("element_disabled", f"#{row.n} is "
+                       "disabled")
     if any(abs(a - b) > MOVE_TOL for a, b in zip(fresh.rect, row.rect)):
         return _refuse("stale_target",
                        f"#{row.n} moved since it was read; re-observe")

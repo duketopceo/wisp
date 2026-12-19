@@ -520,6 +520,10 @@ Item {
 
   function runAction(cmd, verb, meta, stdin) {
     if (actionProc.running) {
+      if (verb === "confirm_hold") {
+        actionQueue = actionQueue.filter(function (e) {
+          return e.verb !== "confirm_hold"; });
+      }
       if (actionQueue.length >= 8) {
         if (verb === "confirm_hold") return false;
         root.lastAction = { verb: verb || "", pending: false, ok: false,

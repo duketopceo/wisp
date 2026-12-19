@@ -39,6 +39,7 @@ import urllib.request
 from typing import Tuple
 
 from . import config
+from . import elementtree as _et
 
 try:
     from PIL import Image
@@ -1130,7 +1131,6 @@ def snap_target(target: "Target", cfg: dict | None = None, tree=None):
             or target.source in ("control", "a11y"):
         return target
     try:
-        from . import elementtree as _et
         tree = tree if tree is not None else _et.default_tree()
         el = tree.at_point(target.x, target.y)
         if el is None or str(getattr(el, "role", "") or "") \
