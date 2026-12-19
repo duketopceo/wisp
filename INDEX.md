@@ -1,111 +1,81 @@
-# wisp — Repo Index
+# Wisp — repository index
 
-**What:** Hey Clicky-style desktop AI companion. Hold push-to-talk → local
-STT → fast paths and the act loop → guarded actions. Python reference daemon
-(`wispd` script + `wisp/`) and Rust parity core (`rs/wispd/`, frozen). Pluggable
-`[brain.*]` providers (hosted OpenRouter by default; local Ollama/LM Studio/MLX
-are opt-in, off unless `[local] enabled`).
+**Wisp** is a resident voice companion for **Linux (Omarchy/Hyprland)**: push-to-talk → speech → routing → answer, teach, dictate, or guarded computer use, with one shared state bus for every surface.
+
+**Docs:** start at [`docs/README.md`](docs/README.md) · **Direction:** [`ROADMAP.md`](ROADMAP.md)
 
 ## Entry points
 
-| Path | What |
+| Path | Role |
 |---|---|
-| `wispd` | Python CLI + daemon installer/IPC host; commands live in `wisp/cli/` |
-| `rs/wispd/` | Rust parity core (`wispd` binary) — same socket + state contract |
-| `shell-plugin/` | Omarchy quickshell plugin: `BarWidget.qml` (mark + live pill), `Panel.qml`, `Companion.qml` overlay |
-| `shells/settings/` | Settings window (`wispd settings`, the launcher entry "Wisp"): pages Home, Activity, Memory, Tasks, Health, Spend, Audit, Binds and the settings pages |
+| `wispd` | Python CLI + daemon (`wisp/cli/` registry) |
+| `wisp/` | Pipeline, tools, brain, policy, voice, learn |
+| `rs/wispd/` | Rust parity core (frozen contract; same socket + state) |
+| `shell-plugin/` | Omarchy Quickshell plugin (bar, overlay, Panel) |
+| `shells/settings/` | Settings window (`wispd settings`) |
 
-Common CLI groups (full tree: `wispd --help`): `daemon`, `status`, `stop`,
-`interrupt`, `trigger`, `watch`, `choice`, `doctor`, `health`, `latency`,
-`spend`, `binds`, `onboard`, `cua`, `task`, `memory`, `suggest`, `label`,
-`context`, `train`, `review`, `learn`, `skills`, `recipes`, `trace`,
-`eval`, `config`, `theme`, `batch`, `connect`, `sync`, `inventory`, `tui`,
-`completion`.
+Top-level CLI groups (full tree: `wispd --help`): `daemon`, `status`, `stop`, `interrupt`, `trigger`, `watch`, `choice`, `doctor`, `health`, `latency`, `spend`, `binds`, `onboard`, `cua`, `task`, `memory`, `suggest`, `label`, `context`, `train`, `review`, `learn`, `skills`, `recipes`, `trace`, `eval`, `config`, `theme`, `batch`, `connect`, `sync`, `inventory`, `tui`, `completion`.
 
-## Core modules (`wisp/`)
+## Pipeline modules (`wisp/`)
 
-| File | Role |
+| Module | Role |
 |---|---|
-| `pipeline.py` | Orchestrator: `run_listen`, cancel/error paths; re-exports stage APIs |
-| `stage_capture.py` | Mic, transcribe, screenshot/window context |
-| `stage_route.py` | Jev / heuristic router, rescues, clarify prompts |
+| `pipeline.py` | Orchestrator: `run_listen`, cancel/error paths |
+| `stage_capture.py` | Mic, STT, screenshot/window context |
+| `stage_route.py` | Fast path + `router=act` (no decision-model hop) |
 | `stage_execute.py` | Tools, act loop, agents, dictation |
 | `stage_speak.py` | Stream + speak answers, close turn |
-| `stage_ctx.py` | Per-turn context bag passed between stages |
-| `act.py` | Bounded tool-call loop (defaults: ≤8 steps via `[agents] act_max_steps`, ≤2 consecutive errors) |
-| `dictate.py` | LLM-aware dictation (U6) — raw/cleanup/compose modes, `[dictation.profiles.*]` per-app style, terminal newline guard, `dictation.json` corrections, wordink→type→paste insert |
-| `voicepick.py` | Map spoken utterances to pending choice/confirm options or stop words |
-| `config.py` | config.toml flat parser/writer, paths, API key, harness load |
-| `ipc.py` | unix-socket server + client (newline-delimited JSON) |
-| `state.py` | atomic `state.json` writer / StateBus |
-| `session.py` | `session.jsonl` append + tail for follow-up context |
-| `memory.py` | `MEMORY.md`/`USER.md` curated memory — `memory` tool; frozen snapshot injection |
-| `recall.py` | `recall.db` — sqlite FTS5 (+ optional sqlite-vec embeddings) for `recall` tool |
-| `skills.py` | `skills/*/SKILL.md` — `skill_manage`/`skill_view`, `skill_<name>` toolbelt |
-| `speech.py` | TTS with barge-in — kills on new `listen` / `stop` |
-| `trace.py` | dev trace — `trace.jsonl`; `wispd trace show|digest` |
-| `learn.py` | label store, correction and retry context, fails report |
-| `brain.py` | pluggable answer providers — `[brain] default = "name:model"` tables |
-| `agents.py` | background task registry; `[brain] agent_runtime` |
-| `goals.py` | cross-utterance goal continuity — `goal_ttl_s` |
-| `trajectories.py` | episodic act memory — `similar()`, `context_for()` |
-| `context.py` | prompt context — app, windows, inventory, act context modes |
-| `inventory.py` | local-terrain scanner → `inventory.json` |
-| `mcpauth.py` | OAuth via BrowserOS Strata — `wispd connect` |
-| `telemetry.py` | decision telemetry + trace digest helpers |
-| `action_stats.py` | per-app tool outcome stats for act prompting |
-| `points.py` | `[POINT:x,y:label]` → ghost-cursor points |
-| `sense.py` | opt-in activity collector → `activity.jsonl` |
-| `suggest.py` | Jev-gated suggestion miner → approval cards |
-| `theme.py` | GUI theme/table helpers |
-| `tui.py` | `wispd tui` terminal surface |
-| `vocab.py` | Whisper prompt vocab from MEMORY + inventory |
-| `platform.py` | OS/desktop adapter seam |
-| `cua.py`, `cua_safety.py`, `grounding.py`, `pointer.py` | computer-use stack |
-| `cancel.py` | turn cancel + `PromptBroker` for choices |
-| `health.py`, `ledger.py`, `hypr.py`, `onboard.py`, … | ops, spend, binds, setup |
-| `tools/` | toolbelt registry + `desktop.py`/`system.py`/`social.py`/… |
-| `cli/` | argparse registry (`registry.py`) and command modules |
+| `stage_ctx.py` | Per-turn context between stages |
+| `act.py` | Bounded tool loop (`[agents] act_max_steps`, error caps) |
+| `dictate.py` | Screen-aware dictation profiles |
+| `config.py` | `config.toml` parser, paths, defaults |
+| `ipc.py` | Unix-socket NDJSON server/client |
+| `state.py` | `state.json` atomic writer / StateBus |
+| `framing.py` | Outside-text fences for model prompts |
+| `brain.py` | `[brain.*]` provider chain |
+| `agents.py` | Background tasks + ACP runtime |
+| `grounding.py` | Click target chain (`[ground] providers`) |
+| `cua.py` / `cua_safety.py` | Computer-use driver + policy |
+| `learn.py` / `trace.py` | Labels, eval, `trace.jsonl` |
+| `tools/` | Desktop, system, social, MCP toolbelt |
+| `cli/` | Command implementations |
 
-## Rust modules (`rs/wispd/src/`)
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/PIPELINE_STAGES.md`](docs/PIPELINE_STAGES.md).
 
-Mirror of `wisp/`: `main.rs` (IPC dispatch), `ipc.rs`, `state.rs`,
-`config.rs`, `brain.rs`, `pipeline.rs`, `tools.rs`, `agents.rs`,
-`session.rs`, `learn.rs`, `harness.rs`, `memory.rs`, `recall.rs`,
-`skills.rs`, `util.rs`. `tests/parity.rs` replays
-`tests/fixtures/ipc_commands.jsonl` against a live spawned daemon.
+## Contracts
 
-## Contracts & docs
-
-| Path | What |
+| Doc | Topic |
 |---|---|
-| `docs/IPC_CONTRACT.md` | Socket + `state.json` + data-file contract v1 — both cores implement it; additive fields allowed |
-| `docs/INSTALL.md` | install guide: release bundles, `wispd install`, secrets, per-OS notes |
-| `docs/CONFIG.md` | config.toml reference + CLI surface |
-| `docs/CUA.md` | computer-use safety, grounding, troubleshooting |
-| `docs/HANDOFF.md` | current verification checklist + open residuals |
-| `docs/archive/` | historical notes (e.g. Sep 2025 machine migration) |
-| `docs/plans/` | implementation plans; `docs/plans/units/` per-unit plans |
-| `tests/` | `python -m unittest discover -s tests`; `cargo test` in `rs/wispd` |
+| [`docs/IPC_CONTRACT.md`](docs/IPC_CONTRACT.md) | Socket + `state.json` v1 |
+| [`docs/CONFIG.md`](docs/CONFIG.md) | Every config key (test-enforced) |
+| [`docs/CUA.md`](docs/CUA.md) | Pointer backends, safety, grounding |
+| [`docs/TRUST.md`](docs/TRUST.md) | Outside hosts and keys (generated) |
+| [`docs/INSTALL.md`](docs/INSTALL.md) | Install, update, agent runbook |
 
-## Runtime layout (not in repo)
+## Plans & history
 
-`~/.config/wisp/` config.toml + .env + harness.json ·
-`~/.local/share/wisp/` session/decisions/corrections/tasks.jsonl,
-recall.db, MEMORY.md, USER.md, skills/ ·
-`$XDG_RUNTIME_DIR/wisp/` state.json + wispd.sock ·
-daemon: `systemctl --user wispd` (runs `~/.local/opt/wisp/wispd`);
-`~/.local/bin/wispd` symlinks there.
-
-## Platform adapters
-
-| Path | What |
+| Location | Contents |
 |---|---|
-| `wisp/platform.py` | Linux platform shim — runtime dirs, command tables |
-| `rs/wispd/src/platform.rs` | Rust mirror |
-| `docs/LINUX.md` | Generic Linux desktop matrix |
+| [`docs/plans/`](docs/plans/) | CE plans (`ce-unified-plan/v1`) |
+| [`docs/research/`](docs/research/README.md) | Spikes and measurements (historical) |
+| [`docs/solutions/`](docs/solutions/) | Postmortems |
+| [`docs/archive/`](docs/archive/) | Retired notes |
 
-## Plans
+Plan crosswalk: [`ROADMAP.md`](ROADMAP.md). Unified backlog plan: `docs/plans/2026-10-04-0100-feat-wisp-unified-plan.md`.
 
-Plan of record: `docs/plans/2026-10-04-0100-feat-wisp-unified-plan.md`
-(W1–W34; crosswalk in `ROADMAP.md`).
+## Runtime layout (on disk, not in git)
+
+`~/.config/wisp/` · `config.toml`, `.env`, `mcp.json`  
+`~/.local/share/wisp/` · session, labels, tasks, memory, skills  
+`$XDG_RUNTIME_DIR/wisp/` · `state.json`, `wispd.sock`  
+Daemon unit: `systemctl --user wispd` → `~/.local/opt/wisp/wispd`
+
+## Platform
+
+| OS | Doc | Stance |
+|---|---|---|
+| Linux / Hyprland | [`docs/LINUX.md`](docs/LINUX.md) | Full app |
+| macOS arm64 | [`docs/MACOS.md`](docs/MACOS.md) | Experimental + `.dmg` job |
+| Windows | [`docs/WINDOWS.md`](docs/WINDOWS.md) | Experimental probes only |
+
+Design spec: [`DESIGN-v2.md`](DESIGN-v2.md).

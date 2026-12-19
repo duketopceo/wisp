@@ -15,9 +15,6 @@ from wisp.cli import registry
 
 DOC_FILES = [ROOT / "README.md", ROOT / "ROADMAP.md"] + sorted(
     (ROOT / "docs").glob("*.md"))
-                        
-SKIP_DOCS = {"HANDOFF.md"}
-
 GLOBAL_FLAGS = {"--json", "--quiet", "-q", "--no-color", "-h", "--help"}
                                                         
 SCRIPT_WORDS = {"wispd"}
@@ -27,7 +24,7 @@ SPAN = re.compile(r"`([^`\n]+)`")
 
 
 def doc_files():
-    return [p for p in DOC_FILES if p.name not in SKIP_DOCS]
+    return list(DOC_FILES)
 
 
 def code_chunks(path):
