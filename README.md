@@ -26,6 +26,30 @@ macOS; Windows probe seams only).
 **Documentation map:** [`docs/README.md`](docs/README.md) · **Trust & hosts:**
 [`docs/TRUST.md`](docs/TRUST.md)
 
+## Why Wisp (Dec 2026 landscape)
+
+[OpenAI Skydive](https://openai.com/index/meet-skydive/) (ChatGPT desktop, Dec 2026)
+brings live desktop video and streaming voice to a closed, **Pro-only** assistant on
+**macOS and Windows — not Linux**. The open-source wave that followed includes
+[OpenSky](https://github.com/saadkamal/opensky), which documents an
+[**Omarchy/Hyprland** setup](https://github.com/saadkamal/opensky/blob/main/docs/linux.md)
+using the same `grim` / `wtype` / `wlrctl` tooling class as Wisp.
+
+**Wisp is different by design:**
+
+| | Skydive / typical OSS entrant | Wisp |
+|---|---|---|
+| License | Closed or permissive MIT/Apache app | **AGPL-3.0** — fork and self-host the full stack |
+| Linux / Omarchy | Skydive: none; OpenSky: Electron + setup doc | **First-class** Hyprland companion (bar, overlay, Panel) |
+| Models | ChatGPT / single vendor | **Your** OpenRouter key or **local** models (`[local] enabled`) |
+| Teaching | Video + annotations | **Hands-on** walkthroughs, **ink**, cursor buddy, `[POINT]` beacons |
+| Trust | Vendor privacy policy | [`docs/TRUST.md`](docs/TRUST.md) generated from code + [`docs/PRIVACY.md`](docs/PRIVACY.md) |
+
+Research note with sources and borrow-light takeaways:
+[`docs/research/2026-12-18-skydive-and-opensky.md`](docs/research/2026-12-18-skydive-and-opensky.md).
+Roadmap units for mid-action steering, change-triggered capture, and double-Esc stop:
+[`ROADMAP.md`](ROADMAP.md).
+
 <!-- hero:start -->
 <picture>
   <source srcset="assets/readme/hero-dmg.svg#gh-dark-mode-only">

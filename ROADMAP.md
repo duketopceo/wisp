@@ -174,6 +174,56 @@ Execute in area order (table above). Each phase links a CE plan; units inside th
 
 ---
 
+## Phase 1b — Skydive-class interaction parity (post-v1)
+
+**Research:** [`docs/research/2026-12-18-skydive-and-opensky.md`](docs/research/2026-12-18-skydive-and-opensky.md) (OpenAI Skydive Dec 2026; OSS wave including OpenSky on Omarchy). **Borrow interaction ideas only** — no third-party prompt text; AGPL-3.0 stack stays independent of MIT/Apache competitors.
+
+**Goal:** Match perceived responsiveness and control of closed assistants while keeping Wisp's per-turn capture, policy tiers, and Linux-first surfaces.
+
+### Unit 1b.1 — Mid-action steering and takeover pause
+
+| | |
+|---|---|
+| **Goal** | User can steer an in-flight act turn with short voice/text without starting over; injection pauses immediately on mouse/keyboard takeover |
+| **Approach** | Extend interrupt/barge-in + `realinput` watch: queued steering utterances, act-loop replan boundary, fail-closed when hard-stop tools are in flight |
+| **Depends on** | Phase 0 gate; existing `wispd interrupt`, voice pick, `speech` barge-in |
+| **Acceptance** | Replay fixtures for steer + resume; takeover aborts pointer delivery within one watch tick |
+| **Verification** | `tests/test_realinput.py`, act replay fixtures; owner clip on isolated session |
+
+### Unit 1b.2 — Change-triggered screen capture
+
+| | |
+|---|---|
+| **Goal** | Fewer redundant full screenshots when the desktop has not meaningfully changed |
+| **Approach** | Hash or region diff on focus/title/DOM signal before act-step `grim`; keep press-time capture for answers; document trade-offs vs grounding accuracy |
+| **Depends on** | U2 screenshot work (`docs/research/2026-11-29-screenshot-time.md`) |
+| **Acceptance** | Trace shows skipped captures on no-op steps; no regression on gauntlet cases that need fresh pixels |
+| **Verification** | Trace span tests + gauntlet subset on isolated session |
+
+### Unit 1b.3 — Double-Esc stop, pointer speed, custom instructions
+
+| | |
+|---|---|
+| **Goal** | Skydive-familiar **double-Esc** global stop; user-tunable pointer motion speed; persistent custom instructions block in config/memory surfaced in doctor |
+| **Approach** | Hyprland bind + daemon handler (arm CUA kill + interrupt act); `[pointer]` speed key; `[agent]` or memory file for instruction preamble |
+| **Depends on** | Submap/binds docs; no conflict with existing `Esc` choice submap |
+| **Acceptance** | Double-Esc documented in README; speed changes visible in guide/drive; instructions appear in `wispd context` |
+| **Verification** | Bind tests + config lint; manual bind receipt |
+
+### Unit 1b.4 — Safety and privacy docs (assistant-class)
+
+| | |
+|---|---|
+| **Goal** | One obvious path for reviewers: what is sent, when, and how to stop |
+| **Approach** | Expand `docs/PRIVACY.md` + README trust links; optional “Skydive comparison” table; keep `docs/TRUST.md` generated |
+| **Depends on** | `scripts/gen_trust.py` |
+| **Acceptance** | `tests/test_trust.py` green; research note linked from `docs/README.md` |
+| **Verification** | `python3 scripts/gen_trust.py --check`; docs lint |
+
+**Follow-up:** Detailed Freefall UI/voice notes from branch `feat/freefall-uplift` feed 1b.1–1b.3; track [OpenSky linux.md](https://github.com/saadkamal/opensky/blob/main/docs/linux.md) for Hyprland competitor drift only.
+
+---
+
 ## Phase 2 — Cross-platform artifacts
 
 ### Unit 2.1 — macOS arm64 DMG (release artifact)

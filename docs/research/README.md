@@ -6,10 +6,11 @@ For current direction, read [`ROADMAP.md`](../../ROADMAP.md).
 
 ## Index
 
-### State & competitors (2026-10)
+### Competitors & landscape (2026-10 – 2026-12)
 
 | File | Topic |
 |---|---|
+| [`2026-12-18-skydive-and-opensky.md`](2026-12-18-skydive-and-opensky.md) | OpenAI Skydive (Dec 2026), OSS wave (Freefall, OpenSky, DeskDive, …), Wisp takeaways |
 | [`2026-10-25-wisp-state.md`](2026-10-25-wisp-state.md) | Repo state snapshot |
 | [`2026-10-25-clacky-teardown.md`](2026-10-25-clacky-teardown.md) | Clacky cursor buddy reference |
 | [`2026-10-25-clicky-verify.md`](2026-10-25-clicky-verify.md) | HeyClicky behaviour verification |
@@ -55,4 +56,7 @@ For current direction, read [`ROADMAP.md`](../../ROADMAP.md).
 |---|---|
 | [`2026-10-16-rea-evidence-and-reconstruction-gate.md`](2026-10-16-rea-evidence-and-reconstruction-gate.md) | Evidence/reconstruction gate |
 
-**Note:** [`heyclicky-features.md`](heyclicky-features.md) describes a third-party product for parity analysis only; Wisp does not copy third-party prompt text into the repo.
+**Notes:**
+
+- [`heyclicky-features.md`](heyclicky-features.md) describes a third-party product for parity analysis only; Wisp does not copy third-party prompt text into the repo.
+- A deeper **Freefall** study is in progress on branch `feat/freefall-uplift`; see [`2026-12-18-skydive-and-opensky.md`](2026-12-18-skydive-and-opensky.md).
