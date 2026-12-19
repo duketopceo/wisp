@@ -26,15 +26,32 @@ def _contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
+def _css_block(css, selector):
+    start = css.index(selector)
+    open_brace = css.index("{", start)
+    depth = 0
+    for i in range(open_brace, len(css)):
+        if css[i] == "{":
+            depth += 1
+        elif css[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return css[open_brace + 1:i]
+    raise ValueError(selector)
+
+
+def _css_vars(block):
+    return dict(re.findall(r"--([\w-]+):\s*([^;]+);", block))
+
+
 def _theme_tokens(css, theme_selector):
-    palette = dict(re.findall(r"--([\w-]+):\s*([^;]+);", css[:css.index("/* Light")]))
-    light = css[css.index("/* Light"):css.index("/* Dark")]
-    raw = {**palette, **dict(re.findall(r"--([\w-]+):\s*([^;]+);", light))}
-    if theme_selector in ("dark", "dark-media"):
-        start = (':root[data-theme="dark"]' if theme_selector == "dark"
-                 else '  :root:not([data-theme="light"]) {')
-        block = css[css.index(start):]
-        raw.update(dict(re.findall(r"--([\w-]+):\s*([^;]+);", block[:block.index("}")])))
+    palette = _css_vars(_css_block(css, ":root {\n  --ink:"))
+    light = _css_vars(_css_block(css, ":root {\n  --background: var(--paper)"))
+    raw = {**palette, **light}
+    if theme_selector == "dark":
+        raw.update(_css_vars(_css_block(css, ':root[data-theme="dark"]')))
+    elif theme_selector == "dark-media":
+        raw.update(_css_vars(_css_block(css, ':root:not([data-theme="light"]) {')))
 
     def resolve(name):
         value = raw[name].strip()
