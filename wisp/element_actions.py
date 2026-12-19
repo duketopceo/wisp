@@ -122,8 +122,7 @@ def verify(row, fresh) -> str:
             or row.start_time is None:
         return _refuse("off_target_element",
                        f"#{row.n} belongs to another process now")
-    if fresh.role != row.role or fresh.name != row.name \
-            or fresh.enabled != row.enabled:
+    if fresh.role != row.role or fresh.name != row.name:
         return _refuse("stale_target",
                        f"#{row.n} changed since it was read; re-observe")
     if not fresh.enabled:

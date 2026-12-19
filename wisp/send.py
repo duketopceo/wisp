@@ -230,7 +230,11 @@ def release_one(hold_id: str) -> bool:
         t.cancel()
     if not mine:
         return False
-    return all(_RUNNER(e.get("release") or []) is not False for e in mine)
+    ok = True
+    for e in mine:
+        if _RUNNER(e.get("release") or []) is False:
+            ok = False
+    return ok
 
 
 def release_all() -> int:
@@ -276,7 +280,10 @@ def _install_handlers() -> None:
 
         def _term(signum, frame):
             release_all()
-            if prev not in (signal.SIG_DFL, signal.SIG_IGN) and callable(prev):
+            if isinstance(prev, int):
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                os.kill(os.getpid(), signal.SIGTERM)
+            elif callable(prev):
                 prev(signum, frame)
             else:
                 signal.signal(signal.SIGTERM, signal.SIG_DFL)

@@ -325,15 +325,15 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     recorder.ensure()
                     box = {}
 
-                    def _dispatch():
+                    def _dispatch(_name=name, _arg=tool_arg, _tgt=tgt, _gen=gen):
                         box["at"], box["mono"] = time.time(), time.monotonic()
                         from ..tools.system import pointer_context
-                        with pointer_context(target=tgt,
+                        with pointer_context(target=_tgt,
                                              user_request=user_request):
                             from .. import element_actions
                             with element_actions.use_table(
-                                    st.get("table")), send.pinned(gen):
-                                return tools.run(name, tool_arg, cfg,
+                                    st.get("table")), send.pinned(_gen):
+                                return tools.run(_name, _arg, cfg,
                                                  harness)
                     result = guard.run(name, tool_arg, _dispatch)
                     dispatched_at, mono = box.get("at"), box.get("mono")
