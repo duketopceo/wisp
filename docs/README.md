@@ -61,7 +61,8 @@ Canonical navigation for the public repo. Product direction lives in
 | [`solutions/`](solutions/) | Postmortems: logic errors, test failures, UI bugs |
 | [`design/`](design/) | Design research corpus (references for `DESIGN-v2.md`) |
 | [`qa/`](qa/) | Shipping checklists |
-| [`archive/`](archive/) | Retired handoffs and migration notes |
+| [`archive/`](archive/) | Retired handoffs, brainstorms, and migration notes |
+| [`outreach/`](outreach/omarchy.md) | Sourced marketplace drafts (linted by `tests/test_outreach_docs.py`) |
 
 ## Design
 
