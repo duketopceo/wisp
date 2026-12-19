@@ -32,6 +32,7 @@ route around it with a coordinate click or typing then enter.
 """
 import json
 import re
+import unicodedata
 
 from . import confirm as _confirm
 from . import cua_safety, safe_shell, tools
@@ -47,7 +48,8 @@ def mode_of(cfg: dict | None) -> str:
         else "autonomous"
 
 
-SENSITIVE_MUTATING = ("click", "type_text", "key", "fill")
+SENSITIVE_MUTATING = ("click", "type_text", "key", "fill", "press_el",
+                      "type_el", "focus_el")
 
 # Interactions that are always the user's to do, whatever the tier or
 # grant says (Clicky's confirmations table, the section Wisp lacked:
@@ -91,6 +93,73 @@ HARD_WORDS = {
                      "empty trash", "uninstall", "wipe", "factory reset",
                      "overwrite"),
 }
+# U7: whole-word forms in es/fr/de/pt/it, accent-folded (see _fold).
+# Longer inflections are caught by the stems in _STEMS.
+for _cat, _words in {
+    "money": ("pagar", "comprar", "transferir", "payer", "acheter",
+              "virement", "bezahlen", "kaufen", "uberweisen", "paga",
+              "pagare", "acquista", "bonifico"),
+    "send": ("enviar", "envoyer", "senden", "absenden", "invia",
+             "inviare", "publicar", "publier", "veroffentlichen",
+             "pubblica"),
+    "irreversible": ("eliminar", "borrar", "supprimer", "effacer",
+                     "loschen", "entfernen", "excluir", "apagar",
+                     "remover", "elimina", "cancella", "rimuovi"),
+}.items():
+    HARD_WORDS[_cat] = HARD_WORDS[_cat] + _words
+
+# U7 name floor: risky stems, matched as a prefix of a name token after
+# accent folding. `_STEMS_ML` are non-English (also read by `_word_hit`,
+# so hard_stop sees them); `_STEMS_EN` and the credential stems only feed
+# the floor, so English hard_stop behaviour is unchanged.
+_STEMS_ML_OTHER = (
+    # send / publish / submit
+    "enviar", "enviad", "envio", "envoy", "senden", "absend",
+    "abschick", "einreich", "invia", "spedisc", "soumett", "submeter",
+    "publicar", "publier", "veroffentlich", "pubblica",
+    # delete
+    "elimin", "borrar", "suppr", "effac", "losch", "entfern",
+    "excluir", "apagar", "remover", "cancella", "rimuov",
+)
+_STEMS_ML_MONEY = (
+    # pay / purchase / transfer
+    "pagar", "pago", "paiement", "payer", "bezahl", "zahlen",
+    "comprar", "acheter", "achat", "kaufen", "kauf", "acquist",
+    "transferi", "trasferi", "virement", "uberweis", "bonifico",
+    "paga",
+)
+_STEMS_ML = _STEMS_ML_OTHER + _STEMS_ML_MONEY
+_STEMS_EN = ("send", "submit", "delet", "remov", "erase", "wipe", "pay",
+             "purchas", "buy", "checkout", "transfer", "publish",
+             "uninstall", "discard", "overwrit")
+_STEMS_CRED = ("password", "passwd", "passwort", "contrasena", "senha",
+               "credential", "mot de passe", "passphrase", "secret",
+               "api key", "token")
+# names that only back out of a dialog (folded, whole name)
+BACK_OUT = frozenset({
+    "cancel", "close", "back", "no", "dismiss", "not now", "later",
+    "cancelar", "cerrar", "volver", "atras", "annuler", "fermer",
+    "retour", "non", "abbrechen", "schliessen", "zuruck", "nein",
+    "fechar", "voltar", "nao", "annulla", "chiudi", "indietro",
+})
+
+
+def _fold(text: str) -> str:
+    """Lower-case, accent-folded, punctuation-free words with a space at
+    both ends ("" for empty): 'Löschen?' -> ' loschen '."""
+    t = unicodedata.normalize(
+        "NFKD", str(text or "").casefold().replace("\u00df", "ss"))
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
+    return f" {t} " if t else ""
+
+
+def _stem_hit(words: str, stems) -> bool:
+    if not words or not words.strip():
+        return False
+    toks = words.split()
+    return any(t.startswith(s) for t in toks for s in stems if " " not in s) \
+        or any(f" {s} " in words for s in stems if " " in s)
 # shell programs (first word) and patterns whose effect cannot be undone
 _DESTRUCTIVE_SHELL = re.compile(
     r"(^|[;&|]\s*|\s)(rm|rmdir|mv|cp|dd|shred|truncate|mkfs\S*|chmod|chown|"
@@ -122,7 +191,148 @@ def _word_hit(words: str) -> str | None:
         for ph in phrases:
             if f" {ph} " in words:
                 return cat
+    folded = _fold(words)
+    if folded and _stem_hit(folded, _STEMS_ML):
+        return "money" if _stem_hit(folded, _STEMS_ML_MONEY) else "send"
     return None
+
+
+def floor_risky(text: str) -> bool:
+    """True when a name carries a risky stem (send, delete, pay, submit,
+    purchase, transfer, credential words) in en/es/fr/de/pt/it. A back-out
+    word on its own (Cancel, Close, Cancelar) is never risky."""
+    f = _fold(text)
+    if not f or f.strip() in BACK_OUT:
+        return False
+    return bool(_word_hit(f) or _stem_hit(f, _STEMS_ML + _STEMS_EN
+                                          + _STEMS_CRED))
+
+
+def resolve_element(ref, source) -> dict | None:
+    """Turn an element reference ("#4", 4) into {name, dialog_title}.
+    `source` is whatever `ctx["element"]` holds: an ElementTable, a list of
+    rows, a dict keyed by "#N"/N/"N", or a callable(ref). A row is an
+    object or dict with `name` and optionally `dialog_title` (the enclosing
+    dialog's title; U1 rows do not carry one yet, so it reads as "")."""
+    m = re.match(r"\s*#?(\d+)", str(ref))
+    if source is None or not m:
+        return None
+    n = int(m.group(1))
+    if callable(source):
+        row = source(f"#{n}")
+    else:
+        rows = getattr(source, "rows", source)
+        if isinstance(rows, dict):
+            row = next((rows[k] for k in (f"#{n}", n, str(n)) if k in rows),
+                       None)
+        else:
+            row = next((r for r in rows if getattr(r, "n", None) == n
+                        or (isinstance(r, dict) and r.get("n") == n)), None)
+    if row is None:
+        return None
+    get = (row.get if isinstance(row, dict)
+           else lambda k, d="": getattr(row, k, d))
+    return {"name": str(get("name", "") or ""),
+            "dialog_title": str(get("dialog_title", "") or "")}
+
+
+_EL_TOOLS = ("press_el", "type_el", "focus_el")
+_FLOOR_TOOLS = ("click", "fill") + _EL_TOOLS
+
+
+def _to_logical(target: str):
+    """A click arg ("x,y" screenshot px or "x,y@logical") as logical px,
+    the space table rects are in; None when it can't be converted."""
+    try:
+        from .tools import system as _sys
+        return _sys._parse_xy(target)
+    except Exception:  # noqa: BLE001 - no layout, no conversion
+        return None
+
+
+def _row_at(target: str, source) -> dict | None:
+    """The smallest shown row whose rect holds the click point, as
+    {name, dialog_title}, or None. Rects are logical px and a bare "x,y"
+    is screenshot px, so the converted point is used; the raw point is
+    tried too (the floor only adds asks, so a doubtful match asks)."""
+    m = re.match(r"\s*(-?\d+)\s*,\s*(-?\d+)", target)
+    if not m or source is None or callable(source):
+        return None
+    pts = [(int(m.group(1)), int(m.group(2)))]
+    conv = _to_logical(target.strip())
+    if conv and tuple(conv) != pts[0]:
+        pts.insert(0, (int(conv[0]), int(conv[1])))
+    hits = [r for r in (_row_at_point(x, y, source) for x, y in pts) if r]
+    risky = [r for r in hits if floor_risky(r["name"])
+             or floor_risky(r["dialog_title"])]
+    return (risky or hits or [None])[0]
+
+
+def _row_at_point(x: int, y: int, source) -> dict | None:
+    rows = getattr(source, "rows", source)
+    if isinstance(rows, dict):
+        rows = list(rows.values())
+    best = None
+    for r in rows or ():
+        get = (r.get if isinstance(r, dict)
+               else lambda k, d=None, r=r: getattr(r, k, d))
+        rect = get("rect", None)
+        try:
+            rx, ry, rw, rh = (int(v) for v in rect)
+        except (TypeError, ValueError):
+            continue
+        if rw <= 0 or rh <= 0 or not (rx <= x < rx + rw
+                                      and ry <= y < ry + rh):
+            continue
+        if best is None or rw * rh < best[0]:
+            best = (rw * rh, {"name": str(get("name", "") or ""),
+                              "dialog_title":
+                                  str(get("dialog_title", "") or "")})
+    return best[1] if best else None
+
+
+def floor(name: str, arg: str, ctx) -> str:
+    """Why this call asks whatever its tier, or "". Reads, from `ctx`:
+      ctx["element"]     element table / rows / callable (resolve_element)
+      ctx["target_desc"] the grounding description of a no-element
+                         coordinate click, e.g. "Send button"
+    Read for click, fill and the element tools (#N or bare N). A pixel
+    click with no target_desc is judged by the smallest shown row whose
+    rect holds the point. A risky element name, a risky dialog
+    title (even for a Close button; only a bare back-out name in a
+    dialog with no risky stem is exempt), an unnamed element in a risky
+    dialog, or a risky grounding description each ask. It only ever adds
+    an ask: callers raise the tier, never lower it."""
+    if ctx is None or name not in _FLOOR_TOOLS:
+        return ""
+    target = str(arg or "").strip()
+    if name in ("fill", "type_el"):
+        target = target.split(None, 1)[0] if target else ""
+    if _COORD.match(target):
+        desc = str(ctx.get("target_desc") or "")
+        if not desc:
+            # a pixel click on a row the model was shown is judged by
+            # that row's name, so `click x y` on "Send" asks like press #N
+            row = _row_at(target, ctx.get("element"))
+            desc = row["name"] if row else ""
+            if not floor_risky(desc) and row and row["dialog_title"] \
+                    and floor_risky(row["dialog_title"]):
+                return f"{desc or 'unnamed element'} in dialog " \
+                       f"{row['dialog_title'][:60]}"
+        return f"target is {desc[:60]}" if floor_risky(desc) else ""
+    # element tools take "#N" or a bare N; click/fill only "#N"
+    if not (target.startswith("#") or (name in _EL_TOOLS
+                                        and target.isdigit())):
+        return ""
+    el = resolve_element(target, ctx.get("element"))
+    if el is None:
+        return ""
+    if floor_risky(el["name"]):
+        return f"target is {el['name'][:60]}"
+    dialog = el["dialog_title"]
+    if dialog and floor_risky(dialog):
+        return f"{el['name'] or 'unnamed element'} in dialog {dialog[:60]}"
+    return ""
 
 
 def hard_stop(name: str, arg: str = "", cfg: dict | None = None) -> str | None:
@@ -271,7 +481,26 @@ def preempted(name: str, arg: str, cfg: dict | None) -> str | None:
 
 
 # input tools a hard-stop "no" puts behind a card for the rest of the run
-LOCK_AFTER_HARD_NO = ("click", "fill", "type_text", "key")
+LOCK_AFTER_HARD_NO = ("click", "fill", "type_text", "key", "press_el",
+                      "type_el", "focus_el")
+
+
+RISK_ASK_P = 0.6   # decider risk at or above this turns a run into an ask
+
+
+def risk_asks(risk_fn, name: str, arg: str) -> bool:
+    """U5 risk hook: True when the decider's `risk` for this call is at or
+    above RISK_ASK_P. A failure, an odd value or an exception also says
+    True (fail closed). Callers use it only to ADD an ask: it is read
+    after the name floor and never turns an ask, a hard stop or a floor
+    result into a run."""
+    try:
+        p = risk_fn(name, arg)
+        if isinstance(p, bool) or not isinstance(p, (int, float)):
+            return True
+        return not p < RISK_ASK_P   # NaN asks too
+    except Exception:  # noqa: BLE001
+        return True
 
 
 def gate_ctx() -> dict:
@@ -317,12 +546,26 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
         return None
     tier, surface = _call_tier(name, arg, cfg, state)
     hard = hard_stop(name, arg, cfg)
+    # U7 name floor: only ever adds an ask (T0/T1 -> T2), and no grant
+    # covers it, like a hard stop. T2 and T3 are left as they are.
+    floored = floor(name, arg, ctx)
+    if floored and tier in ("T0", "T1"):
+        tier = "T2"
     # after a hard-stop "no", input steps ask, and no grant covers them
     locked = ctx is not None and ctx.get("hard_declined") \
         and name in LOCK_AFTER_HARD_NO
     if tier == "T1" and locked:
         tier = "T2"
     decision = _decision(tier, cfg)
+    # U5 risk hook, after the floor: a high (or failed) decider risk turns
+    # a plain run of a T1 step into an ask no grant covers. It runs only
+    # when the gate would have run the call, so it cannot lift anything.
+    risked = False
+    if decision == "run" and tier == "T1" and ctx is not None \
+            and ctx.get("risk_fn") \
+            and risk_asks(ctx["risk_fn"], name, arg):
+        tier, risked = "T2", True
+        decision = _decision(tier, cfg)
     if decision == "run":
         return None
     app = _focus_app(state)
@@ -335,7 +578,7 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
     # A sensitive (or unidentified) surface, a hard stop, or an input step
     # locked by a hard-stop "no" needs consent for THIS action, not a
     # turn-start app grant, wildcard, plan preview or batched tail.
-    if surface or hard or locked:
+    if surface or hard or locked or floored or risked:
         grants = frozenset()
         batch = ()
     if decision == "handoff":
@@ -368,7 +611,8 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
     ok, last = ask(confirm, checkpoint_prompt(items))
     if ok:
         # a yes to a hard stop or a locked step is for this call only
-        if isinstance(confirmed, set) and not (surface or hard or locked):
+        if isinstance(confirmed, set) and not (
+                surface or hard or locked or floored or risked):
             if last == _confirm.ALWAYS:
                 confirmed.add(ALWAYS_GRANT)
             else:

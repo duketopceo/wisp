@@ -174,7 +174,7 @@ No model is ever called between the steps of a running job or walkthrough, and a
 | key | default | meaning |
 |-----|---------|---------|
 | `router` | `"act"` | `act` (local fast paths, then the conversational act loop) / `chat` (answer without execution) / `off` (clarify); saved legacy `jev` or unknown values fall back to act without a decision-service request |
-| `fast_path` | `"true"` | Under `router = act`, a bare launch of a catalogued app ("open firefox") or a plain question ("what does this error mean") skips the act loop and goes straight to the launch or answer handler, with no model hop. Compound requests, unknown apps and questions that carry an action verb still go to act. `"false"` sends every turn to act |
+| `fast_path` | `"true"` | Under `router = act`, a bare launch of a catalogued app ("open firefox") or a plain question ("what does this error mean") skips the act loop and goes straight to the launch or answer handler, with no model hop. Compound requests, unknown apps and questions that carry an action verb still go to act. Also covers the instant command grammar (`wisp/instant.py`): a request made only of "scroll up/down N", "page up/down", "next/previous tab", "zoom in/out", "back", "forward", "reload", "new tab" (the tab, back, forward, reload and new-tab commands only while a browser is focused), "open <url or catalogued app>", "press <chord>" (navigation chords only: arrows, page, home/end, tab, zoom, space, F11, and the browser tab/nav chords; any other chord goes to the model) or "again" (repeats only scroll, page, zoom and tab navigation, within 45 s and the same window class) runs with no model call, through the same policy gate and tools as a model-chosen action; any leftover word sends it to act. `"false"` sends every turn to act |
 | `default` | `"openrouter:<answer_model>"` | `name:model` selecting a `[brain.<name>]` provider |
 | `fallback` | `""` | comma-separated `name:model` chain tried after `default` (e.g. `"mlx:ornith, ollama:ornith"`) |
 | `allow_paid` | `false` | allow paid fallback entries (OpenRouter, or `paid = "true"` on the section); the U10 cap hook (`brain.budget_ok`, see `[budget]`) also applies; at a cap fallbacks are skipped, the primary runs unless `[budget] gate_primary` |
@@ -279,6 +279,44 @@ counts as up. Results appear as `health` in state.json and a
 the units behind down endpoints; `--run` executes it. `wispd doctor`
 and `wispd models` show current health.
 
+## [act] - act loop engine (U4)
+
+| Key | Meaning |
+|---|---|
+| `engine` | `v2` (default, tool calls) or `v3` (one command per line, waits for a changed screen, refuses `done` when nothing changed, ends as STALLED (stuck) after the same commands run three times with no change). A marked agent peer cannot set it |
+| `first_token_s` | v3: seconds to the model's first token (1 to 60, default 8) |
+| `max_tokens` | v3: most tokens in one reply (50 to 4000, default 400) |
+| `settle_s` | v3: seconds to wait for a changed screen after a click, element press, Enter or `open` (default 1.5). A screen that cannot be read counts as unknown, never as unchanged |
+| `early_done` | v3: `"false"` (default) or `"true"`. After a turn whose screen changed, the decider's `task_done` (does the screen show the whole task finished) runs beside the next model call. At 0.8 or more, that turn's unrun commands (only when nothing in the turn was refused, blocked or skipped) are dropped and the usual verify-before-done runs on a fresh frame; the task ends only if it passes (otherwise the loop continues and early-done stays off for the run). Costs one model call per such turn. Keep it off until the decider probe gate passes |
+| `replan_watch` | v3: `"true"` (default) or `"false"`. Watches the screen while one reply's commands run (see below). It is armed only when the decider can reach a model: with no key or `[decider] enabled = "false"` it stays off, because the offline rules always answer "ask". At most 2 drops per run; after that it is off for the run. A marked agent peer cannot set it |
+
+While one reply's commands run, v3 also watches the screen (`replan_watch`). A change that is not small, more than 1 s after the last action went out, asks the decider's `needs_replan` (off the main thread, so stop stays responsive); at 0.6 or more, or when the decider fails or times out, the rest of that reply is dropped and the model is told why. Changes inside the action's own settle window never count.
+
+v3 also stops after 6 model turns per task, on top of the `[agents]` bounds.
+
+## [decider] - typed decider (U5)
+
+Three questions, each one small structured-JSON request through the normal
+brain chain (so the budget caps and the spend ledger apply): `step_done`,
+`needs_replan` and `risk`. The reply must be exactly `{"p": <0 to 1>}`; any
+other shape counts as a failure. The input is the screen after it settled
+plus the element table, fenced as untrusted data.
+
+| Key | Meaning |
+|---|---|
+| `enabled` | `true` (default). `false`, or no key, uses the offline rules, which answer "ask" for anything they cannot classify |
+| `model` | OpenRouter model id (default `google/gemini-2.5-flash-lite`). Used only when the answer model is on OpenRouter |
+| `timeout_s` | seconds to wait for an answer (default 2.5) |
+| `risk_check` | `"false"` (default). `"true"` makes the v3 act loop ask `risk` before each action it would otherwise run, with the element table shown to the model and the current frame. At 0.6 or more, or on any failure, the action asks first. Adds one model call per such action. A marked agent peer cannot set it |
+
+Failures are fail-closed: `step_done` fails to not done, `needs_replan` fails
+to stop the queued lines, `risk` fails to ask. A `risk` of 0.6 or more turns a
+run into an ask, after the name floor. It never turns an ask, a hard stop or
+a floor result into a run. A marked agent peer cannot set any `decider.` key.
+`scripts/decider_probe.py` (owner-run, never in CI) reports p50, p95 and the
+valid-JSON rate; `--dry-run` uses a fake model. Target: p50 at or below
+800 ms and at least 95% valid JSON.
+
 ## [agents]
 
 | key | meaning |
@@ -366,6 +404,7 @@ one, `wispd dictate list` shows them.
 | `lang_voices` | per-language voices, `"es=es-mx,de=de"`. Empty: the built-in espeak voice named for the language when it exists, else the default voice, and Wisp says so once. A custom `cmd` may use `{lang}` (the code, like `pt-BR`) or `{voice}` |
 | `early_clause` | `"true"` (default): while an answer streams, start speaking at the first clause break (`, ; : —`) once 28 characters are ready instead of waiting for the full stop. `"false"` waits for sentence ends |
 | `warm` | `"true"` (default): at key-down, resolve the hosts the turn will call and play 0.25 s of silence so the audio output is awake when the first sentence plays. Nothing is sent to a host and nothing is spent. A cancelled press stops both. `"false"` skips it |
+| `preconnect` | `"false"` (default, opt-in). `"true"`: at key-down, after the host lookups, open TCP and TLS to the answer model's host so the first request skips the handshake. Nothing is sent: no request, header or body, and no key. For every host on the urllib path the connection goes into the keep-alive pool behind `cancel.urlopen`. For OpenRouter through the SDK, `preconnect` does nothing (the SDK's own pool cannot be warmed from outside, so the first call connects cold). Local models (`ollama`, `cli`, loopback or private addresses) are skipped, and a cancelled press closes what it opened. Needs `warm` on. Every model call in a turn already reuses its connection without this setting; `preconnect` only moves the first handshake earlier |
 | `captions` | `"true"` (default): the answer text shows in the bubble while it is spoken. `"false"` hides it while the voice plays. The text shows anyway when voice is off, when no TTS program is installed, or when speech does not start. A muted speaker always shows it. Say "turn off captions" or "turn on captions" to change it (audited like any `config` change) |
 
 ### Groq talk-back

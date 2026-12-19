@@ -403,6 +403,30 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 reason="" if out.get("ok")
                 else str(out.get("error", "")))
             return out
+        if c == "confirm_pause":
+            # U9: the countdown pill's hover holds the confirm clock
+            # (capped in the broker); the daemon republishes the new
+            # deadline. Mutating: marked and unattributed peers never
+            # reach here (ipc.check_peer_authz)
+            from wisp import confirm as _confirm
+            broker = ctl.get("broker")
+            if broker is None:
+                return {"ok": False, "error": "stale_prompt"}
+            raw_pid = cmd.get("prompt_id")
+            pid = raw_pid if raw_pid not in (None, "") else None
+            view = st.snapshot()
+            if pid is None:
+                pend = broker.snapshot()
+                cur = view.get("confirm")
+                if pend is None or not isinstance(cur, dict) \
+                        or cur.get("kind") != "confirm" \
+                        or cur.get("prompt_id") != broker.pending_id:
+                    return {"ok": False, "error": "bad_request"}
+            out = (broker.pause(prompt_id=pid) if cmd.get("paused") is True
+                   else broker.resume(prompt_id=pid))
+            if out.get("ok"):
+                _confirm.publish_timing(st, broker)
+            return out
         if c == "suggestions":
             from wisp import suggest
             return {"ok": True,
@@ -1013,6 +1037,8 @@ def run_daemon(cfg: dict) -> int:
     # transcripts and traces are private to this user: new files are
     # 0600 and older versions' world-readable ones are tightened
     _apply_private()
+    from wisp import send as _send
+    _send.release_all_cli()  # a SIGKILLed predecessor's held input
     from wisp import skills, theme, memory as _memory
     skills.register_tools()  # skill_<name> entries from skills/*/SKILL.md
     skills.seed()          # bundled dayflow-bridge/self-checkup skills
@@ -1229,6 +1255,7 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
     # would be the new version while its already-loaded peers stay old.
     from wisp import update as _update
     from wisp import deploy as _deploy, desktop as _desktop_mod, platform as _platform, svc as _svc  # noqa: F401
+    from wisp import openrouter_sdk as _or_sdk
     plugin = plugin and _update.plugin_managed(config.HOME, opt)
     if src == opt:
         # invoked via the ~/.local/bin symlink → __file__ resolves to
@@ -1306,6 +1333,8 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
             print(f"would back up the edited file to {f}")
         if plugin and (src / "shell-plugin").is_dir():
             print(f"would write {_plugin_dir()}")
+        for line in _or_sdk.ensure_venv(config.HOME, src, dry_run=True):
+            print(line)
         print(f"would write {opt}/ (wisp, wispd, shells, assets, bin, "
               "runtime scripts, release inventory, docs including "
               "docs/baselines and docs/dev-tasks), "
@@ -1382,6 +1411,10 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
     acts = svc.install_units(config.HOME, local=config.local_enabled(cfg),
                              units_dir=src / "scripts" / "units")
     print(svc.describe(acts))
+    # the hash-locked OpenRouter SDK, in a Wisp-owned venv (KTD12); a
+    # failure here is reported and OpenRouter keeps the urllib path
+    for line in _or_sdk.ensure_venv(config.HOME, src):
+        print(line)
     # recorded last, so a failed install never claims its commit
     d = deploy or release_deploy or {"repo": src, "ref": None,
                    "commit": _deploy.head_commit(src)}
@@ -1660,6 +1693,11 @@ def main() -> int:
         return _agent_mcp()
     if sys.argv[1:2] == ["nmhost"]:
         return _nmhost()
+    if sys.argv[1:2] == ["release-all"]:
+        # ExecStopPost + daemon start: let up any key or button a killed
+        # daemon left down (wisp/send.py)
+        from wisp import send
+        return send.release_all_cli()
     from wisp import cli, ledger
     ledger.ACTIVE = True  # real runs record usage; library use does not
     return cli.main(sys.argv[1:], host=sys.modules[__name__])

@@ -262,6 +262,14 @@ def run_act_loop(task: str, cfg: dict, state=None,
     import os as _os
     if out_dir is None:
         out_dir = _os.environ.get("WISP_OUT_DIR") or None
+    if str(((cfg or {}).get("act") or {}).get("engine", "v2")
+           ).strip().lower() == "v3":
+        # KTD3: the v3 loop lives in wisp/actloop; v2 below is unchanged
+        from . import actloop
+        return actloop.run(
+            task, cfg, state, harness, confirm, initial_image, interrupted,
+            steps_out, ask, user_request=user_request, lang=lang,
+            out_dir=out_dir)
     at_mode = brain.action_text(cfg)
     if not brain.supports_tools(cfg) and not at_mode:
         p = brain.provider(cfg)

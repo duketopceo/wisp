@@ -9,6 +9,7 @@ import base64
 from contextlib import suppress
 from contextvars import ContextVar
 import json
+import math
 import os
 import pathlib
 import re
@@ -225,6 +226,24 @@ _SAMPLER_HZ = 8000
 _LEVEL_WINDOW = _SAMPLER_HZ // 10
 
 
+# 8-bit audio has +-1 LSB of jitter even in a dead room; below this RMS
+# (in LSB, after DC removal) a window is quantisation, not sound.
+_U8_QUANT_RMS = 1.5
+
+
+def _u8_dbfs(w: bytes) -> float:
+    """dBFS of one window of unsigned 8-bit samples. The window mean is
+    removed (a DC offset or a mic bias is not sound) and anything within
+    the 8-bit quantisation floor reports as digital silence."""
+    if not w:
+        return -90.0
+    mean = sum(w) / len(w)
+    ms = sum((b - mean) ** 2 for b in w) / len(w)
+    if ms <= _U8_QUANT_RMS ** 2:
+        return -90.0
+    return max(-90.0, 10.0 * math.log10(ms / (128.0 * 128.0)))
+
+
 def _amplitude_sampler(seconds: int | None, state=None,
                        stop_ev=None, on_silence=None,
                        silence_s: float = 0.0) -> None:
@@ -241,9 +260,14 @@ def _amplitude_sampler(seconds: int | None, state=None,
             config.LEVEL_FILE.write_text(f"{v:.3f}")
 
     endpoint = None
+    noise_vad = None
     if on_silence is not None and silence_s > 0:
         from . import endpoint as _endpoint
+        from . import vad as _vad
         endpoint = _endpoint.SilenceEndpoint(silence_s)
+        # steady loud noise (a fan) never drops below the endpoint's speech
+        # level, so it would hold the take open to the hard cap (R17)
+        noise_vad = _vad.EnergyVAD()
     proc = None
     try:
         proc = subprocess.Popen(
@@ -265,8 +289,14 @@ def _amplitude_sampler(seconds: int | None, state=None,
             rms = sum(abs(b - 128) for b in w) / (len(w) * 128)
             level = min(1.0, rms * 6)
             publish(level)
-            if endpoint is not None and endpoint.feed(
-                    level, time.monotonic()):
+            fire = endpoint is not None and endpoint.feed(
+                level, time.monotonic())
+            if noise_vad is not None and not endpoint.fired:
+                ev = noise_vad.feed(_u8_dbfs(w), len(w) / _SAMPLER_HZ)
+                if ev and ev["reason"] == "noise":
+                    endpoint.fired = True
+                    fire = True
+            if fire:
                 # off this thread: stopping the capture joins the sampler
                 threading.Thread(target=on_silence, args=(stop_ev,),
                                  daemon=True).start()
@@ -464,6 +494,23 @@ def _transcribe_openai(wav: pathlib.Path, stt: dict,
                             "" if pinned else got.get("language", ""))
 
 
+# Frame counter (U1): bumped once per captured frame so an element table can
+# be tied to the frame it was read with and refused for a newer one.
+_FRAME_SEQ = 0
+_FRAME_LOCK = threading.Lock()
+
+
+def next_frame_seq() -> int:
+    global _FRAME_SEQ
+    with _FRAME_LOCK:
+        _FRAME_SEQ += 1
+        return _FRAME_SEQ
+
+
+def current_frame_seq() -> int:
+    return _FRAME_SEQ
+
+
 def active_window() -> dict:
     from . import platform
     return platform.active_window()
@@ -526,6 +573,7 @@ def capture_screen_meta(window: bool = False, output: str | None = None
             if redact.apply(out, config.load_config()):
                 out.unlink(missing_ok=True)   # a hidden window rides along
                 return None, None
+            next_frame_seq()
             return out, origin
         return None, None
     except Exception:
@@ -717,6 +765,16 @@ def capture_stage(ctx) -> bool:
         why = _lang.stt_refusal(cfg)
         if why:
             raise _lang.Refused(why)
+        from . import vad as _vad
+        if _vad.wav_is_silent(wav):
+            # R17: nothing above -60 dBFS, so no cloud STT call at all
+            from . import stt_stream
+            stt_stream.discard(wav)
+            _trace.emit(ctx.turn, "silence_gate", "stt",
+                        {"gate_dbfs": _vad.SILENCE_GATE_DBFS})
+            state.transition("done", result="heard nothing")
+            pl.notify("Heard nothing", **pl._toast_ctx(state, ctx.turn, cfg))
+            return False
         text = pl.transcribe(wav, cfg)
     except _lang.Refused as e:
         return _refuse_language(ctx, str(e))

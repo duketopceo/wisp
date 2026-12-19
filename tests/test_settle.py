@@ -105,6 +105,33 @@ class Wait(unittest.TestCase):
         self.assertTrue(calls)
 
 
+class WaitChanged(unittest.TestCase):
+    """U4: bounded wait for any changed frame after an action."""
+
+    def run_wait(self, frames, timeout=1.5, baseline=fr.BLANK):
+        c = Clock()
+        got = settle.wait_changed(baseline, timeout, frame=source(frames),
+                                  sleep=c.sleep, clock=c.now)
+        return got, c.t
+
+    def test_a_changed_frame_returns_true_early(self):
+        got, t = self.run_wait([fr.BLANK, fr.BLANK, fr.MENU])
+        self.assertTrue(got)
+        self.assertLess(t, 1.0)
+
+    def test_no_change_times_out_false(self):
+        got, t = self.run_wait([fr.BLANK] * 50)
+        self.assertIs(got, False)
+        self.assertGreaterEqual(t, 1.5)
+
+    def test_blinking_cursor_is_not_a_change(self):
+        self.assertIs(self.run_wait([fr.BLANK, fr.BLINK] * 30)[0], False)
+
+    def test_unreadable_frames_are_unknown_not_unchanged(self):
+        self.assertIsNone(self.run_wait([None] * 50)[0])
+        self.assertIsNone(self.run_wait([fr.BLANK] * 5, baseline=None)[0])
+
+
 class Grim(unittest.TestCase):
     PPM = b"P6\n2 1\n255\n\x0a\x0a\x0a\xff\xff\xff"
 

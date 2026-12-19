@@ -23,7 +23,9 @@ TRACE_MARGIN = timedelta(minutes=10)
 TRACE_MAX_BYTES = 8 * 1024 * 1024
 # Spans that are aggregates, not stages of their own.
 _TOTAL_SPAN = "done"
-_AGGREGATE = {"done", "e2e", trace.FIRST_VOICE}
+_AGGREGATE = {"done", "e2e", trace.FIRST_VOICE,
+              # U12 stream detail spans, inside the first_token stage
+              "headers_at", "first_token_at", "tokens"}
 _STEPS = re.compile(r"\((\d+) steps?\)")
 
 

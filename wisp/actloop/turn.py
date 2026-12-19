@@ -1,0 +1,712 @@
+"""One act-loop v3 run: stream a reply, run its commands, settle, repeat.
+
+A model turn streams one reply of one command per line. The stream thread
+only parses (`commands.LineParser`) and enqueues; this thread, the loop
+thread, takes commands off the queue and runs each through the same gate
+and tool dispatch v2 uses (`act._gate`, `guard.run`, `tools.run`), so a
+slow action never stalls the SSE read.
+
+After a click, element press, Enter or `open`, the loop waits up to
+`[act] settle_s` for a changed frame (`settle.wait_changed`). A reply
+whose action changed nothing cannot finish: `done` in that turn is
+refused. The same lines with no change twice earns feedback and a third
+time ends the run as STALLED (stuck). `done` keeps v2's verify-before-
+done: the unsupported-claim guard, a fresh frame when the screen was
+touched, and `_terminal_verify` on the way out.
+
+Caps: v2's steps, seconds, USD, errors and 3 images, plus MAX_TURNS model
+turns. `send.release_all()` runs on every exit.
+"""
+import json
+import queue
+import threading
+import time
+import types
+
+from .. import cancel, commands, policy, send, settle, tools
+from .. import state as _state
+from . import prompt, repeat, watch
+
+MAX_TURNS = 6
+FIRST_TOKEN_S = 8.0
+MAX_TOKENS = 400
+SETTLE_S = 1.5
+_ENTER = ("enter", "return", "kp_enter")
+_POINTER = ("click",)
+
+
+def _num(cfg, key, default, cast=float):
+    raw = ((cfg or {}).get("act") or {}).get(key)
+    try:
+        return cast(raw) if raw not in (None, "") else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _sig_tool(cmd):
+    """Command -> (tool name, tool arg), or None for the loop's own verbs
+    (wait, say, done). A verb with no registered tool returns ("", why)."""
+    v, a = cmd.verb, cmd.args
+    if v in ("wait", "say", "done"):
+        return None
+    table = {
+        "click": lambda: ("click", f"{a['x']},{a['y']}")
+        if a["button"] == "left" and a["count"] == 1 else None,
+        "type": lambda: ("type_text", a["text"]),
+        "press": lambda: ("key", a["key"]),
+        "open": lambda: ("launch", a["target"]),
+        "scroll": lambda: ("scroll", _scroll_arg(a)),
+        "inspect": lambda: ("observe", f"{a['x']},{a['y']},"
+                            f"{a['x'] + a['w']},{a['y'] + a['h']}"),
+        "press_el": lambda: ("press_el", f"#{a['el']}"),
+        "type_el": lambda: ("type_el", f"#{a['el']} {a['text']}"),
+        "focus_el": lambda: ("focus_el", f"#{a['el']}"),
+    }
+    fn = table.get(v)
+    got = fn() if fn else None
+    if got is None or got[1] is None or got[0] not in tools.REGISTRY:
+        return None
+    return got
+
+
+def _scroll_arg(a):
+    if a["dy"] == 0:
+        return None
+    return f"{'down' if a['dy'] > 0 else 'up'} {abs(a['dy'])}"
+
+
+def _needs_settle(cmd) -> bool:
+    return cmd.verb in ("click", "press_el", "open") or (
+        cmd.verb == "press" and str(cmd.args.get("key", "")).lower()
+        in _ENTER)
+
+
+class _Abandon(Exception):
+    """Raised in the stream callback to drop a reply nobody will read."""
+
+
+class _Stream(threading.Thread):
+    """chat_stream on its own thread; callbacks parse and enqueue only."""
+
+    def __init__(self, stream, messages, cfg, parser, turn_id, kw):
+        super().__init__(daemon=True)
+        self.stream, self.messages, self.cfg = stream, messages, cfg
+        self.parser, self.turn_id, self.kw = parser, turn_id, kw
+        self.finished = threading.Event()
+        self.error = None
+        self.abandon = False
+        self.started_text = False
+
+    def _delta(self, text):
+        if self.abandon:
+            raise _Abandon()
+        self.started_text = self.started_text or bool(text)
+        self.parser.feed(text)
+
+    def run(self):
+        try:
+            from .. import trace
+            trace.set_turn(self.turn_id)
+            res = self.stream(self.messages, self.cfg,
+                              on_delta=self._delta, timeout=60, **self.kw)
+            if not self.abandon:
+                self.parser.finish((res or {}).get("content") or "")
+        except BaseException as e:  # noqa: BLE001 - handed to the loop
+            self.error = e
+        finally:
+            self.finished.set()
+
+
+def run(task: str, cfg: dict, state=None, harness: dict | None = None,
+        confirm=None, initial_image: str | None = None, interrupted=None,
+        steps_out: list | None = None, ask=None, *, user_request: str = "",
+        lang: str = "", out_dir: str | None = None,
+        _stream=None, _frame=None, _sleep=None, _clock=None, _table=None, _decider=None):
+    """Same signature and result strings as `act.run_act_loop`. The
+    underscore keywords are test seams: a stream function, a frame
+    source, sleep/clock, an element-table reader and a decider (`wisp.decide`)."""
+    from .. import act, brain, goals as _goals
+    stream = _stream or brain.chat_stream
+    frame = _frame or (lambda: settle.grim_frame())
+    sleep = _sleep or time.sleep
+    clock = _clock or time.monotonic
+    steps = steps_out if steps_out is not None else []
+    if steps_out is not None:
+        steps_out.clear()
+    try:
+        if _decider is None:
+            from .. import decide as _decider
+        return _run(act, brain, _goals, stream, frame, sleep, clock, _table,
+                    task, cfg, state, harness, confirm, initial_image,
+                    interrupted, steps, ask, user_request, lang, out_dir,
+                    _decider)
+    finally:
+        try:
+            send.release_all()
+        except Exception:  # noqa: BLE001 - release must not mask the result
+            pass
+
+
+def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
+         state, harness, confirm, initial_image, interrupted, steps, ask,
+         user_request, lang, out_dir, dec):
+    import os as _os
+    from .. import (act_guards, bgwriter, cua_safety, framing, ledger,
+                    realinput)
+    from .. import lang as _lang
+    if out_dir is None:
+        out_dir = _os.environ.get("WISP_OUT_DIR") or None
+    p = brain.provider(cfg)
+    vision = p.get("vision", "false") == "true"
+    system = _lang.with_reply_rule(prompt.SYSTEM_V3, lang)
+    from .. import context as _ctx
+    focus = _ctx.snapshot(cfg)
+    if focus:
+        system += "\n\n" + focus
+    if out_dir:
+        from .. import job_memory
+        system += "\n\n" + job_memory.MEMORY_TRIGGER
+    goal_txt = _goals.context_text()
+    prev_txt = act._prev_turn(state, cfg)
+    task_text = "\n\n".join(t for t in (goal_txt, prev_txt, task) if t)
+
+    if not initial_image and vision:
+        shot = tools.run("screenshot", "", cfg, harness)
+        from .. import screen_state as _ss
+        if _ss.is_unavailable(shot):
+            return shot
+        if shot.startswith("SHOT "):
+            import pathlib as _pl
+            from ..tools.system import model_image
+            initial_image = model_image(_pl.Path(shot[5:].strip()))
+
+    messages = [{"role": "system", "content": system}]
+    max_steps = act._limit(cfg, "act_max_steps", act.MAX_STEPS)
+    max_errors = act._limit(cfg, "act_max_errors", act.MAX_ERRORS)
+    max_seconds = act._limit_f(cfg, "act_max_seconds", act.MAX_SECONDS)
+    max_usd = act._limit_f(cfg, "act_max_usd", act.MAX_USD)
+    settle_s = _num(cfg, "settle_s", SETTLE_S)
+    stream_kw = {"first_token_s": _num(cfg, "first_token_s", FIRST_TOKEN_S),
+                 "max_tokens": _num(cfg, "max_tokens", MAX_TOKENS, int)}
+    t0 = time.monotonic()
+    spend0 = ledger.session_totals().get("cost", 0.0) if max_usd > 0 else 0.0
+    if max_seconds > 0:
+        for _fn in (confirm, ask):
+            if callable(_fn):
+                try:
+                    _fn._run_deadline = t0 + max_seconds
+                except (AttributeError, TypeError):
+                    pass
+    bgwriter.configure(cfg)
+
+    def user_stop() -> bool:
+        return bool(interrupted and interrupted()) or realinput.yielded()
+
+    def stopped() -> bool:
+        return cancel.is_cancelled() or user_stop()
+
+    def budget_hit() -> str:
+        if max_seconds > 0 and time.monotonic() - t0 >= max_seconds:
+            return f"budget: >{max_seconds:g}s"
+        if max_usd > 0 and ledger.session_totals().get(
+                "cost", 0.0) - spend0 >= max_usd:
+            return f"budget: spend >${max_usd:g}"
+        return ""
+
+    watch_mode = realinput.begin(cfg)
+    out = None
+    want_traj = False
+    from .. import trace as _trace
+    try:
+        _trace.emit(_trace.current(), "yield_watch", "cua",
+                    {"mode": watch_mode})
+    except (ImportError, AttributeError, TypeError):
+        pass
+    guard = cua_safety.Guard(cfg, state=state, interrupted=user_stop)
+    route_guards = act_guards.RunGuards(task, user_request, cfg)
+    gate_ctx = policy.gate_ctx()
+    early_on = watch.early_done_on(cfg)
+    replan_armed = watch.replan_armed(cfg, dec)
+    replan_drops = {"n": 0}          # per run; watch.MAX_DROPS then off
+    if watch.risk_check_on(cfg):
+        def _risk(name, arg):
+            """p of the decider's `risk` for the next action; any failure
+            is 1.0 (ask). Read by policy only after the name floor."""
+            url = watch.shot_url(lambda: tools.run(
+                "screenshot", "", cfg, harness)) if vision else None
+            v = dec.risk(st.get("table_text", ""), cfg, frame=url,
+                         goal=task, step=f"{name} {arg}"[:200])
+            return v.p if getattr(v, "ok", False) else 1.0
+        gate_ctx["risk_fn"] = _risk
+    from .. import record as _rec
+    recorder = _rec.begin(_trace.current())
+    start_focus = str((getattr(state, "focus", None) or {}).get("app") or "")
+
+    st = {"errors": 0, "dirty": not initial_image, "dirty_step": "",
+          "hard": False, "verify_used": False, "done_nudges": 0,
+          "empty_nudges": 0, "table_text": "", "early_failed": False}
+    tracker = repeat.Tracker()
+    feedback: list = []
+
+    def attach_shot(why="", first=False):
+        """A fresh frame for the model; only when the provider sees
+        images. Returns the SHOT result."""
+        shot = tools.run("screenshot", "", cfg, harness)
+        if vision and shot.startswith("SHOT "):
+            act._attach_image(messages, shot[5:].strip(), cfg, why=why)
+            st["dirty"] = False
+        return shot
+
+    def first_image_part():
+        if not initial_image:
+            return None
+        if initial_image.startswith("data:"):
+            url, b64 = initial_image, initial_image.split(",", 1)[1]
+        else:
+            url, b64 = (f"data:image/png;base64,{initial_image}",
+                        initial_image)
+        dims = act._img_dims(b64)
+        cap = (f"[screen image: {dims[0]}x{dims[1]} px; click and scroll "
+               "x,y use THESE pixels]\n\n") if dims else ""
+        return cap, {"type": "image_url", "image_url": {"url": url}}
+
+    def read_table():
+        if table_fn is not None:
+            return table_fn() or ""
+        try:
+            from .. import elements, stage_capture
+            seq = stage_capture.current_frame_seq()
+            table = elements.read_table(seq)
+            # the table the model was shown backs #N actions and the
+            # name floor for this turn's commands
+            st["table"] = table
+            gate_ctx["element"] = table
+            return table.render(seq)
+        except Exception:  # noqa: BLE001 - no tree, no table
+            return ""
+
+    def fresh_table():
+        """The table text for the replan question. Unlike read_table it
+        stores nothing: the queued #N commands still mean the table the
+        model was shown."""
+        if table_fn is not None:
+            return table_fn() or ""
+        try:
+            from .. import elements, stage_capture
+            seq = stage_capture.current_frame_seq()
+            return elements.read_table(seq).render(seq)
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def run_command(cmd, reply_text, rest_blocked):
+        """Execute one tool command. Returns (result, changed|None)."""
+        gen = send.generation()      # a stop/real input after this wins
+        mapped = _sig_tool(cmd)
+        if mapped is None:
+            return None, prompt.NO_TOOL.format(verb=cmd.verb), None
+        name, arg = mapped
+        base = frame() if _needs_settle(cmd) else None
+        aid = _state.action_add(state, "tool", name, target=arg,
+                                undo_ref=policy.undo_ref(name, arg, cfg))
+        hard_before = gate_ctx["hard_declined"]
+        refused = act._gate(name, arg, cfg, confirm, state=state, batch=(),
+                            ctx=gate_ctx)
+        hard_no = gate_ctx["hard_declined"] and not hard_before
+        if refused is None:
+            refused = route_guards.pre_dispatch(name, arg, steps)
+        tool_arg, dispatched_at, tgt, aim_mono, mono = \
+            arg, None, None, None, None
+        if refused is None:
+            _state.action_set(state, aid, status="in_flight")
+            try:
+                aim_mono = time.monotonic()
+                tool_arg, tgt, result = act._aim(name, arg, cfg, guard, state)
+                if result is None:
+                    recorder.ensure()
+                    box = {}
+
+                    def _dispatch(_name=name, _arg=tool_arg, _tgt=tgt, _gen=gen):
+                        box["at"], box["mono"] = time.time(), time.monotonic()
+                        from ..tools.system import pointer_context
+                        with pointer_context(target=_tgt,
+                                             user_request=user_request):
+                            from .. import element_actions
+                            with element_actions.use_table(
+                                    st.get("table")), send.pinned(_gen):
+                                return tools.run(_name, _arg, cfg,
+                                                 harness)
+                    result = guard.run(name, tool_arg, _dispatch)
+                    dispatched_at, mono = box.get("at"), box.get("mono")
+                act._aimed_done(state, name, tgt, result,
+                                guard.last_delivery)
+            except cancel.Cancelled:
+                _state.action_set(state, aid, status="cancelled",
+                                  reason="interrupted")
+                from .. import grounding
+                grounding.emit_target(state, None)
+                raise
+            except Exception as e:  # noqa: BLE001
+                from .. import grounding
+                grounding.emit_target(state, None)
+                result = f"ERROR ({e})"
+        else:
+            result = refused
+        kw = {"status": act._tool_status(result), "reason": result}
+        if guard.last_delivery and refused is None:
+            kw["delivery"] = guard.last_delivery
+        _state.action_set(state, aid, **kw)
+        if name == "screenshot" and result.startswith("SHOT "):
+            st["dirty"] = False
+        elif name == "observe" and vision and result.startswith("SHOT "):
+            # inspect: the model sees the crop (not click coordinates)
+            act._attach_image(messages, result[5:].strip(), cfg,
+                              coords=False)
+        elif name in act._SCREEN_CHANGING and not result.startswith(
+                ("ERROR", "SKIP", "REFUS", "DRYRUN", "FAIL", "BLOCKED")):
+            st["dirty"] = True
+            st["dirty_step"] = f"{name} {arg}".strip()[:60]
+        step = {"tool": name, "arg": arg, "result": result,
+                "reply": reply_text[:500]}
+        if name == "observe":
+            odir = act._observe_dir(result)
+            if odir:
+                step["turn_dir"] = odir
+        if aim_mono is not None:
+            step["aim_mono"] = aim_mono
+        act._record_step(step, name, tool_arg, dispatched_at, recorder, cfg,
+                         mono=mono)
+        if not step.get("turn_dir"):
+            hint = act._verify_hint(name, arg, result, cfg)
+            if hint:
+                result += hint
+                step["result"] = result
+        vd = act._run_verify(step, name, arg, tool_arg, tgt, cfg)
+        if vd is not None:
+            step["verdict"], step["verify"] = vd["verdict"], vd
+            result += " - verify " + json.dumps(vd, separators=(",", ":"),
+                                                sort_keys=True)
+            step["result"] = result
+        steps.append(step)
+        act._publish(state, task, steps)
+        act._publish_guide(state, name, arg, result)
+        if not result.endswith("declined by user)"):
+            st["errors"] = st["errors"] + 1 if act._blocked(result) else 0
+        if act._blocked(result):
+            st["hard"] = st["hard"] or hard_no or bool(
+                policy.hard_stop(name, arg, cfg)) or "kill switch" in \
+                result.lower()
+        changed = None
+        if _needs_settle(cmd) and not act._blocked(result) and \
+                not result.startswith(("ERROR", "SKIP", "DRYRUN")):
+            changed = settle.wait_changed(
+                base, settle_s, frame=frame, sleep=sleep, clock=clock,
+                check=lambda: cancel.check())
+        return step, result, changed
+
+    try:
+        turn = 0
+        prev_changed = False
+        while True:
+            why = budget_hit()
+            if why:
+                _goals.record_steps(steps)
+                out = act._budget_abort(state, task, steps, why)
+                want_traj = True
+                return out
+            if stopped():
+                _goals.record_steps(steps)
+                return "INTERRUPTED (user)"
+            if turn >= MAX_TURNS or len(steps) >= max_steps:
+                what = (f"max {MAX_TURNS} turns" if turn >= MAX_TURNS
+                        else f"max {max_steps} steps")
+                out = act._budget_abort(state, task, steps, what)
+                _goals.record_steps(steps)
+                want_traj = True
+                return out
+            first = turn == 0
+            turn += 1
+            if out_dir:
+                from .. import job_memory
+                rem = job_memory.reminder(out_dir)
+                if rem:
+                    messages.append({"role": "user", "content": rem})
+            tbl = read_table()
+            st["table_text"] = tbl
+            text = prompt.user_text(task_text, tbl, feedback, first)
+            feedback = []
+            if first:
+                img = first_image_part()
+                if img:
+                    messages.append({"role": "user", "content": [
+                        {"type": "text", "text": img[0] + text}, img[1]]})
+                else:
+                    messages.append({"role": "user", "content": text})
+            else:
+                messages.append({"role": "user", "content": text})
+                if vision and st["dirty"]:
+                    attach_shot(why="after your last commands")
+
+            ed = None
+            if early_on and prev_changed and not st["early_failed"]:
+                def _ask_done(tbl=tbl):
+                    url = watch.shot_url(lambda: tools.run(
+                        "screenshot", "", cfg, harness)) if vision else None
+                    return dec.task_done(tbl, cfg, frame=url, goal=task)
+                ed = watch.EarlyDone(_ask_done, frame()).start()
+            lines, ran, rejected = [], 0, 0
+            rw = watch.ReplanWatch(frame, lambda cur, lb=lines: dec.needs_replan(
+                fresh_table(), cfg, frame=watch.shot_url(lambda: tools.run(
+                    "screenshot", "", cfg, harness)) if vision else None,
+                goal=task, step=(lb[-1] if lb else "")), clock,
+                stopped=stopped, drops=replan_drops, armed=replan_armed)
+
+            parser = commands.LineParser()
+            worker = _Stream(stream, messages, cfg, parser,
+                             _trace.current(), stream_kw)
+            worker.start()
+            changed_any = None      # True / False / None (unknown)
+            nochange = []           # raw lines whose action changed nothing
+            blocked = skipping = stale = finished = False
+            early_hit = False
+            reply = ""
+            empty = False
+            try:
+                while True:
+                    if ed is not None and not (ran or finished) and ed.hit():
+                        early_hit = True
+                        break
+                    try:
+                        item = parser.queue.get(timeout=0.05)
+                    except queue.Empty:
+                        if worker.finished.is_set() and parser.queue.empty():
+                            break
+                        if stopped():
+                            raise cancel.Cancelled()
+                        if not skipping and rw.poll():
+                            skipping = True
+                            feedback.append(watch.REPLAN_FEEDBACK)
+                        continue
+                    if stopped():
+                        raise cancel.Cancelled()
+                    if isinstance(item, commands.EmptyReply):
+                        empty = True
+                        continue
+                    if isinstance(item, commands.Rejected):
+                        rejected += 1
+                        feedback.append(item.feedback)
+                        continue
+                    if finished or skipping:
+                        feedback.append(prompt.SKIPPED_AFTER_FAIL.format(
+                            raw=item.raw))
+                        continue
+                    if rw.poll():
+                        skipping = True
+                        feedback.append(watch.REPLAN_FEEDBACK)
+                        feedback.append(prompt.SKIPPED_AFTER_FAIL.format(
+                            raw=item.raw))
+                        continue
+                    reply += item.raw + "\n"
+                    if item.verb == "say":
+                        continue
+                    if item.verb == "wait":
+                        end = clock() + item.args["ms"] / 1000.0
+                        while clock() < end and not stopped():
+                            sleep(min(0.1, max(0.0, end - clock())))
+                        lines.append(item.raw)
+                        continue
+                    if item.verb == "done":
+                        finished = True
+                        done_cmd = item
+                        continue
+                    if stale and item.verb in _POINTER:
+                        feedback.append(prompt.STALE_POINTER.format(
+                            raw=item.raw))
+                        continue
+                    why = budget_hit()
+                    if why:
+                        worker.abandon = True
+                        _goals.record_steps(steps)
+                        out = act._budget_abort(state, task, steps, why)
+                        want_traj = True
+                        return out
+                    if len(steps) >= max_steps:
+                        skipping = True
+                        feedback.append(prompt.SKIPPED_AFTER_FAIL.format(
+                            raw=item.raw))
+                        continue
+                    step, result, changed = run_command(item, reply, False)
+                    if step is None:
+                        # no tool for the verb: feedback, not a crash
+                        rejected += 1
+                        feedback.append(f"Rejected: {item.raw} ({result})")
+                        continue
+                    ran += 1
+                    lines.append(item.raw)
+                    if worker.finished.is_set() and parser.queue.empty():
+                        rw.disarm()      # nothing queued behind it
+                    else:
+                        rw.dispatched()
+                    feedback.append(f"{item.raw} -> {result[:200]}")
+                    if act._blocked(result):
+                        blocked = skipping = True
+                        if st["hard"]:
+                            feedback.append(act._HARD_TAIL.strip(" -"))
+                        if st["errors"] > max_errors:
+                            worker.abandon = True
+                            _goals.record_steps(steps)
+                            out = ("ABORTED (repeated failures): "
+                                   f"{act._last(steps)}")
+                            want_traj = True
+                            return out
+                    if changed is not None:
+                        changed_any = bool(changed_any) or changed \
+                            if changed_any is not None else changed
+                    if changed is False:
+                        nochange.append(item.raw)
+                        feedback.append(prompt.NO_CHANGE.format(raw=item.raw))
+                    if changed or item.verb == "click":
+                        stale = True
+                if not early_hit and ed is not None and not (ran or finished) \
+                        and ed.hit():
+                    early_hit = True
+            except BaseException:
+                worker.abandon = True
+                raise
+            if early_hit:
+                worker.abandon = True
+            worker.join(5)
+            err = worker.error
+            # early-done needs a clean last dispatch: nothing refused,
+            # blocked or skipped in this reply
+            prev_changed = bool(ran and changed_any) \
+                and not (blocked or skipping)
+            if isinstance(err, cancel.Cancelled):
+                _goals.record_steps(steps)
+                return "INTERRUPTED (user)"
+            if err is not None and not isinstance(err, _Abandon):
+                if not (ran or getattr(err, "committed", False)
+                        and worker.started_text):
+                    raise err
+                feedback.append(prompt.STREAM_FAILED.format(
+                    n=ran, why=str(err)[:120]))
+                finished = False     # a cut reply cannot finish the task
+
+            if early_hit:
+                verdict = _early_finish(
+                    act, _goals, state, task, steps, vision, st, feedback,
+                    messages, attach_shot, route_guards, start_focus, ed,
+                    frame())
+                if verdict is not None:
+                    out = verdict
+                    want_traj = True
+                    return out
+                st["early_failed"] = True      # one try per run
+                messages.append({"role": "assistant", "content":
+                                 "(reply dropped: the step looked done)"})
+                continue
+            if finished:
+                verdict = _handle_done(
+                    act, _goals, state, task, steps, vision, st, nochange,
+                    feedback, messages, attach_shot, route_guards,
+                    start_focus, done_cmd, reply)
+                if verdict is not None:
+                    out = verdict
+                    want_traj = True
+                    return out
+                continue
+            if empty and not ran and not rejected:
+                if st["empty_nudges"] < act.MAX_EMPTY_NUDGES:
+                    st["empty_nudges"] += 1
+                    feedback.append(prompt.EMPTY_NUDGE)
+                    continue
+                act._publish(state, task, steps)
+                _goals.record_steps(steps)
+                want_traj = True
+                out = "STALLED (the model gave no answer)"
+                return out
+            if reply.strip():
+                messages.append({"role": "assistant",
+                                 "content": reply.strip()})
+            verdict = tracker.note(lines, changed_any)
+            if verdict == "repeat":
+                feedback.append(repeat.REPEAT_FEEDBACK)
+            elif verdict == "stuck":
+                act._publish(state, task, steps)
+                _goals.record_steps(steps)
+                want_traj = True
+                out = f"STALLED (stuck: {repeat.STUCK_WHY})"
+                return out
+            if not (ran or rejected or lines):
+                feedback.append(prompt.EMPTY_NUDGE)
+    except cancel.Cancelled:
+        _goals.record_steps(steps)
+        return "INTERRUPTED (user)"
+    finally:
+        try:
+            act._terminal_verify(steps, cfg)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if want_traj and out is not None:
+                act._record_traj(task, harness, steps, out, cfg, recorder)
+        except Exception:  # noqa: BLE001
+            pass
+        was_recorded = recorder.started
+        recorder.stop()
+        try:
+            act._write_pack(recorder, task, steps, cfg, was_recorded, out)
+        except Exception:  # noqa: BLE001
+            pass
+        realinput.finish()
+
+
+def _handle_done(act, _goals, state, task, steps, vision, st, nochange,
+                 feedback, messages, attach_shot, route_guards, start_focus,
+                 done_cmd, reply):
+    """`done` earned or refused. Returns the result string, or None to
+    keep going (the refusal is already in `feedback`)."""
+    if messages and reply.strip():
+        messages.append({"role": "assistant", "content": reply.strip()})
+    if nochange:
+        feedback.append(prompt.DONE_REFUSED.format(
+            why=f"{nochange[-1]} changed nothing on screen"))
+        return None
+    summary = (done_cmd.args.get("summary") or "").strip()
+    if vision and st["dirty"] and st["dirty_step"] and not st["verify_used"]:
+        st["verify_used"] = True
+        shot = attach_shot(why=f"verify: after '{st['dirty_step']}'")
+        if shot.startswith("SHOT "):
+            feedback.append(act._VERIFY_DONE_NUDGE)
+            return None
+    why = (act._unsupported_done(task, steps, start_focus)
+           or route_guards.unverified_done(steps))
+    if why and st["done_nudges"] < act.MAX_DONE_NUDGES:
+        st["done_nudges"] += 1
+        feedback.append(prompt.DONE_REFUSED.format(why=f"not confirmed, {why}"))
+        return None
+    act._publish(state, task, steps)
+    _goals.record_steps(steps)
+    if why or act._last_refused(steps):
+        summary = act._attempted_line(steps, why)
+    else:
+        _goals.close("done")
+    return (f"ACTED ({len(steps)} steps): {act._dry_run_note(steps)}"
+            f"{summary or 'done'}")
+
+
+def _early_finish(act, _goals, state, task, steps, vision, st, feedback,
+                  messages, attach_shot, route_guards, start_focus, ed,
+                  fresh):
+    """The decider says the task is done (p >= 0.8). End only through the
+    same checks a model `done` meets, on a fresh frame: the screen must
+    still be the one that was judged, then `_handle_done`. The fresh-
+    frame check stands in for the model's own look, so the "look again"
+    nudge is not repeated. Returns the result string, or None to keep
+    going (the refusal is in `feedback`)."""
+    if not ed.unchanged(fresh):
+        return None
+    st["verify_used"] = True
+    done = types.SimpleNamespace(args={"summary": watch.EARLY_SUMMARY})
+    return _handle_done(act, _goals, state, task, steps, vision, st, [],
+                        feedback, messages, attach_shot, route_guards,
+                        start_focus, done, "")

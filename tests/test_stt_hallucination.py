@@ -114,6 +114,111 @@ class SttAudioTrimTests(unittest.TestCase):
             bad.unlink(missing_ok=True)
 
 
+class U8DbfsTests(unittest.TestCase):
+    """The 8-bit level helper behind the steady-noise endpoint."""
+
+    def test_centre_128_is_digital_silence(self):
+        self.assertEqual(stage_capture._u8_dbfs(bytes([128] * 800)), -90.0)
+
+    def test_dc_offset_is_removed(self):
+        self.assertEqual(stage_capture._u8_dbfs(bytes([200] * 800)), -90.0)
+        self.assertEqual(stage_capture._u8_dbfs(bytes([40] * 800)), -90.0)
+
+    def test_one_lsb_jitter_is_below_the_quantisation_floor(self):
+        w = bytes(128 + (1 if i % 2 else -1) for i in range(800))
+        self.assertEqual(stage_capture._u8_dbfs(w), -90.0)
+
+    def test_real_signal_reads_its_level_regardless_of_offset(self):
+        # square wave +-64 around 128 and around 90: both -6 dBFS
+        for centre in (128, 90):
+            w = bytes(centre + (64 if i % 2 else -64) for i in range(800))
+            self.assertAlmostEqual(stage_capture._u8_dbfs(w), -6.02,
+                                   delta=0.1)
+
+    def test_empty_window_is_floor(self):
+        self.assertEqual(stage_capture._u8_dbfs(b""), -90.0)
+
+
+class SilenceGateCaptureTests(unittest.TestCase):
+    """R17: near-silent audio never reaches cloud STT."""
+
+    def _wav(self, amp: int, secs: float = 1.0) -> pathlib.Path:
+        import random
+        import wave
+        from wisp import stt_stream
+        r = random.Random(3)
+        n = int(stt_stream.RATE * secs)
+        pcm = b"".join(int(r.uniform(-1, 1) * amp).to_bytes(
+            2, "little", signed=True) for _ in range(n))
+        fd = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+        fd.close()
+        with wave.open(fd.name, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(stt_stream.RATE)
+            w.writeframes(pcm)
+        self.addCleanup(pathlib.Path(fd.name).unlink, missing_ok=True)
+        return pathlib.Path(fd.name)
+
+    def _ctx(self, wav):
+        from types import SimpleNamespace
+        sp = mock.Mock()
+        sp.ms = {"record": 0, "stt": 0}
+        return SimpleNamespace(
+            typed="", wav=wav, state=mock.Mock(), sp=sp, token=mock.Mock(),
+            cfg={"stt": {}}, turn="t1", lang="", text="")
+
+    def test_silent_clip_skips_transcription_and_says_heard_nothing(self):
+        from wisp import pipeline
+        ctx = self._ctx(self._wav(10))
+        with mock.patch.object(pipeline, "transcribe") as tr, \
+                mock.patch.object(pipeline, "notify") as note:
+            ok = stage_capture.capture_stage(ctx)
+        self.assertFalse(ok)
+        tr.assert_not_called()
+        note.assert_called_once()
+        self.assertEqual(note.call_args.args[0], "Heard nothing")
+        ctx.state.transition.assert_called_with("done",
+                                                result="heard nothing")
+
+    def test_silent_clip_releases_the_stream_watch(self):
+        from wisp import pipeline, stt_stream
+        wav = self._wav(10)
+        with mock.patch.object(pipeline, "transcribe"), \
+                mock.patch.object(pipeline, "notify"), \
+                mock.patch.object(stt_stream, "discard") as disc:
+            stage_capture.capture_stage(self._ctx(wav))
+        disc.assert_called_once_with(wav)
+
+    def test_soft_speech_between_minus_60_and_minus_55_transcribes(self):
+        from wisp import pipeline
+        ctx = self._ctx(self._wav(65))      # about -59 dBFS RMS
+        with mock.patch.object(pipeline, "transcribe",
+                               return_value="turn it down") as tr:
+            ok = stage_capture.capture_stage(ctx)
+        self.assertTrue(ok)
+        tr.assert_called_once()
+
+    def test_audible_clip_still_transcribes(self):
+        from wisp import pipeline
+        ctx = self._ctx(self._wav(6000))
+        with mock.patch.object(pipeline, "transcribe",
+                               return_value="what time is it") as tr:
+            ok = stage_capture.capture_stage(ctx)
+        self.assertTrue(ok)
+        tr.assert_called_once()
+
+    def test_unreadable_clip_fails_open_to_transcription(self):
+        from wisp import pipeline
+        bad = pathlib.Path(tempfile.mkdtemp()) / "x.wav"
+        bad.write_bytes(b"x")
+        ctx = self._ctx(bad)
+        with mock.patch.object(pipeline, "transcribe",
+                               return_value="hello there") as tr:
+            self.assertTrue(stage_capture.capture_stage(ctx))
+        tr.assert_called_once()
+
+
 class TranscribeStreamAbortTests(unittest.TestCase):
     def test_abort_stream_when_trim_replaces_wav(self):
         wav = pathlib.Path("/tmp/orig.wav")

@@ -6,6 +6,13 @@ not wait on DNS, and (b) wakes the audio output with a short silent clip, so
 the first syllable does not pay device spin-up (a sleeping USB or Bluetooth
 sink). Nothing is sent to any host and nothing is spent.
 
+Opt-in `[voice] preconnect = "true"` goes one step further: it opens TCP and
+TLS to the host the route will call and parks the connection where the
+turn's first call finds it (the keep-alive pool behind `cancel.urlopen`;
+OpenRouter through the SDK is skipped, since its pool cannot be warmed from
+outside). No request, no header and no body is sent. Local-only brains and cancelled presses
+skip it; a cancelled press closes what it opened.
+
 Exactly one warm-up runs per press (`begin` replaces an unclaimed one). The
 key-up path `claim`s it; a cancelled press `discard`s it, which stops the
 thread and the silent clip and waits for both. Any failure is swallowed:
@@ -14,6 +21,7 @@ the turn then takes the cold path, with the same result. `[voice] warm =
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 import socket
 import subprocess
@@ -31,6 +39,61 @@ _LOCK = threading.Lock()
 def enabled(cfg: dict) -> bool:
     return str((cfg or {}).get("voice", {}).get("warm", "true")).lower() \
         != "false"
+
+
+def preconnect_enabled(cfg: dict) -> bool:
+    """`[voice] preconnect = "true"` (opt-in, default off)."""
+    return str((cfg or {}).get("voice", {}).get("preconnect", "false")) \
+        .lower() == "true"
+
+
+def local_only(p: dict) -> bool:
+    """A brain that never leaves this machine (or has no endpoint): there
+    is no TLS to warm."""
+    if p.get("kind") in ("ollama", "cli"):
+        return True
+    host = (urlparse(str(p.get("base_url") or "")).hostname or "").lower()
+    if not host or host == "localhost" or host.endswith(
+            (".localhost", ".local", ".internal", ".lan")):
+        return True
+    with suppress(ValueError):
+        ip = ipaddress.ip_address(host)
+        return ip.is_loopback or ip.is_private or ip.is_link_local
+    return False
+
+
+def route_providers(cfg: dict) -> list:
+    """The remote brain provider(s) this press's turn will call: the
+    default model and, when the router picks another, the router's. One
+    per distinct endpoint; local-only brains are left out."""
+    from . import brain, turn_router
+    out = []
+    with suppress(Exception):
+        out.append(brain.provider(cfg))
+    with suppress(Exception):
+        spec = turn_router.settings(cfg).get("model", "")
+        if spec:
+            out.append(brain.provider(dict(
+                cfg, brain={**(cfg.get("brain") or {}), "default": spec})))
+    seen, keep = set(), []
+    for p in out:
+        k = (p.get("base_url") or "").rstrip("/")
+        if k and k not in seen and not local_only(p):
+            seen.add(k)
+            keep.append(p)
+    return keep
+
+
+def connect(p: dict):
+    """Open the connection the provider's next call will use, sending no
+    request. Every host on the urllib path warms the keep-alive pool
+    `cancel.urlopen` draws from. OpenRouter through the SDK is skipped
+    (None): the SDK's own pool cannot be warmed from outside, and the
+    first call connects cold."""
+    from . import cancel, openrouter_sdk
+    if openrouter_sdk.wanted(p):
+        return None
+    return cancel.preconnect(p["base_url"])
 
 
 def hosts(cfg: dict) -> list:
@@ -59,8 +122,12 @@ def hosts(cfg: dict) -> list:
 
 
 class Warm:
-    def __init__(self, cfg: dict, resolve=None, spawn=None, player=None):
+    def __init__(self, cfg: dict, resolve=None, spawn=None, player=None,
+                 connect=None):
         self.cfg = cfg
+        self._connect = connect or globals()["connect"]
+        self._handles: list = []
+        self.connected: list = []
         self._resolve = resolve or (lambda h: socket.getaddrinfo(h, 443))
         self._spawn = spawn or (lambda argv: subprocess.Popen(
             argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -88,10 +155,36 @@ class Warm:
                 with suppress(Exception):
                     self._resolve(h)
                     self.resolved.append(h)
+            if preconnect_enabled(self.cfg):
+                self._preconnect()
             if not self._stop.is_set():
                 self._wake_audio()
         except Exception:    # noqa: BLE001 - warming must never raise
             pass
+
+    def _preconnect(self) -> None:
+        for p in route_providers(self.cfg):
+            if self._stop.is_set():
+                return
+            try:
+                h = self._connect(p)
+            except Exception:    # noqa: BLE001 - the turn connects cold
+                continue
+            if h is None:
+                continue
+            with self._lock:
+                self._handles.append(h)
+            self.connected.append(p.get("base_url"))
+            if self._stop.is_set():      # cancelled while connecting
+                self._drop_connections()
+                return
+
+    def _drop_connections(self) -> None:
+        with self._lock:
+            handles, self._handles = self._handles, []
+        for h in handles:
+            with suppress(Exception):
+                h.close()
 
     def _wake_audio(self) -> None:
         from . import speech, stt_stream
@@ -145,6 +238,7 @@ class Warm:
         self._release()
         self.join()
         self._release()
+        self._drop_connections()
 
 
 def begin(cfg: dict, **kw) -> "Warm | None":

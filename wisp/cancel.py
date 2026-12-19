@@ -23,11 +23,15 @@ import contextlib
 import http.client
 import os
 import secrets
+import select
 import signal
 import socket
+import ssl
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
 _SIGKILL = signal.SIGKILL
@@ -139,6 +143,9 @@ class CancelToken:
             _kill(proc)
         for fn in closers:
             _safe(fn)
+        # a stop kills queued inputs (generation) and lets held ones up
+        from . import send as _send
+        _safe(_send.on_stop)
 
 
 def _safe(fn) -> None:
@@ -167,6 +174,11 @@ def bind(token):
     prev, _CURRENT = _CURRENT, token
     try:
         yield token
+    except BaseException:
+        # a turn that dies must not leave a key or button down
+        from . import send as _send
+        _safe(_send.release_all)
+        raise
     finally:
         _CURRENT = prev
 
@@ -217,7 +229,168 @@ def run(argv, *, input=None, capture_output=False, timeout=None,
 
 
 # -- HTTP ----------------------------------------------------------------
+#
+# Every turn call goes through a keep-alive opener: a finished response
+# hands its socket back to a small idle pool, so the next call to the same
+# host (the second model call of a turn, the next turn, a key-down
+# `preconnect`) skips DNS, TCP and TLS. Stop still works because each
+# checkout registers the socket with *that call's* token under a lease: a
+# stale token from an earlier turn finds its lease dead and leaves the
+# socket alone, while the live token shuts it down so a blocked read
+# returns at once.
 
+POOLING = True
+_IDLE_S = 20.0           # an idle pooled socket older than this is dropped
+_MAX_IDLE = 2            # idle sockets kept per (scheme, host)
+_DRAIN_S = 0.05          # most a closing response waits for its tail
+_DRAIN_BYTES = 65536
+_POOL: dict = {}         # (scheme, host) -> [(conn, idle_since)]
+_POOL_LOCK = threading.Lock()
+
+
+def _alive(conn) -> bool:
+    """An idle socket that is readable has EOF'd (or sent junk): stale."""
+    sock = conn.sock
+    if sock is None:
+        return False
+    try:
+        return not select.select([sock], [], [], 0)[0]
+    except (OSError, ValueError):
+        return False
+
+
+def _pool_put(key, conn) -> None:
+    now = time.monotonic()
+    with _POOL_LOCK:
+        lst = _POOL.setdefault(key, [])
+        lst.append((conn, now))
+        drop = [c for c, t in lst if now - t >= _IDLE_S]
+        keep = [(c, t) for c, t in lst if now - t < _IDLE_S]
+        drop += [c for c, _ in keep[:-_MAX_IDLE]]
+        _POOL[key] = keep[-_MAX_IDLE:]
+    for c in drop:
+        _safe(c.close)
+
+
+def _pool_take(key):
+    """The freshest live idle connection for `key`, or None."""
+    while True:
+        with _POOL_LOCK:
+            lst = _POOL.get(key) or []
+            if not lst:
+                _POOL.pop(key, None)
+                return None
+            conn, t = lst.pop()
+            if not lst:
+                _POOL.pop(key, None)
+        if time.monotonic() - t < _IDLE_S and _alive(conn):
+            return conn
+        _safe(conn.close)
+
+
+def _pool_forget(key, conn) -> bool:
+    """Take `conn` out of the idle pool. True only when it was there."""
+    with _POOL_LOCK:
+        lst = _POOL.get(key) or []
+        found = any(c is conn for c, _ in lst)
+        lst[:] = [(c, t) for c, t in lst if c is not conn]
+        if not lst:
+            _POOL.pop(key, None)
+    return found
+
+
+class _PooledResponse(http.client.HTTPResponse):
+    """Returns its connection to the pool once the body has been read to
+    the end. Closed early, it first tries a short drain (an SSE stream
+    read up to `[DONE]` has only the terminator left); if that does not
+    reach the end the connection is closed instead of reused."""
+    _conn = None
+    _early = False
+
+    def _drain(self) -> None:
+        conn = self._conn
+        tok = getattr(conn, "_tok", None)
+        if conn.sock is None or (tok is not None and tok.cancelled):
+            return
+        try:
+            conn.sock.settimeout(_DRAIN_S)
+            n = 0
+            while self.fp is not None and n < _DRAIN_BYTES:
+                b = self.read(4096)
+                if not b:
+                    break
+                n += len(b)
+        except Exception:      # noqa: BLE001 - a failed drain just closes
+            pass
+
+    def close(self):
+        if self.fp is not None and self._conn is not None:
+            self._drain()
+            if self.fp is not None:
+                self._early = True
+        super().close()
+
+    def _close_conn(self):
+        super()._close_conn()
+        conn, self._conn = self._conn, None
+        if conn is not None:
+            conn._release(not self._early and not self.will_close)
+
+
+class _PoolMixin:
+    _tok = None
+    _lease = None
+    _key = None
+    response_class = _PooledResponse
+
+    def attach(self, tok) -> None:
+        self._tok = tok
+        self._lease = [True]
+        if self.sock is not None:
+            self._register()
+
+    def _register(self) -> None:
+        sock, lease = self.sock, self._lease
+
+        def close():
+            if lease[0]:
+                _hard_close(sock)
+        self._tok.register_close(close)
+
+    def connect(self):
+        super().connect()
+        if self._tok is not None:
+            self._register()
+
+    def getresponse(self):
+        r = super().getresponse()
+        r._conn = self
+        if r.isclosed():                      # no body to wait for
+            r._conn = None
+            self._release(not r.will_close)
+        return r
+
+    def _release(self, reusable: bool) -> None:
+        tok, self._tok = self._tok, None
+        if self._lease:
+            self._lease[0] = False
+        if reusable and POOLING and self.sock is not None \
+                and not (tok is not None and tok.cancelled):
+            _pool_put(self._key, self)
+        else:
+            _safe(self.close)
+
+
+# the mixin comes first so its `connect` / `getresponse` wrap the base's
+class _KeepAlive(_PoolMixin, http.client.HTTPConnection):
+    pass
+
+
+class _KeepAliveS(_PoolMixin, http.client.HTTPSConnection):
+    pass
+
+
+# kept for the proxy-tunnel path, which is not pooled
 class _Tracked(http.client.HTTPConnection):
     token = None
 
@@ -240,28 +413,107 @@ def _tracked(base, tok):
     return type("Tracked" + base.__name__, (base,), {"token": tok})
 
 
+_RETRY_STALE = (http.client.RemoteDisconnected, ConnectionResetError,
+                BrokenPipeError)
+
+
+def _timeout_of(req):
+    t = req.timeout
+    return socket.getdefaulttimeout() \
+        if t is socket._GLOBAL_DEFAULT_TIMEOUT else t
+
+
+def _open_pooled(tok, req, scheme, make):
+    """`AbstractHTTPHandler.do_open` with a keep-alive connection."""
+    host = req.host
+    if not host:
+        raise urllib.error.URLError("no host given")
+    key = (scheme, host)
+    headers = dict(req.unredirected_hdrs)
+    headers.update({k: v for k, v in req.headers.items()
+                    if k not in headers})
+    headers = {n.title(): v for n, v in headers.items()}
+    timeout = _timeout_of(req)
+    for attempt in (0, 1):
+        if tok is not None and tok.cancelled:
+            raise Cancelled()
+        conn = _pool_take(key) if attempt == 0 else None
+        reused = conn is not None
+        if conn is None:
+            conn = make(host, req.timeout)
+            conn._key = key
+        elif conn.sock is not None:
+            conn.sock.settimeout(timeout)
+        conn.timeout = timeout
+        conn.attach(tok)
+        try:
+            try:
+                conn.request(req.get_method(), req.selector, req.data,
+                             headers,
+                             encode_chunked=req.has_header(
+                                 "Transfer-encoding"))
+            except OSError as err:
+                if reused and isinstance(err, _RETRY_STALE) \
+                        and not tok.cancelled:
+                    conn._release(False)
+                    continue
+                raise urllib.error.URLError(err)
+            return _finish(conn, req)
+        except _RETRY_STALE:
+            # the request was fully written: never send it again (a POST
+            # could run twice). Only a failed *send* on a reused socket,
+            # handled above, is retried.
+            conn._release(False)
+            raise
+        except BaseException:
+            conn._release(False)
+            raise
+    raise urllib.error.URLError("connection failed")   # pragma: no cover
+
+
+def _finish(conn, req):
+    r = conn.getresponse()
+    r.url = req.get_full_url()
+    r.msg = r.reason
+    return r
+
+
 class _HTTP(urllib.request.HTTPHandler):
     def __init__(self, tok):
         super().__init__()
+        self._tok = tok
         self._cls = _tracked(_Tracked, tok)
 
     def http_open(self, req):
-        return self.do_open(self._cls, req)
+        if getattr(req, "_tunnel_host", None) or not POOLING:
+            return self.do_open(self._cls, req)
+        return _open_pooled(
+            self._tok, req, "http",
+            lambda host, timeout: _KeepAlive(host, timeout=timeout))
 
 
 class _HTTPS(urllib.request.HTTPSHandler):
     def __init__(self, tok):
         super().__init__()
+        self._tok = tok
         self._cls = _tracked(_TrackedS, tok)
 
     def https_open(self, req):
-        return self.do_open(self._cls, req, context=self._context)
+        if getattr(req, "_tunnel_host", None) or not POOLING:
+            return self.do_open(self._cls, req, context=self._context)
+        ctx = self._context
+        return _open_pooled(
+            self._tok, req, "https",
+            lambda host, timeout: _KeepAliveS(host, timeout=timeout,
+                                              context=ctx))
 
 
 def urlopen(req, *a, **kw):
     """`urllib.request.urlopen` whose connection the current turn can
     close. Cancel shuts the socket down (a blocked read returns at once,
-    a late reply is never read) and the call raises `Cancelled`."""
+    a late reply is never read) and the call raises `Cancelled`. The
+    connection is kept alive and reused by the next call to the same host
+    (see the HTTP note above)."""
     tok = _CURRENT
     if tok is None or urllib.request.urlopen is not _ORIG_URLOPEN:
         return urllib.request.urlopen(req, *a, **kw)
@@ -282,6 +534,53 @@ def urlopen_with(tok, req, *a, handlers=(), **kw):
         raise
 
 
+class Preconnected:
+    """A warm idle connection: `close()` discards it."""
+
+    def __init__(self, key, conn):
+        self.key, self._conn = key, conn
+
+    def close(self) -> None:
+        # only a connection still idle in the pool is ours to close: one
+        # another call has taken is in flight and is not ours
+        if _pool_forget(self.key, self._conn):
+            _safe(self._conn.close)
+
+
+def _proxied(scheme: str, host: str) -> bool:
+    try:
+        return bool(urllib.request.getproxies().get(scheme)) \
+            and not urllib.request.proxy_bypass(host.split(":")[0])
+    except Exception:          # noqa: BLE001
+        return False
+
+
+def preconnect(base_url: str, timeout: float = 5.0):
+    """Open (TCP, and TLS for https) a connection to `base_url`'s host and
+    park it in the idle pool, sending nothing. The next `urlopen` to that
+    host picks it up. Returns a `Preconnected`, or None when the URL is not
+    http(s), the host is behind a proxy (the real call would tunnel), or
+    pooling is off. Raises OSError when the host cannot be reached."""
+    u = urllib.parse.urlparse(str(base_url or ""))
+    if u.scheme not in ("http", "https") or not u.netloc or not POOLING \
+            or _proxied(u.scheme, u.netloc):
+        return None
+    hostport = u.netloc.rpartition("@")[2]
+    host = u.hostname or hostport.split(":")[0]
+    port = u.port
+    key = (u.scheme,
+           f"{host}:{port}" if port is not None else host)
+    if u.scheme == "https":
+        conn = _KeepAliveS(key[1], timeout=timeout,
+                           context=ssl.create_default_context())
+    else:
+        conn = _KeepAlive(key[1], timeout=timeout)
+    conn._key = key
+    conn.connect()
+    _pool_put(key, conn)
+    return Preconnected(key, conn)
+
+
 # -- prompts -------------------------------------------------------------
 
 def new_prompt_id() -> str:
@@ -291,10 +590,19 @@ def new_prompt_id() -> str:
 _UNSET = object()
 
 
+# U9 (R12): a hover on the countdown pill holds the confirm clock, but
+# the holds add up to at most this many seconds, then the confirm is a no.
+PAUSE_CAP_S = 30.0
+
+
 class PromptBroker:
     """One pending prompt at a time (a turn offers one, waits, moves on).
     The turn calls `waiter(token)(timeout, prompt_id=, options=)`; the
-    daemon's `choice` handler calls `offer(...)` from another thread."""
+    daemon's `choice` handler calls `offer(...)` from another thread.
+    `pause`/`resume` hold the deadline (U9): the deadline shifts by the
+    paused time, total pause is capped at PAUSE_CAP_S, and at the cap the
+    prompt resolves to no. `wait.reason` names how the last wait ended
+    ("pick", "timeout", "pause_cap", "cancelled")."""
 
     def __init__(self, clock=time.monotonic):
         # `clock` is injectable so tests drive the deadline without sleeping
@@ -320,6 +628,7 @@ class PromptBroker:
     def waiter(self, token=None):
         def wait(timeout, prompt_id=None, options=None):
             pid = prompt_id or new_prompt_id()
+            wait.reason = ""
             with self._cv:
                 if self._pending is not None:
                     # single slot: a second concurrent waiter would
@@ -327,23 +636,83 @@ class PromptBroker:
                     # would cross-deliver each other's picks — refuse
                     # instead of corrupting both
                     return None
-                self._pending = {"id": pid,
-                                 "options": None if options is None
-                                 else list(options)}
+                p = self._pending = {
+                    "id": pid,
+                    "options": None if options is None else list(options),
+                    "end": self._clock() + timeout,
+                    "paused_at": None, "paused_total": 0.0}
                 self._pick = _UNSET
-                end = self._clock() + timeout
+                wait.reason = ""
                 try:
                     while self._pick is _UNSET:
                         if token is not None and token.cancelled:
+                            wait.reason = "cancelled"
                             return None
-                        left = end - self._clock()
+                        now = self._clock()
+                        if p["paused_at"] is not None:
+                            # held: the deadline does not run, but the
+                            # hold budget does
+                            if self._pause_left(p, now) <= 0:
+                                wait.reason = "pause_cap"
+                                return None
+                            self._cv.wait(0.02)
+                            continue
+                        left = p["end"] - now
                         if left <= 0:
+                            wait.reason = "timeout"
                             return None
                         self._cv.wait(min(left, 0.02))
+                    wait.reason = "pick"
                     return self._pick or None
                 finally:
                     self._pending = None
+        wait.reason = ""
         return wait
+
+    @staticmethod
+    def _pause_left(p, now) -> float:
+        used = p["paused_total"]
+        if p["paused_at"] is not None:
+            used += now - p["paused_at"]
+        return max(0.0, PAUSE_CAP_S - used)
+
+    def snapshot(self) -> dict | None:
+        """Timing of the live prompt: {paused, remaining_s, pause_left_s}
+        or None. `remaining_s` is frozen while paused."""
+        with self._cv:
+            p = self._pending
+            if p is None:
+                return None
+            now = self._clock()
+            ref = p["paused_at"] if p["paused_at"] is not None else now
+            return {"paused": p["paused_at"] is not None,
+                    "remaining_s": max(0.0, p["end"] - ref),
+                    "pause_left_s": self._pause_left(p, now)}
+
+    def _hold(self, prompt_id, paused: bool) -> dict:
+        with self._cv:
+            p = self._pending
+            if p is None or (prompt_id and prompt_id != p["id"]):
+                return {"ok": False, "error": "stale_prompt"}
+            now = self._clock()
+            if paused and p["paused_at"] is None:
+                if self._pause_left(p, now) <= 0:
+                    return {"ok": False, "error": "pause_exhausted"}
+                p["paused_at"] = now
+            elif not paused and p["paused_at"] is not None:
+                held = now - p["paused_at"]
+                p["end"] += held
+                p["paused_total"] += held
+                p["paused_at"] = None
+            self._cv.notify_all()
+        snap = self.snapshot() or {}
+        return {"ok": True, **snap}
+
+    def pause(self, prompt_id=None) -> dict:
+        return self._hold(prompt_id, True)
+
+    def resume(self, prompt_id=None) -> dict:
+        return self._hold(prompt_id, False)
 
     def offer(self, pick=None, prompt_id=None, index=None) -> dict:
         def no(code):

@@ -240,6 +240,26 @@ class Spans:
         return out
 
 
+def stream_spans(headers_ms, first_token_ms, total_ms, tokens: int,
+                 turn: str = "", **data) -> None:
+    """The three timings of one streamed model call (U12), as spans:
+    `headers_at` (request start to response headers), `first_token_at`
+    (request start to the first text) and `tokens` (the generation, first
+    text to the end; `data.count` is the token count, `data.tps` the rate).
+    A timing that was never reached (None) is left out. These are detail
+    spans, not stages: the stage breakdown ignores them."""
+    turn = turn or current()
+    if isinstance(headers_ms, int):
+        emit(turn, "headers_at", "span", dict(data), ms=headers_ms)
+    if isinstance(first_token_ms, int):
+        emit(turn, "first_token_at", "span", dict(data), ms=first_token_ms)
+        gen = max(0, int(total_ms) - first_token_ms)
+        d = dict(data, count=int(tokens))
+        if gen > 0:
+            d["tps"] = round(int(tokens) * 1000 / gen, 1)
+        emit(turn, "tokens", "span", d, ms=gen)
+
+
 # The composite the user feels: key release to the first voice child
 # running. `Spans.record_once(FIRST_VOICE, sp.rel0)` writes it directly;
 # its stages are the existing spans, which chain end to end from the

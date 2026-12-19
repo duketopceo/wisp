@@ -242,6 +242,14 @@ Item {
     if (pid) cmd = cmd.concat(["--prompt-id", pid]);
     return runAction(cmd.concat(["--json"]), "choice", null, String(pick));
   }
+  // Hold or release the confirm countdown (U9). The daemon owns the clock
+  // and caps the total hold; this only asks. No terminal action message:
+  // a missed hold costs nothing, the countdown just keeps running.
+  function confirmHold(pid, held) {
+    if (!pid || !root.confirm || root.confirm.promptId !== pid) return false;
+    return runAction([wispd, "choice", held ? "--pause" : "--resume",
+                      "--prompt-id", pid, "--json"], "confirm_hold");
+  }
   // Bar action while offline: start the user service (no daemon to ask).
   function startDaemon() { return runAction(["systemctl", "--user", "start", "wispd.service"], "daemon"); }
   // Interrupt never rides the action queue — an emergency stop that
@@ -501,16 +509,23 @@ Item {
     root.actionStdin = _line(stdin);
     root.actionVerb = verb || "";
     root.actionMeta = meta || {};
-    root.lastAction = { verb: root.actionVerb, pending: true,
-                        ok: false, message: "", at: Date.now(),
-                        turn: root.actionMeta.turn || "", verdict: root.actionMeta.verdict || "" };
+    // a countdown hold is background noise: it never owns lastAction
+    if (verb !== "confirm_hold")
+      root.lastAction = { verb: root.actionVerb, pending: true,
+                          ok: false, message: "", at: Date.now(),
+                          turn: root.actionMeta.turn || "", verdict: root.actionMeta.verdict || "" };
     actionProc.command = cmd;
     actionProc.running = true;
   }
 
   function runAction(cmd, verb, meta, stdin) {
     if (actionProc.running) {
+      if (verb === "confirm_hold") {
+        actionQueue = actionQueue.filter(function (e) {
+          return e.verb !== "confirm_hold"; });
+      }
       if (actionQueue.length >= 8) {
+        if (verb === "confirm_hold") return false;
         root.lastAction = { verb: verb || "", pending: false, ok: false,
           message: Copy.errorMessage("busy"), at: Date.now() };
         return false;
@@ -523,7 +538,12 @@ Item {
   }
 
   function finishAction(code) {
-    if (!root.lastAction || root.lastAction.pending !== true) return;
+    // confirm_hold never wrote lastAction, so its reply (stale_prompt,
+    // pause_exhausted) must not surface in the Now tab or overwrite the
+    // real choice result; it still frees the slot for the queue
+    var hold = root.actionVerb === "confirm_hold";
+    if (!hold && (!root.lastAction || root.lastAction.pending !== true)) return;
+    if (!hold) {
     var r = Reader.actionResult(code, actionOut.text, actionErr.text);
     var msg = r.text;
     if (Reader.ERROR_CODES.indexOf(r.error) >= 0)
@@ -533,6 +553,7 @@ Item {
     root.lastAction = { verb: root.actionVerb, pending: false,
                         ok: r.ok, message: msg, at: Date.now(), status: r.status || "",
                         turn: root.actionMeta.turn || "", verdict: root.actionMeta.verdict || "" };
+    }
     if (root.actionQueue.length > 0) {
       var nxt = root.actionQueue[0];
       root.actionQueue = root.actionQueue.slice(1);

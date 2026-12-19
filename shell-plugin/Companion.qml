@@ -10,6 +10,7 @@ import "lib/buddy.js" as Buddy
 import "lib/companion.js" as Co
 import "lib/cursor.js" as Cursor
 import "lib/chips.js" as ChipsLib
+import "lib/confirm.js" as ConfirmLib
 
 // Companion overlay for io.github.duketopceo.wisp.
 // The corner creature/orb is gone (2026-10-07): a persistent bottom-right
@@ -188,6 +189,7 @@ Item {
         // the whole screen, but only while the talk key is held (scribble)
         Region { item: layer.scribbleActive ? layer.scribbleItem : null }
         Region { item: layer.pillShown ? layer.pill : null }
+        Region { item: layer.confirmPillShown ? layer.confirmPill : null }
         Region { item: layer.bubbleShown ? layer.bubbleHost : null }
         // the 3D card takes clicks only while it is on screen
         Region { item: layer.modelShown ? layer.modelItem : null }
@@ -202,6 +204,16 @@ Item {
         interval: Cursor.dwellMs(root.svc.answer)
         running: layer.bubbleShown && !layer.bubbleHovered && !layer.modelHovered && root.svc.confirm === null
         onTriggered: root.bubbleDismissed = true
+      }
+
+      // countdown confirm pill: the daemon owns the clock, this only
+      // redraws the remaining time (lib/confirm.js TICK_MS)
+      Timer {
+        interval: ConfirmLib.TICK_MS
+        repeat: true
+        running: layer.confirmPillShown
+        triggeredOnStart: true
+        onTriggered: layer.clockMs = Date.now()
       }
 
       Timer {
@@ -247,6 +259,7 @@ Item {
         bubbleDismissed: root.bubbleDismissed
         onChoose: function (pick, index) { root.svc.sendChoice(pick, root.svc.promptId); }
         onConfirmChosen: function (pick, promptId) { root.svc.sendChoice(pick, promptId); }
+        onConfirmHold: function (promptId, held) { root.svc.confirmHold(promptId, held); }
         onMoreClicked: root.bubbleDismissed = true
         onVerdict: function (verdict, turn) { root.svc.label(verdict, turn, ""); }
         onScribbled: function (payload) { root.svc.scribble(payload); }

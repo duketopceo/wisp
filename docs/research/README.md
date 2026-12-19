@@ -11,6 +11,9 @@ For current direction, read [`ROADMAP.md`](../../ROADMAP.md).
 | File | Topic |
 |---|---|
 | [`2026-12-18-skydive-and-opensky.md`](2026-12-18-skydive-and-opensky.md) | OpenAI Skydive (Dec 2026), OSS wave (Freefall, OpenSky, DeskDive, …), Wisp takeaways |
+| [`2026-12-15-wisp-deep-dive-pre-freefall.md`](2026-12-15-wisp-deep-dive-pre-freefall.md) | Wisp architecture snapshot before the Freefall uplift |
+| [`2026-12-15-freefall-deep-dive-and-borrow-matrix.md`](2026-12-15-freefall-deep-dive-and-borrow-matrix.md) | Freefall v0.2.0 borrow matrix (`BM<N>` rows for uplift plan U1–U20) |
+| [`2026-12-openrouter-sdk-spike.md`](2026-12-openrouter-sdk-spike.md) | OpenRouter official SDK spike (U20 transport) |
 | [`2026-10-25-wisp-state.md`](2026-10-25-wisp-state.md) | Repo state snapshot |
 | [`2026-10-25-clacky-teardown.md`](2026-10-25-clacky-teardown.md) | Clacky cursor buddy reference |
 | [`2026-10-25-clicky-verify.md`](2026-10-25-clicky-verify.md) | HeyClicky behaviour verification |
@@ -59,4 +62,4 @@ For current direction, read [`ROADMAP.md`](../../ROADMAP.md).
 **Notes:**
 
 - [`heyclicky-features.md`](heyclicky-features.md) describes a third-party product for parity analysis only; Wisp does not copy third-party prompt text into the repo.
-- A deeper **Freefall** study is in progress on branch `feat/freefall-uplift`; see [`2026-12-18-skydive-and-opensky.md`](2026-12-18-skydive-and-opensky.md).
+- Uplift implementation plan: [`../plans/2026-12-15-2300-feat-wisp-freefall-uplift-plan.md`](../plans/2026-12-15-2300-feat-wisp-freefall-uplift-plan.md) (landed on `feat/freefall-uplift` / PR #483).

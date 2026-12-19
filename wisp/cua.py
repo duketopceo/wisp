@@ -25,6 +25,7 @@ import subprocess
 
 from . import cancel as _cancel
 from . import errors_codes
+from . import send as _send
 
 BIN = "cua-driver"
 CLICK_TIMEOUT_S = 0.8
@@ -138,15 +139,24 @@ class Cua:
         return val
 
     # -- typed actions -------------------------------------------------
+    def _post(self, tool, args, session) -> dict:
+        """Input goes through the one send boundary (U8): a stop since
+        it was queued raises Cancelled, never a CuaError to fall back
+        from."""
+        out = _send.send(self.call, tool, args, strict=False,
+                         session=session)
+        if not out.sent:
+            raise _cancel.Cancelled(out.reason)
+        return out.value
+
     def click(self, x, y, *, session=_UNSET) -> dict:
-        return self.call("click", {
+        return self._post("click", {
             "x": int(x), "y": int(y), "coordinate_frame": "desktop",
-            "scope": "desktop"}, strict=False, session=session)
+            "scope": "desktop"}, session)
 
     def move_cursor(self, x, y, *, session=_UNSET) -> dict:
-        return self.call("move_cursor", {
-            "x": int(x), "y": int(y), "scope": "desktop"},
-            strict=False, session=session)
+        return self._post("move_cursor", {
+            "x": int(x), "y": int(y), "scope": "desktop"}, session)
 
     # -- read-only window tools (spike: present in cua-driver 0.33) ----
     def list_windows(self, timeout: float = 3.0) -> dict:

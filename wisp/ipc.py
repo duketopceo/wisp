@@ -40,7 +40,8 @@ READ_CMDS = frozenset({
     "suggestions", "task_output", "task_artifacts", "devlog", "dev_runs",
 })
 MUTATING_CMDS = frozenset({
-    "agent", "task_cancel", "choice", "config", "memory", "stop",
+    "agent", "task_cancel", "choice", "confirm_pause", "config", "memory",
+    "stop",
     "interrupt", "listen", "ask", "label", "dictate_correct", "learn", "harness",
     "dev", "dev_run", "dev_stop",
 })
@@ -51,6 +52,17 @@ MARKED_PEER_CMDS = frozenset({"agent_tool"})
 SAFETY_CONFIG_KEYS = frozenset({
     "agent.allow_shell", "agent.autonomy", "agent.risk_threshold",
     "agents.act_max_usd", "pointer.mode",
+    # which act loop runs (v2 or v3): a marked peer must not pick the
+    # engine whose gates a run goes through
+    "act.engine",
+    # the early-finish and replan guards decide when a run ends or drops
+    # lines; a marked peer must not switch them
+    "act.early_done", "act.replan_watch",
+    # the decider's model, timeout and on/off switch feed the risk ask
+    # (wisp.decide); a marked peer must not pick or disable them
+    "decider.model", "decider.timeout_s", "decider.enabled",
+    # the per-action risk check is the model leg of the risk ask
+    "decider.risk_check",
     # gauntlet-run internals (wisp.gauntlet): the sandbox-typing grant
     # and the spend cap; set only on a run's own config copy
     "dev.gauntlet", "dev.sandbox_windows", "dev.spend_file",

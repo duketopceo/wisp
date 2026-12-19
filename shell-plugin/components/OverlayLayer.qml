@@ -32,13 +32,16 @@ Item {
   property bool buddyWanted: false
   signal choose(string pick, int index)
   signal confirmChosen(string pick, string promptId)
+  // hover or focus on the countdown pill: hold the daemon's confirm clock
+  signal confirmHold(string promptId, bool held)
   signal moreClicked()
   signal verdict(string verdict, string turn)
   // strokes drawn while listening, for the daemon (see ScribbleLayer)
   signal scribbled(var payload)
 
-  // a confirm card replaces the pill (it carries the question and the
-  // chips); on a v2 daemon the card is the stream's awaiting confirm
+  // a confirm card replaces the listening pill: a plain confirm shows as
+  // the ConfirmPill below, any other card (detail, "always", handoff,
+  // question) as the bubble card; on a v2 daemon the card is the stream's awaiting confirm
   // entry, normalized into service.confirm
   readonly property bool pillShown: service !== null && Companion.pillVisible(service.status) && service.confirm === null
   readonly property bool bubbleShown: service !== null && bubble.has && !bubbleDismissed
@@ -78,6 +81,11 @@ Item {
   readonly property bool shown: scribbleActive || pillShown || bubbleShown || buddyShown || beacons.length > 0 || draw.count > 0 || teachChip.shown || cardShown || modelShown || chipsShown
   property alias teachChipItem: teachChip
   property alias pill: pill
+  // the countdown pill for a plain confirm (U9); the host masks it
+  readonly property bool confirmPillShown: service !== null && confirmPill.v.show
+  property alias confirmPill: confirmPill
+  // wall clock for the countdown, ticked by the host window
+  property real clockMs: Date.now()
   property alias bubbleHost: bubbleHost
 
   Pill {
@@ -89,6 +97,21 @@ Item {
     anchors.bottom: parent.bottom
     anchors.bottomMargin: 96
     onChoose: function (pick, index) { root.choose(pick, index); }
+  }
+
+  // a plain confirm also gets the countdown with Now and Cancel, where the
+  // listening pill sits (the pill itself is hidden while a card is up)
+  ConfirmPill {
+    id: confirmPill
+    objectName: "confirmPill"
+    service: root.service
+    card: root.service ? root.service.confirm : null
+    nowMs: root.clockMs
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.bottom: parent.bottom
+    anchors.bottomMargin: 96
+    onChoose: function (pick, promptId) { root.confirmChosen(pick, promptId); }
+    onHold: function (promptId, held) { root.confirmHold(promptId, held); }
   }
 
   // the bubble's own spot: top-center, parked just under the bar — one

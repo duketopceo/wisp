@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import time
 
 # grim at 5% scale of the whole layout took 299 ms p50 and 454 ms max over
 # 8 runs on the dev machine (spike, docs/research/2026-11-05-click-
@@ -73,6 +74,36 @@ class SettleWatch:
         if self.quiet_since is None:
             self.quiet_since = now
         return now - self.quiet_since >= self.window_s
+
+
+def wait_changed(after, timeout_s: float, *, frame=None, sleep=None,
+                 clock=None, check=None, threshold: float = SETTLE_DIFF,
+                 poll_s: float = SETTLE_POLL_S):
+    """Wait up to `timeout_s` for the screen to differ from `after` (the
+    frame taken as the action went out). True on the first poll that
+    differs by `threshold`, False when it never did, and None when no
+    frame could be read (grim missing, `after` None): unknown, not
+    unchanged, so a caller never refuses work it could not see. `frame`
+    defaults to `grim_frame` of the whole layout; `check` runs between
+    polls (a cancel hook)."""
+    frame = frame or grim_frame
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    if after is None:
+        return None
+    end = clock() + max(0.0, timeout_s)
+    seen = False
+    while True:
+        if check is not None:
+            check()
+        cur = frame()
+        if cur is not None:
+            seen = True
+            if frame_diff(after, cur) >= threshold:
+                return True
+        if clock() >= end:
+            return False if seen else None
+        sleep(poll_s)
 
 
 _PPM = re.compile(rb"P6\s+(\d+)\s+(\d+)\s+255\s")

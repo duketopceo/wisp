@@ -986,6 +986,76 @@
   },
   "width": 360
  },
+ "ConfirmPill": {
+  "mode": "variant",
+  "on": "desktop",
+  "pad": 12,
+  "props": {
+   "width": 380
+  },
+  "variants": {
+   "start": {
+    "card": {
+     "promptId": "p1",
+     "prompt": "send the message to Sam?",
+     "kind": "confirm",
+     "timeoutS": 120,
+     "deadlineTs": 2000,
+     "paused": false,
+     "remainingS": 0,
+     "options": [
+      "send the message to Sam? — yes",
+      "no"
+     ],
+     "allow": "send the message to Sam? — yes",
+     "deny": "no",
+     "middle": []
+    },
+    "nowMs": 1880000,
+    "motion": "off"
+   },
+   "half": {
+    "card": {
+     "promptId": "p1",
+     "prompt": "send the message to Sam?",
+     "kind": "confirm",
+     "timeoutS": 120,
+     "deadlineTs": 2000,
+     "paused": false,
+     "remainingS": 0,
+     "options": [
+      "send the message to Sam? — yes",
+      "no"
+     ],
+     "allow": "send the message to Sam? — yes",
+     "deny": "no",
+     "middle": []
+    },
+    "nowMs": 1940000,
+    "motion": "off"
+   },
+   "paused": {
+    "card": {
+     "promptId": "p1",
+     "prompt": "send the message to Sam?",
+     "kind": "confirm",
+     "timeoutS": 120,
+     "deadlineTs": 2000,
+     "paused": true,
+     "remainingS": 45,
+     "options": [
+      "send the message to Sam? — yes",
+      "no"
+     ],
+     "allow": "send the message to Sam? — yes",
+     "deny": "no",
+     "middle": []
+    },
+    "nowMs": 1955000,
+    "motion": "off"
+   }
+  }
+ },
  "Creature": {
   "mode": "variant",
   "on": "desktop",

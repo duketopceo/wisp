@@ -294,6 +294,25 @@ pixel_eps = "16"
 region_px = "96"
 frame_wait_s = "0.5"
 
+[act]
+# which act loop runs desktop tasks: "v2" (tool calls, the default) or
+# "v3" (one command per line; waits for the screen to change after a
+# click and refuses "done" when nothing changed)
+engine = "v2"
+first_token_s = "8"         # v3: seconds to the model's first token
+max_tokens = "400"          # v3: most tokens in one reply
+settle_s = "1.5"            # v3: wait this long for a changed screen
+early_done = "false"        # v3: let the decider end a task it is sure is done
+replan_watch = "true"       # v3: drop queued lines when the screen changes under them (needs a decider model)
+
+[decider]
+# typed decider (step_done, needs_replan, risk): one small JSON request
+# per question; a late or invalid answer takes the safe default
+enabled = "true"
+model = "google/gemini-2.5-flash-lite"
+timeout_s = "2.5"
+risk_check = "false"       # v3: ask `risk` before each action (one model call each)
+
 [agents]
 # coding-agent runtime overrides (the router key lives in [brain])
 act_max_steps = 12
@@ -574,6 +593,10 @@ lang_voices = ""
 # show the answer text in the bubble while it is spoken; false = the voice
 # is the answer (a muted speaker still shows it)
 captions = true
+# opt-in: while the key is held, open a secure connection to the answer
+# model's host (no request is sent; local models are skipped) so the first
+# call skips the handshake. Needs warm on (the default)
+preconnect = false
 
 [quiet]
 # hold announcements nobody asked for while a call or screen share is on
@@ -668,6 +691,11 @@ def _default_cfg_dict() -> dict:
         "verify": {"judge_timeout_s": "20", "pixel_landed_min": "0.02",
                    "pixel_missed_max": "0.001", "pixel_eps": "16",
                    "region_px": "96", "frame_wait_s": "0.5"},
+        "act": {"engine": "v2", "first_token_s": "8", "max_tokens": "400",
+                "settle_s": "1.5", "early_done": "false",
+                "replan_watch": "true"},
+        "decider": {"enabled": "true", "model": "google/gemini-2.5-flash-lite",
+                    "timeout_s": "2.5", "risk_check": "false"},
         "agents": {"act_max_steps": "12", "act_max_errors": "2",
                    "act_max_parse_misses": "1", "act_max_seconds": "600",
                    "act_max_usd": "0", "routine_wait_s": "120",

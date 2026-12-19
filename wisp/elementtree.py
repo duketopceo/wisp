@@ -229,9 +229,13 @@ class AtspiTree(ElementTree):
     toplevel once, on first use. Build a new one per step."""
 
     def __init__(self, *, focused=None, clients=None, atspi=None,
-                 clock=time.monotonic):
+                 clock=time.monotonic, snap=True):
         self._focused_fn, self._clients_fn = focused, clients
         self._atspi, self._clock = atspi, clock
+        # snap=False binds the toplevel but skips the snap walk: the element
+        # table (wisp/elements.py) does its own walk with its own limits.
+        self._snap = snap
+        self._bound = None
         self._loaded = False
         self._state = (OK, "")
         self._name = ""
@@ -293,6 +297,12 @@ class AtspiTree(ElementTree):
     def texts(self) -> list:
         self._load()
         return self._texts
+
+    def bound(self):
+        """(atspi, app, toplevel, (x, y, w, h)) of the bound window, or
+        None when the tree is not OK. The element table walks from here."""
+        self._load()
+        return self._bound if self._state[0] == OK else None
 
     def occluded(self, rect) -> bool:
         """Another mapped window on the focused workspace covers the rect's
@@ -378,7 +388,9 @@ class AtspiTree(ElementTree):
         app, frame = top
         self._name = app.get_name() or ""
         self._frame = (int(at[0]), int(at[1]), int(size[0]), int(size[1]))
-        self._walk(atspi, frame)
+        self._bound = (atspi, app, frame, self._frame)
+        if self._snap:
+            self._walk(atspi, frame)
 
     @staticmethod
     def _pick_toplevel(atspi, apps, title):

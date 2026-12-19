@@ -40,7 +40,7 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
     language when it is not English (dictation and act keep it, B23).
     `user_request` is the original human transcript, separate from decorated
     task context; omitted provenance never authorizes element-free clicks."""
-    from . import agents, tools
+    from . import agents, instant, tools
 
     def _run_act(task: str) -> str:
         from . import act, platform
@@ -58,6 +58,28 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
                                 user_request=user_request,
                                 **({"lang": lang} if lang else {}))
 
+    def _run_instant(hit: dict) -> str:
+        """An instant-grammar match runs the same way a model-chosen
+        action does: policy.gate first (name floor, hard stops, tiers),
+        then the bare tool. A refusal is the result; nothing bypasses."""
+        from . import policy
+        name, arg = str(hit.get("tool", "")), str(hit.get("arg", ""))
+        if name not in tools.REGISTRY or tools.REGISTRY[name][0] is None:
+            instant.forget()
+            return f"SKIP (instant action {name!r} is not a tool)"
+        refused = policy.gate(name, arg, cfg, confirm, state=state,
+                              batch=(), ctx=policy.gate_ctx())
+        if refused is not None:
+            instant.forget()
+            return refused
+        result = tools.run(name, arg, cfg, harness)
+        if _state.result_status(result) == "done" \
+                and not result.startswith("STOPPED"):
+            instant.remember(hit)
+        else:
+            instant.forget()
+        return result
+
     def _run_teach() -> str:
         from . import routines
         fallback = str(getattr(state, "goal", "") or "") if state is not None else ""
@@ -68,6 +90,10 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
     route = answers.get("route", {}).get("choice")
     action = answers.get("action", {}).get("choice")
     app = answers.get("app", {}).get("choice")
+    # "again" must never replay across other work: any non-instant route
+    # clears the remembered instant action before it dispatches.
+    if not (route == "tool" and isinstance(answers.get("instant"), dict)):
+        instant.forget()
     risk = float(answers.get("risk", {}).get("score", 2))
     threshold = float(cfg.get("agent", {}).get("risk_threshold", "9"))
 
@@ -171,6 +197,8 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
                   "in with edit; otherwise create it. Keep the SKILL.md "
                   "body concise and procedural. Request: " + detail)
         return _run_act(prompt)
+    if route == "tool" and isinstance(answers.get("instant"), dict):
+        return _run_instant(answers["instant"])
     if route == "tool":
         tool_name = answers.get("tool", {}).get("choice", "")
         if tool_name == "launch":
