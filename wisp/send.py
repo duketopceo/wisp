@@ -280,7 +280,7 @@ def _install_handlers() -> None:
 
         def _term(signum, frame):
             release_all()
-            if isinstance(prev, int):
+            if prev in (signal.SIG_DFL, signal.SIG_IGN):
                 signal.signal(signal.SIGTERM, signal.SIG_DFL)
                 os.kill(os.getpid(), signal.SIGTERM)
             elif callable(prev):

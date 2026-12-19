@@ -128,6 +128,9 @@ def verify(row, fresh) -> str:
     if not fresh.enabled:
         return _refuse("element_disabled", f"#{row.n} is "
                        "disabled")
+    if row.enabled and fresh.enabled != row.enabled:
+        return _refuse("stale_target",
+                       f"#{row.n} changed since it was read; re-observe")
     if any(abs(a - b) > MOVE_TOL for a, b in zip(fresh.rect, row.rect)):
         return _refuse("stale_target",
                        f"#{row.n} moved since it was read; re-observe")
