@@ -5,7 +5,7 @@ Written 2026-09-19 during migration off the M1 MacBook. Branch: `feat/dim-assist
 **Archived:** this note describes a September 2025 machine move. Several
 "coming soon" items below shipped long ago (computer-use clicks, CUA
 subsystem, Ember surfaces, bar pill). Keep this file for history only;
-current residuals live in `docs/HANDOFF.md` and `ROADMAP.md`.
+current direction lives in `ROADMAP.md` and `docs/README.md`.
 
 ## Where things stood (2026-09-19)
 

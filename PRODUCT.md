@@ -12,8 +12,9 @@ and Quickshell companion for Omarchy/Hyprland.
 ## Users
 
 Omarchy users who want to speak a task without leaving the desktop they
-are looking at. Linux is the full-app priority; macOS and Windows are
-experimental probe work, not supported full desktop releases.
+are looking at. Linux (Omarchy/Hyprland) is the full-app priority; macOS (arm64 `.dmg` job) and
+Windows are experimental, not supported full desktop releases — see
+`docs/MACOS.md`, `docs/WINDOWS.md`, and `ROADMAP.md`.
 
 ## Product Purpose
 

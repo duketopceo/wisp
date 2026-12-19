@@ -1,9 +1,13 @@
 # Wisp DESIGN v2: research, audit, and redesign spec
 
-Status: research + spec only. Nothing here is implemented. Supersedes the
-token block in `DESIGN.md` (v1, kept as-is for history) once approved.
-Written 2026-10-02 against `feat/training-arena` (working tree includes
-uncommitted `Companion.qml` compress-watchdog changes) and `master`.
+**Status:** Canonical design spec for shipped and in-progress surfaces.
+Many sections are implemented (one-surface plan, tokens in `shell-plugin/lib/tokens.js`,
+copy in `wisp/copy.py`, icons in `assets/icons/`). Where a section still says
+"not implemented", treat it as backlog unless `ROADMAP.md` says otherwise.
+
+Supersedes the token block in [`DESIGN.md`](DESIGN.md) (v1 YAML kept for
+`site-3d/light`). Originally written 2026-10-02; updated with implementation
+notes in git history.
 
 Method: refero-design (research first, reference lock, decision ledger,
 anti-averaging gate) + design-taste-frontend (audit-first redesign
