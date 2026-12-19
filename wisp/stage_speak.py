@@ -1,10 +1,3 @@
-"""Speak stage: stream the answer, speak it, point at the screen and
-close the turn (session tail, recall index, toast, decision log).
-
-Fourth of the four turn stages. Public names are re-exported from
-wisp.pipeline; names that tests patch as `pipeline.<name>` are resolved
-through `_pl()` at call time.
-"""
 import json
 import re
 import threading
@@ -16,16 +9,10 @@ from . import lang as _lang_mod
 
 
 def _pl():
-    """wisp.pipeline, resolved late (patch targets live there)."""
     from . import pipeline
     return pipeline
 
 
-# What Wisp says it is. Keep claims true: this lane answers; it has no
-# shell or file access of its own, so it never states what a file or
-# terminal holds unless that text was supplied. It does not refuse or
-# offer: live questions it cannot look up are routed to the act loop
-# before they get here (stage_route.fast_route).
 PERSONA = (
     "You are Wisp, a terse desktop voice assistant on Linux. "
     "Answer in one or two short sentences, plain speech, no markdown. "
@@ -51,12 +38,9 @@ def ask_chat(transcript: str, cfg: dict, session_text: str = "",
              scribble_hint: str = "", tutor_text: str = "",
              selection_text: str = "", clip_image: str = "",
              lang: str = "", web: dict | None = None) -> str:
-    """Real answer via the configured brain provider ([brain] default).
-    image_b64 attaches a screenshot — dropped when the provider lacks
-    vision support (U6 capability gating)."""
     from . import brain
     if image_b64 and not brain.supports_vision(cfg):
-        image_b64 = None  # provider can't see it — don't attach
+        image_b64 = None                                        
     system = _lang_mod.with_reply_rule(PERSONA, lang)
     from . import context as _ctx
     focus = _ctx.snapshot(cfg)
@@ -136,8 +120,6 @@ def ask_chat(transcript: str, cfg: dict, session_text: str = "",
 
 
 def _publish_delta(state, partial: str) -> None:
-    """Streamed answer text → state, coalesced by the bus when there is
-    one; plain handles (tests, standalone State) just transition."""
     from . import state as _state
     if isinstance(state, _state.TurnState):
         state._bus.publish(state.turn_id, status="speaking",
@@ -147,17 +129,12 @@ def _publish_delta(state, partial: str) -> None:
 
 
 def _end_speaking(state):
-    """Flip speaking → done when TTS exits (only if nothing moved on).
-
-    Capture bus/turn at arm time: if a newer turn owns the bus by the
-    time TTS exits, skip close+done so we don't clear its paper.
-    """
     bus = getattr(state, "_bus", None)
     turn = getattr(state, "turn_id", None)
 
     def cb():
-        if bus is not None and turn is not None \
-                and hasattr(bus, "current_turn") \
+        if bus is not None and turn is not None\
+                and hasattr(bus, "current_turn")\
                 and bus.current_turn() != turn:
             return
         if state.status == "speaking":
@@ -167,12 +144,6 @@ def _end_speaking(state):
 
 
 def _close_paper(state, *, bus=None, turn=None) -> None:
-    """Drop the live plan strip when the turn finishes (U2).
-
-    Paper is an output surface — I/O / bus failures must not fail the
-    speak path. Unexpected bugs still propagate. Sync failures from the
-    note writer also land here as OSError (no durable success claimed).
-    """
     try:
         from . import note as _note
         bus = bus if bus is not None else (getattr(state, "_bus", None)
@@ -181,8 +152,8 @@ def _close_paper(state, *, bus=None, turn=None) -> None:
             turn = getattr(state, "turn_id", None)
         if turn is None and hasattr(bus, "current_turn"):
             turn = bus.current_turn()
-        if bus is not None and turn is not None \
-                and hasattr(bus, "current_turn") \
+        if bus is not None and turn is not None\
+                and hasattr(bus, "current_turn")\
                 and bus.current_turn() != turn:
             return
         _note.close_live(bus, turn_id=turn, state=state)
@@ -192,12 +163,6 @@ def _close_paper(state, *, bus=None, turn=None) -> None:
 
 
 def _publish_paper(state, text: str, turn: str | None = None) -> dict | None:
-    """If `text` carries paper markup, rewrite note.md + state.note.
-
-    Uses a conversation-stable note id (not the turn id) so `wispd note`
-    keeps resolving the same file across turns. Same failure policy as
-    `_close_paper`: surface I/O / sync errors cannot take down the turn.
-    """
     try:
         from . import note as _note
         if not _note.looks_like_paper(text):
@@ -214,7 +179,6 @@ def _publish_paper(state, text: str, turn: str | None = None) -> dict | None:
 
 
 def answer_text(transcript: str) -> str:
-    """Canned reply for the answer route — Jev returns no free text."""
     low = transcript.lower()
     if "what can" in low or "help" in low or "commands" in low:
         return ('Try "open discord", "screenshot", "go to workspace 2", '
@@ -232,8 +196,6 @@ def log_decision(record_dict: dict, log_file=config.DECISIONS) -> None:
 
 
 def speak_stage(ctx) -> int:
-    """Turn the result into speech, then close the turn. Returns the
-    turn's exit code (0)."""
     result = ctx.result
     if result.startswith("ASK_USER "):
         return _ask_user(ctx)
@@ -250,10 +212,6 @@ def speak_stage(ctx) -> int:
 
 
 def _spoken_payload(result: str) -> str:
-    """User-facing text inside a terminal act or tool result: the model's
-    final reply for ACTED/WALKED, or a brief natural-language confirmation
-    for direct tool actions (OPENED, SWITCHED tab, LAUNCHED, FOCUSED,
-    WORKSPACE); empty for INTERRUPTED/other machine prefixes."""
     m = re.match(r"^(?:ACTED|WALKED)(?:\s*\([^)]*\))?\s*:\s*(.*)$",
                  result, re.DOTALL)
     if m:
@@ -289,15 +247,13 @@ def _spoken_payload(result: str) -> str:
 
 
 def _speak_result(ctx, payload: str) -> None:
-    """Speak a finished act result like an answer — strip point tags
-    into annotations, publish `speaking`, TTS the payload."""
     from . import points as _points
     from . import trace as _trace
     from . import voice_polish
     pl, state, sp = _pl(), ctx.state, ctx.sp
-    vp = voice_polish.begin(ctx.cfg)   # captions, muted speaker (B8b)
+    vp = voice_polish.begin(ctx.cfg)                                  
     cfg = vp.cfg
-    reply, raw = _points.extract(payload)  # drawing tags stripped, none drawn
+    reply, raw = _points.extract(payload)                                     
     ctx.reply = reply
     vp.finish(reply)
     pts = []
@@ -319,15 +275,13 @@ def _speak_result(ctx, payload: str) -> None:
         speech.on_exit(proc, pl._end_speaking(state))
     else:
         _close_paper(state)
-        # nothing was spoken: the text must not stay hidden by captions off
+                                                                           
         state.transition("done", result=ctx.result,
                          answer=vp.revealed(reply))
     sp.record("tts_start", tts_start)
 
 
 def _ask_user(ctx) -> int:
-    """Spoken backchannel — ask aloud, keep the goal open; the next
-    utterance resumes it (goal ttl covers the pause)."""
     from . import trace as _trace
     from . import session
     from . import voice_polish
@@ -359,10 +313,6 @@ def _ask_user(ctx) -> int:
 
 
 def _publish_points(state, pts: list, drawings: list) -> None:
-    """Points+drawings publish (no status, one bus.publish so a ring
-    never shows a frame before its beacon), turn-scoped like
-    `_publish_delta`; plain handles (tests, standalone State) just
-    transition."""
     from . import state as _state
     if isinstance(state, _state.TurnState):
         state._bus.publish(state.turn_id, points=list(pts),
@@ -373,45 +323,35 @@ def _publish_points(state, pts: list, drawings: list) -> None:
 
 
 def _answer(ctx) -> None:
-    """Answer route: stream the brain's reply into state while speaking
-    each finished sentence, then speak the tail. With voice on, each
-    point is published when the sentence holding its tag starts playing;
-    with voice off they all land with the `speaking` transition. Sets
-    ctx.reply."""
     from . import brain
     from . import points as _points
     from . import trace as _trace
     from . import voice_polish
     pl, state, sp, token = _pl(), ctx.state, ctx.sp, ctx.token
-    vp = voice_polish.begin(ctx.cfg)   # captions, muted speaker (B8b)
+    vp = voice_polish.begin(ctx.cfg)                                  
     cfg = vp.cfg
     text, result, turn = ctx.text, ctx.result, ctx.turn
-    pts = []        # logical points fired so far (voice on)
-    drws = []       # logical drawings fired so far (voice on)
-    plock = threading.Lock()  # one lock over append + publish: no reordering
-    _mons: list = []          # one monitors() lookup per turn
-    _shot: list = []          # the press-time screenshot, decoded once
+    pts = []                                                
+    drws = []                                                 
+    plock = threading.Lock()                                                 
+    _mons: list = []                                          
+    _shot: list = []                                                   
 
     def _tones(d_px):
-        """Light or dark under each drawing, from the shot the model saw
-        (marks are in its pixels); [] when there is no shot."""
         from . import ink as _ink
         if not _shot:
             _shot.append(_ink.open_image(getattr(ctx, "shot_b64", None)))
-        return _ink.tones_for(_shot[0], d_px) if _shot[0] is not None \
+        return _ink.tones_for(_shot[0], d_px) if _shot[0] is not None\
             else []
 
     def _logical(raw):
         if not _mons:
             _mons.append(_points.monitors())
-        conv = _points.canvas_to_logical \
+        conv = _points.canvas_to_logical\
             if _points.img_space_is_logical() else _points.to_logical
         return conv(raw, _mons[0])
 
     def _split(marks_px, slot=0):
-        """Fired marks -> (logical points, logical drawings). Each drawing
-        carries the pen seed for its slot in the turn (`slot` is how many
-        drawings came before), so a replay wobbles the same way."""
         if not marks_px:
             return [], []
         if not _mons:
@@ -422,7 +362,7 @@ def _answer(ctx) -> None:
             d_px, _mons[0], _points.img_space_is_logical())
             if d_px else [])
         tones = _tones(d_px) if d_px else []
-        if len(tones) == len(d_log):          # same marks, same order
+        if len(tones) == len(d_log):                                  
             for d, t in zip(d_log, tones):
                 if t:
                     d["tone"] = t
@@ -432,12 +372,12 @@ def _answer(ctx) -> None:
         return (_logical(p_px) if p_px else [], d_log)
 
     def _fire(raw):
-        # a sentence just started playing: grow the list, publish only
-        # if this turn is still the live, speaking one
+                                                                      
+                                                      
         with plock:
             p, d = _split(raw, len(drws))
             ms = int(getattr(speaker, "sentence_ms", 0) or 0)
-            if ms > 0:        # the pen's pace: this sentence's spoken time
+            if ms > 0:                                                     
                 for one in d:
                     one["ms"] = ms
             pts.extend(p[:max(_points.MAX_POINTS - len(pts), 0)])
@@ -446,14 +386,14 @@ def _answer(ctx) -> None:
             if token.cancelled or (
                     bus is not None and hasattr(bus, "current_turn")
                     and bus.current_turn() != getattr(state, "turn_id",
-                                                      None)) \
+                                                      None))\
                     or state.status != "speaking":
                 return
             _publish_points(state, pts, drws)
 
     def _audio(ms):
-        # Groq's first audio, from the first sentence handed over (the
-        # P6 Groq budget); espeak keeps the tts_start span below
+                                                                      
+                                                                
         _trace.emit(turn, "tts_start_groq", "span", {}, ms=ms)
 
     ctx.speaker = speaker = speech.SentenceSpeaker(
@@ -467,18 +407,16 @@ def _answer(ctx) -> None:
                     {"lang": lang_code, "voice": _voice, "fallback": _fb})
 
     def _delta(acc):
-        # stream the answer into state.json as it arrives — the
-        # cursor bubble renders it live. Rate-limited by the
-        # bus (coalesced, latest wins); tags are stripped (and any
-        # still-open one hidden) so the bubble never flashes them.
+                                                               
+                                                            
         sp.fire("first_token")
         if token.cancelled:
-            return  # a cancelled turn publishes no more deltas
+            return                                             
         from . import note as _note
         clean, marks = _points.extract_marked(_note.strip_image_lines(
             _points.strip_partial(acc), partial=True))
         pl._publish_delta(state, vp.shown(clean))
-        # speak each completed sentence while the rest streams
+                                                              
         speaker.feed(clean, marks)
 
     try:
@@ -504,7 +442,7 @@ def _answer(ctx) -> None:
         reply = pl.ask_chat(text, _fast,
                             ctx.session_text, image_b64=ctx.shot_b64,
                             on_delta=_delta, meta=_meta, **_extra)
-        sp.fire("first_token")  # non-streaming brains
+        sp.fire("first_token")                        
         _trace.emit(turn, "brain_call", "brain",
                     {"endpoint": "chat/completions",
                      "model": _meta.get("model") or cfg.get("agent", {})
@@ -519,19 +457,17 @@ def _answer(ctx) -> None:
                         if _web else {})},
                     round((time.monotonic() - _t) * 1000))
     except Exception as e:
-        # every brain entry failed (brain_down), or a timeout /
-        # bug: the turn ends in a typed error rather than a
-        # canned answer the user would mistake for a real one
+                                                               
+                                                           
         from . import errors_codes as _errors
         raise _errors.classify(e, "brain_down") from e
-    # paper before point extraction so `::` / plan markers land in
-    # note.md even when the spoken reply is the letter body only
-    # (tags stripped first so a stored note never holds one)
+                                                                  
+                                                                
     paper = _publish_paper(state, _points.extract(reply)[0] if reply
                            else reply, turn)
     if reply:
-        # `::image[...]` lines are for the card, not the voice or bubble;
-        # a refused picture is explained aloud instead
+                                                                         
+                                                      
         from . import note as _note
         reply = _note.strip_image_lines(reply)
         why = _note.refusals(paper)
@@ -549,7 +485,7 @@ def _answer(ctx) -> None:
                 all_pts, all_drws = _split([p for _, p in marks])
             all_pts = all_pts[:_points.MAX_POINTS]
             all_drws = all_drws[:_points.MAX_DRAWINGS]
-    vp.finish(reply)    # a muted speaker: the tag-free text, on the clipboard
+    vp.finish(reply)                                                          
     if all_pts or all_drws:
         _trace.emit(turn, "points", "act",
                     {"points": all_pts, "drawings": all_drws})
@@ -557,9 +493,8 @@ def _answer(ctx) -> None:
     _t = time.monotonic()
     tts_start = sp.now()
     if speaker.enabled:
-        # voice on: every sentence (a single-chunk reply included) goes
-        # through the speaker so its points fire as it starts playing;
-        # the transition publishes what has fired so far
+                                                                       
+                                                                      
         with plock:
             state.transition("speaking", result=result,
                              answer=vp.shown(reply),
@@ -586,8 +521,6 @@ def _answer(ctx) -> None:
 
 
 def _finish(ctx) -> int:
-    """Close a finished turn: session tail, recall (off the hot path),
-    toast and the decision log line."""
     from . import session
     from . import recall as _recall
     from . import bgwriter

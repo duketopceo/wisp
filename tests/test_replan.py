@@ -1,8 +1,3 @@
-"""U5: a walkthrough plans a few steps, recaptures, and plans again.
-
-No test here calls a model: the planner is a recorded reply and the user's
-click is a fake that advances a recorded screen.
-"""
 import json
 import pathlib
 import sys
@@ -13,7 +8,7 @@ from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from wisp import replan, walkthrough as wt, walkthrough_run as wr  # noqa: E402
+from wisp import replan, walkthrough as wt, walkthrough_run as wr              
 
 CASES = HERE / "fixtures" / "replan"
 SNAPSHOT = HERE / "fixtures" / "replan_prompt.txt"
@@ -41,9 +36,6 @@ def st(label, say=None, kind="click"):
 
 
 class Sim:
-    """A recorded desk: screens[i] = (labels on it, planner reply, {label:
-    next screen}). The planner answers for the current screen; the user
-    'presses' every step Wisp delivers, which moves to the next screen."""
 
     def __init__(self, screens, cfg=None):
         self.screens, self.cur = screens, 0
@@ -51,10 +43,10 @@ class Sim:
         self.prompts, self.delivered, self.blind = [], [], 0
         self.said = []
         self.state = mock.Mock()
-        self.fail_on = None            # plan call number that raises
-        self.during_plan = None        # callable run inside a plan call
+        self.fail_on = None                                          
+        self.during_plan = None                                         
 
-    # -- seams -----------------------------------------------------------
+                                                                          
     def chat(self, messages, cfg, timeout=0):
         self.prompts.append(messages[0]["content"])
         n = len(self.prompts)
@@ -89,8 +81,8 @@ class Sim:
                        check=lambda: None)
 
     def run(self, goal="goal", resume=None, ask=None):
-        with mock.patch("wisp.brain.chat", self.chat), \
-                mock.patch("wisp.brain.supports_vision", return_value=False), \
+        with mock.patch("wisp.brain.chat", self.chat),\
+                mock.patch("wisp.brain.supports_vision", return_value=False),\
                 mock.patch.object(wr, "_do_step", self.do_step):
             return wr.run(goal, self.cfg, self.state, env=self.env(),
                           ground=self.ground, monitors=MONS, ask=ask,
@@ -98,7 +90,6 @@ class Sim:
 
 
 def case_screens(path):
-    """A recorded case directory as Sim screens."""
     data = json.loads((path / "case.json").read_text())
     rows = [(data["elements"], data["reply"], data["after"])] + [
         (t["elements"], t["reply"], t["after"]) for t in data["then"]]
@@ -136,9 +127,6 @@ class Recorded(unittest.TestCase):
                     data["expected_plans"], replan.DEFAULT_TURN_BUDGET - 2)
 
     def test_planning_once_would_point_at_missing_controls(self):
-        """Before/after on the recorded sequences: the old plan-once flow
-        delivers every step of the first reply whether or not the screen
-        still shows it; the loop never does."""
         before = after = 0
         for path in recorded_cases():
             data, screens = case_screens(path)
@@ -166,7 +154,7 @@ class Recorded(unittest.TestCase):
         sim = Sim(screens)
         sim.run()
         self.assertEqual(sim.delivered.count("Tab menu"), 1)
-        # the second prompt tells the planner what was already pointed at
+                                                                         
         self.assertIn("never point at them again): tab menu.",
                       sim.prompts[1])
 
@@ -196,7 +184,7 @@ class Budget(unittest.TestCase):
                    (["Z"], reply(st("Z")), {})],
                   cfg={"teach": {"turn_budget": "1"}})
         out = sim.run("make a thing")
-        self.assertEqual(sim.delivered, ["A"])        # no step past the plan
+        self.assertEqual(sim.delivered, ["A"])                               
         self.assertEqual(len(sim.prompts), 1)
         self.assertIn("(1 steps)", out)
         self.assertIn("as far as I can take you", out)
@@ -220,8 +208,8 @@ class Budget(unittest.TestCase):
     def test_a_walkthrough_cannot_plan_more_than_its_budget(self):
         endless = [(["A"], reply(st(f"S{i}")), {}) for i in range(1)]
         sim = Sim(endless, cfg={"teach": {"turn_budget": "3"}})
-        # every plan offers a brand new control the screen does not show
-        # steps for, so only the budget ends it
+                                                                        
+                                               
         counter = iter(range(100))
 
         def chat(messages, cfg, timeout=0):
@@ -242,13 +230,13 @@ class Freshness(unittest.TestCase):
         sim = Sim([(["A"], reply(st("A")), {"A": 1}),
                    (["B"], reply(st("B")), {"B": 2}),
                    (["B"], reply(), {})])
-        # the user switches window while the first plan is in flight
+                                                                    
         sim.during_plan = lambda n: setattr(sim, "cur", 1) if n == 1 else None
         sim.run()
         self.assertNotIn("acted while you were still planning",
                          sim.prompts[0])
         self.assertIn("acted while you were still planning", sim.prompts[1])
-        self.assertEqual(sim.delivered, ["B"])        # planned from newer screen
+        self.assertEqual(sim.delivered, ["B"])                                   
 
     def test_no_user_action_means_no_flag(self):
         sim = Sim([(["A"], reply(st("A")), {"A": 1}), (["A"], reply(), {})])
@@ -262,8 +250,8 @@ class Freshness(unittest.TestCase):
         sim.env = lambda window=None, _e=sim.env: _e(
             lambda: {"class": "app", "title": f"t{next(ticks)}"})
         sim.run()
-        # each planning cycle retries once from the newer screen: the first
-        # plan and the plan after step A, two calls each
+                                                                           
+                                                        
         self.assertEqual(len(sim.prompts), 4)
 
 
@@ -287,7 +275,7 @@ class Failure(unittest.TestCase):
         self.assertEqual(data["steps"][0]["text"], "Press A.")
         self.assertTrue(data["steps"][0]["done"])
         self.assertEqual(data["replan"]["budget"], replan.DEFAULT_TURN_BUDGET - 1)
-        # the planner is back: continue picks up and finishes
+                                                             
         sim.fail_on = None
         out = sim.run(resume=wr.paused())
         self.assertEqual(sim.delivered, ["A", "B"])
@@ -376,9 +364,8 @@ class Persistence(unittest.TestCase):
 
 class Lessons(unittest.TestCase):
     def test_a_saved_lesson_is_not_replanned(self):
-        """Replays go straight to the runner: no planner call, no budget."""
         sim = Sim([(["A"], reply(st("A")), {})])
-        with mock.patch("wisp.brain.chat", sim.chat), \
+        with mock.patch("wisp.brain.chat", sim.chat),\
                 mock.patch.object(wr, "_do_step", sim.do_step):
             out = wr.run("g", {}, sim.state, env=sim.env(),
                          steps=[wt.Step("one", label="A")])

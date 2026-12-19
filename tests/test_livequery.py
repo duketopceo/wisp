@@ -1,5 +1,3 @@
-"""Live lookups for the answer route: the trigger, the OpenRouter body and
-the answer stage wiring. No network: every call is a mock."""
 import io
 import json
 import pathlib
@@ -9,8 +7,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import brain, livequery, pipeline, speech, stage_speak  # noqa: E402
-from tests.test_stage_speak import StageBase  # noqa: E402
+from wisp import brain, livequery, pipeline, speech, stage_speak              
+from tests.test_stage_speak import StageBase              
 
 POSITIVE = [
     "What's the weather like?",
@@ -71,8 +69,8 @@ class NeedsWeb(unittest.TestCase):
 
 class BodyShape(unittest.TestCase):
     def sent(self, p, web, stream=False):
-        with mock.patch.object(brain, "_post", return_value=OK) as post, \
-             mock.patch.object(brain, "_headers", return_value={}), \
+        with mock.patch.object(brain, "_post", return_value=OK) as post,\
+             mock.patch.object(brain, "_headers", return_value={}),\
              mock.patch.object(brain.cancel, "urlopen",
                                return_value=io.BytesIO(b"data: [DONE]\n")) as uo:
             if stream:
@@ -115,9 +113,9 @@ class BodyShape(unittest.TestCase):
         chunks = [{"choices": [{"delta": {"content": "hi"}}]},
                   {"choices": [{"delta": {"annotations": [note]}}]},
                   {"choices": [], "usage": {"cost": 0.02}}]
-        data = "".join(f"data: {json.dumps(c)}\n" for c in chunks) \
+        data = "".join(f"data: {json.dumps(c)}\n" for c in chunks)\
             + "data: [DONE]\n"
-        with mock.patch.object(brain, "_headers", return_value={}), \
+        with mock.patch.object(brain, "_headers", return_value={}),\
              mock.patch.object(brain.cancel, "urlopen",
                                return_value=io.BytesIO(data.encode())):
             res = brain._stream_one(OR, [], None, 60, 5, True)
@@ -128,7 +126,7 @@ class BodyShape(unittest.TestCase):
     def test_public_chat_threads_web_to_the_chain(self):
         cfg = {"brain": {"default": "openrouter:m"}}
         with mock.patch.object(brain, "_chat_one",
-                               return_value={"content": "x"}) as one, \
+                               return_value={"content": "x"}) as one,\
              mock.patch.object(brain, "budget_ok", return_value=True):
             brain.chat([], cfg, web={"max_results": 4})
         self.assertEqual(one.call_args[1]["web"], {"max_results": 4})
@@ -160,7 +158,7 @@ class AskChat(unittest.TestCase):
         for web in ({"max_results": 3}, None):
             with mock.patch.object(brain, "chat_stream",
                                    return_value={"content": "x",
-                                                 "citations": []}) as cs, \
+                                                 "citations": []}) as cs,\
                  mock.patch("wisp.context.snapshot", return_value=""):
                 stage_speak.ask_chat("weather?", cfg, on_delta=lambda t: 0,
                                      web=web)
@@ -184,7 +182,7 @@ class AnswerStage(StageBase):
             return "Sunny."
         ctx = self.ctx(cfg)
         ctx.text = text
-        with mock.patch.object(pipeline, "ask_chat", side_effect=ask), \
+        with mock.patch.object(pipeline, "ask_chat", side_effect=ask),\
              mock.patch.object(pipeline.speech, "speak", return_value=None):
             stage_speak._answer(ctx)
         return seen

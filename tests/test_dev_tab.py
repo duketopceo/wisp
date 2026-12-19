@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""U5: the Dev tab, local only. shell-plugin/lib/dev.js (pure, under node),
-plus static wiring checks: the `[dev] panel` flag, the one-shot devlog
-Process in WispService (open and refresh only, never a timer), the
-flag-gated fifth tab in Panel, the component's rules, scenes and goldens.
-qmltestrunner is not needed."""
 import json
 import pathlib
 import re
@@ -89,12 +84,12 @@ class TestDevLib(unittest.TestCase):
         self.assertEqual([x["name"] for x in s], ["stt", "brain"])
         self.assertAlmostEqual(s[0]["share"], 0.25)
         self.assertAlmostEqual(s[1]["share"], 0.75)
-        # stages summing past the total: shares still add to at most 1
+                                                                      
         s = js("D.stageShares(%s, 500)" % json.dumps(turn()["stages"]))
         self.assertLessEqual(sum(x["share"] for x in s), 1.0000001)
         self.assertEqual(js("D.stageShares([], 100)"), [])
         self.assertEqual(js("D.stageShares(null, null)"), [])
-        # no total: shares are of the sum
+                                         
         s = js("D.stageShares(%s, null)" % json.dumps(turn()["stages"]))
         self.assertAlmostEqual(s[0]["share"], 0.25)
 
@@ -183,7 +178,7 @@ class TestWiring(unittest.TestCase):
         self.fix = read(HARNESS / "FixtureService.qml")
 
     def test_flag_off_no_dev_call(self):
-        # the only place the command is built is behind the flag or session
+                                                                           
         m = re.search(r"function loadDev\(\)\s*\{(.*?)\n  \}", self.svc, re.S)
         self.assertIsNotNone(m, "loadDev() missing")
         self.assertIn("devTab", m.group(1))
@@ -217,7 +212,7 @@ class TestWiring(unittest.TestCase):
         self.assertRegex(self.panel,
                          r"tabKeys:\s*service && service\.devTab\s*\?"
                          r"\s*baseTabs\.concat\(\[\"devtab\"\]\)\s*:\s*baseTabs")
-        # Quick stays index 3, Dev is index 4 (the body mounts both)
+                                                                    
         self.assertRegex(self.body, r"QuickTab\s*\{[^}]*?visible:\s*root\.tab === 3")
         self.assertRegex(self.body, r"DevTab\s*\{[^}]*?visible:\s*"
                                     r"root\.devPanelOn && root\.tab === 4",
@@ -226,7 +221,7 @@ class TestWiring(unittest.TestCase):
     def test_loads_only_on_open_and_refresh(self):
         calls = [m.start() for m in re.finditer(r"loadDev\(\)", self.panel)]
         self.assertTrue(calls)
-        # the panel wiring: tab change to 4, panel open on 4, refresh signal
+                                                                            
         self.assertRegex(self.panel, r"onTabChanged:[^\n]*loadDev|"
                                      r"onTabChanged:\s*\{[^}]*loadDev")
         self.assertRegex(self.body, r"onRefresh:\s*[^\n]*loadDev\(\)")
@@ -238,7 +233,7 @@ class TestWiring(unittest.TestCase):
         self.assertNotRegex(src, r"\b(Timer|Process|FileView)\s*\{")
         self.assertIn("motionMode", src)
         self.assertNotRegex(src, r"#[0-9a-fA-F]{3,8}\b")
-        self.assertNotIn("open trace", src.lower())  # no file open path exists
+        self.assertNotIn("open trace", src.lower())                            
 
     def test_copy_keys(self):
         from wisp import copy
@@ -257,7 +252,7 @@ class TestScenes(unittest.TestCase):
                          "runs_empty", "runs_ab"} <= names)
         for theme in ("dark", "light"):
             for v in names:
-                g = ROOT / "tests" / "qml" / "snapshots" / theme / "1x" / \
+                g = ROOT / "tests" / "qml" / "snapshots" / theme / "1x" /\
                     f"DevTab__{v}.png"
                 self.assertTrue(g.exists(), g)
 

@@ -1,23 +1,17 @@
 .pragma library
 
-// 3D parts card (B13). Pure functions, no GL: a model arrives as named
-// parts with axis-aligned boxes (wisp/model3d.py), each box is rotated and
-// projected to a screen rectangle in plain JS, and a click is resolved to
-// the front-most part under the pointer. The card is a small orthographic
-// "blocks" view of the model, enough to point at a part and ask about it.
 
-var W = 280              // the viewing area inside the card
+var W = 280              
 var H = 200
 var PAD = 8
 var TITLE_H = 20
-var YAW0 = 0.6           // radians: a three-quarter view to start
+var YAW0 = 0.6           
 var PITCH0 = 0.45
 var PITCH_MAX = 1.2
-var FILL = 0.62          // how much of the area the model's longest side takes
+var FILL = 0.62          
 var MAX_NAME = 40
 
-// First paper model that is stored, or null. The note payload's model
-// objects carry {status, title, parts:[{name, box}], source, host}.
+
 function modelOf(note) {
   var objs = note && Array.isArray(note.objects) ? note.objects : []
   for (var i = 0; i < objs.length; i++) {
@@ -46,9 +40,7 @@ function cardSize() {
 
 function clampPitch(p) { return Math.max(-PITCH_MAX, Math.min(PITCH_MAX, p)) }
 
-// Screen rectangles of every part for a view (yaw about the vertical axis,
-// then pitch), inside a w x h area. `depth` is the part's distance towards
-// the viewer (larger = nearer), used to order and to hit-test.
+
 function project(parts, yaw, pitch, w, h) {
   var out = []
   var cy = Math.cos(yaw), sy = Math.sin(yaw)
@@ -84,7 +76,7 @@ function project(parts, yaw, pitch, w, h) {
   return out
 }
 
-// The part under (px, py): the nearest to the viewer wins; "" for none.
+
 function hit(rects, px, py) {
   var best = -1
   for (var i = 0; i < rects.length; i++) {
@@ -99,8 +91,7 @@ function tidy(s, max) {
   return String(s || "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "").slice(0, max)
 }
 
-// The one question a click asks. Plain words, no user-supplied markup: the
-// part and model names come from a file, so they are trimmed and bounded.
+
 function question(title, part) {
   var p = tidy(part, MAX_NAME)
   if (p === "") return ""

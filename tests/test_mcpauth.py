@@ -1,12 +1,11 @@
-"""mcpauth — alias mapping, status parsing, register file, strata route."""
 import json
 import sys
 import unittest
 from unittest import mock
 
 sys.path.insert(0, ".")
-from wisp import mcpauth  # noqa: E402
-from wisp.tools import mcpclient  # noqa: E402
+from wisp import mcpauth              
+from wisp.tools import mcpclient              
 
 
 class Aliases(unittest.TestCase):
@@ -20,7 +19,7 @@ class Aliases(unittest.TestCase):
 
     def test_status_connected(self):
         with mock.patch.object(mcpclient, "_call_http",
-                               return_value="GitHub: connected"), \
+                               return_value="GitHub: connected"),\
              mock.patch.object(mcpauth, "_browseros_url",
                                return_value="http://x/mcp"):
             st = mcpauth.status("github", {})
@@ -29,7 +28,7 @@ class Aliases(unittest.TestCase):
     def test_status_auth_url(self):
         with mock.patch.object(mcpclient, "_call_http",
                                return_value="Not connected. Authorize: "
-                                            "https://auth.example/x"), \
+                                            "https://auth.example/x"),\
              mock.patch.object(mcpauth, "_browseros_url",
                                return_value="http://x/mcp"):
             st = mcpauth.status("slack", {})
@@ -63,20 +62,16 @@ class Register(unittest.TestCase):
         self.assertTrue(gh["connected"])
         slack = next(r for r in rows if r["name"] == "Slack")
         self.assertFalse(slack["connected"])
-        # names unique + sorted
+                               
         names = [r["name"] for r in rows]
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual(names, sorted(names, key=str.lower))
 
 
 class OpenAuthUrl(unittest.TestCase):
-    """OAuth URL opens in a personal browser — never xdg-open/chooser/
-    agent browser — and never dies silently."""
     URL = "https://auth.example/x?token=redacted"
 
     def _run(self, *, which, hyprctl=None, env_browser="", popen=None):
-        """which: dict name->path|None. hyprctl: fake clients JSON or None
-        (hyprctl absent). popen: collects Popen argv."""
         import subprocess as _sp
         pops = []
         runs = []
@@ -97,16 +92,16 @@ class OpenAuthUrl(unittest.TestCase):
             return mock.Mock(stdout="")
 
         import os
-        with mock.patch.dict(os.environ, {"BROWSER": env_browser}), \
-             mock.patch("shutil.which", side_effect=fake_which), \
-             mock.patch("subprocess.Popen", side_effect=fake_popen), \
+        with mock.patch.dict(os.environ, {"BROWSER": env_browser}),\
+             mock.patch("shutil.which", side_effect=fake_which),\
+             mock.patch("subprocess.Popen", side_effect=fake_popen),\
              mock.patch("subprocess.run", side_effect=fake_run):
             out = mcpauth._open_auth_url(self.URL)
         return out, pops, runs
 
     def test_running_browser_wins(self):
-        # chromium running (class chromium-browser) + xdg-open present:
-        # must pick chromium directly, never the chooser/xdg path.
+                                                                       
+                                                                  
         out, pops, _ = self._run(
             which={"hyprctl": "/x/hyprctl", "chromium": "/x/chromium",
                    "xdg-open": "/x/xdg-open", "firefox": "/x/firefox"},
@@ -121,8 +116,8 @@ class OpenAuthUrl(unittest.TestCase):
             which={"hyprctl": "/x/hyprctl", "firefox": "/x/firefox",
                    "chromium": "/x/chromium"},
             hyprctl=[{"class": "firefox"}, {"class": "chromium"}])
-        # focused first: activewindow returns {} so order is client order;
-        # firefox is a client and sorts before the not-running default list
+                                                                          
+                                                                           
         self.assertEqual(out, "browser")
         self.assertEqual(pops[0][0], "firefox")
 
@@ -176,8 +171,8 @@ class StrataRoute(unittest.TestCase):
         inv = {"mcp": {"github": spec,
                        "browseros": {"url": "http://bos/mcp"}}}
         with mock.patch.object(mcpclient, "_server_spec",
-                               return_value=spec), \
-             mock.patch("wisp.inventory.load", return_value=inv), \
+                               return_value=spec),\
+             mock.patch("wisp.inventory.load", return_value=inv),\
              mock.patch.object(mcpclient, "_call_http",
                                return_value="done") as h:
             out = mcpclient.call(

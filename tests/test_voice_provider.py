@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""U13: the speech provider seam and its metric harness. Fakes only; no
-provider call, no network."""
 import importlib.util
 import pathlib
 import sys
@@ -12,8 +10,8 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
-from wisp import voice_provider as vp  # noqa: E402
-from fakes.voice import FakeClock, FakeProvider  # noqa: E402
+from wisp import voice_provider as vp              
+from fakes.voice import FakeClock, FakeProvider              
 
 _spec = importlib.util.spec_from_file_location(
     "voice_provider_eval", ROOT / "scripts" / "voice_provider_eval.py")

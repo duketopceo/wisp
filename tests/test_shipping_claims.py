@@ -1,4 +1,3 @@
-"""Public readiness claims must match the intentionally limited release scope."""
 from pathlib import Path
 import unittest
 
@@ -51,4 +50,3 @@ class PlatformClaims(unittest.TestCase):
         text = (ROOT / ".github/workflows/pages.yml").read_text()
         self.assertIn('"scripts/bootstrap/**"', text)
         self.assertIn("scripts/site/build_workers.py", text)
-        # Real byte-for-byte bootstrap coverage is in test_site_workers.

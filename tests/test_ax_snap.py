@@ -1,7 +1,3 @@
-"""U7: the model proposes a point, the accessibility tree disposes.
-
-Every case runs on a recorded-tree fixture (tests/fixtures/trees, drawn by
-make_trees.py) behind FakeElementTree: no AT-SPI, no compositor."""
 import json
 import pathlib
 import sys
@@ -11,9 +7,9 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from fakes.elementtree import FakeElementTree  # noqa: E402
-from wisp import elementtree as et  # noqa: E402
-from wisp import walkthrough as wt, walkthrough_run as wr  # noqa: E402
+from fakes.elementtree import FakeElementTree              
+from wisp import elementtree as et              
+from wisp import walkthrough as wt, walkthrough_run as wr              
 
 TREES = pathlib.Path(__file__).resolve().parent / "fixtures" / "trees"
 MONS = [{"width": 1920, "height": 1080, "scale": 1}]
@@ -32,7 +28,7 @@ class AxLayer(unittest.TestCase):
     def test_point_near_a_labelled_button_snaps_to_its_center(self):
         step = wt.Step("Click Save", point={"x": 720, "y": 650}, label="Save")
         pt = snap(step, "settings_dialog")
-        self.assertEqual((pt["x"], pt["y"]), (740, 656))   # Save's center
+        self.assertEqual((pt["x"], pt["y"]), (740, 656))                  
         self.assertEqual((pt["snap"], pt["via"]), ("ax", "label"))
         self.assertEqual(pt["ax_status"], "ok")
         self.assertEqual(pt["app"], "fixture-settings")
@@ -43,11 +39,11 @@ class AxLayer(unittest.TestCase):
         pt = snap(step, "patchy")
         self.assertEqual((pt["x"], pt["y"]), (400, 300))
         self.assertEqual(pt["snap"], "model")
-        self.assertEqual(pt["ax_status"], "ok")      # tree was consulted
+        self.assertEqual(pt["ax_status"], "ok")                          
 
     def test_container_role_is_never_a_target_even_when_small(self):
         step = wt.Step("x", point={"x": 5000, "y": 5000}, label="Content")
-        # "Content" is a panel in settings_dialog: matched by label, refused
+                                                                            
         pt = snap(step, "settings_dialog")
         self.assertEqual(pt["snap"], "model")
 
@@ -59,13 +55,13 @@ class AxLayer(unittest.TestCase):
         self.assertEqual(snap(near_first, "two_windows")["x"], 50)
 
     def test_label_in_an_unfocused_window_is_not_snapped_to(self):
-        # "Apply" exists only in the second window of the same app; the
-        # model point sits on the focused window's second Run button
+                                                                       
+                                                                    
         step = wt.Step("Apply", point={"x": 640, "y": 520}, label="Apply")
         pt = snap(step, "two_windows")
         self.assertEqual((pt["snap"], pt["via"]), ("ax", "contains"))
-        self.assertEqual(pt["label"], "Run")         # the control it holds
-        # and with no control under the point it keeps the model box
+        self.assertEqual(pt["label"], "Run")                               
+                                                                    
         away = wt.Step("Apply", point={"x": 450, "y": 350}, label="Apply")
         self.assertEqual(snap(away, "two_windows")["snap"], "model")
 
@@ -120,7 +116,7 @@ class Unreachable(unittest.TestCase):
         self.assertEqual(pt["ax_status"], "unavailable")
 
     def test_default_tree_without_a_compositor_is_unavailable(self):
-        t = et.default_tree()           # hermetic env: no Hyprland
+        t = et.default_tree()                                      
         self.assertEqual(t.state()[0], et.UNAVAILABLE)
 
     def test_no_point_and_no_match_points_nowhere(self):
@@ -134,7 +130,7 @@ class Record(unittest.TestCase):
                         lambda *a, **k: events.append(a)):
             snap(wt.Step("Save", point={"x": 720, "y": 650}, label="Save"),
                  "settings_dialog")
-            snap(wt.Step("Zoom", label="Zoom"), "unavailable")   # no point
+            snap(wt.Step("Zoom", label="Zoom"), "unavailable")             
         self.assertEqual([e[1] for e in events], ["snap", "snap"])
         first, second = events[0][3], events[1][3]
         self.assertEqual((first["snap"], first["pointed"]), ("ax", True))
@@ -145,7 +141,7 @@ class Record(unittest.TestCase):
     def test_published_point_and_step_dump_carry_snap(self):
         published = []
         state = mock.Mock()
-        state.transition.side_effect = \
+        state.transition.side_effect =\
             lambda status, **kw: published.append(kw)
         step = wt.Step("Click Save", point={"x": 720, "y": 650},
                        label="Save")

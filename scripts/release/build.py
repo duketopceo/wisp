@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Build deterministic Linux release payloads using only the standard library."""
 import argparse
 import gzip
 import hashlib
@@ -12,7 +11,7 @@ import struct
 import tarfile
 
 TARGETS = {"linux-x86_64": 62, "linux-aarch64": 183}
-# Runtime/resource trees, not the repository root. Never copy build tool trees.
+                                                                               
 TREES = ("wisp", "shells", "shell-plugin", "assets", "docs", "browser-extension")
 FILES = ("wispd", "LICENSE", "README.md", "CHANGELOG.md",
          "THIRD_PARTY_NOTICES.md", "pyproject.toml",
@@ -25,12 +24,11 @@ SKIP = {".git", ".env", ".venv", "venv", "node_modules", ".output", ".wxt",
 
 
 def excluded(path):
-    return any(p in SKIP or p.startswith(".env.") for p in path.parts) \
+    return any(p in SKIP or p.startswith(".env.") for p in path.parts)\
         or path.suffix in {".pyc", ".pyo"}
 
 
 def collect(source, names=(*TREES, *SCRIPT_TREES, *FILES)):
-    """Dereference in-tree debug-shell links, reject external or cyclic links."""
     source = pathlib.Path(source).resolve(strict=True)
     files = {}
 
@@ -63,7 +61,6 @@ def encoded(value):
 
 
 def archive_files(files, archive, prefix, epoch):
-    """Fixed order, gzip header, owner, mode and timestamp; no links in tar."""
     with archive.open("xb") as raw:
         with gzip.GzipFile(filename="", mode="wb", fileobj=raw,
                            compresslevel=9, mtime=epoch) as gz:
@@ -91,7 +88,7 @@ def bundle(args):
     if binary.is_symlink() or not stat.S_ISREG(binary.stat().st_mode):
         raise ValueError("binary must be a regular file, not a symlink")
     data = binary.read_bytes()
-    if len(data) < 64 or data[:6] != b"\x7fELF\x02\x01" \
+    if len(data) < 64 or data[:6] != b"\x7fELF\x02\x01"\
             or struct.unpack_from("<H", data, 18)[0] != TARGETS[args.target]:
         raise ValueError(f"binary must be a 64-bit little-endian ELF for {args.target}")
     files = collect(args.source)
@@ -118,8 +115,8 @@ def checksums(args):
         raise ValueError("checksum asset basenames must be unique")
     rows = []
     for path in sorted(paths, key=lambda p: p.name):
-        if not re.fullmatch(r"wisp-[A-Za-z0-9._-]+\.tar\.gz", path.name) \
-                and not re.fullmatch(r"Wisp-[A-Za-z0-9._-]+\.dmg", path.name) \
+        if not re.fullmatch(r"wisp-[A-Za-z0-9._-]+\.tar\.gz", path.name)\
+                and not re.fullmatch(r"Wisp-[A-Za-z0-9._-]+\.dmg", path.name)\
                 and path.name not in {
                     "wisp-linux-x86_64.tar.gz.sigstore.json",
                     "wisp-linux-aarch64.tar.gz.sigstore.json",
@@ -135,7 +132,7 @@ def plugin(args):
     source = pathlib.Path(args.source).resolve(strict=True)
     files = collect(source, [p.name for p in source.iterdir()])
     version = json.loads(files["manifest.json"][0])["version"]
-    if args.version != f"v{version}" \
+    if args.version != f"v{version}"\
             or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", version):
         raise ValueError("plugin manifest version must match release tag")
     if not 0 <= args.epoch <= 0xFFFFFFFF:
@@ -150,7 +147,7 @@ def plugin(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='')
     commands = parser.add_subparsers(dest="command", required=True)
     build = commands.add_parser("bundle", help="stage complete app + Rust sidecar")
     for flag in ("source", "binary", "version", "commit", "out"):

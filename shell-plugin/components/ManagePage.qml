@@ -1,13 +1,5 @@
-// A Status or management page of the settings window (one-surface U3):
-// home, activity, memory, tasks, health, spend, audit or binds. The page
-// heading takes keyboard focus on a page change. Under it, the page state
-// (lib/manage.js pageState) shows through the shared EmptyState: loading
-// and error replace the page, offline and stale sit above what was last
-// seen. Health and Spend show offline and stale in their own rows, so the
-// frame leaves those two states to them. The last action's outcome shows
-// under the heading on every page. Window-free: data arrives as
-// properties, actions leave as signals (shells/settings/shell.qml runs
-// them through WispService.runAction).
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/manage.js" as Manage
@@ -16,11 +8,11 @@ ScrollPage {
   id: root
 
   property string page: "home"
-  // the first state since the stream turned on has arrived
+  
   property bool heard: false
-  // the page's own read failure ("" when fine): the binds read
+  
   property string error: ""
-  // files the shell watches, and the one-shot reads
+  
   property var turns: []
   property var suggestions: []
   property var corrections: []
@@ -39,7 +31,7 @@ ScrollPage {
   signal startTask(string text)
   signal cancelTask(string name)
 
-  // the theme tokens (ScrollPage.tk), under a local name
+  
   readonly property var colors: tk
   readonly property real ts: service ? service.textScale : 1
   readonly property bool ownsLiveStates: page === "health" || page === "spend"

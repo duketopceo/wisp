@@ -1,4 +1,3 @@
-"""Keyless release workflow contracts; never contacts GitHub or signs."""
 import pathlib
 import re
 import os

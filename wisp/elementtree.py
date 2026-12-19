@@ -1,36 +1,3 @@
-"""The accessibility element tree behind pointing (teaching plan U7, KTD4).
-
-The model proposes a point; the tree disposes. `ElementTree` is the small
-interface the snap code in `walkthrough_run.snap_point` talks to:
-
-    state()            -> (OK | UNAVAILABLE | UNBOUND, reason)
-    app_name()         -> the accessibility app name of the focused toplevel
-    focused_frame()    -> (x, y, w, h) of that toplevel, logical global px
-    find_by_label(s)   -> [Element] whose accessible name matches s
-    at_point(x, y)     -> the smallest non-container Element holding the point
-    rect(element)      -> (x, y, w, h), logical global px
-    occluded(rect)     -> True when another window covers the rect
-
-Three implementations: `AtspiTree` (Linux AT-SPI), `UnavailableTree` (what
-`default_tree()` returns when AT-SPI cannot be reached) and
-`tests/fakes/elementtree.py` (served from recorded JSON fixtures).
-
-AT-SPI client choice: system GObject introspection (`gi`, `Atspi-2.0`),
-imported lazily. The package keeps no runtime dependencies; without the
-system package the tree reports UNAVAILABLE and pointing falls back to the
-model's own box. Direct D-Bus was rejected: it would re-implement the
-registry walk, the state sets and the coordinate types that Atspi already
-gives, for no gain. See docs/LINUX.md.
-
-Binding rule. Wayland gives no screen coordinates to clients, so AT-SPI
-extents are read in WINDOW coordinates and moved into the logical global
-frame by adding the origin of the focused toplevel, which Hyprland owns.
-The tree binds only to the toplevel that (a) belongs to the application of
-the Hyprland-focused window (same pid, else same app name) and (b) is the
-ACTIVE frame, or the one frame whose title matches. Anything ambiguous is
-UNBOUND, never guessed (docs/research/cua-tool-catalog.md:
-`accessibility_window_identity_unproven`).
-"""
 from __future__ import annotations
 
 import dataclasses
@@ -38,20 +5,18 @@ import os
 import time
 
 OK = "ok"
-UNAVAILABLE = "unavailable"     # no AT-SPI client or bus: say so, once
-UNBOUND = "unbound"             # AT-SPI is up but no toplevel can be bound
+UNAVAILABLE = "unavailable"                                            
+UNBOUND = "unbound"                                                        
 
 FIXTURE_FORMAT = "wisp-elementtree/1"
 
-# Walk limits. Starting bounds, not measurements: the live read-only probe
-# in the U7 PR body walked a typical GTK4 app in well under the budget, and
-# the U1 harness per-app snap share is what should retune them.
+                                                                          
 MAX_NODES = 3000
 MAX_DEPTH = 24
-WALK_BUDGET_S = 0.6             # the snap sits between speech and pointer
-FRAME_TOLERANCE_PX = 2          # rounding between AT-SPI and Hyprland edges
+WALK_BUDGET_S = 0.6                                                       
+FRAME_TOLERANCE_PX = 2                                                      
 
-# Roles that group controls and are never a pointing target themselves.
+                                                                       
 CONTAINER_ROLES = frozenset({
     "application", "frame", "window", "dialog", "alert", "panel", "filler",
     "scroll pane", "viewport", "layered pane", "split pane", "tool bar",
@@ -62,16 +27,16 @@ CONTAINER_ROLES = frozenset({
     "tree", "tree table", "menu", "popup menu", "canvas", "terminal",
     "landmark",
 })
-# Roles whose Text interface holds readable content (window_text).
+                                                                  
 TEXT_ROLES = frozenset({
     "document frame", "document web", "document text", "document email",
     "document spreadsheet", "document presentation", "text", "paragraph",
     "terminal", "entry", "heading", "static", "label", "list item",
     "table cell", "block quote", "article",
 })
-TEXT_CHAR_CAP = 20000           # per node, before the collector's own cap
-# Not groups, but not controls either: text and pictures can be named by a
-# label match, yet a model point landing on one is not a control to snap to.
+TEXT_CHAR_CAP = 20000                                                     
+                                                                          
+                                                                            
 NON_CONTROL_ROLES = frozenset({
     "label", "static", "image", "heading", "paragraph", "separator",
     "article", "block quote",
@@ -80,7 +45,9 @@ _TOPLEVEL_ROLES = frozenset({"frame", "window", "dialog", "alert"})
 
 
 class TreeUnavailable(Exception):
-    """The tree cannot answer: `reason` says why."""
+
+
+    pass
 
 
 Rect = tuple
@@ -90,8 +57,8 @@ Rect = tuple
 class Element:
     label: str
     role: str
-    rect: Rect                 # (x, y, w, h) logical global px
-    window: str = ""           # title of the toplevel it came from, if known
+    rect: Rect                                                 
+    window: str = ""                                                         
 
     @property
     def center(self) -> tuple:
@@ -108,14 +75,12 @@ def contains(rect, x, y) -> bool:
 
 
 def inside(rect, frame, tol: int = FRAME_TOLERANCE_PX) -> bool:
-    """rect lies within frame (with a small rounding tolerance)."""
     return (rect[0] >= frame[0] - tol and rect[1] >= frame[1] - tol
             and rect[0] + rect[2] <= frame[0] + frame[2] + tol
             and rect[1] + rect[3] <= frame[1] + frame[3] + tol)
 
 
 def match_score(want: str, name: str) -> float:
-    """1.0 exact, 0.85 one contains the other, else 0 (casefolded)."""
     want, name = want.strip().casefold(), name.strip().casefold()
     if not want or not name:
         return 0.0
@@ -127,8 +92,6 @@ def match_score(want: str, name: str) -> float:
 
 
 class ElementTree:
-    """The interface. Subclasses fill in `_elements`; the query methods are
-    shared so every implementation matches and filters the same way."""
 
     def state(self) -> tuple:
         return OK, ""
@@ -146,8 +109,6 @@ class ElementTree:
         return []
 
     def texts(self) -> list:
-        """Text-interface content of the text-bearing elements (window
-        text collector). Empty unless the tree can read it."""
         return []
 
     def rect(self, element) -> Rect:
@@ -159,8 +120,6 @@ class ElementTree:
             raise TreeUnavailable(f"{st}: {why}" if why else st)
 
     def find_by_label(self, label: str) -> list:
-        """Elements whose accessible name matches `label`, best match
-        first. Raises TreeUnavailable when the tree cannot answer."""
         self._require()
         scored = [(match_score(label, e.label), e) for e in self._elements()
                   if e.role not in _TOPLEVEL_ROLES and e.label]
@@ -169,7 +128,6 @@ class ElementTree:
         return [e for _, e in scored]
 
     def at_point(self, x, y):
-        """The smallest non-container element holding (x, y), or None."""
         self._require()
         hits = [e for e in self._elements()
                 if not e.is_container and e.role not in NON_CONTROL_ROLES
@@ -186,15 +144,11 @@ class UnavailableTree(ElementTree):
 
 
 _BUS_CACHE: dict = {}
-_BUS_OK_TTL_S = 300.0     # a reachable bus stays reachable for a session
-_BUS_DOWN_TTL_S = 30.0    # a missing one is re-checked soon (it may start)
+_BUS_OK_TTL_S = 300.0                                                    
+_BUS_DOWN_TTL_S = 30.0                                                     
 
 
 def _bus_probe() -> bool:
-    """True when the accessibility bus answers. libatspi calls g_error
-    (which aborts the whole process) when it cannot reach the bus, so the
-    bus is asked through Gio first, where a failure is an ordinary
-    exception."""
     if os.environ.get("AT_SPI_BUS_ADDRESS"):
         return True
     try:
@@ -224,9 +178,6 @@ def a11y_bus_ok(clock=time.monotonic) -> bool:
 
 
 class AtspiTree(ElementTree):
-    """AT-SPI through `gi` / Atspi-2.0, bound to the Hyprland-focused
-    window. One instance is one consistent snapshot: it walks the bound
-    toplevel once, on first use. Build a new one per step."""
 
     def __init__(self, *, focused=None, clients=None, atspi=None,
                  clock=time.monotonic):
@@ -241,7 +192,7 @@ class AtspiTree(ElementTree):
         self._focus: dict = {}
         self.truncated = False
 
-    # -- seams -----------------------------------------------------
+                                                                    
     def _focused(self) -> dict:
         if self._focused_fn is not None:
             return self._focused_fn() or {}
@@ -273,7 +224,7 @@ class AtspiTree(ElementTree):
         self._atspi = Atspi
         return Atspi
 
-    # -- ElementTree -----------------------------------------------
+                                                                    
     def state(self) -> tuple:
         self._load()
         return self._state
@@ -295,11 +246,6 @@ class AtspiTree(ElementTree):
         return self._texts
 
     def occluded(self, rect) -> bool:
-        """Another mapped window on the focused workspace covers the rect's
-        centre. Hyprland keeps the focused window above its tiled siblings,
-        so the only stackers above it are floating windows when the focused
-        one is tiled; when the focused window itself floats it is on top
-        (focus raises). Fullscreen windows are not another window here."""
         self._load()
         focus = self._focus
         if not focus or focus.get("floating"):
@@ -327,7 +273,7 @@ class AtspiTree(ElementTree):
                 return True
         return False
 
-    # -- loading ---------------------------------------------------
+                                                                    
     def _load(self) -> None:
         if self._loaded:
             return
@@ -336,7 +282,7 @@ class AtspiTree(ElementTree):
             self._bind_and_walk()
         except TreeUnavailable as e:
             self._state = (UNAVAILABLE, str(e))
-        except Exception as e:         # GLib.Error, hung app, dead bus
+        except Exception as e:                                         
             self._state = (UNAVAILABLE,
                            f"AT-SPI call failed: {type(e).__name__}")
 
@@ -363,7 +309,7 @@ class AtspiTree(ElementTree):
             app = desktop.get_child_at_index(i)
             if app is None:
                 continue
-            if isinstance(pid, int) and pid > 0 \
+            if isinstance(pid, int) and pid > 0\
                     and app.get_process_id() == pid:
                 by_pid.append(app)
             elif cls and (app.get_name() or "").casefold() == cls.casefold():
@@ -382,13 +328,11 @@ class AtspiTree(ElementTree):
 
     @staticmethod
     def _pick_toplevel(atspi, apps, title):
-        """(app, frame) for the one ACTIVE toplevel, else the one whose
-        title matches; None when zero or several qualify."""
         frames = []
         for app in apps:
             for j in range(app.get_child_count()):
                 f = app.get_child_at_index(j)
-                if f is not None and (f.get_role_name() or "") \
+                if f is not None and (f.get_role_name() or "")\
                         in _TOPLEVEL_ROLES:
                     frames.append((app, f))
         active = [af for af in frames if af[1].get_state_set().contains(
@@ -423,7 +367,6 @@ class AtspiTree(ElementTree):
                     stack.append((child, depth + 1))
 
     def _read_text(self, node) -> None:
-        """Visible node's Text-interface content, if it has any."""
         try:
             iface = node.get_text_iface()
             if iface is None:
@@ -452,8 +395,6 @@ class AtspiTree(ElementTree):
 
 
 def default_tree() -> ElementTree:
-    """The live tree for this session, or an UnavailableTree. Never raises
-    and never touches the bus without a compositor to bind against."""
     try:
         from . import hypr
         if not hypr.available():
@@ -464,14 +405,8 @@ def default_tree() -> ElementTree:
     return AtspiTree()
 
 
-# -- recorded-tree fixtures -------------------------------------------------
-
 def tree_to_fixture(app: str, frame, elements, *, windows=None,
                     state: str = OK, reason: str = "") -> dict:
-    """The JSON shape the U1 harness and the fake consume. `windows` is a
-    list of {"title", "frame", "focused", "elements"}; with none given the
-    elements form one focused window at `frame`. Elements are
-    {"label", "role", "rect"} in logical global px."""
     wins = windows or [{"title": "main", "frame": list(frame),
                         "focused": True,
                         "elements": [_el_json(e) for e in elements]}]

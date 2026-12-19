@@ -1,18 +1,15 @@
-//! Dev trace — full-fidelity event stream, parity with wisp/trace.py.
-//! One JSONL event per line at <data_dir>/trace.jsonl; thread-local
-//! turn ids so implicit emitters (tools::run) tag the right turn.
-//! NEVER log secrets — callers pass endpoint/model/status only.
+
+
 use crate::config;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-const MAX_MB: u64 = 10;      // rotate trace.jsonl -> trace.1.jsonl
-const DATA_BYTES: usize = 8192; // per-string truncation
+const MAX_MB: u64 = 10;      
+const DATA_BYTES: usize = 8192; 
 static ENABLED: OnceLock<bool> = OnceLock::new();
 
-// daemon serializes listen cycles behind a busy flag, so one active
-// turn id at a time is safe (Python uses a thread-local)
+
 static TURN_ID: std::sync::Mutex<Option<String>> =
     std::sync::Mutex::new(None);
 
@@ -28,12 +25,12 @@ fn enabled() -> bool {
             Some(toml::Value::Boolean(b)) => *b,
             Some(toml::Value::String(s)) =>
                 !matches!(s.as_str(), "false" | "0" | "no" | "off"),
-            _ => true, // [debug] trace defaults on
+            _ => true, 
         }
     })
 }
 
-/// Mint + bind a turn id for this thread's listen cycle.
+
 pub fn new_turn() -> String {
     let id = format!("t{:08x}", rand_u32());
     *TURN_ID.lock().unwrap() = Some(id.clone());
@@ -47,8 +44,7 @@ fn rand_u32() -> u32 {
     ((n ^ (n >> 33) ^ (std::process::id() as u128)) & 0xFFFF_FFFF) as u32
 }
 
-/// Current turn id ("sys" outside a listen cycle) — parity with
-/// Python's thread-local `current()`.
+
 pub fn current() -> String {
     TURN_ID.lock().unwrap().clone().unwrap_or_else(|| "sys".into())
 }
@@ -77,7 +73,7 @@ fn rotate(path: &PathBuf) {
     }
 }
 
-/// Append one event — silent no-op when disabled or on IO failure.
+
 pub fn emit(turn: &str, step: &str, kind: &str,
             data: Value, ms: Option<i64>) {
     if !enabled() {
@@ -94,22 +90,21 @@ pub fn emit(turn: &str, step: &str, kind: &str,
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true).append(true).open(&path) {
-        // one write_all — writeln! emits the line and '\n' as separate
-        // pieces, which interleaves under concurrent emitters and
-        // corrupts the JSONL (parity: Python does a single write)
+        
+        
         let line = format!("{}\n", serde_json::to_string(&ev)
             .unwrap_or_default());
         f.write_all(line.as_bytes()).ok();
     }
 }
 
-/// Parse events back with filters — parity with Python `read()`.
+
 pub fn read(tail: usize, turn: &str, kind: &str) -> Vec<Value> {
     let mut evs: Vec<Value> = std::fs::read_to_string(trace_file())
         .unwrap_or_default()
         .lines()
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        // valid JSON but not a trace event — parity with Python read()
+        
         .filter(|e| e.get("turn").is_some() && e.get("step").is_some())
         .filter(|e| turn.is_empty()
             || e.get("turn").and_then(|v| v.as_str()) == Some(turn))
@@ -128,12 +123,12 @@ mod tests {
 
     #[test]
     fn emit_schema_parity() {
-        // same key set Python asserts in tests/test_trace.py
+        
         let t = new_turn();
         emit(&t, "listen_start", "lifecycle",
              json!({"seconds": 5}), Some(12));
-        // the live daemon appends to the same trace.jsonl — read-after-
-        // write can briefly miss under concurrent writers; retry a beat
+        
+        
         let mut evs = vec![];
         for _ in 0..20 {
             evs = read(50, &t, "lifecycle");
@@ -164,7 +159,7 @@ mod tests {
     }
 }
 
-/// `wispd-rs trace [--tail N] [--turn id] [--kind k]` — parity CLI.
+
 pub fn main(args: &[String]) -> i32 {
     let mut tail = 50usize;
     let mut turn = String::new();

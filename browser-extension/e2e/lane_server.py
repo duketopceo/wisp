@@ -1,20 +1,3 @@
-"""wispd's side of the browser e2e: the real Lane and native socket, driven
-by JSON lines on stdin so a test can play "the agent".
-
-  {"id": 1, "tool": "<browser tool argument>"}   -> {"id": 1, "out": "..."}
-  {"id": 2, "ctl": "paired"}                    -> {"id": 2, "value": true}
-  {"id": 3, "ctl": "stop"}                      -> {"id": 3, "value": true}
-  {"id": 4, "ctl": "turn", "turn": "t2"}        -> {"id": 4, "value": "t2"}
-  {"id": 5, "raw": {"op": "batch", ...}}        -> {"id": 5, "value": {...}}
-
-`raw` sends a command to the extension without wispd's own checks, to test
-the extension's refusals on their own.
-
-Tools run on their own thread, so a Stop can land while one waits. The
-agent's turn is a fixed string and the audit log is off: nothing here
-reads a clock or the network. XDG_RUNTIME_DIR decides where the socket is,
-the same variable `wispd nmhost` reads.
-"""
 import json
 import pathlib
 import sys
@@ -23,8 +6,8 @@ import threading
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from wisp import config, trace  # noqa: E402
-from wisp.tools import browser, browser_nm  # noqa: E402
+from wisp import config, trace              
+from wisp.tools import browser, browser_nm              
 
 CFG = {"browser": {"lane": "extension"}, "cua": {"audit": "false"}}
 

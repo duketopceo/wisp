@@ -5,9 +5,7 @@ import "../../../shell-plugin/lib/metrics.js" as M
 import "../../../shell-plugin/components"
 import "../harness"
 
-// Bar pill (U3) against the harness service: states by fixture, the error
-// that persists, the done rating window (collapses when the service's
-// single-shot timer fires, paused by hover), and the thumbs rating the turn.
+
 TestCase {
   id: tc
   name: "bar_pill"
@@ -84,7 +82,7 @@ TestCase {
     wait(3000);
     compare(p.info.kind, "error");
     verify(p.implicitWidth > 0);
-    // the next turn clears it
+    
     loadFx("listening");
     compare(p.info.kind, "listening");
   }

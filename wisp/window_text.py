@@ -1,16 +1,3 @@
-"""The focused window's own text, read once and prefetched at key press.
-
-`collect()` tries, in order: AT-SPI Text-interface content, the cua
-driver's tree text, then OCR of the focused-window crop when `tesseract`
-is installed (detected, never installed). Otherwise the source is `none`
-and the caller keeps the screenshot path.
-
-The text is untrusted reference data: this module returns it raw and
-never logs it. A sensitive window (the capture/input deny policy or the
-sensitive surfaces list) yields `none` before anything is read. A text
-read past 0.3 s or an OCR past 0.7 s is `none`; the clock and every
-reader are injectable.
-"""
 import dataclasses
 import os
 import shutil
@@ -34,7 +21,6 @@ class Result:
 
 
 def tidy(parts, cap: int = MAX_CHARS) -> str:
-    """Whitespace-normalised, de-duplicated lines, capped at `cap`."""
     seen, lines = set(), []
     for p in parts:
         for line in str(p).splitlines():
@@ -54,7 +40,7 @@ def _sensitive(cfg, win) -> bool:
         return bool(cua_safety.capture_blocked(cfg, window=win)
                     or cua_safety.sensitive_surface(cfg, window=win))
     except Exception:
-        return True          # cannot tell: treat as sensitive
+        return True                                           
 
 
 def _default_tree():
@@ -68,7 +54,6 @@ def _default_cua(win) -> str:
 
 
 def _default_capture(win):
-    """A private crop of the focused window, or None."""
     from . import platform
     geo = platform.active_geometry()
     fd, path = tempfile.mkstemp(prefix="wisp-wt-", suffix=".png")
@@ -106,7 +91,7 @@ def _tesseract(path) -> str:
 def _read_tree(tree_factory) -> str:
     try:
         tree = tree_factory()
-        if tree.state()[0] != "ok":      # UNAVAILABLE / UNBOUND
+        if tree.state()[0] != "ok":                             
             return ""
         return tidy(tree.texts())
     except Exception:

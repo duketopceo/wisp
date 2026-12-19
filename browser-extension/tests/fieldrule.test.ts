@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { isSensitiveField } from '../src/fieldrule';
 import type { Field } from '../src/fieldrule';
 
-// the same file tests/test_browser_lane.py reads: one authority, two ports
+
 const fixture = JSON.parse(
   readFileSync(new URL('../../tests/fixtures/sensitive_fields.json', import.meta.url), 'utf8'),
 ) as { cases: { field: Field; sensitive: boolean }[] };

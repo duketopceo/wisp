@@ -1,9 +1,3 @@
-"""Execute stage: dispatch the routed turn to a tool, the act loop, an
-agent or a dictation insert.
-
-Third of the four turn stages. Public names are re-exported from
-wisp.pipeline.
-"""
 import re
 
 from . import cancel as _cancel
@@ -11,7 +5,6 @@ from . import state as _state
 
 
 def _pl():
-    """wisp.pipeline, resolved late (patch targets live there)."""
     from . import pipeline
     return pipeline
 
@@ -23,7 +16,6 @@ _DICTATE_PREFIX = re.compile(
 
 
 def dictation_text(text: str) -> str:
-    """Strip a leading dictate command prefix; keep the rest verbatim."""
     return _DICTATE_PREFIX.sub("", text, count=1).strip() or text
 
 
@@ -31,24 +23,14 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
             detail: str = "", state=None, confirm=None,
             initial_image: str | None = None, interrupted=None,
             ask=None, lang: str = "", *, user_request: str = "") -> str:
-    """Route-aware dispatch, retaining older action-payload compatibility.
-    Free-text arguments come from the caller's transcript via `detail`,
-    not a decision model. `initial_image` is the trigger-time
-    screenshot (b64) handed to the act loop so the model sees the app
-    instead of asking which one. `ask` is the in-loop question channel
-    (U4) forwarded to every act-loop dispatch. `lang` is the spoken
-    language when it is not English (dictation and act keep it, B23).
-    `user_request` is the original human transcript, separate from decorated
-    task context; omitted provenance never authorizes element-free clicks."""
     from . import agents, tools
 
     def _run_act(task: str) -> str:
         from . import act, platform
         turn_cfg = cfg
         pointer = cfg.get("pointer", {})
-        # Presence is the preference signal, not equality with the default.
-        # Older generated guide entries are indistinguishable from user
-        # choices, so preserve them too; never infer consent from their value.
+                                                                           
+                                                                       
         if "mode" not in pointer:
             mode = "auto" if platform.pointer_backend(cfg) else "guide"
             turn_cfg = {**cfg, "pointer": {**pointer, "mode": mode}}
@@ -71,13 +53,9 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
     risk = float(answers.get("risk", {}).get("score", 2))
     threshold = float(cfg.get("agent", {}).get("risk_threshold", "9"))
 
-    # Risk gate applies to mutating work — a plain app launch or a text
-    # answer is never blocked on a legacy payload's risk score.
-    # dictation is self-confirming — the transcript is the user's own
-    # instruction, so it skips the risk gate like launch/answer. Same for
-    # a safe-tier tool pick even when the route guess was off.
+                                                                       
     tool_choice = answers.get("tool", {}).get("choice", "")
-    gated = route not in ("launch", "answer", "dictation") and \
+    gated = route not in ("launch", "answer", "dictation") and\
         action not in ("launch", "answer")
     if gated and (tool_choice in ("launch", "answer")
                   or tools.risk_of(tool_choice)
@@ -86,9 +64,8 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
     if gated and risk > threshold:
         return f"BLOCKED (risk={risk:.2f} > {threshold})"
 
-    # a dev-mode run drives only act/tool/launch/answer turns; any other
-    # route the router picks (agent, setting, learn ...) is not run
-    if (cfg or {}).get("dev", {}).get("run_id") and \
+                                                                        
+    if (cfg or {}).get("dev", {}).get("run_id") and\
             route not in ("act", "tool", "launch", "answer"):
         return f"SKIPPED (dev run: route {route} not run)"
     if route == "clarify":
@@ -149,12 +126,8 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
     if route == "act":
         return _run_act(detail)
     if route == "dictation":
-        # type the spoken words; a leading dictate keyword is a command
-        # prefix, not content — strip it. A correction prefix
-        # ('[previous attempt: ...]') is metadata, never dictated.
-        # dictate.run picks the mode (spoken token > per-app
-        # profile > [dictation] mode), maybe rewrites through the
-        # brain, guards terminals and inserts.
+                                                                       
+                                                             
         body = re.sub(r"^\[previous attempt:[^\]]*\]\s*", "", detail)
         text_to_paste = dictation_text(body)
         from . import dictate
@@ -174,7 +147,7 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
     if route == "tool":
         tool_name = answers.get("tool", {}).get("choice", "")
         if tool_name == "launch":
-            # launch takes the resolved app name, not the transcript
+                                                                    
             if not app or app == "none":
                 return "SKIP (launch but no app identified)"
             return tools.run("launch", app, cfg, harness)
@@ -182,10 +155,8 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
         if tier == "shell":
             if cfg.get("agent", {}).get("allow_shell", "false") != "true":
                 return "BLOCKED (shell tool needs allow_shell=true in config)"
-            # `detail` is the raw transcript, and executing it verbatim
-            # turns every
-            # misroute into `sh -c "<your sentence>"`. The act loop's
-            # model composes a real argv from the request instead.
+                                                                       
+                         
             return _run_act(detail)
         if tier == "mutating" and risk > threshold:
             return f"BLOCKED (tool {tool_name!r} needs confirmation)"
@@ -200,29 +171,22 @@ def execute(answers: dict, cfg: dict, harness: dict | None = None,
         return "ANSWERED"
     if action in tools.REGISTRY:
         return tools.run(action, detail, cfg, harness)
-    # U4 route fallback: a missing/garbage route for an actionable
-    # request still has the transcript — hand it to the act loop
-    # rather than returning a dead SKIP. Synthesized fallback tasks are
-    # never promoted to human coordinate authorization.
+                                                                  
+                                                                
     return _run_act(detail or app or "continue the task")
 
 
 def _dispatch_status(result: str) -> str:
-    """Route-level entry resolution from the dispatch result string —
-    the shared classifier."""
     return _state.result_status(result)
 
 
 def _lang_kw(ctx) -> dict:
-    """`lang=` only for a non-English turn, so English dispatch is
-    exactly as before."""
     from . import lang as _lang
     code = getattr(ctx, "lang", "")
     return {} if _lang.is_english(code) else {"lang": code}
 
 
 def execute_stage(ctx) -> None:
-    """Run the dispatch for this turn; sets ctx.result."""
     from . import trace as _trace
     pl, state, cfg, token = _pl(), ctx.state, ctx.cfg, ctx.token
     answers = ctx.answers
@@ -233,16 +197,15 @@ def execute_stage(ctx) -> None:
         from . import confirm as _confirm
         confirm = _confirm.make(state, ctx.wait_for_choice, token,
                                 ctx.turn, cfg)
-        # the act loop's ask_user rides the same broker — the
-        # question card is the confirm card inverted (prompt IS the
-        # payload, picks only when the model offered them)
+                                                             
+                                                                   
         ask = _confirm.make_ask(state, ctx.wait_for_choice, token,
                                 ctx.turn, cfg)
     from . import brain as _brain
-    act_img = ctx.shot_b64 if ctx.shot_b64 and \
+    act_img = ctx.shot_b64 if ctx.shot_b64 and\
         _brain.supports_vision(cfg) else None
-    # the whole dispatch is one stream entry: in flight while route/
-    # act-loop work runs, resolved by the result it returns
+                                                                    
+                                                           
     aid = _state.action_add(
         state, "route",
         answers.get("route", {}).get("choice")
@@ -269,7 +232,7 @@ def execute_stage(ctx) -> None:
                 {"route": answers.get("route", {}).get("choice"),
                  "result": result})
     if result.startswith("INTERRUPTED"):
-        token.cancel()   # `interrupted()` fired before the watcher
+        token.cancel()                                             
     token.check()
     if ctx.corr:
         from . import learn as _learn

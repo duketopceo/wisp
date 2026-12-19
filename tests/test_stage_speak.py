@@ -1,6 +1,3 @@
-"""Points timed to speech: stage_speak._answer grows `points` as each
-sentence starts playing (voice on), and publishes them all at once when
-voice is off."""
 import pathlib
 import stat
 import sys
@@ -13,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import cancel, pipeline, points, speech, state, stage_speak  # noqa: E402
+from wisp import cancel, pipeline, points, speech, state, stage_speak              
 
 MON = [{"x": 0, "y": 0, "width": 2000, "height": 1200, "scale": 1}]
 P1 = {"x": 10, "y": 20, "label": "Settings"}
@@ -27,16 +24,12 @@ ARROW1 = {"kind": "arrow", "x1": 1, "y1": 2, "x2": 300, "y2": 400}
 
 
 def geom(ds, drop=("seed",)):
-    """Drawings without their pen seed (checked present and an int here;
-    its value is pinned by test_each_drawing_carries_its_slot_seed)."""
     ds = list(ds)
     assert all(isinstance(d.get("seed"), int) for d in ds), ds
     return [{k: v for k, v in d.items() if k not in drop} for d in ds]
 
 
 class FakeSpeaker:
-    """Stands in for SentenceSpeaker: records what the stage hands it and
-    lets a test fire `on_sentence` by hand."""
     enabled = True
     started = False
 
@@ -64,7 +57,7 @@ class StageBase(unittest.TestCase):
         self.turn = self.bus.current_turn()
         self.ts = self.bus.turn(self.turn)
         self.token = cancel.CancelToken()
-        self.pubs = []      # points-only publishes + spoken lines then
+        self.pubs = []                                                 
         self.spoken = lambda: []
         real = self.bus.publish
 
@@ -97,7 +90,7 @@ class StageBase(unittest.TestCase):
                 on_delta(acc)
             return reply
         ctx = self.ctx(cfg)
-        with mock.patch.object(pipeline, "ask_chat", side_effect=ask), \
+        with mock.patch.object(pipeline, "ask_chat", side_effect=ask),\
              mock.patch.object(pipeline.speech, "speak", return_value=None):
             stage_speak._answer(ctx)
         return ctx
@@ -134,17 +127,17 @@ class VoiceOnTimingTests(StageBase):
         self.run_answer(self.cfg, REPLY, chunks)
         self.wait_done()
         lists = [p[0]["points"] for p in self.pubs]
-        # grows monotonically, one point per fire, never a 2-point jump
+                                                                       
         self.assertEqual([len(x) for x in lists], [1, 2])
         self.assertEqual(lists[-1], [P1, P2])
-        # point 2 arrived only after sentence 1 was already speaking
+                                                                    
         self.assertEqual(len(self.pubs[0][1]) <= 1, True)
         self.assertGreaterEqual(len(self.pubs[1][1]), 1)
-        self.assertEqual(self.shown(), [])  # cleared when done
+        self.assertEqual(self.shown(), [])                     
 
     def test_single_chunk_reply_still_paces_points(self):
-        # voice on, whole reply in one go: still one publish per sentence,
-        # and point 2 only after sentence 1 was already speaking
+                                                                          
+                                                                
         self.run_answer(self.cfg, REPLY)
         self.wait_done()
         lists = [p[0]["points"] for p in self.pubs]
@@ -158,8 +151,8 @@ class VoiceOnTimingTests(StageBase):
         pubs = [p[0] for p in self.pubs]
         self.assertEqual([len(x["drawings"]) for x in pubs], [1, 2])
         shown = pubs[-1]["drawings"]
-        # each mark carries the spoken time of its own sentence (the
-        # pen's pace); the geometry is untouched
+                                                                    
+                                                
         self.assertEqual(geom(shown, ("ms", "seed")), [RING1, ARROW1])
         self.assertTrue(all(isinstance(d["ms"], int) and d["ms"] > 0
                             for d in shown))
@@ -167,8 +160,8 @@ class VoiceOnTimingTests(StageBase):
         self.assertGreaterEqual(len(self.pubs[1][1]), 1)
 
     def test_each_drawing_carries_its_slot_seed(self):
-        # U7: the pen seed is stable for the turn and the stroke's slot,
-        # counted across sentences, so a replay wobbles the same way
+                                                                        
+                                                                    
         from wisp import ink
         self.run_answer(self.cfg, DRAW_REPLY)
         self.wait_done()
@@ -195,8 +188,6 @@ class VoiceOnTimingTests(StageBase):
 
 
 class CountCapTests(StageBase):
-    """R3: a turn never publishes past MAX_DRAWINGS / MAX_POINTS, even if
-    sentences keep firing marks past what extract_marked allows."""
 
     def fire_many(self, rounds):
         cfg = {"voice": {"enabled": "true"}, "agent": {}}
@@ -214,8 +205,8 @@ class CountCapTests(StageBase):
         self.assertEqual(len(last["points"]), points.MAX_POINTS)
 
     def test_extract_marked_alone_already_caps_the_real_feed(self):
-        # characterization: real speaker marks come from extract_marked
-        # on the whole text, so tags beyond the cap never reach _fire
+                                                                       
+                                                                     
         tags = " ".join("[RING:5,5,3] ok." for _ in range(25))
         cfg = {"voice": {"enabled": "true"}, "agent": {}}
         with mock.patch.object(speech, "SentenceSpeaker", FakeSpeaker):
@@ -268,8 +259,8 @@ class CountCapTests(StageBase):
         many = " ".join(f"[POINT:{i},{i}:p{i}]" for i in range(40))
         seen = []
         real = self.ts.transition
-        with mock.patch.object(stage_speak, "_publish_paper"), \
-             mock.patch.object(speech, "speak", return_value=None), \
+        with mock.patch.object(stage_speak, "_publish_paper"),\
+             mock.patch.object(speech, "speak", return_value=None),\
              mock.patch.object(
                  self.ts, "transition",
                  side_effect=lambda s, **kw: (seen.append((s, kw)),
@@ -289,7 +280,7 @@ class VoiceOffTests(StageBase):
                 side_effect=lambda s, **kw: (seen.append((s, kw)),
                                              real(s, **kw))):
             self.run_answer(cfg, REPLY, [REPLY[:30], REPLY])
-        self.assertEqual(self.pubs, [])  # no points-only publishes
+        self.assertEqual(self.pubs, [])                            
         speaking = [kw for s, kw in seen if s == "speaking"]
         self.assertEqual(speaking[-1]["points"], [P1, P2])
         self.assertNotIn("[POINT", speaking[-1]["answer"])
@@ -335,7 +326,7 @@ class PaperAndActResultTests(StageBase):
         ctx = self.ctx(cfg)
         ctx.result = "ACTED: ok"
         spoken = []
-        with mock.patch.object(stage_speak, "_publish_paper") as pp, \
+        with mock.patch.object(stage_speak, "_publish_paper") as pp,\
              mock.patch.object(speech, "speak",
                                side_effect=lambda t, c: spoken.append(t)):
             stage_speak._speak_result(
@@ -366,7 +357,6 @@ class PaperAndActResultTests(StageBase):
 
 
 class GuardTests(StageBase):
-    """Stage-side guards, driven through a fake speaker."""
 
     def setUp(self):
         super().setUp()
@@ -455,7 +445,7 @@ class GuardTests(StageBase):
         for img, want in (("abc", True), (None, False)):
             seen = []
             with mock.patch.object(brain, "supports_vision",
-                                   return_value=True), \
+                                   return_value=True),\
                  mock.patch.object(
                      brain, "chat",
                      side_effect=lambda m, *a, **k: (

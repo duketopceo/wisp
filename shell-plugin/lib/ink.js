@@ -1,31 +1,21 @@
 .pragma library
 
-// Hand-drawn ink (B4). Pure functions: nothing here reads the pointer, owns
-// a timer or draws. They turn a declarative mark ({kind, x, y, ...} from
-// lib/cursor.js drawings()) into pen strokes with a little wobble and a
-// tapered width, say how far a stroke has been drawn at a moment, and pick
-// light or dark from the luminance under a mark. DrawLayer.qml paints what
-// these return. An unknown mark kind returns no strokes: it is dropped, never
-// executed.
 
-var WOBBLE_PX = 1.4        // pen wander, in layer pixels
-var BASE_WIDTH = 3         // stroke width at its fattest
-var MIN_WIDTH = 1          // pen tip at the ends
+var WOBBLE_PX = 1.4        
+var BASE_WIDTH = 3         
+var MIN_WIDTH = 1          
 var DEFAULT_REVEAL_MS = 300
-var REVEAL_FRACTION = 0.6  // of the sentence's spoken time
+var REVEAL_FRACTION = 0.6  
 var REVEAL_MIN_MS = 250
 var REVEAL_MAX_MS = 1800
 var DASH_PX = 14
 var GAP_PX = 8
-var CURVE_BOW = 0.22       // how far a motion curve bows, as a share of its length
-var REGION_ALPHA = 0.10    // soft area fill, under the highlight's 0.18
-var HANDLE_INNER = 0.5     // the handle's inner ring, as a share of its radius
-var LIGHT_BELOW = 0.179    // WCAG crossover: white and black text contrast equally
+var CURVE_BOW = 0.22       
+var REGION_ALPHA = 0.10    
+var HANDLE_INNER = 0.5     
+var LIGHT_BELOW = 0.179    
 
-// ---- determinism: the same mark always wobbles the same way ----
 
-// The daemon's per-stroke `seed` (a non-negative number) wins; a mark
-// without one (an older event, a teaching step) is seeded from its geometry.
 function seedOf(d) {
   if (typeof d.seed === "number" && isFinite(d.seed) && d.seed >= 0) return d.seed >>> 0
   var s = String(d.kind)
@@ -50,11 +40,10 @@ function rng(seed) {
   }
 }
 
-// ---- geometry ----
 
 function lerp(a, b, t) { return a + (b - a) * t }
 
-// A pen path wanders: smooth low-frequency drift, not per-point jitter.
+
 function wander(rand, n, amp) {
   var out = [], v = 0, target = (rand() - 0.5) * 2 * amp
   for (var i = 0; i < n; i++) {
@@ -69,7 +58,7 @@ function ringStroke(d, rand) {
   var n = 64
   var wob = wander(rand, n + 1, Math.min(WOBBLE_PX, d.r * 0.08))
   var a0 = rand() * Math.PI * 2
-  var turns = 1.07 + rand() * 0.05          // closes, then overshoots a little
+  var turns = 1.07 + rand() * 0.05          
   var grow = (rand() - 0.5) * 0.06
   var out = []
   for (var i = 0; i <= n; i++) {
@@ -99,7 +88,7 @@ function line(x1, y1, x2, y2, rand, bend) {
 function arrowStrokes(d, rand, curved) {
   var dx = d.x2 - d.x1, dy = d.y2 - d.y1
   var len = Math.sqrt(dx * dx + dy * dy)
-  // a curve (a drag or swipe's direction) always bows, a plain arrow barely
+  
   var bend = curved ? len * CURVE_BOW : (rand() - 0.5) * Math.min(len * 0.08, 14)
   var shaft = line(d.x1, d.y1, d.x2, d.y2, rand, bend)
   var tip = shaft[shaft.length - 1]
@@ -117,10 +106,7 @@ function arrowStrokes(d, rand, curved) {
   return strokes
 }
 
-// Cut a polyline into dashes of DASH_PX with GAP_PX between. A path long
-// enough to need more than MAX_DASHES dashes gets a proportionally longer
-// dash and gap instead, so the work and memory per mark stay bounded however
-// large the mark is. A non-finite path has no dashes.
+
 var MAX_DASHES = 360
 function dashed(poly) {
   var total = pathLength(poly)
@@ -160,7 +146,7 @@ function framePath(d, rand) {
 
 function frameStrokes(d, rand) { return dashed(framePath(d, rand)) }
 
-// Tapered width for each point of an n-point stroke: pen down, full, lift.
+
 function widths(n, base) {
   var b = base === undefined ? BASE_WIDTH : base
   var out = []
@@ -172,8 +158,7 @@ function widths(n, base) {
   return out
 }
 
-// Strokes for one mark: { strokes: [[{x,y,w}...]...], fill: {x,y,w,h}|null }.
-// An unknown kind has no strokes.
+
 function strokesFor(d) {
   var rand = rng(seedOf(d))
   var raw = [], fill = null
@@ -183,11 +168,11 @@ function strokesFor(d) {
   else if (d.kind === "dring") raw = dashed(ringStroke(d, rand))
   else if (d.kind === "curve") raw = arrowStrokes(d, rand, true)
   else if (d.kind === "region") {
-    // soft: a faint wash and a solid, thin-feeling frame (not the dashed hl)
+    
     raw = [framePath(d, rand)]
     fill = { x: d.x, y: d.y, w: d.w, h: d.h, alpha: REGION_ALPHA }
   } else if (d.kind === "handle") {
-    // a small dot: two concentric pen rings
+    
     raw = [ringStroke(d, rand), ringStroke({ x: d.x, y: d.y, r: d.r * HANDLE_INNER }, rand)]
   }
   var strokes = []
@@ -200,8 +185,7 @@ function strokesFor(d) {
   return { strokes: strokes, fill: fill }
 }
 
-// Bounding box of a mark's strokes and fill, grown by `pad`: the canvas it
-// is painted on.
+
 function bounds(ink, pad) {
   var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   function add(x, y) {
@@ -227,7 +211,7 @@ function pathLength(poly) {
   return n
 }
 
-// The first fraction p (0..1) of a stroke, cut at the exact length.
+
 function partial(poly, p) {
   if (p >= 1) return poly
   if (p <= 0 || poly.length < 2) return poly.slice(0, 1)
@@ -246,22 +230,17 @@ function partial(poly, p) {
   return out
 }
 
-// ---- timing ----
 
-// How long the pen takes: a share of the sentence's spoken time, bounded.
-// No spoken time known (a voice-off turn) keeps the plain draw-on.
 function revealMs(sentenceMs) {
   var s = Number(sentenceMs)
   if (!isFinite(s) || s <= 0) return DEFAULT_REVEAL_MS
   return Math.round(Math.max(REVEAL_MIN_MS, Math.min(REVEAL_MAX_MS, s * REVEAL_FRACTION)))
 }
 
-// Only full motion animates; reduced and off draw the finished mark at once
-// (zero animation frames).
+
 function animates(mode) { return mode === "full" }
 
-// Draw progress 0..1 of a mark that started at startMs and takes ms. Never
-// above 0 before its start: a mark does not appear ahead of its sentence.
+
 function progress(startMs, ms, nowMs, mode) {
   if (!animates(mode)) return 1
   if (nowMs < startMs) return 0
@@ -270,28 +249,26 @@ function progress(startMs, ms, nowMs, mode) {
   return 1 - Math.pow(1 - t, 3)
 }
 
-// Speech ended early (or was stopped): every mark is complete this frame.
+
 function finishNow(count) {
   var out = []
   for (var i = 0; i < count; i++) out.push(1)
   return out
 }
 
-// ---- luminance ----
 
 function channel(v) {
   var c = Math.max(0, Math.min(255, v)) / 255
   return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
 }
 
-// WCAG relative luminance of an sRGB colour given 0..255 channels.
+
 function luminance(r, g, b) {
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
 }
 
-// Region tone from its luminance.
+
 function tone(lum) { return lum < LIGHT_BELOW ? "dark" : "light" }
 
-// Text colour that reads on a region of that luminance: light on dark, dark
-// on light.
+
 function textOn(lum) { return lum < LIGHT_BELOW ? "light" : "dark" }

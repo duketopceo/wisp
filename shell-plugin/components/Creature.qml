@@ -1,12 +1,5 @@
-// Wisp creature: one item, all 13 states (lib/creature.js), reparented
-// between corner, pill and ghost cursor. With a GPU scene graph it draws
-// assets/shaders/wisp.frag (baked to shell-plugin/shaders/wisp.frag.qsb);
-// under motion=off, the software backend, or a shader load failure it
-// draws the static mark from the same state vectors with plain items.
-// Only this component loops, only while the state needs it, only in full
-// motion; idle flicker is quantized to 10 Hz, continuous states to 60 Hz
-// even on a 120 Hz display. Transients (confirmed, didnt_understand, the
-// error return, the beckon) run as finite animations, never timers.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/motion.js" as Motion
@@ -19,14 +12,14 @@ Item {
   property string status: service ? service.status : "idle"
   property real level: service ? service.level : 0
   property real size: M.creatureSize(status)
-  // fixtures and hosts can pin a state; "" derives it from status
+  
   property string forceState: ""
-  // "" follows the service; "full" | "reduced" | "off" overrides it
+  
   property string motion: ""
   property real refreshHz: 60
-  // TTS envelope 0..1; negative means none (synthetic rhythm)
+  
   property real envelope: -1
-  // result state from the copy table ("didnt_understand" or null)
+  
   property string resultState: service && service.resultView.state ? service.resultView.state : ""
 
   readonly property var tk: service ? service.tokens : ({})
@@ -63,7 +56,7 @@ Item {
     prevStatus = status
   }
 
-  // --- GPU path ----------------------------------------------------------
+  
   Loader {
     id: gpu
     anchors.fill: parent
@@ -83,7 +76,7 @@ Item {
     }
   }
 
-  // --- static mark (off, software, load failure) --------------------------
+  
   Item {
     id: mark
     anchors.fill: parent
@@ -108,7 +101,7 @@ Item {
       visible: !root.dashed
       color: Qt.alpha(root.tone, 0.10 + 0.24 * root.u.energy)
     }
-    // fray: low cohesion sheds satellites around the body
+    
     Repeater {
       model: root.u.cohesion < 0.6 && !root.dashed ? 4 : 0
       delegate: Rectangle {
@@ -135,7 +128,7 @@ Item {
         ColorAnimation { duration: Motion.duration.effectsDefault; easing.type: Easing.OutCubic }
       }
     }
-    // wick: leans against the gaze, warmer as heat rises
+    
     Rectangle {
       visible: !root.dashed
       width: root.size * 0.16
@@ -155,7 +148,7 @@ Item {
       y: root.height / 2 - height / 2 + root.u.gaze[1] * root.size * 0.11
       color: root.cstate === "error" ? root.tone : Qt.alpha(root.tk.emberCore, 0.55 + 0.45 * root.u.heat)
     }
-    // confirmed: a single bright keyline ring
+    
     Rectangle {
       anchors.centerIn: parent
       width: root.size * 0.9
@@ -168,7 +161,7 @@ Item {
     }
   }
 
-  // --- clock and transients (finite or gated; no timers) -------------------
+  
   NumberAnimation on clockT {
     from: 0
     to: 3600
@@ -199,7 +192,7 @@ Item {
     PauseAnimation { duration: C.TIMING.errorReturnMs }
     ScriptAction { script: root.errorSettled = true }
   }
-  // awaiting_choice: at most beckonMax pulses, beckonGapMs apart, then still
+  
   SequentialAnimation {
     running: root.cstate === "awaiting_choice" && root.motionMode === "full"
     loops: C.TIMING.beckonMax

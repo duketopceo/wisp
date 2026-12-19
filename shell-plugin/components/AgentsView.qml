@@ -1,8 +1,5 @@
-// Tasks page of the settings window (one-surface U3, from the retired
-// console's Agents view; keyed `tasks` because `agents` is a config
-// category): a field to start a background agent, then one AgentRow per
-// task in the state `tasks` map with Cancel on running ones. start(text)
-// and cancel(name) leave as signals for the shell to run.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/manage.js" as Manage

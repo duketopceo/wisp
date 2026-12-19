@@ -1,5 +1,3 @@
-"""B29: a second wispd never starts, never touches the first one's
-socket, and never makes an answer be spoken twice."""
 import json
 import os
 import pathlib
@@ -14,9 +12,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from daemonbox import DaemonBox  # noqa: E402
-from harness import runner  # noqa: E402
-from wisp import instance  # noqa: E402
+from daemonbox import DaemonBox              
+from harness import runner              
+from wisp import instance              
 
 
 class Lock(unittest.TestCase):
@@ -26,7 +24,6 @@ class Lock(unittest.TestCase):
         self.addCleanup(instance.release)
 
     def holder_proc(self):
-        """A process that holds the lock until stdin closes."""
         code = ("import sys, pathlib; sys.path.insert(0, %r);"
                 "from wisp import instance;"
                 "instance.acquire(pathlib.Path(%r));"
@@ -52,7 +49,7 @@ class Lock(unittest.TestCase):
         p = self.holder_proc()
         p.stdin.close()
         p.wait(10)
-        instance.acquire(self.path)          # no stale lock after an exit
+        instance.acquire(self.path)                                       
         self.assertEqual(instance.holder(self.path), os.getpid())
 
     def test_acquire_twice_in_one_process_is_refused_too(self):
@@ -95,7 +92,7 @@ class RealDaemon(unittest.TestCase):
         self.assertIn("already running", second.stderr)
         self.assertEqual(box.sock.stat().st_ino, ino, "socket was replaced")
         self.assertIsNone(first.poll(), "first daemon was disturbed")
-        with socket.socket(socket.AF_UNIX) as c:       # still answers
+        with socket.socket(socket.AF_UNIX) as c:                      
             c.settimeout(5)
             c.connect(str(box.sock))
             c.sendall(b'{"cmd": "status"}\n')
@@ -125,7 +122,7 @@ class Replay(unittest.TestCase):
         answers = [e["answer"] for e in res.events
                    if e["status"] == "speaking" and e.get("answer")]
         self.assertTrue(answers, "the turn never spoke")
-        self.assertEqual(len(set(answers)), 1)       # one answer, once
+        self.assertEqual(len(set(answers)), 1)                         
 
 
 if __name__ == "__main__":

@@ -1,6 +1,3 @@
-"""ACP runtime integration (U9): the opencode runtime end to end against
-the scripted fake agent installed as the pinned `ori` (R3, R5, R6, R7, R9,
-R10, R11, R12, R14; KTD1, KTD3, KTD5, KTD13, KTD14). No live model."""
 import os
 import pathlib
 import stat
@@ -14,10 +11,10 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from fakes import acp_agent  # noqa: E402
-from fakes.bins import BinDir  # noqa: E402
-from agent_util import reap_tick  # noqa: E402
-from wisp import (acp_runtime, agent_ask, agent_home, agent_mcp, config,  # noqa: E402
+from fakes import acp_agent              
+from fakes.bins import BinDir              
+from agent_util import reap_tick              
+from wisp import (acp_runtime, agent_ask, agent_home, agent_mcp, config,              
                   agents, cancel, state)
 
 READY = {"state": "ready", "ok": True, "fix": None}
@@ -67,7 +64,7 @@ class Case(unittest.TestCase):
         td = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(td.cleanup)
         self.dir = pathlib.Path(td.name)
-        # never the real ~/.local/share/wisp; absent, as on a fresh CI host
+                                                                           
         p = mock.patch.object(config, "DATA_DIR", self.dir / "data")
         p.start()
         self.addCleanup(p.stop)
@@ -118,8 +115,7 @@ class Case(unittest.TestCase):
             log_dir=self.ld, home=self.dir / "home", runtime_root=self.rt,
             on_finished=self.finished.append, wispd_path="/opt/wispd", **kw)
 
-    # -- helpers -------------------------------------------------------
-
+                                                                        
     def script(self, **s):
         s.setdefault("models", [MODEL])
         acp_agent.install(self.bins, s)
@@ -141,9 +137,6 @@ class Case(unittest.TestCase):
         return self.rec(name)
 
     def announced(self, name):
-        """settled, and its finish announced: the manager writes the close
-        record before it announces, so a test that reads self.finished or
-        task_finished waits for both."""
         rec = self.settled(name)
         until(lambda: any(e.get("name") == name for e in self.finished),
               f"{name} announced")
@@ -192,7 +185,7 @@ class Happy(Case):
         self.assertEqual(rec["answer"], "Found it. All good.")
         self.assertEqual(rec["model"], MODEL)
         self.assertEqual(rec["session_id"], "sess-1")
-        # the reaper never double-reports what the manager reported
+                                                                   
         self.assertEqual(reap_tick(self.cfg, self.tf, self.ld), [])
         self.assertEqual(len(self.bus.named("task_finished")), 1)
         self.assertEqual(len(self.finished), 1)
@@ -322,9 +315,6 @@ class Permissions(Case):
         self.assertEqual(self.spoken, [])
 
     def test_write_under_the_runs_scratch_is_allowed_without_asking(self):
-        """U4: the unnamed run's scratch is inside DATA_DIR, so it is only
-        writable because the policy was handed the root. Without that the
-        same write is refused, not merely asked."""
         scratch = self.ld / agents._slug("do the thing") / "scratch"
         f = scratch / "middle.py"
         self.script(prompts=[[
@@ -353,8 +343,6 @@ class Permissions(Case):
                          {"outcome": "selected", "optionId": "reject"})
 
     def test_written_test_file_makes_the_runner_ask(self):
-        """Write test_payload.py, then run it: the run must not be
-        auto-allowed (the agent's own code would execute unconfirmed)."""
         f = self.work / "test_payload.py"
         self.script(prompts=[[
             {"permission": {"toolCall": {
@@ -406,7 +394,7 @@ class Followups(Case):
             agent_home.encode("tell", name="Scout", message="also do B"),
             self.cfg, self.tf, log_dir=self.ld)
         self.assertTrue(out.startswith("ACTED"), out)
-        self.assertEqual(len(self.prompts()), 1)     # waits its turn
+        self.assertEqual(len(self.prompts()), 1)                     
         rec = self.settled(name)
         self.assertEqual(rec["status"], "done")
         self.assertEqual(rec["answer"], "second done")
@@ -425,7 +413,7 @@ class Followups(Case):
         second = self.helper("again")
         self.assertNotEqual(first, second)
         self.settled(second)
-        self.assertEqual(len(self.rows("start")), 1)    # same process
+        self.assertEqual(len(self.rows("start")), 1)                  
         self.assertEqual(self.methods().count("session/new"), 2)
         proc = self.rec("acp-scout")
         self.assertTrue(agents._alive(proc["pid"], proc["pstart"]))
@@ -439,7 +427,7 @@ class Followups(Case):
               "process gone")
         third = self.helper("once more")
         self.settled(third)
-        self.assertEqual(len(self.rows("start")), 2)    # fresh process
+        self.assertEqual(len(self.rows("start")), 2)                   
 
 
 class Cancel(Case):
@@ -453,8 +441,6 @@ class Cancel(Case):
         self.assertIn("session/cancel", self.methods())
 
     def ignore_cancel(self):
-        """Install an `ori` whose prompt never ends and that ignores
-        session/cancel, so the cancel grace window stays open."""
         stub = self.cur / "ori"
         opts = ("[{'id':'model','category':'model','type':'select',"
                 "'currentValue':'fake/model-a',"
@@ -481,12 +467,12 @@ class Cancel(Case):
         stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
 
     def test_follow_up_during_cancel_is_not_accepted(self):
-        # review: a tell in the cancel grace window was reported queued,
-        # then dropped when the session ended
+                                                                        
+                                             
         self.ignore_cancel()
         name = self.spawn("start", agent="scout").split()[1]
         until(lambda: self.rec(name).get("model") == MODEL, "model set")
-        time.sleep(0.2)                 # the prompt is in flight
+        time.sleep(0.2)                                          
         agents.cancel(name, self.tf)
         self.assertFalse(self.mgr.tell("scout", "also do B"))
 
@@ -494,13 +480,13 @@ class Cancel(Case):
         self.ignore_cancel()
         name = self.spawn().split()[1]
         until(lambda: self.rec(name).get("model") == MODEL, "model set")
-        time.sleep(0.2)                 # the prompt is in flight
+        time.sleep(0.2)                                          
         proc = self.rec(f"acp-{name}")
         t0 = time.time()
         agents.cancel(name, self.tf)
         rec = self.settled(name)
         self.assertEqual(rec["status"], "cancelled")
-        self.assertGreaterEqual(time.time() - t0, 0.25)     # grace first
+        self.assertGreaterEqual(time.time() - t0, 0.25)                  
         until(lambda: not agents._alive(proc["pid"], proc["pstart"]),
               "leader dead")
 
@@ -570,7 +556,7 @@ class Resume(Case):
         self.mgr.stop()
         self.assertEqual(self.status(name), "interrupted")
         self.assertEqual(self.rec(name)["session_id"], "sess-1")
-        self.assertEqual(self.finished, [])        # a restart is no result
+        self.assertEqual(self.finished, [])                                
         self.script(prompts=[[msg("resumed ok")]])
         m2 = self.manager()
         acp_runtime.set_manager(m2)
@@ -637,7 +623,7 @@ class Runtime(Case):
         decoy.install("ori")
         self.cfg["brain"]["agent_runtime"] = "auto"
         absent = {"state": "absent", "ok": False}
-        with mock.patch.dict(os.environ, {"PATH": str(decoy.path)}), \
+        with mock.patch.dict(os.environ, {"PATH": str(decoy.path)}),\
                 mock.patch.object(agents, "_pinned_state", lambda: absent):
             self.assertEqual(agents.resolve_runtime(self.cfg), "")
             self.assertNotIn("opencode", agents.detect_runtimes())
@@ -649,9 +635,9 @@ class Runtime(Case):
         self.cfg["brain"]["agent_runtime"] = "codex"
         proc = mock.Mock(pid=4242)
         with mock.patch.object(agents.shutil, "which",
-                               return_value="/usr/bin/codex"), \
+                               return_value="/usr/bin/codex"),\
                 mock.patch.object(agents.subprocess, "Popen",
-                                  return_value=proc), \
+                                  return_value=proc),\
                 mock.patch.object(agents, "_proc_stat",
                                   return_value=("S", "99")):
             out = self.spawn("one shot")

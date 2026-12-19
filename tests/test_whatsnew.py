@@ -1,4 +1,3 @@
-"""B26: the changelog, its rules, and the one-time what's-new card."""
 import contextlib
 import io
 import json
@@ -13,7 +12,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import cli, whatsnew as wn  # noqa: E402
+from wisp import cli, whatsnew as wn              
 
 LOG = """# Changelog
 
@@ -89,7 +88,7 @@ class Lint(unittest.TestCase):
         for s in secs:
             self.assertGreaterEqual(len(s["lines"]), 1, s["version"])
         self.assertIn("v0.9.0", [s["version"] for s in secs])
-        # every released version in git is in the changelog
+                                                           
         self.assertIn("v0.1.0-rc1", [s["version"] for s in secs])
 
 
@@ -122,7 +121,7 @@ class Card(unittest.TestCase):
 
     def test_three_headlines_credit_and_more(self):
         self.card("v1.1.0")
-        c = self.card("abc123def456")      # a commit install
+        c = self.card("abc123def456")                        
         self.assertEqual(c["title"], "Unreleased")
         self.assertEqual(len(c["lines"]), 3)
         self.assertEqual(c["more"], 2)
@@ -172,7 +171,7 @@ class Command(unittest.TestCase):
     def test_json_card_flow(self):
         code, out, _ = self.run_cmd("whatsnew", "--json")
         self.assertEqual(code, 0)
-        self.assertIsNone(json.loads(out)["data"]["card"])  # first install
+        self.assertIsNone(json.loads(out)["data"]["card"])                 
         self.version = "v1.2.0"
         code, out, _ = self.run_cmd("whatsnew", "--json")
         d = json.loads(out)["data"]

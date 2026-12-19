@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Shell-plugin manifest + packaging sanity checks."""
 import json
 import pathlib
 import unittest
@@ -43,7 +42,6 @@ def _code(path):
 
 
 class TestBarWidget(unittest.TestCase):
-    """W23: the bar mark reads only WispService and polls nothing."""
 
     def setUp(self):
         self.m = json.loads((PLUGIN / "manifest.json").read_text())

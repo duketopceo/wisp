@@ -3,9 +3,7 @@ import QtTest
 import "../../../shell-plugin/lib/settings.js" as S
 import "../../../shell-plugin/lib/health.js" as H
 
-// Settings editor (W22): validation, the `wispd config set` argv, stderr
-// parsing, the Panel's quick groups and the health rows. The Panel's
-// Quick tab itself is tested in tst_panel.qml.
+
 TestCase {
   name: "settings"
   width: 400
@@ -33,7 +31,7 @@ TestCase {
     compare(S.validate("pointer.mode", "drive"), "")
     compare(S.validate("pointer.mode", "fly"), "ui.err.choice")
     compare(S.validate("cua.confirm", "always"), "")
-    compare(S.validate("keys.submap", "x"), "ui.err.choice")   // every schema key validates
+    compare(S.validate("keys.submap", "x"), "ui.err.choice")   
     compare(S.validate("keys.submap", "true"), "")
     compare(S.validate("hotkey.mod", "SUPER"), "")
     compare(S.validate("brain.default", "ollama:lfm2-vl"), "")
@@ -59,11 +57,9 @@ TestCase {
     for (var i = 0; i < S.FIELDS.length; i++) seen[S.FIELDS[i].key] = true
     verify(seen["budget.daily_usd"] && seen["budget.monthly_usd"])
     verify(seen["cua.dry_run"] && seen["cua.kill_switch"])
-    compare(S.group("budget").length, 2)   // the Panel only sees quick fields
+    compare(S.group("budget").length, 2)   
     compare(S.group("hotkey").length, 0)
   }
-
-
 
 
   function test_health_sections() {

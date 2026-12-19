@@ -1,4 +1,3 @@
-"""AS2 profile-store ownership regressions; fake procfs/CDP only."""
 import pathlib
 import shlex
 import tempfile
@@ -44,9 +43,9 @@ class BrowserProfileStoreReleaseTest(unittest.TestCase):
                 "title": "Inbox — Work", "url": "https://mail.google.com",
                 "_cdp_port": 9223}
         with mock.patch.object(desktop, "_cdp_pages",
-                               return_value=(9223, [page])), \
+                               return_value=(9223, [page])),\
              mock.patch.object(desktop, "_cdp_get",
-                               return_value=b"activated") as activate, \
+                               return_value=b"activated") as activate,\
              mock.patch.object(desktop, "_focus_browser") as focus:
             result = desktop._try_switch_open_tab(
                 "mail work", url="https://mail.google.com", browser=selected)
@@ -74,11 +73,11 @@ class BrowserProfileStoreReleaseTest(unittest.TestCase):
                                      "--remote-debugging-port=9223")
                 selected = self._selected(*selected_args)
                 with mock.patch("wisp.platform.active_window",
-                                return_value={}), \
+                                return_value={}),\
                      mock.patch.object(desktop, "_cdp_pages",
-                                       return_value=(9223, [page])), \
+                                       return_value=(9223, [page])),\
                      mock.patch.object(desktop, "_cdp_get",
-                                       return_value=b"activated") as activate, \
+                                       return_value=b"activated") as activate,\
                      mock.patch.object(desktop, "_focus_browser") as focus:
                     result = desktop._try_switch_open_tab(
                         "mail", url="https://mail.google.com", browser=selected)

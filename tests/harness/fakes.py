@@ -1,36 +1,3 @@
-"""Scripted fake model servers for the turn-replay harness (backend U14).
-
-Every fake is a stdlib ``http.server`` bound to ``127.0.0.1`` on an
-ephemeral port (never a fixed port, so it cannot collide with the live
-llama/ollama services). Behaviour is data, set per fixture:
-
-Common script keys (any fake):
-  latency_ms      sleep before responding (default 0)
-  status          HTTP status for successful calls (default 200)
-  fail_on_calls   1-based call numbers that fail instead
-  fail_status     status used for those failures (default 500)
-  drop_on_calls   1-based call numbers where the socket is closed
-                  without any response (connection reset)
-
-FakeJev      tripwire for the retired decision endpoint: nothing routes
-             through it, so any call it records is a stray hop (the
-             runner fails the fixture). script["answers"] is only the
-             canned reply for a fixture that proves it is never called.
-FakeBrain    script["responses"][i]       -> one entry per call (last
-             repeats); entry keys: content, chunks, tool_calls
-             [{name,arg}], latency_ms, chunk_delay_ms. Streams SSE when
-             the request carries ``"stream": true``. Also serves GET
-             /models and /v1/models (the daemon's reachability probe).
-FakeWhisper  script["transcript"]         -> {"text": ...} on both
-             /audio/transcriptions (OpenAI shape) and /inference
-             (whisper-server shape)
-FakeUiTars   FakeBrain with a grounding-style default response
-FakeGroqTts  script["wav_ms"]             -> a silent WAV per /audio/speech
-             call (U6; a fixture that declares it speaks with Groq)
-
-``calls`` records every request (path, method, parsed body, monotonic
-arrival time) so tests can assert on what the pipeline sent.
-"""
 import json
 import threading
 import time
@@ -40,14 +7,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
-    def log_message(self, *a):  # silence
+    def log_message(self, *a):           
         pass
 
     def handle(self):
         try:
             super().handle()
         except ConnectionError:
-            pass  # a cancelled caller hanging up is not an error
+            pass                                                 
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -65,19 +32,18 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class FakeServer:
-    """Base fake: owns the server thread, the script and the call log."""
 
     def __init__(self, script: dict | None = None):
         self.script = script or {}
         self.calls: list = []
         self._lock = threading.Lock()
-        self.peer_closed = False   # a client hung up before we replied
+        self.peer_closed = False                                       
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         self.server.daemon_threads = True
         self.server.fake = self
         self._thread = None
 
-    # -- lifecycle -------------------------------------------------
+                                                                    
     @property
     def url(self) -> str:
         host, port = self.server.server_address[:2]
@@ -104,7 +70,7 @@ class FakeServer:
     def __exit__(self, *exc):
         self.stop()
 
-    # -- request handling -----------------------------------------
+                                                                   
     def handle(self, h, method: str, raw: bytes) -> None:
         try:
             parsed = json.loads(raw) if raw[:1] in (b"{", b"[") else None
@@ -123,7 +89,7 @@ class FakeServer:
             return
         self._sleep_watch(h, self.script.get("latency_ms", 0))
         if self.client_gone(h):
-            return  # the caller cancelled: nobody to answer
+            return                                          
         if n in self.script.get("fail_on_calls", ()):
             st = self.script.get("fail_status", 500)
             return self.respond(h, st, {"error": f"scripted failure #{n}"})
@@ -133,9 +99,8 @@ class FakeServer:
                 "error_body", "scripted status")})
         self.serve(h, method, parsed, n)
 
-    # hooks -------------------------------------------------------
+                                                                   
     def counts(self, path: str) -> bool:
-        """Does this path count as a 'real' call (vs a probe)?"""
         return True
 
     def probe_body(self, path: str):
@@ -144,15 +109,13 @@ class FakeServer:
     def serve(self, h, method, body, n):
         self.respond(h, 200, {})
 
-    # helpers -----------------------------------------------------
+                                                                   
     def client_gone(self, h) -> bool:
-        """True (and remembered in ``peer_closed``) when the client has
-        closed its end of the connection."""
         import socket as _s
         import select
         try:
-            # MSG_DONTWAIT does not exist on Windows — readiness via
-            # select() is the portable non-blocking probe.
+                                                                    
+                                                          
             if not select.select([h.connection], [], [], 0)[0]:
                 return False
             data = h.connection.recv(1, _s.MSG_PEEK)
@@ -166,7 +129,6 @@ class FakeServer:
         return gone
 
     def _sleep_watch(self, h, ms) -> None:
-        """Sleep `ms`, waking early once the client hangs up."""
         end = time.monotonic() + ms / 1000.0
         while time.monotonic() < end:
             if self.client_gone(h):
@@ -188,13 +150,10 @@ class FakeServer:
         try:
             h.wfile.write(data)
         except (BrokenPipeError, ConnectionResetError):
-            pass  # the caller cancelled before the reply
+            pass                                         
 
 
 class FakeJev(FakeServer):
-    """Tripwire for `JEV_ENDPOINT` (still read by the grounding `jev`
-    provider and the health probe; Q3 is open). The runner reports any
-    recorded call."""
 
     def serve(self, h, method, body, n):
         self.respond(h, 200, {"answers": self.script.get("answers", {}),
@@ -206,13 +165,11 @@ class FakeWhisper(FakeServer):
     def serve(self, h, method, body, n):
         out = {"text": self.script.get("transcript", "")}
         if self.script.get("language"):
-            out["language"] = self.script["language"]    # verbose_json
+            out["language"] = self.script["language"]                  
         self.respond(h, 200, out)
 
 
 class FakeBrain(FakeServer):
-    """OpenAI-compatible chat server with optional SSE streaming.
-    ``sent`` records (monotonic time, text) for every streamed chunk."""
 
     def __init__(self, script: dict | None = None):
         super().__init__(script)
@@ -230,8 +187,8 @@ class FakeBrain(FakeServer):
 
     def serve(self, h, method, body, n):
         entry = self._entry(n)
-        # A scripted follow-up can depend on the actual broker reply,
-        # rather than unconditionally launching even after NO_ANSWER.
+                                                                     
+                                                                     
         required = entry.get("requires_tool_result")
         if required and not any(
                 m.get("role") == "tool" and m.get("content") == required
@@ -270,7 +227,7 @@ class FakeBrain(FakeServer):
         try:
             for p in pieces:
                 if self.client_gone(h):
-                    return  # client cancelled mid-stream
+                    return                               
                 chunk = {"choices": [{"index": 0,
                                       "delta": {"content": p}}]}
                 h.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
@@ -284,11 +241,10 @@ class FakeBrain(FakeServer):
             h.wfile.write(b"data: [DONE]\n\n")
             h.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
-            pass  # client cancelled mid-stream
+            pass                               
 
 
 class FakeUiTars(FakeBrain):
-    """UI-TARS GUI grounding (OpenAI-compatible)."""
 
     def __init__(self, script: dict | None = None):
         script = dict(script or {})
@@ -298,9 +254,6 @@ class FakeUiTars(FakeBrain):
 
 
 class FakeGroqTts(FakeServer):
-    """Groq `/audio/speech`: one silent mono 16-bit WAV per call, its
-    length from script["wav_ms"][call - 1] (the last repeats, default
-    300 ms). `calls` records each request body."""
 
     RATE = 24000
 

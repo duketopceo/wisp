@@ -1,7 +1,5 @@
-// Spend page of the settings window: today and month against the caps, the
-// paid-calls-paused state, and the per model table. `service.spend` is the
-// state field (W14); `models` is `wispd spend --json` data.models, passed in
-// by the app after a one-shot read.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/copy.js" as Copy
@@ -13,8 +11,8 @@ Column {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // the title and its line; a settings-window page hides them and
-  // shows its own heading
+  
+  
   property bool titled: true
   property var models: []
 
@@ -22,13 +20,8 @@ Column {
   readonly property var sp: H.spendView(service.spend)
   readonly property var rows: Manage.spendModels(models)
   readonly property bool dim: service.offline || service.stale
-  // the per model table sizes from the words at the text scale: calls,
-  // tokens and cost take their widest entry (never under the text scale 1
-  // width), the model column takes what is left. When the model column
-  // cannot hold its widest name, a row reflows to two lines: the model,
-  // then calls, tokens and cost. When those three do not fit one line
-  // either (a large day's token totals), they wrap as whole cells, so a
-  // number never breaks and no cell is narrower than its words.
+  
+  
   readonly property int gap: M.scale.space.md
   function callsText(n) { return n + " " + root.service.ui("ui.manage.spend.calls") }
   readonly property int callsWidth: M.widest(fm, rows.map(function (r) { return callsText(r.calls) }), 96)
@@ -48,8 +41,7 @@ Column {
     font.pixelSize: M.fontSize("label", root.ts)
   }
 
-  // a cell never elides: a table column is sized to hold it, and a line
-  // longer than the page wraps
+  
   component Cell: Text {
     objectName: "cell"
     textFormat: Text.PlainText
@@ -79,8 +71,8 @@ Column {
   }
   Text {
     textFormat: Text.PlainText
-    // W25 moved "out of date" off service.notice (a stale turn reads
-    // reconnecting in the status line); settings views still say it.
+    
+    
     readonly property string line: root.service.notice !== "" ? root.service.notice
       : root.service.stale ? Copy.string("state.stale") : ""
     visible: line !== ""
@@ -143,10 +135,10 @@ Column {
     model: root.rows
     delegate: Column {
       width: root.width
-      // the reflowed first line: the model on its own
+      
       Cell { objectName: "model"; visible: root.stacked; width: root.width; text: modelData.model }
-      // one line, or (stacked, short of room) as many as the cells need;
-      // the model width is floored so the unstacked line never wraps
+      
+      
       Flow {
         width: root.width
         spacing: root.gap

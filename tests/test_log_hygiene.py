@@ -1,18 +1,3 @@
-"""B25: nothing secret leaks into logs, and words only reach the stores
-that exist to keep them.
-
-A replay turn runs the real pipeline in a temp HOME with sentinel secrets
-(an API key, a transcript). After it, every file the turn left on disk and
-the child's stderr are searched:
-
-- the sentinel key appears NOWHERE, trace on or off, on success and when a
-  provider answers with an error that echoes the key back;
-- the sentinel transcript appears only in the local stores that are meant
-  to hold what you said (and each of those is private: see
-  tests/test_private_data.py), never in stderr and never in an error
-  report;
-- with `[debug] trace = false` there is no trace file at all.
-"""
 import json
 import os
 import pathlib
@@ -24,23 +9,21 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import runner  # noqa: E402
-from wisp import report  # noqa: E402
+from harness import runner              
+from wisp import report              
 
 KEY = "sk-test-SENTINEL-7Qx2LmN9"
 WORDS = "SENTINELWORDS please summarise the quarterly numbers"
 WORDS_TOKEN = "SENTINELWORDS"
 
-# Local stores that hold what you said, by design. Documented in
-# docs/TRUST.md ("Stored on this machine"); a new file carrying a
-# transcript must be added there and here.
+                                                                
 WORD_STORES = {
-    "data/wisp/session.jsonl",     # recent turns, [session]
-    "data/wisp/decisions.jsonl",   # route labels for `wispd label`
-    "data/wisp/trace.jsonl",       # dev trace, [debug] trace
-    "data/wisp/trajectories.jsonl",  # act-loop task + step memory
-    "data/wisp/recall.db",         # memory index
-    "run/wisp/state.json",         # live state for the panel (tmpfs)
+    "data/wisp/session.jsonl",                              
+    "data/wisp/decisions.jsonl",                                   
+    "data/wisp/trace.jsonl",                                 
+    "data/wisp/trajectories.jsonl",                               
+    "data/wisp/recall.db",                       
+    "run/wisp/state.json",                                           
 }
 
 
@@ -94,8 +77,8 @@ class Hygiene(unittest.TestCase):
     def test_a_key_in_the_transcript_is_not_copied_to_a_log_file_we_forgot(
             self):
         res = turn("ask", words=f"my key is {KEY} and {WORDS}")
-        # the words themselves may sit in the listed stores, but no other
-        # file and not stderr
+                                                                         
+                             
         for path, text in res.files.items():
             if KEY in text:
                 self.assertIn(path, WORD_STORES, path)
@@ -112,7 +95,7 @@ class Hygiene(unittest.TestCase):
                                       "WINDOWSENTINEL totals")
         self.assertEqual(res.exit_code, 0, res.stderr)
         self.audit(res)
-        # the text really entered the turn (else this proves nothing)
+                                                                     
         self.assertIn('"window_text"', res.files["data/wisp/trace.jsonl"])
         self.assertNotIn("WINDOWSENTINEL", res.stderr)
         for path, text in res.files.items():

@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Measure the latency budgets from the replay harness (fakes only).
-
-    python scripts/latency_baseline.py            # print the report
-    python scripts/latency_baseline.py --json     # machine-readable
-    python scripts/latency_baseline.py --record   # rewrite the baseline
-    python scripts/latency_baseline.py --check    # exit 1 past a ceiling
-    python scripts/latency_baseline.py --from-trace FILE [FILE ...]
-        # aggregate p50/p90 and the first-voice composite from recorded
-        # trace files (read-only; no per-turn data is printed)
-
-Never touches live models, hardware, hyprctl or cua-driver. The
-baseline lands in docs/baselines/latency-harness.json.
-"""
 import json
 import pathlib
 import sys
@@ -20,8 +7,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import latency  # noqa: E402
-from wisp import telemetry  # noqa: E402
+from harness import latency              
+from wisp import telemetry              
 
 
 def from_trace(files: list) -> int:

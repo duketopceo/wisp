@@ -1,31 +1,3 @@
-"""First-run onboarding (W28): `wispd onboard` and the Panel first-run card.
-
-Seven steps, in order: mic, models, keys, agents (optional), cua
-(optional), notifications and keybinding (optional). Each is a read-only check plus, at most, one
-explicit side effect:
-
-  - models only probes the local ladder over loopback HTTP, and only
-    when [local] enabled = "true"; it never starts or stops a service
-    (`wispd health start` stays a manual act),
-  - keys stores a key only when the walk is given one to store (never
-    printed), at the omaseal ref in the key's lookup list or in
-    ~/.config/wisp/.env,
-  - agents downloads the pinned ori and OpenCode (checksummed, user scope,
-    no sudo), signs ori in to OpenRouter and writes the private agent
-    config, only when the walk runs it; it never re-signs an
-    authenticated ori,
-  - notifications sends one test notification, and only when the caller
-    passes confirm=True,
-  - keybinding needs the W24 submap and is "na" while that is absent.
-
-Every step is skippable and reversible. A skip is not recorded and writes
-nothing (the step is offered again next run). Only a step that passed is
-recorded, in ~/.local/share/wisp/onboard.json, so a half finished run
-resumes where it stopped. Undo removes the record. config.toml is never edited.
-
-All probes are injected through `Probes`, so the tests run with fakes and
-never touch the network, services or notifications.
-"""
 import dataclasses
 import datetime
 import getpass
@@ -42,7 +14,7 @@ import urllib.request
 
 from . import agent_pins, config
 
-# local model ladder, probed over loopback only: (name, url)
+                                                            
 LADDER = (
     ("ornith", "http://127.0.0.1:8080/v1/models"),
     ("jev", "http://127.0.0.1:8091/v1/models"),
@@ -50,7 +22,7 @@ LADDER = (
     ("uitars", "http://127.0.0.1:8081/v1/models"),
     ("ollama", "http://127.0.0.1:11434/api/tags"),
 )
-# a brain needs one of these; jev and uitars alone cannot answer
+                                                                
 _BRAINS = ("ornith", "ollama")
 _LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
@@ -60,7 +32,7 @@ class Step:
     id: str
     title: str
     optional: bool = False
-    confirm: bool = False      # has a side effect that needs an explicit ok
+    confirm: bool = False                                                   
 
 
 STEPS = (
@@ -75,11 +47,7 @@ STEPS = (
 _BY_ID = {s.id: s for s in STEPS}
 
 
-# -- probes ---------------------------------------------------------------
-
 def http_up(url: str, timeout: float = 0.5) -> bool:
-    """True when a loopback server answered at all (any status below 500).
-    Anything that is not loopback is refused without a request."""
     if (urllib.parse.urlparse(url).hostname or "") not in _LOOPBACK:
         return False
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -94,8 +62,6 @@ def http_up(url: str, timeout: float = 0.5) -> bool:
 
 
 def _wordink() -> bool:
-    """True when a running WordInk app has an installed model. Optional:
-    nothing in onboarding requires it."""
     from . import wordink_local
     try:
         return wordink_local.available()
@@ -110,13 +76,6 @@ def _whisper_ok(cfg: dict) -> bool:
 
 
 def _store_key(key_env: str, value: str) -> str:
-    """Store a key where config.load_env_key will find it and say where:
-    the desktop keyring for a keyring:// ref when secret-tool stores it,
-    the omaseal ref when there is one and omaseal is on PATH, else
-    ~/.config/wisp/.env (0600). The value only ever travels on the
-    store tool's stdin or into the 0600 file. Raises ValueError for a value
-    that cannot be stored safely, OSError/RuntimeError when the store
-    itself failed."""
     if not value or any(c.isspace() for c in value):
         raise ValueError("a key cannot be empty or contain whitespace")
     cands = [c.strip() for c in key_env.split(",") if c.strip()]
@@ -133,7 +92,7 @@ def _store_key(key_env: str, value: str) -> str:
             if r.returncode == 0:
                 return "desktop keyring"
         except (OSError, subprocess.SubprocessError):
-            pass  # no Secret Service answering: the 0600 file below
+            pass                                                    
     ref = next((c[len("omaseal://"):].split("/", 1) for c in cands
                 if c.startswith("omaseal://")), None)
     exe = shutil.which("omaseal")
@@ -155,12 +114,11 @@ def _store_key(key_env: str, value: str) -> str:
     except FileNotFoundError:
         lines = []
     lines.append(f"{name}={value}")
-    from . import note  # its atomic writer is 0600, the mode a secret needs
+    from . import note                                                      
     note._atomic_write_text(path, "\n".join(lines) + "\n")
     return str(path)
 
 
-# the browser sign-in waits this long for ori's localhost callback
 LOGIN_WAIT_S = 300
 _URL = re.compile(r"https?://\S+")
 
@@ -176,8 +134,6 @@ def _agent_install(tool: str):
 
 
 def _ori_login_key(ori, key: str) -> tuple:
-    """`ori login --with-key` with the key on stdin only (argv and the
-    returned detail never carry it). -> (ok, detail)."""
     try:
         r = subprocess.run([str(ori), "login", "--with-key"],
                            input=key + "\n", capture_output=True, text=True,
@@ -197,8 +153,6 @@ def _open_url(url: str) -> None:
 
 def _ori_login_browser(ori, opener=_open_url,
                        timeout_s: float = LOGIN_WAIT_S) -> tuple:
-    """`ori login --no-browser`: open the URL it prints, then wait for its
-    localhost callback. -> (ok, detail)."""
     try:
         proc = subprocess.Popen(
             [str(ori), "login", "--no-browser"], stdout=subprocess.PIPE,
@@ -235,8 +189,6 @@ def _ori_login_browser(ori, opener=_open_url,
 
 
 def _acp_smoke(cfg: dict) -> tuple:
-    """Launch `ori opencode acp` as Wisp will and run `initialize` only
-    (no session, no prompt, no model call). -> (ok, detail)."""
     from . import acp, agent_ochome
     argv, env = agent_ochome.launch(cfg, os.environ)
     conn = None
@@ -272,7 +224,6 @@ def _notify_send(cfg: dict) -> str:
 
 
 def _submap() -> bool:
-    """True when the W24 keyboard submap module is on this branch."""
     import importlib
     import importlib.util
     try:
@@ -308,17 +259,12 @@ class Probes:
     wordink: object = _wordink
 
 
-# -- progress -------------------------------------------------------------
-
 def _now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ")
 
 
 class Progress:
-    """The persisted record: {"done": {step: iso time}, "finished": iso}.
-    Read fresh on every access, written atomically, never created by a
-    read."""
 
     def __init__(self, path=None):
         self._path = pathlib.Path(path) if path else None
@@ -395,8 +341,6 @@ class Progress:
             pass
 
 
-# -- checks ---------------------------------------------------------------
-
 def _res(step, state, detail, fix=""):
     return {"id": step, "name": _BY_ID[step].title, "state": state,
             "ok": state == "ok", "detail": detail, "fix": fix}
@@ -431,15 +375,13 @@ def _check_models(cfg, p):
 
 
 def required_keys(cfg: dict) -> list:
-    """[(role, key_env)] the hosted setup needs: the brain's key when its
-    provider declares one, and the speech key when STT is hosted."""
     from . import brain
     out = []
     env = brain.provider(cfg).get("key_env") or ""
     if env:
         out.append(("brain", env))
     stt = config.stt_settings(cfg)
-    if stt["provider"] == "openai" and stt.get("key_env") \
+    if stt["provider"] == "openai" and stt.get("key_env")\
             and stt["key_env"] not in [e for _r, e in out]:
         out.append(("speech", stt["key_env"]))
     return out
@@ -457,7 +399,7 @@ def _check_keys(cfg, p):
     miss = _missing_keys(cfg, p)
     from . import region
     note = ("  " + region.NOTE) if any(
-        "OPENROUTER" in e.upper() or "openrouter" in e for _r, e in need) \
+        "OPENROUTER" in e.upper() or "openrouter" in e for _r, e in need)\
         and region.region(cfg) == "global" else ""
     if not miss:
         return _res("keys", "ok", "all API keys found" + note)
@@ -466,8 +408,6 @@ def _check_keys(cfg, p):
         "wispd onboard")
 
 
-# memory reads reach OpenRouter-routed models (KTD11): said wherever the
-# step is described, because this is where the user opts in
 _AGENT_NOTE = ("agents can read your Wisp memory; those reads go to "
                "OpenRouter-routed models")
 _AGENT_WORDS = {
@@ -497,10 +437,6 @@ def _openrouter_key_env(cfg: dict) -> str:
 
 
 def _run_agents(cfg, p, r) -> dict:
-    """The agents step's side effects, each stage reporting its own
-    detail: install both pinned tools, sign ori in only when it is not
-    already, smoke-test the launch, then write the private config. A
-    failing stage returns todo and nothing after it runs."""
     from . import agent_ochome, agent_pins
 
     def todo(detail):
@@ -519,7 +455,7 @@ def _run_agents(cfg, p, r) -> dict:
     if state == "not_signed_in":
         ori = agent_pins.runtime_paths()["ori"]
         key = p.key(_openrouter_key_env(cfg))
-        ok, detail = p.ori_login_key(ori, key) if key \
+        ok, detail = p.ori_login_key(ori, key) if key\
             else p.ori_login_browser(ori)
         if not ok:
             return todo(detail)
@@ -569,8 +505,6 @@ _CHECKS = {"mic": _check_mic, "models": _check_models,
 
 
 def check(step: str, cfg: dict, probes: Probes) -> dict:
-    """Read-only live check: {id, name, state ok|todo|na, ok, detail,
-    fix}. Raises KeyError for an unknown step. Never raises otherwise."""
     if step not in _BY_ID:
         raise KeyError(step)
     try:
@@ -582,14 +516,11 @@ def check(step: str, cfg: dict, probes: Probes) -> dict:
 
 def run_step(step: str, cfg: dict, probes: Probes, progress: Progress,
              confirm: bool = False) -> dict:
-    """Run one step and record it when it passed. A step with a side
-    effect (notifications) only acts when confirm is True. -> the check
-    result plus `done` (recorded)."""
     s = _BY_ID[step]
     r = check(step, cfg, probes)
     r["done"] = False
     if s.confirm:
-        # the check is "todo, ready" until the test send goes out
+                                                                 
         if r["state"] == "na" or not probes.notify_ready() or not confirm:
             return r
         try:
@@ -617,8 +548,6 @@ def run_step(step: str, cfg: dict, probes: Probes, progress: Progress,
 
 
 def undo(step: str, progress: Progress) -> dict:
-    """Forget one recorded step. Nothing else was changed by it, so this
-    is the whole reversal. Raises KeyError for an unknown step."""
     if step not in _BY_ID:
         raise KeyError(step)
     return {"id": step, "undone": progress.unmark(step)}
@@ -629,8 +558,6 @@ def _required_done(done: dict) -> bool:
 
 
 def status(cfg: dict, probes: Probes, progress: Progress) -> dict:
-    """Read-only checklist for the CLI and the Panel card. state is
-    done (recorded), todo or na."""
     done = progress.done
     steps = []
     for s in STEPS:
@@ -649,11 +576,7 @@ def status(cfg: dict, probes: Probes, progress: Progress) -> dict:
             "total": len(live), "steps": steps}
 
 
-# -- the interactive walk -------------------------------------------------
-
 def _offer_keys(cfg: dict, probes: Probes, out):
-    """Ask for each missing key (hidden input, blank skips) and store it.
-    Never prints the value."""
     for role, env in _missing_keys(cfg, probes):
         label = config.key_label(env)
         try:
@@ -673,11 +596,6 @@ def _offer_keys(cfg: dict, probes: Probes, out):
 def walk(cfg: dict, probes: Probes, progress: Progress, ask, out, *,
          color: bool = False, glyphs: bool = False, version: str = "",
          width: int = 80) -> dict:
-    """Offer each unfinished step in turn. `ask(prompt)` returns the
-    answer (EOFError quits); `out(line)` prints. y runs the step, s or n
-    skips it (nothing written), q stops. The lit step (one dot) moves down
-    the list; every other line stays quiet. -> {done, skipped, failed, na,
-    resumed, quit, finished}."""
     from .cli import onboard_view as ov
     done0 = dict(progress.done)
     res = {"done": [], "skipped": [], "failed": [], "na": [],

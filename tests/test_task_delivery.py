@@ -1,5 +1,3 @@
-"""U2: Task lifecycle truth — exit codes, deliverable verification, and
-`task output` / `task artifacts` reads (R1, R13, KTD3)."""
 import json
 import os
 import pathlib
@@ -16,8 +14,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from agent_util import reap_tick  # noqa: E402
-from wisp import agents  # noqa: E402
+from agent_util import reap_tick              
+from wisp import agents              
 
 
 def _iso(sec_offset: float = 0.0) -> str:
@@ -106,9 +104,9 @@ class TaskDeliveryTest(unittest.TestCase):
         self.assertEqual(notif["open_actions"], [])
 
     def test_sigkill_and_exit_one_report_failed(self):
-        # Exit 1 via status shim
+                                
         self._write_rec("exit1", exit_code=1, delivers=[])
-        # SIGKILL: shimmed process dies without writing .exit
+                                                             
         self._write_rec("sigkill", exit_code=None, delivers=[], shimmed=True)
 
         ev = {e["name"]: e for e in reap_tick(
@@ -208,7 +206,7 @@ class TaskDeliveryTest(unittest.TestCase):
         self.assertTrue(art["artifacts"][0]["openable"])
 
     def test_real_spawn_with_exit_shim_records_exit_code_and_workspace(self):
-        # End-to-end spawn using a real python runtime replacement
+                                                                  
         with mock.patch.object(
             agents, "_runtime_cmd",
             return_value=[
@@ -225,9 +223,9 @@ class TaskDeliveryTest(unittest.TestCase):
         self.assertTrue(res.startswith("SPAWNED"), res)
         rec = agents._find("write-done-file", self.tf)
         self.assertIsNotNone(rec)
-        # Wait for the shimmed subprocess to finish
+                                                   
         deadline = time.monotonic() + 5.0
-        while agents._alive(rec["pid"], rec.get("pstart", "")) \
+        while agents._alive(rec["pid"], rec.get("pstart", ""))\
                 and time.monotonic() < deadline:
             time.sleep(0.05)
 
@@ -238,8 +236,8 @@ class TaskDeliveryTest(unittest.TestCase):
         self.assertTrue(ev[0]["delivered"])
 
     def test_symlinked_parent_dir_and_slow_pstart_preserve_delivery_truth(self):
-        # Simulate macOS /var -> /private/var (symlinked parent root) and a
-        # slow _pstart(pid) that finishes after the child writes its output.
+                                                                           
+                                                                            
         real_root = self.td / "private_var"
         real_root.mkdir()
         sym_root = self.td / "var"
@@ -254,7 +252,7 @@ class TaskDeliveryTest(unittest.TestCase):
             time.sleep(0.15)
             return orig_pstart(pid)
 
-        with mock.patch.object(agents, "_pstart", side_effect=slow_pstart), \
+        with mock.patch.object(agents, "_pstart", side_effect=slow_pstart),\
              mock.patch.object(
                  agents, "_runtime_cmd",
                  return_value=[
@@ -270,7 +268,7 @@ class TaskDeliveryTest(unittest.TestCase):
         self.assertTrue(res.startswith("SPAWNED"), res)
         rec = agents._find("fast-macos-child", sym_tf)
         deadline = time.monotonic() + 5.0
-        while agents._alive(rec["pid"], rec.get("pstart", "")) \
+        while agents._alive(rec["pid"], rec.get("pstart", ""))\
                 and time.monotonic() < deadline:
             time.sleep(0.05)
 
@@ -286,7 +284,7 @@ class TaskDeliveryTest(unittest.TestCase):
         agents._EXIT_CODES[999999] = 7
         self.addCleanup(agents._EXIT_CODES.pop, 999999, None)
         rec = agents._find("shim-done", self.tf)
-        # .exit file wins, but the stale cache entry must not survive it
+                                                                        
         self.assertEqual(agents._resolve_exit_code(rec, self.logs), 0)
         self.assertNotIn(999999, agents._EXIT_CODES)
 
@@ -314,13 +312,13 @@ class TaskDeliveryTest(unittest.TestCase):
                 "shimmed": True, "ts": _iso(-5.0),
                 "out_dir": str(self.logs / tname / "out"),
             }, self.tf)
-            # as _reap_expired / cancel leave it: closed, never recorded
+                                                                        
             agents._log_line({"id": tname, "name": tname,
                               "status": "timed_out", "ts": _iso(-1.0)},
                              self.tf)
             reap_tick(self.cfg, tasks_file=self.tf,
                              log_dir=self.logs, routines_store=store)
-            # idempotent: a second pass must not double-count
+                                                             
             reap_tick(self.cfg, tasks_file=self.tf,
                              log_dir=self.logs, routines_store=store)
         r = store.get("hung")

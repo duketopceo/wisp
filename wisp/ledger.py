@@ -1,40 +1,3 @@
-"""Usage ledger and spend caps (backend U10, W14).
-
-Every model call that goes through `brain` appends one row to
-`DATA_DIR/usage.jsonl`:
-
-    {"ts": local ISO, "provider", "model", "in", "out", "usd", "paid"}
-
-Local models are recorded too (tokens counted, `usd` 0.0). Cost is the
-OpenRouter-reported `usage.cost` when the response carries it, else the
-local `PRICES` table (USD per million tokens, no network fetch); a paid
-model missing from the table is priced at `UNKNOWN_PRICE`, a deliberately
-high ceiling, so an unknown model can never look free.
-
-Caps live in `[budget] daily_usd` / `monthly_usd` (blank = no cap).
-`daily_usd` falls back to the legacy `[brain] daily_cap_usd` alias, then
-to DEFAULT_DAILY_USD; `monthly_usd` defaults to 160.00 (20 days x 8).
-Day and month roll over by LOCAL date. A paid call is allowed only while
-spend is strictly under every set cap; at the cap it is blocked before
-the request is made. Local providers are never gated.
-
-Policy (`paid_allowed`): at/over a cap, paid FALLBACK entries are
-refused but the PRIMARY entry still runs (the agent lives), unless
-`[budget] gate_primary = "true"`, which gates every paid entry. If the
-ledger cannot be read (anything but "file does not exist") fallbacks are
-refused and the primary runs only when gate_primary is off.
-
-History: rows from the pre-merge `spend.jsonl` writer (sibling of the
-ledger file: {ts epoch, model, cost, prompt_tokens, completion_tokens})
-are read too, mapped to paid openrouter rows with source "spend.jsonl",
-so spend recorded before the ledger counts toward today's cap. Nothing
-writes that file any more.
-
-The daemon calls `attach(bus, cfg)`; after that each recorded call
-publishes `spend` ({today_usd, cap_usd, ...}) on the state stream, and
-`health_hook` feeds a `spend` health row that goes down with code
-`budget_exceeded` while a cap is reached.
-"""
 import datetime as _dt
 import json
 import os
@@ -51,12 +14,11 @@ def _lock_append(fd) -> None:
 
 
 def _unlock(fd) -> None:
-    pass  # closing the fd drops the flock
+    pass                                  
 
 log = logging.getLogger(__name__)
 
-# USD per million tokens (input, output). Small, cheap models only;
-# anything else paid falls to UNKNOWN_PRICE.
+                                                                   
 PRICES = {
     "meta-llama/llama-4-maverick": (0.15, 0.60),
     "meta-llama/llama-4-scout": (0.08, 0.30),
@@ -74,20 +36,19 @@ PRICES = {
     "openrouter/deepseek/deepseek-v4.1-flash": (0.14, 0.28),
 }
 UNKNOWN_PRICE = (10.0, 30.0)
-# USD per million characters of speech (text-to-speech models bill by
-# input characters, not tokens).
+                                                                     
+                                
 CHAR_PRICES = {"canopylabs/orpheus-v1-english": 22.0}
 UNKNOWN_CHAR_PRICE = 22.0
 DEFAULT_DAILY_USD = 8.0
 DEFAULT_MONTHLY_USD = 160.0
 LEGACY_NAME = "spend.jsonl"
 
-# Off until the daemon / CLI entry turns it on, so library code run from
-# tests never writes to the real ledger.
+                                                                        
 ACTIVE = False
 
 _LOCK = threading.Lock()
-_BY_PROVIDER: dict = {}      # provider -> usd, same lifetime as _SESSION
+_BY_PROVIDER: dict = {}                                                  
 _SESSION = {"cost": 0.0, "prompt_tokens": 0, "completion_tokens": 0,
             "calls": 0}
 _HINTED = False
@@ -109,15 +70,12 @@ def price(model: str, tokens_in: int, tokens_out: int) -> float:
 
 
 def price_chars(model: str, chars: int) -> float:
-    """USD for `chars` characters of speech."""
     return chars * CHAR_PRICES.get(model, UNKNOWN_CHAR_PRICE) / 1_000_000
 
 
 def record(provider: str, model: str, tokens_in: int, tokens_out: int,
            usd=None, paid: bool = False, now=None, p=None, path=None,
            ttft_ms: int | None = None, latency_ms: int | None = None):
-    """Append one row and return it. `usd` None = price from the table
-    (paid) or 0 (local)."""
     now = now or _now()
     if not paid:
         usd = 0.0
@@ -142,13 +100,11 @@ def record(provider: str, model: str, tokens_in: int, tokens_out: int,
             finally:
                 _unlock(fd)
         finally:
-            os.close(fd)  # closing drops the lock either way
+            os.close(fd)                                     
     return row
 
 
 def _lines(target):
-    """Parsed dict rows of one file. Missing file = none; any other read
-    error raises."""
     try:
         text = target.read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
@@ -163,7 +119,6 @@ def _lines(target):
 
 
 def _legacy_row(r: dict):
-    """Map a spend.jsonl row to a ledger row, or None if unusable."""
     try:
         ts = _dt.datetime.fromtimestamp(float(r["ts"]))
     except (KeyError, TypeError, ValueError, OverflowError, OSError):
@@ -177,7 +132,6 @@ def _legacy_row(r: dict):
 
 
 def _rows(target):
-    """Ledger rows plus the legacy spend.jsonl rows beside it."""
     yield from _lines(target)
     for r in _lines(target.with_name(LEGACY_NAME)):
         m = _legacy_row(r)
@@ -231,9 +185,6 @@ def _cap(v):
 
 
 def caps(cfg: dict) -> tuple:
-    """(daily, monthly) USD caps; None = no cap. `[budget] daily_usd`
-    wins; else the deprecated `[brain] daily_cap_usd`; else the default.
-    A blank value means no cap."""
     global _HINTED
     cfg = cfg or {}
     b = cfg.get("budget", {})
@@ -247,7 +198,7 @@ def caps(cfg: dict) -> tuple:
                         "use [budget] daily_usd")
     else:
         daily = DEFAULT_DAILY_USD
-    monthly = _cap(b["monthly_usd"]) if "monthly_usd" in b \
+    monthly = _cap(b["monthly_usd"]) if "monthly_usd" in b\
         else DEFAULT_MONTHLY_USD
     return daily, monthly
 
@@ -258,8 +209,6 @@ def gate_primary(cfg: dict) -> bool:
 
 
 def window(days: int, now=None, path=None) -> dict:
-    """Spend over the last `days` calendar days including today:
-    {usd, calls, days}. Same rows and same sums as `totals`."""
     now = now or _now()
     first = (now.date() - _dt.timedelta(days=max(1, days) - 1)).isoformat()
     last = now.date().isoformat()
@@ -273,7 +222,6 @@ def window(days: int, now=None, path=None) -> dict:
 
 
 def last_call(now=None, path=None) -> dict | None:
-    """The newest ledger row ({provider, model, ts}), or None."""
     best = None
     for r in _rows(path or globals()["path"]()):
         if best is None or str(r.get("ts", "")) >= str(best.get("ts", "")):
@@ -286,8 +234,6 @@ def last_call(now=None, path=None) -> dict | None:
 
 
 def status(cfg: dict, now=None, path=None) -> dict:
-    """Totals plus caps and whether paid calls are blocked right now.
-    Raises OSError when the ledger cannot be read."""
     t = totals(now, path)
     daily, monthly = caps(cfg)
     reason = None
@@ -301,23 +247,18 @@ def status(cfg: dict, now=None, path=None) -> dict:
 
 def paid_allowed(cfg: dict, now=None, path=None,
                  primary: bool = False) -> bool:
-    """May a paid entry run? Under every cap: yes. At/over a cap or with
-    an unreadable ledger: a fallback is refused; the primary still runs
-    unless `[budget] gate_primary = "true"`."""
     try:
         if not status(cfg, now, path)["blocked"]:
             return True
-    except Exception:  # noqa: BLE001
+    except Exception:                
         pass
     return primary and not gate_primary(cfg)
 
 
 def spend_field(cfg: dict, now=None, path=None) -> dict:
-    """The `spend` object on the state stream. W23 reads today_usd and
-    cap_usd; the rest is additive."""
     try:
         s = status(cfg, now, path)
-    except Exception:  # noqa: BLE001
+    except Exception:                
         daily, monthly = caps(cfg)
         return {"today_usd": 0.0, "cap_usd": daily, "month_usd": 0.0,
                 "monthly_cap_usd": monthly, "blocked": True}
@@ -328,7 +269,6 @@ def spend_field(cfg: dict, now=None, path=None) -> dict:
 
 
 def attach(bus, cfg) -> None:
-    """Daemon wiring: publish `spend` after every recorded call."""
     global _BUS, _CFG
     _BUS, _CFG = bus, cfg
     publish()
@@ -339,21 +279,18 @@ def publish() -> None:
         return
     try:
         _BUS.publish(None, spend=spend_field(_CFG))
-    except Exception:  # noqa: BLE001
+    except Exception:                
         pass
 
 
 def health_hook(cfg: dict, path=None, clock=None):
-    """HealthRegistry hook: down with `budget_exceeded` while a cap is
-    reached. Each probe also republishes `spend`, which carries the
-    midnight rollover to the bar without a call being made."""
     def probe():
         now = clock() if clock else None
         spend = spend_field(cfg, now, path)
         if _BUS is not None and _CFG is cfg:
             try:
                 _BUS.publish(None, spend=spend)
-            except Exception:  # noqa: BLE001
+            except Exception:                
                 pass
         if spend["blocked"]:
             return {"ok": False, "code": "budget_exceeded"}
@@ -362,7 +299,6 @@ def health_hook(cfg: dict, path=None, clock=None):
 
 
 def usage_of(resp: dict) -> dict:
-    """Normalise a provider usage block to {in, out, cost}."""
     resp = resp or {}
     u = resp.get("usage") or ({k: resp[k] for k in (
         "prompt_eval_count", "eval_count") if k in resp})
@@ -377,7 +313,6 @@ def usage_of(resp: dict) -> dict:
 
 
 def reset_session() -> None:
-    """Zero the in-process counters (tests call this between cases)."""
     for k in _SESSION:
         _SESSION[k] = 0
     with _LOCK:
@@ -385,23 +320,16 @@ def reset_session() -> None:
 
 
 def provider_totals() -> dict:
-    """{provider: usd} for calls noted in this process since
-    reset_session(); a run's per-provider spend is the delta."""
     with _LOCK:
         return dict(_BY_PROVIDER)
 
 
 def session_totals() -> dict:
-    """{cost, prompt_tokens, completion_tokens, calls} for calls noted in
-    this process since reset_session(); counted even when not ACTIVE."""
     return dict(_SESSION)
 
 
 def note(provider: str, model: str, paid: bool, usage: dict,
          ttft_ms: int | None = None, latency_ms: int | None = None):
-    """Record one finished brain call (the single place a call is
-    recorded). Never raises; the file write is a no-op unless ACTIVE.
-    `usage` is {in/out or prompt_tokens/..., cost}."""
     try:
         tin = usage.get("in", usage.get("prompt_tokens", 0))
         tout = usage.get("out", usage.get("completion_tokens", 0))
@@ -415,23 +343,20 @@ def note(provider: str, model: str, paid: bool, usage: dict,
             _SESSION["completion_tokens"] += int(_num(tout))
             _SESSION["cost"] += usd
             _BY_PROVIDER[provider] = _BY_PROVIDER.get(provider, 0.0) + usd
-    except Exception:  # noqa: BLE001
+    except Exception:                
         pass
     if not ACTIVE:
         return None
     try:
         row = record(provider, model, tin, tout, usd=usage.get("cost"),
                      paid=paid, ttft_ms=ttft_ms, latency_ms=latency_ms)
-    except Exception:  # noqa: BLE001
+    except Exception:                
         return None
     publish()
     return row
 
 
 def note_chars(provider: str, model: str, chars: int):
-    """Record one billed text-to-speech request: `in` is the characters
-    sent, `out` is 0, `usd` the per-character price. Same row shape and
-    ACTIVE rule as `note`, so the daily cap counts it."""
     return note(provider, model, True,
                 {"in": int(chars), "out": 0,
                  "cost": price_chars(model, int(chars))})

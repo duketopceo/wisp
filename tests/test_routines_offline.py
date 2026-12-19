@@ -1,5 +1,3 @@
-"""B10: routines wait for the network, and a run missed offline does not
-count toward the three-failure pause."""
 import pathlib
 import sys
 import tempfile
@@ -7,7 +5,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import agents, routines  # noqa: E402
+from wisp import agents, routines              
 
 ROUTE = ("Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n"
          "{iface}\t00000000\t0100A8C0\t{flags}\t0\t0\t0\t00000000\n"
@@ -56,7 +54,7 @@ class Online(unittest.TestCase):
         self.assertTrue(routines.online({"local": {"enabled": "true"}}))
 
     def test_unreadable_state_does_not_block_a_routine(self):
-        self.assertTrue(routines.online({}))      # no route file at all
+        self.assertTrue(routines.online({}))                            
 
 
 class Waiting(unittest.TestCase):
@@ -176,7 +174,7 @@ class CliPath(unittest.TestCase):
         ctx = self.Ctx(reply)
         waits = []
         a = mock.Mock(routine="digest", task=[])
-        with mock.patch.dict("os.environ", env, clear=False), \
+        with mock.patch.dict("os.environ", env, clear=False),\
                 mock.patch.object(routines, "wait_until_online",
                                   lambda cfg=None, **k: waits.append(1)):
             rc = cli_agents.task_run(ctx, a)

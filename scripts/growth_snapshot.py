@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Write a local, dated snapshot of public GitHub growth signals.
-
-Fixture mode never invokes gh or the network. Live acquisition is explicit,
-read-only and uses the owner's existing gh authentication, never token flags.
-"""
 import argparse
 import json
 import re
@@ -13,7 +8,6 @@ from pathlib import Path
 
 
 def github(repo):
-    """Read public metadata; unavailable optional data stays unknown."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("expected OWNER/REPO")
 
@@ -47,8 +41,8 @@ def github(repo):
         assets[str(release["id"])] = get(
             base + f"/releases/{release['id']}/assets?per_page=100", pages=True)
     owner, name = repo.split("/")
-    # GraphQL POST is a read-only query, not a mutation. Counts include
-    # closed issues and exclude pull requests, unlike open_issues_count.
+                                                                       
+                                                                        
     counts = request(["graphql", "-f", "query=query($owner:String!,$name:String!){"
                       "repository(owner:$owner,name:$name){"
                       "issues{totalCount} discussions{totalCount}}}",
@@ -61,7 +55,6 @@ def github(repo):
 
 
 def metric(value):
-    """Unknown values stay null, not zero."""
     known = isinstance(value, int) and not isinstance(value, bool) and value >= 0
     return {"value": value if known else None,
             "status": "available" if known else "unavailable"}
@@ -103,7 +96,7 @@ def snapshot(raw, day):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='')
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--fixture", type=Path, help="offline GitHub responses JSON")
     mode.add_argument("--repo", help="explicit live read of public OWNER/REPO")

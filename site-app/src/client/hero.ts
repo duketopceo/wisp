@@ -1,14 +1,4 @@
-/* Hero background: the "Ribbon Field" background from ThreeUI Community
-   (https://github.com/MengTo/threeui, src/shaders/ribbon-field/, MIT,
-   Copyright (c) 2026 Meng To; full notice in /credits.txt).
-   Changes from upstream: the React wrapper is unwrapped into one mount
-   function so the page needs no client React; the ribbons are drawn in the
-   page's pop colour (and tints of it) on a transparent canvas, so the page
-   theme shows through; the shader leaves quiet zones behind the comet mark and
-   the copy; the pixel ratio is capped at 1.5; the context fails on major
-   performance caveats; context loss and errors fall back to the static frame;
-   reduced motion draws one still frame. The shader's structure (three
-   ribbons, bloom, halftone dots) is upstream's. */
+
 
 const VERTEX = `
 attribute vec2 position;
@@ -94,8 +84,7 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
   return shader;
 }
 
-/** Mounts the ribbon field into `host`; returns a stop function, or null when
- *  WebGL is unavailable (the static frame stays). */
+
 export function mountRibbonField(host: HTMLElement, { onLost, still = false }: { onLost?: () => void; still?: boolean } = {}): (() => void) | null {
   const canvas = document.createElement("canvas");
   const gl = canvas.getContext("webgl", {
@@ -152,7 +141,7 @@ export function mountRibbonField(host: HTMLElement, { onLost, still = false }: {
       gl.uniform2f(resolution, canvas.width, canvas.height);
       zones(b, ratio);
     };
-    // Quiet zones from the real layout: the mark's stage and the copy column.
+    
     const zones = (b: DOMRect, ratio: number) => {
       const area = host.parentElement ?? host;
       const mark = area.querySelector<HTMLElement>("#hero-mark")?.getBoundingClientRect();
@@ -200,7 +189,7 @@ export function mountRibbonField(host: HTMLElement, { onLost, still = false }: {
       }
     });
     host.append(canvas);
-    host.dataset.hero = "webgl"; // mounted; data-rendered follows the first frame
+    host.dataset.hero = "webgl"; 
     resize();
     wake();
     return stop;

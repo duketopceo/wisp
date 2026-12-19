@@ -1,15 +1,3 @@
-"""The starter pack (B32): four spoken questions after the tour.
-
-Asks what you do, which apps you live in, what annoys you and how you like
-answers; writes the answers to the user profile memory; then offers exactly
-three starters that finish in different ways: a thing to use (a named
-helper), a straight answer (a line to try), and work done in an app (a
-routine). A routine repeats, so it is only scheduled after a spoken yes to
-"this will repeat, keep it going?". Saying skip, stop or later at any point
-ends cleanly and writes nothing, and the pack is offered again next run.
-Nothing here speaks or listens itself: `ask(question)` returns the user's
-words or None, `confirm(prompt)` returns a bool, so tests script both.
-"""
 import json
 import re
 import time
@@ -30,16 +18,14 @@ KINDS = ("use", "answer", "work")
 def wants_skip(text) -> bool:
     t = re.sub(r"[^a-z ]", "", str(text or "").lower()).strip()
     if not t:
-        return True       # silence or nothing heard counts as "not now"
+        return True                                                     
     if len(t.split()) > 4:
-        return False      # a real answer that happens to contain "later"
+        return False                                                     
     return any(t == w or t.startswith(w + " ") or t.endswith(" " + w)
                for w in SKIP_WORDS)
 
 
 def profile_lines(answers: dict) -> list:
-    """The bullets written to the user profile. Answers are capped so one
-    long ramble cannot eat the profile budget."""
     c = {k: " ".join(str(v).split())[:160] for k, v in answers.items()}
     return [f"Works as: {c['role']}",
             f"Lives in these apps: {c['apps']}",
@@ -56,7 +42,6 @@ def _first_app(apps: str) -> str:
 
 
 def starters(answers: dict) -> list:
-    """Exactly three starters, one of each outcome kind."""
     app = _first_app(answers.get("apps", ""))
     annoy = " ".join(str(answers.get("annoys", "")).split())[:80] or "the slow bits"
     return [
@@ -81,7 +66,6 @@ def starters(answers: dict) -> list:
 
 
 def transcripts_since(since_iso: str, decisions=None) -> list:
-    """What the user said in turns decided after `since_iso` (oldest first)."""
     out = []
     try:
         lines = (decisions or config.DECISIONS).read_text().splitlines()
@@ -92,7 +76,7 @@ def transcripts_since(since_iso: str, decisions=None) -> list:
             rec = json.loads(line)
         except ValueError:
             continue
-        if isinstance(rec, dict) and str(rec.get("ts") or "") > since_iso \
+        if isinstance(rec, dict) and str(rec.get("ts") or "") > since_iso\
                 and rec.get("transcript"):
             out.append(str(rec["transcript"]))
     return out
@@ -100,10 +84,6 @@ def transcripts_since(since_iso: str, decisions=None) -> list:
 
 def run(ask, confirm, say, *, write_profile, make_helper, make_routine,
         note=lambda text: None, mark=lambda: None, log=print) -> dict:
-    """Run the interview. Returns {status, answers, accepted}; status is
-    done or skipped. `write_profile(lines)`, `make_helper(spec)`,
-    `make_routine(spec)` do the writing; `make_routine` is only called after
-    `confirm` says yes to the repeat prompt."""
     answers = {}
     for key, question in QUESTIONS:
         reply = ask(question)

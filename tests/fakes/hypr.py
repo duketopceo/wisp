@@ -1,24 +1,3 @@
-"""Fake Hyprland: request socket + ``.socket2`` event stream.
-
-Layout matches the real compositor: ``<runtime_dir>/hypr/<sig>/
-.socket.sock`` (one request per connection, reply then close) and
-``.socket2.sock`` (event lines ``name>>data\\n``). Promoted from
-test_hypr.py's FakeHypr and extended; ``test_hypr`` re-exports it.
-
-Reply resolution, in order: ``handler(request)`` if given (None return
-= hang), else script ``replies[request]`` (non-str values are
-JSON-encoded; ``None`` = hang), else the recorded live probe
-(tests/fixtures/hypr_probe.json) for queries, else ``"ok"`` for evals
-and dispatches.
-
-script keys: replies {request: reply}, hang [requests], events [lines
-sent to every event client on connect], hold_events (keep clients open
-so ``emit`` can push more).
-
-``with FakeHypr()`` (legacy test mode) patches os.environ and resets
-wisp.hypr; ``start()/stop()`` do neither (the replay runner passes the
-env to the child process instead).
-"""
 import json
 import os
 import pathlib
@@ -27,7 +6,7 @@ import threading
 import time
 from unittest import mock
 
-import shorttmp  # tests/ is on sys.path (unittest discover -s tests)
+import shorttmp                                                      
 
 from . import sockutil
 
@@ -36,12 +15,10 @@ FIXTURE = json.loads((pathlib.Path(__file__).resolve().parent.parent
 
 
 def ok_handler(r):
-    """Fixture JSON for queries, 'ok' for every eval."""
     return FIXTURE[r] if r.startswith("j/") and r in FIXTURE else "ok"
 
 
 class FakeHypr:
-    """Unix-socket fake. handler(request) -> reply str, or None to hang."""
 
     def __init__(self, handler=None, runtime_dir=None, bins=None,
                  script: dict | None = None, sig: str = "SIG1"):
@@ -54,14 +31,13 @@ class FakeHypr:
         self.sig = sig
         self.dir = self.runtime_dir / "hypr" / sig
         self.dir.mkdir(parents=True)
-        # no handler and no script = legacy test_hypr default (probe
-        # fixture, "unknown request" otherwise); a script (even {}) =
-        # scripted replies with ok for evals.
+                                                                    
+                                                                     
         self.handler = handler or (
             self._scripted if script is not None
             else (lambda r: FIXTURE.get(r, "unknown request")))
         self.requests: list = []
-        self.event_chunks: list = []   # bytes written to each client
+        self.event_chunks: list = []                                 
         for ev in self.script.get("events", []):
             self.event_chunks.append((ev + "\n").encode())
         self.hold_events = bool(self.script.get("hold_events"))
@@ -96,7 +72,7 @@ class FakeHypr:
         s.settimeout(0.05)
         return s
 
-    # -- lifecycle -------------------------------------------------
+                                                                    
     def start(self):
         if not self.threads:
             self.threads = [
@@ -139,7 +115,7 @@ class FakeHypr:
                 self._stop.wait(2)
             else:
                 data = rep.encode()
-                # force multi-chunk delivery to exercise reassembly
+                                                                   
                 for i in range(0, len(data), 4096):
                     c.sendall(data[i:i + 4096])
                     time.sleep(0.001)
@@ -167,9 +143,8 @@ class FakeHypr:
             else:
                 c.close()
 
-    # -- events ----------------------------------------------------
+                                                                    
     def emit(self, line: str) -> None:
-        """Push one event line to every held client (hold_events)."""
         data = (line.rstrip("\n") + "\n").encode()
         with self._lock:
             clients = list(self.event_clients)

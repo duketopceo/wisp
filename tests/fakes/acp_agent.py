@@ -1,24 +1,3 @@
-"""Scripted fake ACP agent (stdlib only, protocol v1 over stdio).
-
-Run as ``python acp_agent.py [any argv...]`` (so it accepts being
-invoked as ``ori opencode acp``). Behaviour comes from the JSON script
-at ``$WISP_FAKE_ACP_SCRIPT``; every start and every received message is
-appended to ``$WISP_FAKE_ACP_LOG`` (one JSON line each).
-
-Script keys (all optional):
-  protocolVersion  int, answered by ``initialize`` (default 1)
-  models           model ids offered in the ``model`` config option
-  stderr_bytes     bytes written to stderr at startup
-  crash_on_start   exit code to die with before reading anything
-  prompts          list of step lists, one per ``session/prompt`` call
-                   (the last list repeats); ``prompt`` is the one-list form
-Steps: {"update": {...}} | {"permission": {"toolCall":.., "options":..}}
-| {"delay": s} | {"wait_cancel": true} | {"stderr": n} | {"huge_line": n}
-| {"crash": code} | {"stop": reason}. A cancel (or a cancelled permission
-outcome) ends the prompt with stopReason "cancelled".
-
-``install(bindir, script)`` installs this as ``ori`` on a BinDir.
-"""
 import json
 import os
 import pathlib
@@ -38,8 +17,6 @@ DEFAULT_OPTIONS = [
 
 
 def install(bindir, script: dict, name: str = "ori"):
-    """Install the fake as ``name`` on a BinDir. Returns the log path
-    (one JSON line per start/recv/event, see module docstring)."""
     p = bindir.install(name)
     spath = bindir.path / "acp_agent.json"
     log = bindir.path / "acp_agent.log.jsonl"

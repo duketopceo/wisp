@@ -1,23 +1,3 @@
-"""Optional local wake word (B33). Off by default.
-
-`[wakeword] enabled = "true"` makes the daemon listen to the microphone
-for the phrase (`[wakeword] phrase`, default "hey wisp"). What that means,
-exactly, is `plan()`: audio is read on this machine, only stretches that
-sound like speech are transcribed, and the transcription is done by the
-local whisper.cpp binary, never by the cloud provider set under [stt]. The
-audio is dropped after each check and never written to a log. Until the
-phrase is heard nothing leaves the machine, and no screenshot is taken:
-the screenshot belongs to the turn the phrase starts.
-
-Guards:
-  - it refuses to turn on over open speakers: it needs headphones or a
-    PipeWire echo-cancel device (`wispd install --echo-cancel`);
-  - it is deaf while wisp speaks and for ECHO_TAIL_S after;
-  - the mic-open state is published as `mic` on the state stream, which
-    the bar shows for as long as the listener runs;
-  - `wispd config set wakeword.enabled false` (or Esc interrupt) is the
-    hard off.
-"""
 import array
 import io
 import math
@@ -29,12 +9,12 @@ import wave
 from collections import deque
 
 RATE = 16000
-CHUNK_BYTES = 3200            # 100 ms of 16 kHz mono s16
-SILENCE_CHUNKS = 6            # 0.6 s of quiet closes an utterance
-MIN_VOICED_CHUNKS = 3         # under 0.3 s is a click, not a word
-MAX_CHUNKS = 35               # a wake phrase is short: 3.5 s at most
+CHUNK_BYTES = 3200                                       
+SILENCE_CHUNKS = 6                                                
+MIN_VOICED_CHUNKS = 3                                             
+MAX_CHUNKS = 35                                                      
 PREROLL_CHUNKS = 3
-RMS_THRESHOLD = 600           # s16 RMS that counts as speech
+RMS_THRESHOLD = 600                                          
 ECHO_TAIL_S = 1.5
 DEFAULT_PHRASE = "hey wisp"
 
@@ -50,7 +30,6 @@ def phrase(cfg) -> str:
 
 
 def plan(cfg=None) -> str:
-    """What turning it on means, in the words the owner reads first."""
     return (
         f'Wake word "{phrase(cfg)}" listens to your microphone for as long '
         "as it is on.\n"
@@ -78,8 +57,6 @@ def matches(text: str, wake: str) -> bool:
                         or f" {w} " in f" {t} ")
 
 
-# --- speakers or headphones ------------------------------------------------
-
 def _run(argv) -> str:
     try:
         return subprocess.run(argv, capture_output=True, text=True,
@@ -89,7 +66,6 @@ def _run(argv) -> str:
 
 
 def output_kind(runner=_run) -> str:
-    """"echo-cancel" | "headphones" | "open" (open speakers or unknown)."""
     if "echo-cancel" in runner(["pactl", "list", "modules", "short"]):
         return "echo-cancel"
     sinks = runner(["pactl", "list", "sinks"])
@@ -97,7 +73,7 @@ def output_kind(runner=_run) -> str:
     for block in re.split(r"\n(?=Sink #)", sinks):
         if default and f"Name: {default}" not in block:
             continue
-        if re.search(r"Active Port:.*(headphone|headset)", block, re.I) or \
+        if re.search(r"Active Port:.*(headphone|headset)", block, re.I) or\
                 re.search(r'device\.form_factor = "(headphone|headset|'
                           r'hands-free)"', block):
             return "headphones"
@@ -105,7 +81,6 @@ def output_kind(runner=_run) -> str:
 
 
 def can_enable(cfg=None, runner=_run):
-    """-> (ok, reason). Refuses over open speakers without echo cancel."""
     kind = output_kind(runner)
     if kind == "open":
         return False, ("your sound is coming out of open speakers, so wisp "
@@ -113,8 +88,6 @@ def can_enable(cfg=None, runner=_run):
                        "`wispd install --echo-cancel`, then try again.")
     return True, kind
 
-
-# --- the detector ----------------------------------------------------------
 
 def rms(pcm: bytes) -> float:
     a = array.array("h")
@@ -135,16 +108,13 @@ def wav_bytes(pcm: bytes) -> bytes:
 
 
 class Detector:
-    """Feed 100 ms chunks; `feed` returns True when an utterance that ends
-    in or contains the phrase just closed. `transcribe(pcm)->str` is the
-    local model; `speaking()->bool` is wisp's own voice."""
 
     def __init__(self, transcribe, speaking, wake, clock=time.monotonic,
                  threshold: float = RMS_THRESHOLD):
         self.transcribe, self.speaking = transcribe, speaking
         self.wake, self.clock, self.threshold = wake, clock, threshold
         self._quiet_until = 0.0
-        self.checked = 0           # utterances sent to the local model
+        self.checked = 0                                               
         self._reset()
 
     def _reset(self):
@@ -158,7 +128,7 @@ class Detector:
         if self.speaking():
             self._quiet_until = now + ECHO_TAIL_S
         if now < self._quiet_until:
-            self._reset()          # wisp's own voice is never examined
+            self._reset()                                              
             return False
         loud = rms(pcm) >= self.threshold
         if not self._buf:
@@ -174,7 +144,7 @@ class Detector:
             self._silent = 0
         else:
             self._silent += 1
-        done = self._silent >= SILENCE_CHUNKS or \
+        done = self._silent >= SILENCE_CHUNKS or\
             len(self._buf) >= MAX_CHUNKS * CHUNK_BYTES
         if not done:
             return False
@@ -191,8 +161,6 @@ class Detector:
 
 
 def local_transcribe(cfg):
-    """A transcribe(pcm) that only ever runs the local whisper.cpp binary
-    (never the provider under [stt]) and keeps no file afterwards."""
     from . import config
 
     def go(pcm: bytes) -> str:
@@ -219,15 +187,11 @@ def local_transcribe(cfg):
     return go
 
 
-# --- the listener the daemon runs --------------------------------------------
-
 class Listener:
-    """Reads the mic, runs the detector, and on the phrase starts a turn the
-    same way the held key does, then stops it after the user goes quiet."""
 
-    END_SILENCE_CHUNKS = 12     # 1.2 s of quiet ends the turn
-    NO_SPEECH_CHUNKS = 60       # 6 s with no words: give up
-    MAX_TURN_CHUNKS = 300       # 30 s hard cap
+    END_SILENCE_CHUNKS = 12                                   
+    NO_SPEECH_CHUNKS = 60                                   
+    MAX_TURN_CHUNKS = 300                      
 
     def __init__(self, cfg, send, publish, open_stream, speaking,
                  transcribe=None, log=print):
@@ -246,7 +210,6 @@ class Listener:
         self._stop.set()
 
     def _turn(self, stream):
-        """After the phrase: record like a held key until it goes quiet."""
         self.send("start")
         quiet = heard = n = 0
         while not self._stop.is_set() and n < self.MAX_TURN_CHUNKS:
@@ -258,7 +221,7 @@ class Listener:
                 heard, quiet = heard + 1, 0
             else:
                 quiet += 1
-            if (heard and quiet >= self.END_SILENCE_CHUNKS) or \
+            if (heard and quiet >= self.END_SILENCE_CHUNKS) or\
                     (not heard and quiet >= self.NO_SPEECH_CHUNKS):
                 break
         self.send("stop")
@@ -288,7 +251,6 @@ def stream_cmd():
 
 
 class ProcStream:
-    """The mic as a raw 16 kHz mono s16 pipe from the system recorder."""
 
     def __init__(self, argv):
         self.proc = subprocess.Popen(argv, stdout=subprocess.PIPE,
@@ -309,10 +271,6 @@ class ProcStream:
 def supervise(cfg, publish, send, speaking, log=print, poll_s: float = 1.0,
               stop=None, can=can_enable, open_stream=None,
               transcribe=None, retry_s: float = 15.0):
-    """Daemon thread body: start the listener while `[wakeword] enabled` is
-    true and stop it when it is not. Re-checks the output device before each
-    start, so unplugging headphones does not leave an open mic over speakers
-    for longer than one restart. Returns when `stop` is set."""
     stop = stop or threading.Event()
     listener, next_try, said = None, 0.0, ""
     while not stop.is_set():

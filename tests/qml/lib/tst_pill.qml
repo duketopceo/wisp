@@ -5,10 +5,7 @@ import "../../../shell-plugin/lib/metrics.js" as M
 import "../../../shell-plugin/components"
 import "../harness"
 
-// Table-driven: every state fixture through the real reducer and the real
-// Pill; the pill's status word and tone must match the copy table
-// (wisp/copy.py), with the one rewrite: a done turn whose result is BLOCKED
-// reads "blocked" in the needs-you tone, never "done".
+
 TestCase {
   id: tc
   name: "pill"
@@ -27,7 +24,7 @@ TestCase {
     return JSON.parse(x.responseText);
   }
 
-  // fixture -> [word, tone]
+  
   function table() {
     return [
       ["idle", "ready", "muted"],

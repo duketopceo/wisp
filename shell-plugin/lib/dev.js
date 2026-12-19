@@ -1,17 +1,11 @@
 .pragma library
 
-// Dev tab model (U5): the argv for the one-shot `wispd dev turns --json`
-// call, the parse of its reply, and the pure math the view draws with
-// (gate percentages, stage shares, bar widths, label icons). No colors and
-// no user-facing words here: tokens come from the service, copy from the
-// copy table. Rates are fractions (0 to 1), as the daemon sends them.
 
 var DOT = " · "
 
 function command(wispd) { return [wispd, "dev", "turns", "--json"] }
 
-// `wispd ... --json` stdout (envelope or bare data) -> {ok, data|error};
-// `key` is the list the reply must carry ("turns", or "runs")
+
 function _parse(stdout, key) {
   var o
   try { o = JSON.parse(stdout) } catch (e) { return { ok: false, error: "parse" } }
@@ -27,7 +21,7 @@ function _parse(stdout, key) {
 
 function parse(stdout) { return _parse(stdout, "turns") }
 
-// QML hands arrays over as list wrappers that Array.isArray rejects
+
 function _list(v) {
   return v && typeof v !== "string" && typeof v.length === "number" ? v : []
 }
@@ -42,9 +36,7 @@ function pct(rate) { return _num(rate) ? Math.round(rate * 100) + "%" : "-" }
 
 function _clamp01(v) { return Math.max(0, Math.min(1, v)) }
 
-// The gate card: "<rate> of <gate>" with a tone (fail below the gate, ok at
-// or above it, muted when either side is unknown), the bar fill and the
-// tick position (-1 when no gate is set).
+
 function gateView(gate) {
   var g = gate || {}
   var hasRate = _num(g.rate)
@@ -59,7 +51,7 @@ function gateView(gate) {
   }
 }
 
-// "act 27% · launch 50% · answer 0%": kinds with a rate only
+
 function kindLine(kinds) {
   var out = []
   for (var k in (kinds || {})) {
@@ -71,7 +63,7 @@ function kindLine(kinds) {
 
 function seconds(ms) { return _num(ms) ? (ms / 1000).toFixed(1) + " s" : "-" }
 
-// "act · 4 steps · 2.4 s": parts that exist, joined; words = {step, steps}
+
 function routeLine(t, words) {
   var parts = []
   if (t.route) parts.push(t.route)
@@ -80,9 +72,7 @@ function routeLine(t, words) {
   return parts.join(DOT)
 }
 
-// The key-release to first-voice composite: {total, stages[{name, ms}]} from
-// the daemon, or null when the turn never spoke. Returns the headline
-// ("2.5 s") and the per-stage line ("stt 520 ms · context 300 ms ...").
+
 function firstVoiceView(fv) {
   if (!fv || !_num(fv.total)) return null
   var src = _list(fv.stages)
@@ -93,8 +83,7 @@ function firstVoiceView(fv) {
   return { totalText: seconds(fv.total), stagesText: parts.join(DOT) }
 }
 
-// Each stage's ms as a share of the turn total; the denominator is never
-// below the sum of the stages, so the shares add to at most 1.
+
 function stageShares(stages, total) {
   var src = _list(stages)
   var sum = 0
@@ -109,8 +98,7 @@ function stageShares(stages, total) {
   return out
 }
 
-// Pixel widths for a stacked bar `width` px wide: floor each share, keep a
-// stage that has time at least 1 px, never exceed `width` in total.
+
 function barWidths(shares, width) {
   var w = []
   var used = 0
@@ -135,14 +123,14 @@ function labelTone(label) {
   return label === "correct" ? "ok" : label === "incorrect" ? "fail" : "muted"
 }
 
-// the turn with this id, else the newest (the first), else null
+
 function selected(turns, id) {
   var src = _list(turns)
   for (var i = 0; i < src.length; i++) if (id && src[i].id === id) return src[i]
   return src.length > 0 ? src[0] : null
 }
 
-// stage names in order of first appearance across the turns shown
+
 function stageNames(turns) {
   var seen = {}
   var out = []
@@ -156,8 +144,7 @@ function stageNames(turns) {
   return out
 }
 
-// Distinct theme tokens for stage colors; red (fail) is left out so a stage
-// never reads as an error.
+
 var STAGE_TOKENS = ["ember", "ok", "needsYou", "ink", "inkMuted", "accent"]
 function stageToken(names, name) {
   var i = names.indexOf(name)
@@ -168,22 +155,21 @@ function toneToken(tone) {
   return tone === "ok" ? "ok" : tone === "fail" ? "fail" : "inkMuted"
 }
 
-// ---- Runs section and the dev badge (U5) ---------------------------------
 
 function runsCommand(wispd) { return [wispd, "dev", "runs", "--json"] }
 
-// `wispd dev runs --json` stdout -> {ok, data:{runs}|error}
+
 function parseRuns(stdout) { return _parse(stdout, "runs") }
 
 function isRunsEmpty(data) { return !data || _list(data.runs).length === 0 }
 
-// newest first, as the daemon sends them
+
 function latestRun(data) {
   var src = data ? _list(data.runs) : []
   return src.length > 0 ? src[0] : null
 }
 
-// the dev session on the state stream: state.dev = {on, runs_left}
+
 function sessionOn(raw) {
   return !!(raw && raw.dev && raw.dev.on === true)
 }
@@ -193,21 +179,20 @@ function runsLeft(raw) {
   return isFinite(n) && n > 0 ? Math.floor(n) : 0
 }
 
-// "dev · 3 runs left" while the session is on, else the local badge word.
-// words: {dev, local, one, many}
+
 function badgeText(on, left, words) {
   if (!on) return words.local
   return words.dev + DOT + left + " " + (left === 1 ? words.one : words.many)
 }
 
-// outcome order and the token each segment of the mix bar draws with
+
 var MIX = [["success", "ok"], ["wrong_tries", "ember"],
   ["incomplete", "needsYou"], ["stopped", "fail"],
   ["unjudged", "inkMuted"]]
 
 function usd(x) { return _num(x) ? "$" + x.toFixed(3) : "-" }
 
-// "2026-10-30T08:12:09+00:00" -> "2026-10-30 08:12"; else the run id
+
 function whenText(run) {
   var t = String(run.started || run.ended || "")
   var m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(t)
@@ -215,8 +200,7 @@ function whenText(run) {
   return run.run_id ? String(run.run_id) : "-"
 }
 
-// The latest run as the card draws it. words: {success, stopped,
-// incomplete, wrong_tries, unjudged, a, b, tie} (copy table words).
+
 function runView(run, words) {
   var r = run || {}
   var acc = r.accuracy || {}

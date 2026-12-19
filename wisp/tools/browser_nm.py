@@ -1,21 +1,3 @@
-"""Native messaging for the browser lane.
-
-Chrome starts `wispd nmhost` when the Wisp extension connects (the host
-manifest names the extension's id in `allowed_origins`, so Chrome itself
-refuses any other extension). The host is a plain relay between Chrome's
-stdio and a Unix socket that `wispd` serves, so the only door into the lane
-is a socket mode 0600 whose peer must be the same user.
-
-Framing, both on stdio and on the socket: a 32-bit length in native byte
-order, then that many bytes of UTF-8 JSON. Chrome caps a message to the
-browser at 1 MB, so commands stay small; screenshots travel the other way
-(browser to host, up to 64 MiB in Chrome, MAX_FROM_BROWSER here).
-
-Messages carry a `t` (type):
-  browser -> wisp: hello {v, ext}, result {id, ok, results|error},
-                   stop, ping, bye
-  wisp -> browser: hello_ok {v}, cmd {cmd}, pong, error {code, message}
-"""
 import json
 import os
 import pathlib
@@ -29,20 +11,16 @@ import threading
 HOST_NAME = "com.wisp.browser"
 PROTOCOL = 1
 SOCKET_NAME = "browser.sock"
-MAX_TO_BROWSER = 1024 * 1024         # Chrome's cap for host -> browser
-MAX_FROM_BROWSER = 16 * 1024 * 1024  # ours; Chrome allows 64 MiB
+MAX_TO_BROWSER = 1024 * 1024                                           
+MAX_FROM_BROWSER = 16 * 1024 * 1024                              
 HELLO_TIMEOUT_S = 10.0
 WRITER_TICK_S = 0.25
 _LEN = struct.Struct("=I")
 
-# The development extension id: the id Chrome derives from the public key
-# pinned in browser-extension/wxt.config.ts, so an unpacked build keeps one
-# id. Only used when the user asks for it (`--dev`).
+                                                                         
 DEV_EXTENSION_ID = "cbbeeaamnkogifjkglfcklifijjnjpma"
 
-# user-level manifest directories under $HOME. `documented` is true for the
-# locations the Chrome docs list; the others follow each browser's own
-# config directory and are checked by `wispd browser status`.
+                                                                           
 BROWSERS = {
     "chrome": (".config/google-chrome/NativeMessagingHosts", True),
     "chromium": (".config/chromium/NativeMessagingHosts", True),
@@ -53,10 +31,10 @@ BROWSERS = {
 
 
 class FrameError(ValueError):
-    """A frame that is too long, truncated or not a JSON object."""
 
 
-# -- framing ----------------------------------------------------------------
+    pass
+
 
 def encode_frame(obj: dict, limit: int = MAX_TO_BROWSER) -> bytes:
     body = json.dumps(obj, separators=(",", ":"),
@@ -78,8 +56,6 @@ def _read_exact(read, n: int) -> bytes:
 
 
 def read_frame(read, limit: int = MAX_FROM_BROWSER) -> dict:
-    """The next message. `read(n)` returns up to n bytes, b'' at EOF.
-    Raises EOFError at a clean end and FrameError for a bad frame."""
     head = read(_LEN.size)
     if not head:
         raise EOFError("stream closed")
@@ -101,8 +77,6 @@ def read_frame(read, limit: int = MAX_FROM_BROWSER) -> dict:
     return obj
 
 
-# -- the server inside wispd ----------------------------------------------------
-
 def _peer_uid(conn: socket.socket) -> int | None:
     if not hasattr(socket, "SO_PEERCRED"):
         return None
@@ -112,7 +86,6 @@ def _peer_uid(conn: socket.socket) -> int | None:
 
 
 class NativeServer:
-    """Accepts the relay on a private Unix socket and feeds the Lane."""
 
     def __init__(self, lane, path, *, uid_of=_peer_uid):
         self.lane = lane
@@ -151,7 +124,7 @@ class NativeServer:
         try:
             probe.connect(str(self.path))
         except OSError:
-            self.path.unlink()          # nobody listens: a leftover
+            self.path.unlink()                                      
             return
         finally:
             probe.close()
@@ -207,7 +180,7 @@ class NativeServer:
             with self._lock:
                 older = list(self._conns)
                 self._conns.add(conn)
-            for c in older:          # one browser at a time: the newest wins
+            for c in older:                                                  
                 _shutdown(c)
             self.lane.native_attach(token)
             attached = True
@@ -270,11 +243,7 @@ def _shutdown(conn) -> None:
         pass
 
 
-# -- the relay Chrome starts (`wispd nmhost`) -------------------------------
-
 def relay(stdin, stdout, sock_path, *, connect_timeout: float = 5.0) -> int:
-    """Pipe Chrome's frames to the socket and back until either side ends.
-    `stdin` and `stdout` are binary streams. Returns an exit code."""
     def say(obj):
         stdout.write(encode_frame(obj))
         stdout.flush()
@@ -290,7 +259,7 @@ def relay(stdin, stdout, sock_path, *, connect_timeout: float = 5.0) -> int:
         return 0
     s.settimeout(None)
 
-    def up() -> None:             # Chrome -> wispd
+    def up() -> None:                              
         try:
             while True:
                 msg = read_frame(stdin.read)
@@ -313,13 +282,10 @@ def relay(stdin, stdout, sock_path, *, connect_timeout: float = 5.0) -> int:
 
 
 def main(argv: list[str]) -> int:
-    """`wispd nmhost [origin]`: Chrome passes the caller's origin."""
     from .. import config
     return relay(sys.stdin.buffer, sys.stdout.buffer,
                  config.RUN_DIR / SOCKET_NAME)
 
-
-# -- installing the host manifest -------------------------------------------
 
 def launcher_path(data_dir: pathlib.Path) -> pathlib.Path:
     return data_dir / "native-host" / "wisp-nmhost"
@@ -349,8 +315,6 @@ def _valid_id(i: str) -> bool:
 
 def plan_install(home: pathlib.Path, data_dir: pathlib.Path,
                  ext_ids: list[str], browsers: list[str] | None = None):
-    """(launcher, [(browser, manifest path)], error). Without `browsers`,
-    every browser whose config directory exists under `home`."""
     bad = [i for i in ext_ids if not _valid_id(i)]
     if bad:
         return None, [], f"not an extension id: {bad[0]!r}"
@@ -372,9 +336,6 @@ def plan_install(home: pathlib.Path, data_dir: pathlib.Path,
 def install_host(home: pathlib.Path, data_dir: pathlib.Path,
                  python: str, wispd: str, ext_ids: list[str],
                  browsers: list[str] | None = None) -> dict:
-    """Write the launcher and one host manifest per browser. Returns
-    {"launcher", "manifests": [{browser, path, documented}]}; raises
-    ValueError with a sentence when the request cannot be met."""
     launcher, targets, err = plan_install(home, data_dir, ext_ids, browsers)
     if err:
         raise ValueError(err)
@@ -395,8 +356,6 @@ def install_host(home: pathlib.Path, data_dir: pathlib.Path,
 
 
 def uninstall_host(data_dir: pathlib.Path) -> list[str]:
-    """Remove exactly the files `install_host` recorded, and only if a
-    manifest still names this host. Returns what was removed."""
     rec_path = data_dir / "browser" / "host-install.json"
     try:
         rec = json.loads(rec_path.read_text())
@@ -422,7 +381,6 @@ def uninstall_host(data_dir: pathlib.Path) -> list[str]:
 
 def status(home: pathlib.Path, data_dir: pathlib.Path,
            sock_path: pathlib.Path) -> dict:
-    """What is installed and whether wispd is serving the socket."""
     rows = []
     for browser, (rel, documented) in BROWSERS.items():
         path = home / rel / f"{HOST_NAME}.json"

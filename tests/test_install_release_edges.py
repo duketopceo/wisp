@@ -1,4 +1,3 @@
-"""Release installer preflight; disposable HOME, no services, processes or Git."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -47,9 +46,9 @@ class InstallReleaseEdges(unittest.TestCase):
             path.write_text(text)
 
     def install(self, home, dry_run=False):
-        with mock.patch.object(config, "HOME", home), \
-                mock.patch("wisp.svc.shutil.which", return_value=None), \
-                mock.patch("subprocess.run", side_effect=AssertionError("process denied")), \
+        with mock.patch.object(config, "HOME", home),\
+                mock.patch("wisp.svc.shutil.which", return_value=None),\
+                mock.patch("subprocess.run", side_effect=AssertionError("process denied")),\
                 contextlib.redirect_stdout(io.StringIO()):
             WISPD.install_files(
                 src=self.source, plugin=False, dry_run=dry_run,

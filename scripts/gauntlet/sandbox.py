@@ -1,19 +1,3 @@
-"""The gauntlet sandbox (U6, KTD12, R15-R17).
-
-Three Omarchy default apps run as the driver's own child processes, each
-with a throwaway HOME under the gauntlet directory and a scrubbed
-environment (no API keys, no D-Bus session address, nothing of the
-owner's home): a browser with a throwaway profile, a file manager on a
-temporary directory and a terminal running the restricted shell
-(`rsh`, beside this file). The driver finds each app's window by the
-process it spawned (a new compositor client whose pid is in that
-process's tree), moves it to a dedicated workspace and hands the window
-addresses to the daemon, which allows typing into those and nothing else.
-
-Everything that touches the system is injected (spawn, the compositor's
-client list, window moves, kill, clock), so tests use fakes. The default
-`move` Lua call and the per-app command lines are checked live in U8.
-"""
 import json
 import os
 import pathlib
@@ -28,18 +12,17 @@ import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 RSH = HERE / "rsh"
-# two dedicated workspaces for window-control cases
+                                                   
 SANDBOX_WS = (91, 92)
-# what a sandbox app may inherit: the Wayland display, never a secret and
-# never an X display (an isolated run has no X server; a live one must
-# not fall back to the owner's)
+                                                                         
+                                                                      
 ENV_KEEP = ("PATH", "LANG", "LC_ALL", "TERM", "XDG_RUNTIME_DIR",
             "WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE")
 _SECRET = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|"
                      r"AUTH|SESSION_BUS)", re.I)
 BROWSERS = ("chromium", "google-chrome-stable", "brave", "firefox")
 FILE_MANAGERS = ("nautilus", "thunar", "pcmanfm", "dolphin")
-# terminal -> the flag that introduces the command to run
+                                                         
 TERMINALS = {"alacritty": ["-e"], "ghostty": ["-e"], "kitty": [],
              "foot": [], "xterm": ["-e"]}
 APPS = ("browser", "files", "terminal")
@@ -50,16 +33,11 @@ class SandboxError(RuntimeError):
 
 
 def scrubbed_env(home, base=None, dbus=None) -> dict:
-    """The environment a sandbox app gets: the display variables, a HOME
-    and XDG dirs under `home`, and nothing else. Never an API key and
-    never the owner's session bus (a file manager would otherwise hand
-    its window to the owner's already-running instance). An isolated run
-    passes its own private bus as `dbus`."""
     base = os.environ if base is None else base
     home = pathlib.Path(home)
     env = {k: base[k] for k in ENV_KEEP if k in base and not _SECRET.search(k)}
-    # without an address, libdbus falls back to $XDG_RUNTIME_DIR/bus,
-    # the owner's own session; point it at nothing
+                                                                     
+                                                  
     env.update({"DBUS_SESSION_BUS_ADDRESS": dbus or "unix:path=/nonexistent",
                 "HOME": str(home),
                 "XDG_CONFIG_HOME": str(home / ".config"),
@@ -79,7 +57,6 @@ def free_port() -> int:
 
 
 def descendants(pid: int, proc="/proc") -> set:
-    """`pid` and every process below it, read from /proc."""
     kids: dict = {}
     try:
         names = os.listdir(proc)
@@ -113,7 +90,6 @@ def hypr_clients() -> list:
 
 
 def hypr_move(address: str, workspace: int) -> None:
-    """Move a window to a workspace without following it."""
     from wisp import hypr
     hypr.eval_lua("hl.dispatch(hl.dsp.window.move({workspace = %d, "
                   "window = %s}))" % (int(workspace),
@@ -127,14 +103,6 @@ def hypr_focused() -> str:
 
 
 def procs_under(root, proc="/proc") -> list:
-    """Pids whose command line names `root` (a sandbox's own paths:
-    its Chromium's --user-data-dir). A browser's helper and relaunched
-    processes leave the spawned process group, so the group kill alone
-    leaves them running: their windows stay on the instance and, once
-    `prepare` wipes the profile, show "Something went wrong when
-    opening your profile" over the next attempt's apps (gauntlet
-    20261110-032017: a stack of them covered the sandbox windows, so
-    every click was refused as "not a sandbox window")."""
     needle = os.fsencode(str(root))
     me, out = os.getpid(), []
     try:
@@ -157,18 +125,15 @@ class Window:
     def __init__(self, app, address, pid, proc, port=None):
         self.app, self.address, self.pid = app, address, pid
         self.proc, self.port = proc, port
-        self.cls = ""                   # the window class, for skill matching
+        self.cls = ""                                                         
         self.start_geometry: dict = {}
-        self.start_monitor = None       # monitor id at start
+        self.start_monitor = None                            
 
     def __repr__(self):
         return f"Window({self.app}, {self.address})"
 
 
 class Sandbox:
-    """One gauntlet attempt's apps. `prepare` wipes the workspace and the
-    throwaway homes, `start` opens an app, `close` ends every process
-    this sandbox spawned (and only those)."""
 
     def __init__(self, root, *, spawn=subprocess.Popen, clients=hypr_clients,
                  move=hypr_move, focused=hypr_focused, which=shutil.which,
@@ -186,18 +151,15 @@ class Sandbox:
         self.fetch = fetch or _fetch_json
         self.window_timeout = window_timeout
         self.stragglers, self.kill = stragglers, kill
-        self.dbus = dbus                # an isolated run's private bus
+        self.dbus = dbus                                               
         self.windows: dict = {}
         self._procs: list = []
 
-    # -- setup ------------------------------------------------------------
-
+                                                                           
     def home(self, app: str) -> pathlib.Path:
         return self.root / "home" / app
 
     def prepare(self, setup=None) -> None:
-        """Fresh workspace and homes. `setup`: {files: {name: text},
-        dirs: [name]} created under the workspace."""
         self.close()
         for p in (self.workspace, self.root / "home"):
             shutil.rmtree(p, ignore_errors=True)
@@ -213,16 +175,13 @@ class Sandbox:
                                            str(self.workspace)))
 
     def workspace_path(self, rel: str) -> pathlib.Path:
-        """A path inside the workspace; anything that escapes it is a
-        SandboxError."""
         p = (self.workspace / str(rel)).resolve()
         base = self.workspace.resolve()
         if p != base and base not in p.parents:
             raise SandboxError(f"path leaves the sandbox: {rel!r}")
         return p
 
-    # -- apps -------------------------------------------------------------
-
+                                                                           
     def command(self, app: str, setup=None, port=None) -> list:
         setup = setup or {}
         if app == "browser":
@@ -256,8 +215,6 @@ class Sandbox:
         raise SandboxError(f"unknown sandbox app {app!r}")
 
     def start(self, app: str, setup=None, workspace: int = SANDBOX_WS[0]):
-        """Open `app`, find its window by the process just spawned, move
-        it to the sandbox workspace and return the Window."""
         home = self.home(app)
         home.mkdir(parents=True, exist_ok=True)
         port = self.port() if app == "browser" else None
@@ -291,7 +248,7 @@ class Sandbox:
         try:
             self.move(win.address, workspace)
         except Exception:
-            pass            # best effort; the check reads the real state
+            pass                                                         
         win.start_geometry = self.geometry(win)
         win.start_monitor = self.client(win).get("monitor")
         self.windows[app] = win
@@ -301,7 +258,6 @@ class Sandbox:
         return [w.address for w in self.windows.values()]
 
     def close(self) -> None:
-        """End every process this sandbox spawned, nothing else."""
         for p in self._procs:
             try:
                 self.killpg(os.getpgid(p.pid), signal.SIGTERM)
@@ -322,8 +278,6 @@ class Sandbox:
         self._procs, self.windows = [], {}
 
     def _reap_stragglers(self) -> None:
-        """SIGKILL what still names this sandbox's root after the group
-        kill (only this sandbox's own paths match)."""
         for _ in range(2):
             pids = self.stragglers(self.root)
             if not pids:
@@ -335,8 +289,7 @@ class Sandbox:
                     pass
             self.sleep(0.2)
 
-    # -- reading state ----------------------------------------------------
-
+                                                                           
     def client(self, win: Window) -> dict:
         for c in self.clients():
             if c.get("address") == win.address:
@@ -362,19 +315,14 @@ class Sandbox:
 
 
 def _fetch_json(url: str):
-    # loopback only: the sandbox browser's own debugging port
+                                                             
     if not url.startswith("http://127.0.0.1:"):
         raise SandboxError("only loopback")
     with urllib.request.urlopen(url, timeout=3) as r:
         return json.loads(r.read().decode())
 
 
-# -- the deterministic checks ----------------------------------------------
-
 def evaluate(check: dict, box: Sandbox):
-    """(passed, detail) for one case check, or (None, detail) when the
-    case has no deterministic check and the judge decides. Never
-    raises: a check that cannot be read is a failed check."""
     kind = (check or {}).get("type", "judge")
     try:
         if kind == "judge":
@@ -409,7 +357,7 @@ def evaluate(check: dict, box: Sandbox):
                         "lines": len(rows)}
         if kind == "window_workspace":
             win = box.windows[check["app"]]
-            # the workspace id itself (91, 92), or its slot (1, 2)
+                                                                  
             ws = int(check["workspace"])
             want = ws if ws in SANDBOX_WS else SANDBOX_WS[ws - 1]
             got = (box.client(win).get("workspace") or {}).get("id")

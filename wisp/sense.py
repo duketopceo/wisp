@@ -1,15 +1,3 @@
-"""Sense layer — cheap, passive activity capture for the proactive loop.
-
-Runs as one daemon thread on a slow tick. Sources are deliberately free
-and local: Hyprland active-window deltas and `dayflow today --json`
-block tails (dayflow already pays the screenshot/summarize cost — we
-read its journal, we don't re-observe the screen). Everything lands in
-~/.local/share/wisp/activity.jsonl, rotated past _MAX_BYTES.
-
-Guardrails (S6): the loop is single-flight by construction (ticks run
-inline), every tick is wrapped so a broken source can never kill the
-daemon, and `[sense] enabled=false` is the default kill switch.
-"""
 import json
 import subprocess
 import threading
@@ -43,7 +31,6 @@ def _append(rec: dict, path=ACTIVITY_FILE) -> None:
 
 
 def _window() -> dict:
-    """Focused window via the platform seam — the Hyprland socket."""
     try:
         return platform.active_window()
     except Exception:
@@ -51,14 +38,12 @@ def _window() -> dict:
 
 
 def _dayflow_tail(env: dict, keep: int = 6) -> list:
-    """Newest summarized blocks from the dayflow journal — text, not
-    frames. Empty when dayflow isn't installed/running."""
     try:
         r = subprocess.run(["dayflow", "today", "--json"],
                            capture_output=True, text=True, timeout=20,
                            env=env)
         data = json.loads(r.stdout or "[]")
-        blocks = data.get("blocks", data) if isinstance(data, dict) \
+        blocks = data.get("blocks", data) if isinstance(data, dict)\
             else data
         out = []
         for b in (blocks or [])[-keep:]:
@@ -73,7 +58,6 @@ def _dayflow_tail(env: dict, keep: int = 6) -> list:
 
 def tick(cfg: dict, seen: dict | None = None,
          path=ACTIVITY_FILE, log=None) -> dict:
-    """One collection pass. Returns the record written (or {})."""
     sense = cfg.get("sense", {})
     env = pipeline.hypr_env()
     now = datetime.now(timezone.utc).isoformat()
@@ -92,13 +76,12 @@ def tick(cfg: dict, seen: dict | None = None,
                 rec["dayflow"] = blocks
                 seen["dayflow_done"] = True
     if len(rec) == 1:
-        return {}  # nothing new worth storing
+        return {}                             
     _append(rec, path)
     return rec
 
 
 def read_window(hours: float = 3.0, path=ACTIVITY_FILE) -> list:
-    """Records newer than `hours` — the miner's input."""
     cutoff = time.time() - hours * 3600
     out = []
     try:
@@ -121,8 +104,6 @@ def read_window(hours: float = 3.0, path=ACTIVITY_FILE) -> list:
 
 
 def run(cfg: dict, stop: threading.Event, log=None) -> None:
-    """Daemon thread: tick every [sense] interval_s until `stop` sets.
-    Never raises out — the observer must not take the daemon down."""
     log = log or (lambda m: None)
     seen = {}
     interval = int(cfg.get("sense", {}).get("interval_s", "300"))

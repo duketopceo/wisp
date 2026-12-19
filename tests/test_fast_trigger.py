@@ -1,10 +1,3 @@
-"""W4: fast trigger and speculative context.
-
-Press publishes `listening` within the P1 budget; release publishes
-`transcribing` within P2 without the fixed 300 ms sleep; screenshot and
-window map are gathered speculatively at press, concurrently, and thrown
-away on cancel, phantom release or after 5 s. Everything is faked: no
-recorder, no screen, no network."""
 import importlib.machinery
 import importlib.util
 import os
@@ -20,8 +13,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from wisp import context, pipeline, state as state_mod  # noqa: E402
-from harness import runner  # noqa: E402
+from wisp import context, pipeline, state as state_mod              
+from harness import runner              
 
 
 def load_wispd():
@@ -33,7 +26,6 @@ def load_wispd():
 
 
 class FakeSampler(threading.Thread):
-    """Level sampler that exits as soon as its stop event is set."""
 
     def __init__(self, stop):
         super().__init__(daemon=True)
@@ -50,7 +42,7 @@ def fake_rec(tmp, held=2.0, with_audio=True):
         wav.write_bytes(b"\0" * 400)
     stop = threading.Event()
     proc = mock.Mock()
-    proc.poll.return_value = 0  # already exited: nothing to signal
+    proc.poll.return_value = 0                                     
     return {"proc": proc, "out": wav, "sampler_stop": stop,
             "sampler": FakeSampler(stop), "t0": time.monotonic() - held}
 
@@ -91,7 +83,7 @@ class TestRecordFinishIsEventDriven(unittest.TestCase):
 
     def test_stuck_sampler_is_bounded(self):
         rec = fake_rec(self.tmp)
-        rec["sampler"] = mock.Mock()  # join() returns, thread never dies
+        rec["sampler"] = mock.Mock()                                     
         rec["sampler"].is_alive.return_value = True
         t = time.monotonic()
         pipeline.record_stop(rec, mock.Mock())
@@ -103,7 +95,7 @@ class TestSpeculative(unittest.TestCase):
         gate = threading.Barrier(2, timeout=2)
 
         def a():
-            gate.wait()  # only passes if b is running at the same time
+            gate.wait()                                                
             return "A"
 
         def b():
@@ -127,7 +119,7 @@ class TestSpeculative(unittest.TestCase):
         sp = context.Speculative({"done": lambda: "x",
                                   "late": lambda: release.wait(2) and "y"})
         sp.start()
-        self.assertEqual(sp.take("done", wait=1), "x")  # consumed once
+        self.assertEqual(sp.take("done", wait=1), "x")                 
         self.assertIsNone(sp.take("done"))
         sp = context.Speculative({"done": lambda: "x",
                                   "late": lambda: release.wait(2) and "y"})
@@ -218,8 +210,8 @@ class TestDaemonTrigger(unittest.TestCase):
         self.cfg = {}
         self.raw_handle = self.w._handler(self.bus, self.cfg, self.ctl)
         peer = {"pid": os.getpid(), "uid": getattr(os, "getuid", lambda: 0)()}
-        # Direct harness calls emulate the native socket's credentials;
-        # no caller-supplied JSON field can grant attribution.
+                                                                       
+                                                              
         self.handle = lambda cmd, peer=peer: self.raw_handle(cmd, peer)
         self.spec_gate = threading.Event()
         self.addCleanup(self.spec_gate.set)
@@ -274,7 +266,7 @@ class TestDaemonTrigger(unittest.TestCase):
         self.assertIs(self.ctl["spec"], self.spec)
 
     def test_unattributed_press_cannot_start_recording_or_speculation(self):
-        with mock.patch.object(self.w.pipeline, "record_start") as start, \
+        with mock.patch.object(self.w.pipeline, "record_start") as start,\
              mock.patch.object(self.w.pipeline, "speculative_context") as speculate:
             reply = self.raw_handle({"cmd": "listen", "phase": "start"})
         self.assertEqual(reply["error"], "unattributed_peer")
@@ -305,7 +297,7 @@ class TestDaemonTrigger(unittest.TestCase):
             return rec_["out"]
         rec["t0"] = time.monotonic() - 2
         with mock.patch.object(self.w.pipeline, "record_stop",
-                               side_effect=slow_stop), \
+                               side_effect=slow_stop),\
              mock.patch.object(self.w, "_run_listen",
                                lambda *a, **k: self.ctl["busy"].clear()):
             gate.set()
@@ -328,7 +320,7 @@ class TestDaemonTrigger(unittest.TestCase):
         self.assertTrue(self.spec.cancelled)
 
     def test_phantom_release_drops_speculation(self):
-        self.press()  # t0 = now: held < 0.4 s
+        self.press()                          
         r = self.handle({"cmd": "listen", "phase": "stop"})
         self.assertTrue(r.get("ignored"))
         self.assertNotIn("spec", self.ctl)
@@ -343,7 +335,7 @@ class TestDaemonTrigger(unittest.TestCase):
             got["spec"] = ctl.get("spec")
             ctl["busy"].clear()
         with mock.patch.object(self.w.pipeline, "record_stop",
-                               return_value=rec["out"]), \
+                               return_value=rec["out"]),\
              mock.patch.object(self.w, "_run_listen", fake_run):
             self.handle({"cmd": "listen", "phase": "stop"})
             for _ in range(100):

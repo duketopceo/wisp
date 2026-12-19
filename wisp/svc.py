@@ -1,15 +1,3 @@
-"""Service hygiene (W29, backend U16): unit templates, sd_notify
-watchdog, and the service rows `wispd doctor` prints.
-
-Templates live in `scripts/units/*.service`. `install_units` copies them
-into `~/.config/systemd/user/`, backs up any differing unit first, and
-only ever runs `systemctl --user daemon-reload` — it never enables,
-starts or restarts anything. `wisp-backend-watch` stays external; this
-module reads systemd state only.
-
-Stdlib only; every systemd interaction degrades to a no-op when the
-tool or `$NOTIFY_SOCKET` is absent.
-"""
 import os
 import pathlib
 import shutil
@@ -21,24 +9,20 @@ import time
 UNIT_NAMES = ["llama-local", "llama-jev", "llama-uitars", "jev-shim",
               "wispd"]
 LLAMA = ["llama-local", "llama-jev", "llama-uitars", "jev-shim"]
-ALWAYS_INSTALL = {"wispd"}     # program is placed by install_files itself
-SPIN_LINES = 50                # POLLERR lines/min (journal cap is ~200)
-SPIN_CPU = 80.0                # % for a cpal_alsa thread
+ALWAYS_INSTALL = {"wispd"}                                                
+SPIN_LINES = 50                                                         
+SPIN_CPU = 80.0                                          
 
 
 def units_src() -> pathlib.Path:
-    return pathlib.Path(__file__).resolve().parent.parent / "scripts" \
+    return pathlib.Path(__file__).resolve().parent.parent / "scripts"\
         / "units"
 
 
 def render(name: str, home=None, units_dir=None) -> str:
-    """Template text. Units use %h, so no per-user substitution.
-    `units_dir` overrides the templates' home (an exported ref's tree)."""
     return (pathlib.Path(units_dir or units_src())
             / f"{name}.service").read_text()
 
-
-# -- install ------------------------------------------------------------
 
 def _needed_paths(text: str, home) -> list:
     for line in text.splitlines():
@@ -51,11 +35,6 @@ def _needed_paths(text: str, home) -> list:
 
 def install_units(home, dry_run: bool = False, names=None,
                   now=None, local: bool = False, units_dir=None) -> list:
-    """Install the templates under `home`. Returns one dict per unit:
-    {name, path, action: new|unchanged|update|skip, backup, reason}.
-    An `update` first copies the old file to `<unit>.bak-<stamp>`.
-    Dry-run computes the same plan and writes nothing. local=False
-    skips the llama/jev-shim units ([local] enabled is off)."""
     home = pathlib.Path(home)
     udir = home / ".config" / "systemd" / "user"
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
@@ -73,7 +52,7 @@ def install_units(home, dry_run: bool = False, names=None,
         from .desktop import refuse_links
         refuse_links(dst)
         text = render(n, home, units_dir)
-        missing = [] if n in ALWAYS_INSTALL else \
+        missing = [] if n in ALWAYS_INSTALL else\
             [x for x in _needed_paths(text, home)
              if not pathlib.Path(x).exists()]
         if missing:
@@ -114,11 +93,7 @@ def describe(acts: list, dry_run: bool = False) -> str:
     return "\n".join(out)
 
 
-# -- sd_notify ----------------------------------------------------------
-
 def notify(msg: str, environ=None) -> bool:
-    """sd_notify over $NOTIFY_SOCKET. False (no-op) when unset or the
-    send fails; never raises."""
     env = os.environ if environ is None else environ
     path = env.get("NOTIFY_SOCKET")
     if not path:
@@ -137,8 +112,6 @@ def notify(msg: str, environ=None) -> bool:
 
 
 def watchdog_interval(environ=None):
-    """Seconds between WATCHDOG=1 pings: a third of WATCHDOG_USEC (well
-    under the half systemd recommends), or None when no watchdog."""
     env = os.environ if environ is None else environ
     try:
         usec = int(env.get("WATCHDOG_USEC", ""))
@@ -151,9 +124,6 @@ def watchdog_interval(environ=None):
 
 
 class Watchdog(threading.Thread):
-    """Pings WATCHDOG=1 while `alive()` is true; a false/raising check
-    withholds the ping so systemd restarts a wedged daemon. No-op when
-    systemd armed no watchdog."""
 
     def __init__(self, stop: threading.Event, alive, environ=None):
         super().__init__(name="watchdog", daemon=True)
@@ -172,8 +142,6 @@ class Watchdog(threading.Thread):
             if ok:
                 notify("WATCHDOG=1", self._env)
 
-
-# -- doctor -------------------------------------------------------------
 
 def _run(argv: list, timeout: float = 5.0):
     try:
@@ -198,7 +166,6 @@ def _show(unit: str) -> dict:
 
 
 def _unit_row(name: str, p: dict):
-    """(ok, text) for a loaded unit's properties."""
     active, sub = p.get("ActiveState", "?"), p.get("SubState", "?")
     sl, pref = p.get("Slice", "?"), p.get("ManagedOOMPreference", "none")
     info = f"{active}/{sub}, {sl}, oomd={pref}"
@@ -229,8 +196,6 @@ def _unit_row(name: str, p: dict):
 
 
 def voxtype_row():
-    """{"name", "value", "ok"}: POLLERR journal flood or a hot cpal_alsa
-    thread means the upstream voxtype spin bug."""
     out = _run(["journalctl", "--user", "-u", "voxtype", "--since",
                 "-1min", "--no-pager", "-q", "-o", "cat"], 10)
     n = sum("POLLERR" in l for l in (out or "").splitlines())
@@ -254,7 +219,6 @@ def voxtype_row():
 
 
 def doctor_rows() -> list:
-    """Rows for the `services` doctor section; [] without systemctl."""
     if not shutil.which("systemctl"):
         return []
     rows = []

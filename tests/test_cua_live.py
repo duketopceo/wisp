@@ -1,6 +1,3 @@
-"""TLY-430: "cua is live" means the daemon answers, not that a socket
-file exists. A stale socket must make auto fall through to the next
-backend; a dead socket is never reported live afterwards."""
 import os
 import pathlib
 import socket
@@ -10,9 +7,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import fakes  # noqa: E402
+import fakes              
 
-from wisp import platform, pointer, realinput  # noqa: E402
+from wisp import platform, pointer, realinput              
 
 DRIVE = {"pointer": {"mode": "drive", "backend": "auto"}}
 
@@ -47,7 +44,7 @@ class _Home:
     def stale(self):
         s = socket.socket(socket.AF_UNIX)
         s.bind(str(self.sock))
-        s.close()  # file remains, nobody listening
+        s.close()                                  
 
 
 class TestCuaLive(_Home, unittest.TestCase):
@@ -63,7 +60,7 @@ class TestCuaLive(_Home, unittest.TestCase):
     def test_dead_socket_not_live_after_it_dies(self):
         s = self.listen()
         self.assertTrue(platform._cua_live())
-        s.close()  # daemon dies; file stays
+        s.close()                           
         self.assertFalse(platform._cua_live())
 
     def test_negative_result_is_cached_briefly(self):

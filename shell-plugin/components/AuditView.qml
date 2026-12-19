@@ -1,8 +1,5 @@
-// Audit page of the settings window: the cua audit log, read only. `log` is
-// the raw cua.jsonl text (wisp/cua_safety.audit_default_path()); the view
-// shows time, decision, app, tool and duration per guarded call and nothing
-// else. Typed text is never in the log, and coordinates and keys stay out of
-// the view too.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/manage.js" as Manage
@@ -12,19 +9,16 @@ Column {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // the title and its line; a settings-window page hides them and
-  // shows its own heading
+  
+  
   property bool titled: true
   property string log: ""
   property int limit: 50
 
   readonly property var tk: service ? service.tokens : ({})
   readonly property var rows: Manage.auditRows(log, limit)
-  // the columns size from the words at the text scale: time, decision,
-  // tool and duration take their widest entry (never under the text scale
-  // 1 widths), the app column takes what is left. When the app column
-  // cannot hold its widest entry, a row reflows to two lines: time,
-  // decision and duration, then app and tool under the decision.
+  
+  
   readonly property int gap: M.scale.space.lg
   function decisionText(d) { return root.service.ui("ui.manage.audit." + d) }
   function msText(ms) { return ms + " ms" }
@@ -49,8 +43,7 @@ Column {
     font.pixelSize: M.fontSize("label", root.ts)
   }
 
-  // a cell never elides: the column is sized to hold it, and the app
-  // column wraps an entry longer than the line
+  
   component Cell: Text {
     objectName: "cell"
     textFormat: Text.PlainText
@@ -113,7 +106,7 @@ Column {
           horizontalAlignment: Text.AlignRight
         }
       }
-      // the reflowed second line: app and tool, under the decision
+      
       Row {
         visible: root.stacked
         x: root.timeWidth + root.gap

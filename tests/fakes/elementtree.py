@@ -1,6 +1,3 @@
-"""FakeElementTree: an `ElementTree` served from a recorded-tree fixture
-(`wisp-elementtree/1` JSON, see wisp/elementtree.py). No AT-SPI, no
-compositor. The same fixture shape is what the U1 teaching harness reads."""
 import json
 
 from wisp import elementtree as et
@@ -11,7 +8,6 @@ class FixtureError(ValueError):
 
 
 def load_fixture(path_or_data) -> dict:
-    """A validated fixture dict from a path or an already-parsed dict."""
     data = path_or_data
     if not isinstance(data, dict):
         try:
@@ -41,7 +37,7 @@ class FakeElementTree(et.ElementTree):
     def __init__(self, data):
         self.data = load_fixture(data)
         self.wins = self.data["windows"]
-        self.queries = []                      # (method, args), for asserts
+        self.queries = []                                                   
 
     @classmethod
     def from_file(cls, path):
@@ -64,8 +60,8 @@ class FakeElementTree(et.ElementTree):
         return tuple(w["frame"]) if w else None
 
     def _elements(self):
-        # every window's elements: the snap code, not the tree, is what
-        # must refuse a control in an unfocused window
+                                                                       
+                                                      
         return [et.Element(e.get("label", ""), e.get("role", ""),
                            tuple(e["rect"]), w.get("title", ""))
                 for w in self.wins for e in w.get("elements", [])]

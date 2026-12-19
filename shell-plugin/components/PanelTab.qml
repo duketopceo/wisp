@@ -1,5 +1,5 @@
-// Panel tab: text with an accent underline when selected, no fill.
-// States: normal, hover, selected.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -15,8 +15,7 @@ Item {
 
   readonly property var tk: service ? service.tokens : ({})
 
-  // the Panel keeps focus on its key catcher, so a tab is pressed, never
-  // focused: it carries a name and a role, not a focus ring
+  
   Accessible.role: Accessible.PageTab
   Accessible.name: text
   Accessible.selected: selected

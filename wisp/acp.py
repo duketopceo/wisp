@@ -1,12 +1,3 @@
-"""Hand-rolled stdlib ACP client (protocol v1, KTD2).
-
-Newline-framed JSON-RPC 2.0 over a child's pipes: one reader thread,
-one stderr-drain thread, request ids correlated with Event futures.
-Agent-to-client calls (``session/update``, ``session/request_permission``)
-run their callbacks ON THE READER THREAD, so they must not block; the
-permission callback gets a ``reply`` function it may call later, from
-any thread. Advertises no ``fs``/``terminal`` capability.
-"""
 import json
 import subprocess
 import threading
@@ -22,11 +13,15 @@ class AcpError(Exception):
 
 
 class AcpClosed(AcpError):
-    """The agent exited or the connection died."""
+
+
+    pass
 
 
 class AcpFramingError(AcpClosed):
-    """Malformed or oversized line; the connection is dead."""
+
+
+    pass
 
 
 class AcpVersionError(AcpError):
@@ -60,7 +55,6 @@ class _Future:
 
 
 class PromptHandle:
-    """Result of ``prompt``: ``wait()`` gives the stop reason."""
 
     def __init__(self, session_id, fut):
         self.session_id = session_id
@@ -84,7 +78,7 @@ class AcpConnection:
         self._wlock = threading.Lock()
         self._next_id = 0
         self._pending: dict = {}
-        self._perms: dict = {}  # rpc id -> (session_id, reply fn)
+        self._perms: dict = {}                                    
         self._proc = subprocess.Popen(
             argv, env=env, cwd=cwd, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -97,8 +91,7 @@ class AcpConnection:
         for t in self._threads:
             t.start()
 
-    # -- transport ---------------------------------------------------
-
+                                                                      
     def _send(self, obj):
         data = (json.dumps(obj) + "\n").encode()
         try:
@@ -159,7 +152,7 @@ class AcpConnection:
 
     def _dispatch(self, msg):
         method, rid = msg.get("method"), msg.get("id")
-        if method is None:  # response to one of our requests
+        if method is None:                                   
             with self._lock:
                 fut = self._pending.pop(rid, None)
             if fut is not None:
@@ -174,7 +167,7 @@ class AcpConnection:
                 try:
                     self.on_update(params.get("sessionId"),
                                    params.get("update") or {})
-                except Exception:  # noqa: BLE001 — never kill the reader
+                except Exception:                                        
                     pass
         elif method == "session/request_permission" and rid is not None:
             self._permission(rid, params)
@@ -198,7 +191,6 @@ class AcpConnection:
         done = threading.Lock()
 
         def reply(option_id=None):
-            """Answer once; no option id means cancelled."""
             if not done.acquire(blocking=False):
                 return
             with self._lock:
@@ -215,7 +207,7 @@ class AcpConnection:
         try:
             self.on_permission(sid, params.get("toolCall") or {},
                                params.get("options") or [], reply)
-        except Exception:  # noqa: BLE001 — fail closed
+        except Exception:                              
             reply()
 
     def _call(self, method, params, timeout=CALL_TIMEOUT_S):
@@ -236,8 +228,7 @@ class AcpConnection:
             fut.set(error=e)
         return fut
 
-    # -- protocol ----------------------------------------------------
-
+                                                                      
     def initialize(self) -> dict:
         res = self._call("initialize", {
             "protocolVersion": PROTOCOL_VERSION, "clientCapabilities": {}})
@@ -269,8 +260,6 @@ class AcpConnection:
         return PromptHandle(session_id, fut)
 
     def cancel(self, session_id):
-        """Send ``session/cancel`` and answer this session's pending
-        permission requests ``cancelled``."""
         try:
             self._send({"jsonrpc": "2.0", "method": "session/cancel",
                         "params": {"sessionId": session_id}})

@@ -1,11 +1,9 @@
-"""Shell completion scripts generated from the command registry."""
 import argparse
 
 from . import registry
 
 
 def _tree():
-    """{"top": [names], "verbs": {group: [verbs]}, "opts": {path: [flags]}}"""
     top = registry.build_parser()
     sub = next(a for a in top._actions
                if isinstance(a, argparse._SubParsersAction))

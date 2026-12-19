@@ -1,9 +1,3 @@
-"""U5 delivery modes (KTD5): honest background/pointer marking per op,
-the real-input yield watch (evdev + drift fallback), blocked
-desktop-scope gestures, and the [cua] delivery policy — auto /
-background / pointer — with the escalation recorded end to end.
-
-All backends faked (same Rig pattern as test_pointer_registry)."""
 import json
 import os
 import pathlib
@@ -17,15 +11,14 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import fakes  # noqa: E402
-from fakes import FakeHypr, ok_handler  # noqa: E402
+import fakes              
+from fakes import FakeHypr, ok_handler              
 
-from wisp import act, cancel, cua_safety, delivery, platform, pointer, realinput, \
-    tools  # noqa: E402
-from wisp.tools import system  # noqa: E402
+from wisp import act, cancel, cua_safety, delivery, platform, pointer, realinput,\
+    tools              
+from wisp.tools import system              
 
-# U4: unfaked loop calls reach a live cua-driver's recording + pack
-# write; the pack seam is stubbed module-wide (its suite is elsewhere)
+                                                                   
 _WRITE_PACK = None
 
 
@@ -49,8 +42,6 @@ def _cfg(**kw):
 
 
 class Rig:
-    """PATH with a chosen subset of fake injectors; mirrors
-    test_pointer_registry.Rig (kept local so this file stands alone)."""
 
     def __init__(self, live=("cua", "hyprctl", "ydotool", "wlrctl"),
                  cua_script=None, hypr=True):
@@ -77,13 +68,13 @@ class Rig:
             "HOME": self.td.name, "USERPROFILE": self.td.name, "PATH": str(self.bins.path),
             "WISP_OS": "linux",
             "WISP_DESKTOP": "hyprland" if hypr else "x11"})
-        # Delivery fixtures run on an identified benign Notes window,
-        # not an unknown surface requiring an independent consent card.
+                                                                     
+                                                                       
         self.window = mock.patch.object(platform, "active_window", return_value={
             "class": "org.example.notes", "title": "Synthetic notes"})
 
     def shell(self):
-        return self.log.read_text().splitlines() if self.log.exists() \
+        return self.log.read_text().splitlines() if self.log.exists()\
             else []
 
     def __enter__(self):
@@ -104,8 +95,6 @@ class Rig:
 
 
 class FakeWatch:
-    """Module-level _WATCH double: begin/arm/expect no-op; the test
-    flips _yield to simulate a human's real input."""
 
     def __init__(self, mode="evdev"):
         self.mode = mode
@@ -144,9 +133,6 @@ def _wait(flag, s=2.0):
 
 
 class _Iso(unittest.TestCase):
-    """Isolate the process-level watch: earlier suites may have left
-    the real /dev/input or drift watch armed and yielded — module-level
-    realinput calls must see _WATCH=None unless the test installs one."""
 
     def setUp(self):
         realinput._stop_for_test()
@@ -201,7 +187,6 @@ class TruthTable(_Iso):
 
 
 class Stamps(_Iso):
-    """The tool function stamps the channel it actually used."""
 
     def tearDown(self):
         delivery.clear()
@@ -225,7 +210,7 @@ class Stamps(_Iso):
         self.assertEqual(delivery.last(), "background")
 
     def test_ydotool_click_is_pointer(self):
-        # Direct numeric dispatch here represents a literal human request.
+                                                                          
         with Rig(("ydotool",), hypr=False), system.pointer_context(
                 user_request="click at 10,20@logical"):
             out = system.click("10,20@logical", DRIVE)
@@ -262,7 +247,6 @@ class Stamps(_Iso):
 
 
 class Policy(_Iso):
-    """[cua] delivery picks the channel: auto / background / pointer."""
 
     def tearDown(self):
         delivery.clear()
@@ -272,7 +256,7 @@ class Policy(_Iso):
             self.assertEqual(delivery.resolve_backend(
                 _cfg(), "click"), "cua")
             self.assertEqual(delivery.resolve_backend(
-                _cfg(), "move"), "cua")   # cua move is a real-pointer move
+                _cfg(), "move"), "cua")                                    
         with Rig(("ydotool",), hypr=False):
             self.assertEqual(delivery.resolve_backend(
                 _cfg(), "click"), "ydotool")
@@ -288,24 +272,24 @@ class Policy(_Iso):
             self.assertEqual(delivery.last(), "guide")
 
     def test_background_still_uses_a_true_background_path(self):
-        # cua clicks never touch the real cursor — they still dispatch
-        # under delivery=background
+                                                                      
+                                   
         with Rig(("cua",), hypr=False), system.pointer_context(
                 user_request="click at 10,20@logical"):
             out = system.click("10,20@logical",
                                _cfg(cua={"delivery": "background"}))
             self.assertTrue(out.startswith("CLICKED"), out)
             self.assertEqual(delivery.last(), "background")
-            # but a MOVE is real-pointer on cua (scope:"desktop") —
-            # it guides instead of injecting
+                                                                   
+                                            
             out = system.move("10,20@logical",
                               _cfg(cua={"delivery": "background"}))
             self.assertTrue(out.startswith("MOVE-GUIDE"), out)
             self.assertIn("background delivery only", out)
 
     def test_pointer_escalates_clicks_off_cua(self):
-        # escalation IS the visible behaviour: with cua live, auto would
-        # click on the agent cursor — pointer mode takes ydotool instead
+                                                                        
+                                                                        
         with Rig() as r, system.pointer_context(
                 user_request="click at 10,20@logical"):
             cfg = _cfg(cua={"delivery": "pointer"})
@@ -315,16 +299,16 @@ class Policy(_Iso):
             self.assertTrue(out.startswith("CLICKED"), out)
             self.assertEqual(delivery.last(), "pointer")
             self.assertEqual(r.cua.calls, [])
-            self.assertTrue(r.shell())   # a real-pointer backend ran
-            # moves are pointer either way — auto still picks cua here
+            self.assertTrue(r.shell())                               
+                                                                      
             self.assertEqual(delivery.resolve_backend(cfg, "move"),
                              "cua")
 
     def test_pointer_falls_back_to_cua_when_nothing_real(self):
         with Rig(("cua",), hypr=False):
             cfg = _cfg(cua={"delivery": "pointer"})
-            # no real-pointer backend exists — cua stays, honestly
-            # marked background rather than silently "pointer"
+                                                                  
+                                                              
             self.assertEqual(delivery.resolve_backend(cfg, "click"),
                              "cua")
             self.assertEqual(delivery.planned("click", cfg),
@@ -332,17 +316,16 @@ class Policy(_Iso):
 
 
 class WatchPaths(_Iso):
-    """The real-input yield watch: evdev primary, drift fallback, off."""
 
     def test_evdev_real_event_yields(self):
         r, w = os.pipe()
         watch = realinput.Watch(devices=[r], poll_s=0.01)
         try:
             self.assertEqual(watch.start(), "evdev")
-            os.write(w, b"\0" * 24)   # BEFORE the drive: no flag
+            os.write(w, b"\0" * 24)                              
             self.assertFalse(_wait(watch.yielded, s=0.2))
             watch.arm()
-            os.write(w, b"\0" * 24)   # real input mid-drive
+            os.write(w, b"\0" * 24)                         
             self.assertTrue(_wait(watch.yielded))
             with self.assertRaises(cancel.Cancelled):
                 watch.check()
@@ -355,8 +338,8 @@ class WatchPaths(_Iso):
         watch = realinput.Watch(devices=[r], poll_s=0.01)
         try:
             self.assertEqual(watch.start(), "evdev")
-            os.write(w, b"\0" * 48)   # buffered pre-run input
-            watch.begin()             # fresh run clears it
+            os.write(w, b"\0" * 48)                           
+            watch.begin()                                  
             self.assertFalse(watch.yielded())
         finally:
             watch.close()
@@ -383,10 +366,10 @@ class WatchPaths(_Iso):
         try:
             self.assertEqual(watch.start(), "drift")
             watch.expect(100, 100)
-            pos[0] = (110, 100)        # drive jitter, inside the margin
+            pos[0] = (110, 100)                                         
             time.sleep(0.05)
             self.assertFalse(watch.yielded())
-            pos[0] = (200, 100)        # a human moved the mouse
+            pos[0] = (200, 100)                                 
             self.assertTrue(_wait(watch.yielded))
         finally:
             watch.close()
@@ -398,8 +381,8 @@ class WatchPaths(_Iso):
         try:
             self.assertEqual(watch.start(), "drift")
             watch.expect(100, 100)
-            # the drive itself commands the next position — its own
-            # move must not trip the yield
+                                                                   
+                                          
             pos[0] = (300, 300)
             watch.expect(300, 300)
             time.sleep(0.05)
@@ -412,23 +395,23 @@ class WatchPaths(_Iso):
                                 poll_s=0.01)
         self.assertEqual(watch.start(), "off")
         watch.arm()
-        self.assertFalse(watch.yielded())   # graceful: just off
+        self.assertFalse(watch.yielded())                       
 
     def test_virtual_devices_are_filtered(self):
         with mock.patch.object(realinput.os, "listdir",
                                return_value=["event0", "event1",
-                                             "event2", "mice"]), \
+                                             "event2", "mice"]),\
              mock.patch.object(realinput.os, "open",
-                               side_effect=[11, 12, 13]), \
+                               side_effect=[11, 12, 13]),\
              mock.patch.object(
                  realinput, "_device_name",
                  side_effect=["ydotoold virtual device",
                               "AT Translated Set 2 keyboard",
-                              "wlrctl"]), \
+                              "wlrctl"]),\
              mock.patch.object(realinput.os, "close") as closed:
             fds = realinput.real_devices("/fake")
-        # the keyboard is the only real device; the uinput injector and
-        # a wisp-owned source are filtered out; 'mice' isn't an eventN
+                                                                       
+                                                                      
         self.assertEqual(fds, [12])
         self.assertEqual(closed.call_count, 2)
 
@@ -442,18 +425,16 @@ class WatchPaths(_Iso):
 
 
 class YieldMidDrive(_Iso):
-    """A real-input event while a pointer op runs cancels the drive."""
 
     def test_mid_sequence_yield_skips_the_rest(self):
-        # ydotool click = mousemove + click: a real event landing during
-        # the move must stop the click argv from ever running
+                                                                        
+                                                             
         with tempfile.TemporaryDirectory() as td:
             t = pathlib.Path(td)
             fifo = t / "event0"
             os.mkfifo(fifo)
-            # O_RDWR: a read-only fifo with no writer EOFs instantly —
-            # the reader (correctly) reaps EOF'd fds as unplugged
-            # devices. A held-writer fd stays live like a real evdev node.
+                                                                      
+                                                                 
             rfd = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
             watch = realinput.Watch(devices=[rfd], poll_s=0.01)
             watch.start()
@@ -461,11 +442,8 @@ class YieldMidDrive(_Iso):
             bins = t / "bin"
             bins.mkdir()
             ydo = bins / "ydotool"
-            # write the "human" event, then linger so the watch thread
-            # has read it by the time the process exits
-            # PATH is restricted to `bins`, so `sleep` must be linked in
-            # — without it the linger silently fails, the stub exits at
-            # once and the second argv races the watch thread's read
+                                                                      
+                                                       
             sleep_bin = shutil.which("sleep")
             self.assertIsNotNone(sleep_bin)
             (bins / "sleep").symlink_to(sleep_bin)
@@ -485,7 +463,7 @@ class YieldMidDrive(_Iso):
                 env.stop()
                 watch.close()
             lines = log.read_text().splitlines()
-            # the move argv ran (that is the drive); the click argv did not
+                                                                           
             self.assertEqual(len(lines), 1, lines)
             self.assertIn("mousemove", lines[0])
 
@@ -508,14 +486,12 @@ class YieldMidDrive(_Iso):
             os.close(w)
 
     def test_yield_composes_with_the_loop_interrupt(self):
-        """realinput.yielded() feeds the same interrupted() callback the
-        user's Esc rides — the run ends INTERRUPTED like any stop."""
         fake = FakeWatch()
         calls = []
 
         def drive_then_yield(name, arg, cfg, harness=None):
             calls.append(name)
-            fake._yield.set()       # a human grabbed the mouse mid-drive
+            fake._yield.set()                                            
             return "CLICKED"
 
         replies = [
@@ -527,10 +503,10 @@ class YieldMidDrive(_Iso):
             {"role": "assistant", "content": "done"},
         ]
         cfg = {"agent": {}, "pointer": {"mode": "drive"}}
-        with mock.patch.object(realinput, "_WATCH", fake), \
+        with mock.patch.object(realinput, "_WATCH", fake),\
                 mock.patch.object(platform, "active_window", return_value={
-                    "class": "org.example.notes", "title": "Synthetic notes"}), \
-                mock.patch.object(act, "_post", side_effect=replies), \
+                    "class": "org.example.notes", "title": "Synthetic notes"}),\
+                mock.patch.object(act, "_post", side_effect=replies),\
                 mock.patch.object(tools, "run",
                                   side_effect=drive_then_yield):
             r = act.run_act_loop("click it", cfg, initial_image="aGk=")
@@ -548,10 +524,10 @@ class Blocked(_Iso):
             self.assertIn("pointer", out)
 
     def test_blocked_never_gates_or_confirms(self):
-        # safe tier → no checkpoint card for a call that can never run
+                                                                      
         for name in system.BLOCKED_INPUT:
             self.assertEqual(tools.risk_of(name), "safe", name)
-        # and the gate agrees — a blocked gesture must not prompt
+                                                                 
         self.assertIsNone(
             act._gate("double_click", "10,20", {"agent": {}}, None))
 
@@ -611,11 +587,11 @@ class AuditAndSteps(_Iso):
                                           "arguments":
                                           '{"arg": "hi"}'}}]},
             {"role": "assistant", "content": "done"},
-            # spare reply: if the live surface gates the step, the retry
-            # nudge asks once more
+                                                                        
+                                  
             {"role": "assistant", "content": "done"},
         ]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
                 mock.patch.object(tools, "run", return_value="TYPED"):
             r = act.run_act_loop("type it", {"agent": {}},
                                  steps_out=steps)
@@ -623,8 +599,8 @@ class AuditAndSteps(_Iso):
         self.assertEqual(steps[0]["delivery"], "background")
 
     def test_escalation_is_recorded_in_the_step(self):
-        # auto → the cua click would be background; delivery=pointer
-        # escalates to the real-pointer backend — the record proves it
+                                                                    
+                                                                      
         steps = []
         replies = [
             {"role": "assistant", "content": "",
@@ -638,9 +614,9 @@ class AuditAndSteps(_Iso):
             cfg = {"agent": {},
                    "pointer": {"mode": "drive", "backend": "auto"},
                    "cua": {"delivery": "pointer"}}
-            # a FakeWatch: a real drift watch would read the actual
-            # desktop cursor, which never moves on fake injectors
-            with mock.patch.object(act, "_post", side_effect=replies), \
+                                                                   
+                                                                 
+            with mock.patch.object(act, "_post", side_effect=replies),\
                     mock.patch.object(realinput, "_WATCH", FakeWatch()):
                 r = act.run_act_loop("click it", cfg, steps_out=steps,
                                      initial_image="aGk=",

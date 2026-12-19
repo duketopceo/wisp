@@ -1,9 +1,3 @@
-"""Jev accelerator and heuristic router (W11, backend U8).
-
-Jev answers under a deadline; past it, or on any failure, a heuristic
-route decides and the turn continues. Fakes only: Jev is a loopback
-HTTP server, nothing here leaves the machine.
-"""
 import pathlib
 import sys
 import time
@@ -14,8 +8,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import fakes  # noqa: E402
-from wisp import config, pipeline, route  # noqa: E402
+from harness import fakes              
+from wisp import config, pipeline, route              
 
 APPS = {"firefox": {"launch": "firefox"}, "discord": {"launch": "discord"},
         "terminal": {"launch": "ghostty"}}
@@ -29,7 +23,6 @@ ACT = {"answers": {"route": {"choice": "act"},
 
 
 class RetiredRouterTest(unittest.TestCase):
-    """Outage/slow/malformed decision endpoints can no longer affect routing."""
 
     def test_retired_endpoints_never_receive_routing_traffic(self):
         from harness import runner
@@ -130,13 +123,12 @@ class HeuristicTable(unittest.TestCase):
 
 
 class FastRouteTest(unittest.TestCase):
-    """The no-model fast path in front of act (Phase 5)."""
     APPS = {"firefox": {}, "terminal": {}}
 
     def test_retired_or_unknown_router_uses_act_without_decision_http(self):
         from wisp import stage_route
         for router in ("jev", "heuristic", "typo", ""):
-            with self.subTest(router=router), \
+            with self.subTest(router=router),\
                     mock.patch("urllib.request.urlopen",
                                side_effect=AssertionError("decision HTTP")):
                 self.assertEqual(
@@ -166,13 +158,13 @@ class FastRouteTest(unittest.TestCase):
             self.assertEqual(got[0]["route"]["choice"], "answer", q)
 
     def test_ambiguous_turns_stay_in_act(self):
-        for t in ("open firefox and go to github",   # compound
-                  "open discord",                    # not in the catalog
+        for t in ("open firefox and go to github",             
+                  "open discord",                                        
                   "go to stripe.com",
                   "click the save button",
                   "how do I open a file and then save it",
                   "what is on my screen and click ok",
-                  "check which window is focused"):  # no rule matches
+                  "check which window is focused"):                   
             self.assertIsNone(self._fast(t), t)
 
     def test_switch_turns_the_path_off(self):

@@ -1,4 +1,3 @@
-"""Transcripts, replies and traces are private to the user."""
 import importlib.machinery
 import importlib.util
 import os
@@ -11,7 +10,7 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from wisp import config, private, session, stage_speak, trace  # noqa: E402
+from wisp import config, private, session, stage_speak, trace              
 
 
 def mode(p):
@@ -23,7 +22,7 @@ class Base(unittest.TestCase):
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
         self.root = pathlib.Path(td.name)
-        old = os.umask(0o022)         # the permissive default that leaked
+        old = os.umask(0o022)                                             
         self.addCleanup(os.umask, old)
 
 
@@ -43,7 +42,7 @@ class TestWriters(Base):
 
     def test_trace_is_0600_in_a_0700_folder(self):
         p = self.root / "data" / "trace.jsonl"
-        with mock.patch.object(trace, "TRACE_FILE", p), \
+        with mock.patch.object(trace, "TRACE_FILE", p),\
                 mock.patch.object(trace, "_cfg_flag", lambda: True):
             trace.emit("t1", "transcribe", "stt", {"text": "secret"})
         self.assertEqual(mode(p), 0o600)
@@ -151,30 +150,28 @@ class TestApply(Base):
 
 
 class TestNoDaemonTrigger(Base):
-    """The trigger fallback records without a daemon; it must run the
-    same private setup run_daemon does before any audio is written."""
 
     def test_fallback_records_privately_under_a_permissive_umask(self):
         w = load_wispd()
         data, cfg = self.root / "data", self.root / "cfg"
         cfg.mkdir()
-        cfg.chmod(0o755)                 # traversable, as in the finding
+        cfg.chmod(0o755)                                                 
         seen = {}
 
         def fake_run_listen(_cfg, _st, *a, **k):
             seen["umask"] = os.umask(0)
             os.umask(seen["umask"])
-            wav = cfg / "utterance.wav"  # what the recorder creates
+            wav = cfg / "utterance.wav"                             
             with open(wav, "wb") as f:
                 f.write(b"audio")
             seen["wav"] = wav
             return 0
 
-        with mock.patch.object(config, "DATA_DIR", data), \
-                mock.patch.object(config, "CFG_DIR", cfg), \
+        with mock.patch.object(config, "DATA_DIR", data),\
+                mock.patch.object(config, "CFG_DIR", cfg),\
                 mock.patch.object(w.ipc, "send",
-                                  side_effect=ConnectionError), \
-                mock.patch.object(w.state_mod, "StateBus"), \
+                                  side_effect=ConnectionError),\
+                mock.patch.object(w.state_mod, "StateBus"),\
                 mock.patch.object(w.pipeline, "run_listen",
                                   side_effect=fake_run_listen):
             self.assertEqual(w.cmd_trigger({}, ""), 0)
@@ -185,11 +182,11 @@ class TestNoDaemonTrigger(Base):
     def test_fallback_still_runs_when_hardening_fails(self):
         w = load_wispd()
         with mock.patch.object(private, "apply",
-                               side_effect=OSError("denied")), \
-                mock.patch.object(w, "dlog"), \
+                               side_effect=OSError("denied")),\
+                mock.patch.object(w, "dlog"),\
                 mock.patch.object(w.ipc, "send",
-                                  side_effect=ConnectionError), \
-                mock.patch.object(w.state_mod, "StateBus"), \
+                                  side_effect=ConnectionError),\
+                mock.patch.object(w.state_mod, "StateBus"),\
                 mock.patch.object(w.pipeline, "run_listen",
                                   return_value=0) as run:
             self.assertEqual(w.cmd_trigger({}, ""), 0)

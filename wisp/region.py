@@ -1,13 +1,3 @@
-"""OpenRouter region: `[brain.openrouter] region = "us" | "global"`.
-
-One setting moves every OpenRouter call (brain, answers, sense, grounding,
-fallback, recall embeddings, the eval judge) to the US endpoint. The US
-endpoint serves only a subset of models, so `models_missing` compares the
-configured models with `GET <base>/models` and `wispd doctor` reports the
-ones the chosen region cannot serve. Agent runtimes get no OpenRouter
-base URL from Wisp (their credentials are scrubbed, wisp/agents.py), so
-the setting has nothing to change there.
-"""
 import json
 import urllib.error
 import urllib.request
@@ -25,16 +15,12 @@ NOTE = ('Optional: set [brain.openrouter] region = "us" to send every '
 
 
 def region(cfg: dict | None) -> str:
-    """The selected region; anything unrecognised means global."""
     raw = str(((cfg or {}).get("brain.openrouter") or {}).get("region", "")
               ).strip().lower()
     return raw if raw in REGIONS else DEFAULT
 
 
 def apply(cfg: dict | None, url: str) -> str:
-    """`url` with its host moved to the selected region. Only the exact
-    global OpenRouter host is rewritten; other hosts (ollama, a proxy, an
-    already-regional URL) pass through untouched."""
     if not url or region(cfg) != "us":
         return url
     p = urlparse(url)
@@ -49,8 +35,6 @@ def base_url(cfg: dict | None) -> str:
 
 
 def _spec_model(spec: str, default_name: str = "openrouter") -> str:
-    """The OpenRouter model id in a `name:model` spec, "" for any other
-    provider. A bare id (no provider name) is an OpenRouter model."""
     spec = (spec or "").strip()
     if not spec:
         return ""
@@ -61,8 +45,6 @@ def _spec_model(spec: str, default_name: str = "openrouter") -> str:
 
 
 def configured_models(cfg: dict | None) -> list[tuple[str, str]]:
-    """[(setting, openrouter model id)] for every model the config sends to
-    OpenRouter, in a stable order, deduplicated."""
     cfg = cfg or {}
     b, g = cfg.get("brain", {}), cfg.get("ground", {})
     a, s = cfg.get("agent", {}), cfg.get("sense", {})
@@ -94,12 +76,10 @@ def configured_models(cfg: dict | None) -> list[tuple[str, str]]:
 
 def fetch_models(cfg: dict | None, key: str = "", timeout: float = 8.0,
                  opener=urllib.request.urlopen) -> set[str]:
-    """Model ids served at the selected region's base URL. Raises OSError /
-    ValueError on a network or parse failure (the caller reports it)."""
     req = urllib.request.Request(
         base_url(cfg) + "/models",
-        # Cloudflare in front of OpenRouter rejects Python's default
-        # `Python-urllib` user agent with 403; name the client.
+                                                                    
+                                                               
         headers={"User-Agent": "wisp/1.0",
                  **({"Authorization": f"Bearer {key}"} if key else {})})
     with opener(req, timeout=timeout) as r:
@@ -108,9 +88,6 @@ def fetch_models(cfg: dict | None, key: str = "", timeout: float = 8.0,
 
 
 def live_models(cfg: dict | None) -> list[str]:
-    """OpenRouter model ids `wispd doctor --live` probes: `[brain] default`,
-    `fallback`, `[ground] vlm_brain` and `[router] ambiguity_model`, as
-    present, deduplicated."""
     cfg = cfg or {}
     wanted = {"brain.default", "brain.fallback", "ground.vlm_brain"}
     found = [m for s, m in configured_models(cfg) if s in wanted]
@@ -121,7 +98,6 @@ def live_models(cfg: dict | None) -> list[str]:
 
 
 def models_missing(cfg: dict | None, available) -> list[tuple[str, str]]:
-    """Configured OpenRouter models that `available` does not list."""
     have = set(available)
     return [(setting, m) for setting, m in configured_models(cfg)
             if m not in have]

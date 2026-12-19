@@ -1,24 +1,16 @@
-"""Short whisper vocabulary priming.
-
-A speech model treats the prompt as text that came just before the clip,
-so a long list of names gets echoed back as the transcript. The prompt is
-therefore small on purpose: the user's static [stt] prompt, a few core
-terms, the focused app, and the few apps used most lately. Never the
-installed-app inventory. The result is also written to vocab.txt.
-"""
 import json
 
 from . import config
 
 CACHE = config.DATA_DIR / "vocab.txt"
 ACTIVITY = config.DATA_DIR / "activity.jsonl"
-_MAX_TERMS = 14           # hard cap on the whole prompt
+_MAX_TERMS = 14                                         
 _MAX_CHARS = 160
 _TOP_APPS = 3
-# product names a speaker may say that a model would otherwise misspell
+                                                                       
 CORE_TERMS = ("Wisp", "Omarchy", "Hyprland", "OpenRouter")
 
-# window-title noise — generic tokens that add nothing
+                                                      
 _STOP = {"the", "and", "for", "with", "this", "that", "com", "www",
          "mozilla", "firefox", "untitled", "home", "new", "tab",
          "http", "https", "file", "google", "search", "page"}
@@ -39,7 +31,6 @@ def _jsonl_tail(path, n: int) -> list:
 
 
 def _app_terms() -> list:
-    """The focused window's app class, then the most-used recent apps."""
     out = []
     try:
         from . import platform
@@ -58,9 +49,6 @@ def _app_terms() -> list:
 
 
 def collect(cfg: dict) -> list:
-    """Ordered unique short term list: the user's static prompt first
-    (explicit choices), then core terms, the focused app and a few
-    most-used apps. At most _MAX_TERMS terms and _MAX_CHARS characters."""
     terms, seen = [], set()
     size = 0
 
@@ -68,8 +56,8 @@ def collect(cfg: dict) -> list:
         nonlocal size
         t = term.strip()
         k = t.lower()
-        if len(t) > 2 and k not in seen and k not in _STOP \
-                and len(terms) < _MAX_TERMS \
+        if len(t) > 2 and k not in seen and k not in _STOP\
+                and len(terms) < _MAX_TERMS\
                 and size + len(t) + 2 <= _MAX_CHARS:
             seen.add(k)
             terms.append(t)
@@ -85,8 +73,6 @@ def collect(cfg: dict) -> list:
 
 
 def build(cfg: dict) -> str:
-    """Priming string for the speech model, used by every provider that
-    takes a prompt. [stt] vocab_dynamic = "false" -> static prompt only."""
     static = cfg.get("stt", {}).get("prompt", "")
     if cfg.get("stt", {}).get("vocab_dynamic", "true") == "false":
         return static

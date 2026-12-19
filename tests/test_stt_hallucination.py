@@ -8,7 +8,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import stage_capture, stt_audio, stt_hallucination, turn_router  # noqa: E402
+from wisp import stage_capture, stt_audio, stt_hallucination, turn_router              
 
 
 class SttHallucinationTests(unittest.TestCase):
@@ -119,13 +119,13 @@ class TranscribeStreamAbortTests(unittest.TestCase):
         wav = pathlib.Path("/tmp/orig.wav")
         trimmed = pathlib.Path("/tmp/trim.wav")
         stream = mock.Mock()
-        with mock.patch.object(stage_capture, "_stt_tail_trim", return_value=True), \
+        with mock.patch.object(stage_capture, "_stt_tail_trim", return_value=True),\
              mock.patch("wisp.stt_audio.prepare_for_stt",
-                        return_value=(trimmed, {"tail_quiet": False}, trimmed)), \
-             mock.patch("wisp.stt_stream.claim", return_value=stream) as claim, \
-             mock.patch("wisp.warm.claim"), \
+                        return_value=(trimmed, {"tail_quiet": False}, trimmed)),\
+             mock.patch("wisp.stt_stream.claim", return_value=stream) as claim,\
+             mock.patch("wisp.warm.claim"),\
              mock.patch.object(
-                 stage_capture, "_transcribe_openai", return_value="ok"), \
+                 stage_capture, "_transcribe_openai", return_value="ok"),\
              mock.patch.object(
                  stage_capture, "_postprocess_transcript",
                  return_value=("ok", {})):

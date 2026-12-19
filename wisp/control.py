@@ -1,37 +1,3 @@
-"""Per-app control channels (U3, KTD3): a JSON-lines client and an
-app -> endpoint registry. FilmCraft ships the first channel
-(`filmcraft --control 9876`; ../artcraft/filmcraft/docs/
-control-protocol.md): `ui.elements` exposes every on-screen widget's
-automation id, label and rect — ground truth the grounding chain and
-the verify ladder can lean on where AT-SPI is thin (egui reports
-almost nothing).
-
-Two consumers, one module:
-
-- grounding: `_control` in wisp/grounding.py resolves a click-by-name
-  through `ui.elements` — the element rect CENTER dispatches through
-  the standard cua pixel path (recorded by U1, verified by U2), never
-  `ui.click`: training the grounding chain is the settled point and a
-  channel-dispatched click would skip the instrumentation being
-  measured. `ui.click`/`ui.screenshot` stay on the client for drills
-  and the U5 observe path.
-
-- verify: `verify_rung` diffs the `ui.inspect`/`ui.elements` snapshots
-  captured around dispatch (before at aim time, after at verify time,
-  both persisted into the recorded turn's action dir). It corroborates
-  — never sole-sources a label-grade `landed` (R2a): it votes and lets
-  the ladder reconcile, and abstains cleanly on any channel trouble.
-
-Trust model: the channel is UNAUTHENTICATED loopback — a process
-squatting on the port can serve forged rects and forged diffs. Two
-guards follow: element rects (window-local egui points) are validated
-against the app's live compositor window bounds (hypr clients / cua
-list_windows — never the channel's own report) before a click
-dispatches, and the rung corroborates rather than deciding. Wire data
-is untrusted text: ids/labels/state are size-bounded and control
-characters stripped at parse, fields stay quoted JSON values wherever
-they land.
-"""
 import dataclasses
 import json
 import math
@@ -40,30 +6,29 @@ import re
 import socket
 import time
 
-# -- protocol bounds (server side: apps/filmcraft/src/control_server.rs)
-MAX_LINE = 4 * 1024 * 1024     # the server's own per-line cap
-MAX_SKIP = 16                  # malformed lines tolerated per call
-MAX_REQ_BYTES = 64 * 1024      # requests we emit stay far under it
-CONNECT_S = 0.4                # loopback connect budget
-READ_S = 3.5                   # server defers Retry answers ~3 s
-SCREENSHOT_READ_S = 15.0       # ui.screenshot can stall ~10 s
-PENDING_CAP = 16               # remembered pre-dispatch snapshots
-ID_CAP = 256                   # element id / label field cap
-STR_CAP = 512                  # generic string field cap
-ELEMENT_CAP = 1024             # parsed elements per reply
-FLAT_CAP = 256                 # flattened inspect keys compared
-INSPECT_NODES = 4096           # sanitized inspect node budget
-EVIDENCE_CAP = 256 * 1024      # bytes per control_*.json artifact
-RECT_MAX = 32768.0             # bound on channel-supplied coordinates
-SLACK_PX = 8.0                 # edge slack for the center-in-window check
+                                                                        
+MAX_LINE = 4 * 1024 * 1024                                    
+MAX_SKIP = 16                                                      
+MAX_REQ_BYTES = 64 * 1024                                          
+CONNECT_S = 0.4                                         
+READ_S = 3.5                                                     
+SCREENSHOT_READ_S = 15.0                                      
+PENDING_CAP = 16                                                  
+ID_CAP = 256                                                 
+STR_CAP = 512                                            
+ELEMENT_CAP = 1024                                        
+FLAT_CAP = 256                                                  
+INSPECT_NODES = 4096                                          
+EVIDENCE_CAP = 256 * 1024                                         
+RECT_MAX = 32768.0                                                    
+SLACK_PX = 8.0                                                            
 
 _METHOD = re.compile(r"^[A-Za-z][A-Za-z0-9_.]{0,63}$")
 _APP_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _TOO_LONG = object()
 _MISSING = object()
 
-# inspect fields that jitter every frame — a diff that fires on these
-# alone cannot tell a landed action from a running playback clock
+                                                                     
 _VOLATILE = frozenset({
     "fps", "audioclock", "dropped", "shown", "preroll"})
 
@@ -71,28 +36,19 @@ _LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
 class ControlError(Exception):
-    """code: down (refused/EOF) | timeout | refused (ok:false) |
-    protocol (no usable reply inside the bounds). `refused` is a real
-    answer — the others may retry once on a fresh connection."""
 
     def __init__(self, code: str, detail: str = ""):
         self.code = code
         super().__init__(f"{code}: {detail}" if detail else code)
 
 
-# ------------------------------------------------------------ text bounds
-
 def _clean(v, cap: int = STR_CAP) -> str:
-    """Untrusted wire text -> a safe, bounded string: control
-    characters stripped (they'd smuggle escapes into prompts, step
-    records and pack manifests), length capped."""
     s = "".join(ch for ch in str(v or "")
                 if ch >= " " and ch != "\x7f")
     return s[:cap]
 
 
 def _num(v):
-    """Finite float or None — NaN/inf/garbage never reaches a rect."""
     try:
         f = float(v)
     except (TypeError, ValueError):
@@ -101,7 +57,6 @@ def _num(v):
 
 
 def _rect(v):
-    """[x, y, w, h] floats or None — the channel's rect shape."""
     if isinstance(v, dict):
         v = [v.get("x"), v.get("y"),
              v.get("width", v.get("w")), v.get("height", v.get("h"))]
@@ -111,16 +66,13 @@ def _rect(v):
     if any(n is None for n in r):
         return None
     x, y, w, h = r
-    if w <= 0 or h <= 0 or abs(x) > RECT_MAX or abs(y) > RECT_MAX \
+    if w <= 0 or h <= 0 or abs(x) > RECT_MAX or abs(y) > RECT_MAX\
             or w > RECT_MAX or h > RECT_MAX:
         return None
     return r
 
 
 def _bounded(v, depth=0, _b=None):
-    """Deep-sanitize channel JSON: depth-capped, node-capped, strings
-    cleaned — the result is safe to persist into the action dir or to
-    quote into a judge prompt."""
     b = _b if _b is not None else [INSPECT_NODES]
     if b[0] <= 0:
         return None
@@ -139,8 +91,6 @@ def _bounded(v, depth=0, _b=None):
 
 
 def _elements(res, cap: int = ELEMENT_CAP) -> list:
-    """ui.elements reply -> [{id,label,rect}] — bounded, sanitized,
-    malformed entries dropped (never an exception)."""
     raw = res.get("elements") if isinstance(res, dict) else res
     out = []
     for el in (raw[:cap] if isinstance(raw, list) else []):
@@ -158,18 +108,7 @@ def _elements(res, cap: int = ELEMENT_CAP) -> list:
     return out
 
 
-# ------------------------------------------------------------- the client
-
 class ControlClient:
-    """One JSON-lines control connection (loopback only).
-
-    `call()` is one request -> one reply; malformed reply lines are
-    skipped and counted (`malformed`) rather than crashing, inside a
-    per-call skip cap and an absolute read deadline. A transport
-    failure (down/timeout/protocol — the server closes connections on
-    protocol violations) reconnects ONCE and retries once; an
-    `ok:false` refusal is a real answer and never retried.
-    """
 
     def __init__(self, host: str = "127.0.0.1", port: int = 9876, *,
                  connect_s: float = CONNECT_S, read_s: float = READ_S,
@@ -193,7 +132,7 @@ class ControlClient:
         self._buf = b""
         self._seq = 0
 
-    # -- lifecycle -------------------------------------------------
+                                                                    
     def open(self) -> "ControlClient":
         self.close()
         try:
@@ -226,18 +165,14 @@ class ControlClient:
         self.close()
         return False
 
-    # -- wire ------------------------------------------------------
+                                                                    
     def _readline(self, deadline: float):
-        """One newline-terminated line -> bytes; None on clean EOF.
-        Oversized lines (> max_line) drain to their newline and return
-        the _TOO_LONG sentinel; every recv is deadline-bounded so a
-        drip-feeding peer cannot stall the turn."""
         over = False
         while True:
             nl = self._buf.find(b"\n")
             if nl >= 0:
                 raw, self._buf = self._buf[:nl], self._buf[nl + 1:]
-                return _TOO_LONG if over or len(raw) > self.max_line \
+                return _TOO_LONG if over or len(raw) > self.max_line\
                     else raw
             if len(self._buf) > self.max_line:
                 over, self._buf = True, b""
@@ -254,13 +189,11 @@ class ControlClient:
             if not data:
                 if self._buf and not over:
                     raw, self._buf = self._buf, b""
-                    return raw          # unterminated tail at EOF
+                    return raw                                    
                 return None
             self._buf += data
 
     def _reply(self, deadline: float):
-        """Lines -> the reply object. Skips + counts blanks, garbage,
-        wrong-id echoes; refuses on ok:false; bounds the whole walk."""
         skipped = 0
         while True:
             raw = self._readline(deadline)
@@ -276,9 +209,8 @@ class ControlClient:
                     oid = obj.get("id")
                     known = ("ok" in obj or "result" in obj
                              or "error" in obj)
-                    # a reply for a different id is noise on our
-                    # dedicated connection — skip it like any other
-                    # malformed line
+                                                                
+                                                                   
                     ok = known and (oid is None or oid == self._seq)
             if not ok:
                 self.malformed += 1
@@ -309,10 +241,6 @@ class ControlClient:
 
     def call(self, method: str, params: dict | None = None, *,
              read_s: float | None = None, sanitize=_bounded):
-        """One request -> its `result` payload. `sanitize` maps the raw
-        wire value to a safe form — _bounded by default; the typed
-        helpers pass None and apply their own per-field bounds so a
-        generic node budget can't silently truncate an element list."""
         if not _METHOD.match(method or ""):
             raise ValueError(f"bad control method {method!r}")
         wait = self.read_s if read_s is None else max(0.1, float(read_s))
@@ -324,33 +252,27 @@ class ControlClient:
         except ControlError as e:
             if e.code == "refused":
                 raise
-            # transport failure: the documented recovery is a fresh
-            # connection — retry exactly once; a second failure
-            # propagates to the caller (never more than two connects)
+                                                                   
+                                                               
             self.open()
             try:
                 res = self._call(method, params, wait)
             except ControlError:
-                self.close()    # a dead socket isn't worth keeping
+                self.close()                                       
                 raise
             return sanitize(res) if sanitize else res
 
-    # -- typed helpers ---------------------------------------------
+                                                                    
     def elements(self, prefix: str = "") -> list:
-        """`ui.elements {prefix?}` -> sanitized [{id,label,rect}]."""
         params = {"prefix": _clean(prefix, 128)} if prefix else None
         return _elements(self.call("ui.elements", params,
                                    sanitize=None), self.element_cap)
 
     def inspect(self) -> dict:
-        """`ui.inspect` -> sanitized UI state dict."""
         res = self.call("ui.inspect")
         return res if isinstance(res, dict) else {}
 
     def screenshot(self, panel: str = "", path: str = "") -> dict:
-        """`ui.screenshot {panel?, path?}` — panel-cropped PNG for the
-        U5 dense-observe path. Its own longer read budget (the app
-        waits for a presented frame)."""
         params = {}
         if panel:
             params["panel"] = _clean(panel, 128)
@@ -361,34 +283,24 @@ class ControlClient:
         return res if isinstance(res, dict) else {}
 
 
-# ------------------------------------------------------------- registry
-
 @dataclasses.dataclass(frozen=True)
 class Endpoint:
-    """app registry key -> where its control channel listens."""
     app: str
     host: str
     port: int
-    match: tuple                  # normalized class/title patterns
+    match: tuple                                                   
 
 
-# FilmCraft: `filmcraft --control 9876`; class ai.storyteller.filmcraft
-# and title "FilmCraft" both normalize to contain "filmcraft".
 BUILTIN = (
     Endpoint("filmcraft", "127.0.0.1", 9876, ("filmcraft",)),
 )
 
 
 def _norm(s: str) -> str:
-    """'FilmCraft — seq' / 'ai.storyteller.filmcraft' -> a flat match
-    token (same convention as tools/desktop.py's window scan)."""
     return re.sub(r"[^a-z0-9]+", "", str(s or "").lower())
 
 
 def _parse_endpoint(app: str, val) -> Endpoint | None:
-    """User registry entry from config. `control.<app> = "host:port"`
-    (a scalar under [control]) or a `[control.<app>]` table with
-    port + optional host + optional comma `match` patterns."""
     if not _APP_KEY.match(str(app or "")):
         return None
     host, port, match = "127.0.0.1", None, ()
@@ -396,17 +308,17 @@ def _parse_endpoint(app: str, val) -> Endpoint | None:
         host = str(val.get("host") or host)
         port = val.get("port")
         m = val.get("match")
-        match = tuple(_norm(p) for p in str(m).split(",") if _norm(p)) \
+        match = tuple(_norm(p) for p in str(m).split(",") if _norm(p))\
             if m else ()
     elif isinstance(val, (str, int, float)):
-        # "host:port" | ":port" | "port" — rpartition lands the tail
-        # in `p` either way (no separator -> p is the whole string)
+                                                                    
+                                                                   
         h, sep, p = str(val).strip().rpartition(":")
         if sep:
             host = h.strip() or host
         port = p
     if host.strip("[]").lower() not in _LOOPBACK:
-        return None             # never let a channel point off-box
+        return None                                                
     try:
         port = int(str(port).strip())
     except (TypeError, ValueError):
@@ -416,7 +328,6 @@ def _parse_endpoint(app: str, val) -> Endpoint | None:
     return Endpoint(str(app), host, port, match or (_norm(app),))
 
 
-# [control] keys that are settings, not app endpoints
 _SETTING_KEYS = frozenset({
     "connect_timeout_s", "read_timeout_s", "rect_slack_px",
     "element_cap"})
@@ -433,8 +344,8 @@ def _config_entries(cfg) -> list:
             if ep:
                 out.append(ep)
     for sec, tbl in (cfg or {}).items():
-        # the flat TOML reader keeps dotted sections as "control.<app>"
-        if isinstance(sec, str) and sec.startswith("control.") \
+                                                                       
+        if isinstance(sec, str) and sec.startswith("control.")\
                 and isinstance(tbl, dict):
             ep = _parse_endpoint(sec.split(".", 1)[1], tbl)
             if ep:
@@ -443,9 +354,6 @@ def _config_entries(cfg) -> list:
 
 
 class AppControlRegistry:
-    """window -> control endpoint. Built-in entries plus the user's
-    `control.<app>` keys; a config entry replaces a built-in of the
-    same name (e.g. to move FilmCraft's port)."""
 
     def __init__(self, cfg: dict | None = None):
         self.entries = {ep.app: ep for ep in BUILTIN}
@@ -453,9 +361,6 @@ class AppControlRegistry:
             self.entries[ep.app] = ep
 
     def match(self, win: dict | None) -> Endpoint | None:
-        """The endpoint for a window dict ({class,title,...}) or None.
-        Match = normalized pattern contained in the window's class/
-        title (either direction, like the desktop window scan)."""
         if not isinstance(win, dict):
             return None
         hays = [_norm(win.get(k)) for k in
@@ -472,11 +377,9 @@ class AppControlRegistry:
                                        and (pat in h or h in pat))
                           for h in hays)
                 if hit and (best is None or len(pat) > len(best[0])):
-                    best = (pat, ep)       # longest pattern wins ties
+                    best = (pat, ep)                                  
         return best[1] if best else None
 
-
-# -------------------------------------------------- focused window bounds
 
 def _clients():
     from . import verify
@@ -489,19 +392,15 @@ def _activewindow():
 
 
 def _resolve(v, fn):
-    """list|dict|callable|None -> value or None on any failure —
-    verify's resolver, kept as a local seam for patching."""
     from . import verify
     return verify._resolve(v, fn)
 
 
 def _client_bounds(c: dict):
-    """(x, y, w, h) logical px from a hypr client dict (`at`/`size` or
-    x/y/width/height), or None."""
     if not isinstance(c, dict):
         return None
     at, size = c.get("at"), c.get("size")
-    if isinstance(at, (list, tuple)) and isinstance(size, (list, tuple)) \
+    if isinstance(at, (list, tuple)) and isinstance(size, (list, tuple))\
             and len(at) >= 2 and len(size) >= 2:
         vals = [_num(at[0]), _num(at[1]), _num(size[0]), _num(size[1])]
     else:
@@ -514,8 +413,6 @@ def _client_bounds(c: dict):
 
 
 def _cua_bounds(cua, win: dict):
-    """Bounds via cua `list_windows` — the fallback compositor source
-    when the hypr socket can't report them."""
     try:
         listing = cua.list_windows(timeout=0.8)
     except Exception:
@@ -546,12 +443,6 @@ def _cua_bounds(cua, win: dict):
 
 
 def focused_window(clients=None, active=None, cua=None) -> dict | None:
-    """The focused window as {class,title,address,pid,bounds} — class/
-    title from `activewindow`, bounds from the compositor client list
-    (matched by address, else class), falling back to the activewindow
-    payload's own at/size, then a cua `list_windows` frame when given.
-    None when no focused window is known; `bounds` may be None (a
-    caller that validates rects must check)."""
     aw = _resolve(active, _activewindow)
     if not isinstance(aw, dict):
         return None
@@ -570,14 +461,14 @@ def focused_window(clients=None, active=None, cua=None) -> dict | None:
         for c in listing:
             if not isinstance(c, dict):
                 continue
-            same = (addr and c.get("address") == addr) or \
+            same = (addr and c.get("address") == addr) or\
                 (not addr and win["class"]
                  and _norm(c.get("class")) == _norm(win["class"]))
             if same:
                 bounds = _client_bounds(c)
                 break
     if bounds is None:
-        bounds = _client_bounds(aw)          # activewindow has at/size
+        bounds = _client_bounds(aw)                                    
     if bounds is None and cua is not None:
         bounds = _cua_bounds(cua, win)
     win["bounds"] = bounds
@@ -585,16 +476,12 @@ def focused_window(clients=None, active=None, cua=None) -> dict | None:
 
 
 def channel(cfg: dict | None, win: dict | None = None, **kw):
-    """(Endpoint, window) when the focused app ships a channel, else
-    None. `win` may be supplied to reuse a caller's own snapshot."""
     win = win if win is not None else focused_window(**kw)
     if win is None:
         return None
     ep = AppControlRegistry(cfg).match(win)
     return (ep, win) if ep else None
 
-
-# ------------------------------------------------------- rect validation
 
 def _inside(rect, bounds, slack: float) -> bool:
     cx, cy = rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0
@@ -603,8 +490,6 @@ def _inside(rect, bounds, slack: float) -> bool:
 
 
 def _win_scale(win: dict, mons) -> float:
-    """Scale of the monitor holding the window center, 1.0 when the
-    monitor list can't say."""
     b = win.get("bounds")
     if not b or not isinstance(mons, list):
         return 1.0
@@ -617,7 +502,7 @@ def _win_scale(win: dict, mons) -> float:
         mh = (_num(m.get("height")) or 0) / s
         if mw <= 0 or mh <= 0:
             continue
-        if m.get("x", 0) <= cx < m.get("x", 0) + mw \
+        if m.get("x", 0) <= cx < m.get("x", 0) + mw\
                 and m.get("y", 0) <= cy < m.get("y", 0) + mh:
             return s
     return 1.0
@@ -625,26 +510,17 @@ def _win_scale(win: dict, mons) -> float:
 
 def resolve_rect(rect, win: dict, *, ppt=None, mons=None,
                  slack: float = SLACK_PX):
-    """Channel element rect -> global logical (x, y, w, h), or None.
-
-    The channel is unauthenticated: a rect is accepted ONLY under an
-    interpretation whose center lands inside the app's live compositor
-    window bounds. The documented space is window-local egui points
-    (rect + window at); a rect that's already global, and both spaces
-    corrected by monitor_scale/pixels_per_point when the app reports a
-    ppp that differs, are tried in order — first valid wins, none ->
-    None (the candidate is dropped, never clicked)."""
     r = _rect(rect)
     bounds = win.get("bounds") if isinstance(win, dict) else None
     if r is None or bounds is None:
         return None
     x, y, w, h = r
-    tries = [(bounds[0] + x, bounds[1] + y, w, h),   # window-local pts
-             (x, y, w, h)]                          # already global
+    tries = [(bounds[0] + x, bounds[1] + y, w, h),                     
+             (x, y, w, h)]                                          
     p = _num(ppt)
     scale = _win_scale(win, mons)
     if p and p > 0 and scale > 0:
-        f = scale / p                                # pt -> logical
+        f = scale / p                                               
         if abs(f - 1.0) > 1e-6:
             tries += [(bounds[0] + x * f, bounds[1] + y * f,
                        w * f, h * f), (x * f, y * f, w * f, h * f)]
@@ -654,20 +530,9 @@ def resolve_rect(rect, win: dict, *, ppt=None, mons=None,
     return None
 
 
-# -------------------------------------------------- pre-dispatch snapshots
-#
-# The grounding provider stashes the control state it fetched at aim
-# time; the verify rung diffs it against a fresh read after dispatch.
-# Keyed by (turn, app): the rung recovers the turn id from the recorded
-# turn dir's parent (`rec/<turn>/turn-NNNNN`), falling back to the
-# trace context. Bounded — stale entries evict oldest-first. F5: a
-# snapshot is single-use (popped on read), carries a monotonic stamp
-# the rung compares to the step's aim watermark, and expires on a TTL
-# so a previous action's before-state can never serve a later action.
-
 _BEFORE: dict = {}
-_BEFORE_TTL_S = 120.0          # a snap this old can only be stale
-_BEFORE_GRACE_S = 0.5          # clock-slop slack on the aim watermark
+_BEFORE_TTL_S = 120.0                                             
+_BEFORE_GRACE_S = 0.5                                                 
 
 
 def _turn_id() -> str:
@@ -681,16 +546,13 @@ def _turn_id() -> str:
 def note_before(turn: str, app: str, inspect: dict, elements: list,
                 hit: dict | None = None,
                 cap: int = ELEMENT_CAP) -> None:
-    """Stash the pre-dispatch channel state for (turn, app). Called by
-    the grounding provider on every successful channel read — a
-    grounding MISS still records usable before-state for the rung."""
     if not turn or not app:
         return
     _BEFORE[(turn, app)] = {
         "at": time.monotonic(),
         "inspect": inspect if isinstance(inspect, dict) else {},
-        # re-normalize: stored rects must be tuples like a fresh
-        # after-read, or the element diff reads everything as moved
+                                                                
+                                                                   
         "elements": _elements(list(elements or [])[:cap], cap),
         "hit": hit}
     while len(_BEFORE) > PENDING_CAP:
@@ -698,11 +560,6 @@ def note_before(turn: str, app: str, inspect: dict, elements: list,
 
 
 def _pending(turn: str, app: str, step=None):
-    """Pop the pending (turn, app) before-snapshot — single-use, so a
-    snapshot can never be served to two verifies. Returns None when no
-    snap exists, when it aged past _BEFORE_TTL_S, or when it predates
-    the step's `aim_mono` watermark (F5: a snap stashed for an earlier
-    action is not this action's before-state)."""
     snap = _BEFORE.pop((turn, app), None)
     if snap is None:
         snap = _BEFORE.pop((_turn_id(), app), None)
@@ -710,14 +567,12 @@ def _pending(turn: str, app: str, step=None):
         return None
     at = snap.get("at")
     if at is None or time.monotonic() - at > _BEFORE_TTL_S:
-        return None             # expired — never serve stale state
+        return None                                                
     aim = (step or {}).get("aim_mono")
     if aim is not None and at < aim - _BEFORE_GRACE_S:
-        return None             # belongs to an earlier dispatch
+        return None                                             
     return snap
 
-
-# ------------------------------------------------------------- the rung
 
 def _abstain(detail: str) -> dict:
     from . import verify
@@ -726,9 +581,6 @@ def _abstain(detail: str) -> dict:
 
 def _flat(v, prefix: str = "", out: dict | None = None,
           depth: int = 0) -> dict:
-    """inspect dict -> {dotted.key: scalar} — bounded, volatile-free
-    comparison input. Lists fold to a `list[N]` shape marker (element
-    diffs go through the id-set walk instead)."""
     if out is None:
         out = {}
     if len(out) >= FLAT_CAP or depth > 6:
@@ -752,9 +604,6 @@ def _ids(elements) -> dict:
 
 
 def _diff_vote(before: dict, after: dict) -> dict:
-    """landed when the app's reported state visibly moved, missed when
-    it is identical — symmetric and never sole-sourcing (R2a; the
-    ladder reconciles)."""
     changed = []
     fb, fa = _flat(before.get("inspect")), _flat(after.get("inspect"))
     for k in sorted(set(fb) | set(fa)):
@@ -782,7 +631,6 @@ def _diff_vote(before: dict, after: dict) -> dict:
 
 
 def _write_json(path: pathlib.Path, obj) -> None:
-    """Bounded sanitized evidence JSON into the action dir."""
     try:
         text = json.dumps(_bounded(obj), ensure_ascii=False,
                           separators=(",", ":"))
@@ -792,11 +640,6 @@ def _write_json(path: pathlib.Path, obj) -> None:
 
 
 def verify_rung(ctx) -> dict:
-    """The "control" verify rung (registered via register()): diff the
-    ui.inspect/ui.elements snapshot stashed at aim time against a fresh
-    read. Abstains on every failure shape — no channel for the focused
-    app, no pending snapshot, channel down, garbage replies — the rung
-    corroborates and never blocks the turn."""
     try:
         tdir = pathlib.Path(str(ctx.turn_dir))
     except Exception:
@@ -820,8 +663,8 @@ def verify_rung(ctx) -> dict:
         return _abstain(f"channel {e.code}: {_clean(e)[:80]}")
     except Exception as e:
         return _abstain(f"channel error: {_clean(e)[:80]}")
-    # the diff evidence lands in the recorded action dir (the pack
-    # picks it up): both snapshots, sanitized and size-bounded
+                                                                  
+                                                              
     _write_json(tdir / "control_before.json",
                 {"inspect": snap["inspect"], "elements": snap["elements"],
                  "hit": snap.get("hit")})
@@ -852,9 +695,6 @@ def settings(cfg: dict | None) -> dict:
 
 
 def register() -> None:
-    """Plug the control diff into verify's rung registry. Called on
-    import; verify stays usable without it (unregistered = abstains by
-    absence)."""
     try:
         from . import verify
         verify.register_rung("control", verify_rung)

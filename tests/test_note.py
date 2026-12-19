@@ -1,4 +1,3 @@
-"""Gap-closure U1: note.md file, `::` parser, note_changed bus events."""
 from __future__ import annotations
 
 import tempfile
@@ -49,9 +48,9 @@ class TestParse(unittest.TestCase):
     def test_garbage_degrades_to_letter(self):
         parsed = note.parse("::bogus\nhello\n::\n:::chart\nunclosed")
         kinds = [o["kind"] for o in parsed["objects"]]
-        self.assertTrue(kinds)  # something landed
+        self.assertTrue(kinds)                    
         self.assertTrue(all(k in ("letter", "chart") for k in kinds))
-        # never raises
+                      
         note.parse(":::letter\nno close")
         note.parse("{now}")
         note.parse("")
@@ -126,7 +125,7 @@ class TestNotePad(unittest.TestCase):
         self.assertTrue(closed["closed"])
         self.assertEqual(closed["plan"], [])
         self.assertNotIn("[now]", closed["rendered"])
-        # file still has the markers
+                                    
         self.assertIn("{now}", pad.read())
 
 
@@ -136,7 +135,7 @@ class TestHelpers(unittest.TestCase):
         self.assertTrue(note.looks_like_paper(":::letter\nhi\n:::"))
         self.assertTrue(note.looks_like_paper("{now} x"))
         self.assertFalse(note.looks_like_paper("just a sentence"))
-        # C++ / URLs must not trip the paper detector
+                                                     
         self.assertFalse(note.looks_like_paper("use std::vector here"))
         self.assertFalse(note.looks_like_paper("see Foo::bar"))
 
@@ -161,7 +160,7 @@ class TestHelpers(unittest.TestCase):
         again = note.close_live(bus, turn_id=turn, root=root, state=bus)
         self.assertTrue(again["closed"])
         self.assertEqual(again["plan"], [])
-        # no second note_changed
+                                
         dup = []
         while (ev := sub.get(0.05)) is not None:
             if ev.get("name") == "note_changed":

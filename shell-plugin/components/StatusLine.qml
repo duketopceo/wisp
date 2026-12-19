@@ -1,8 +1,5 @@
-// Status line: mark, status word in its tone, the one-line notice
-// (offline, newer contract) when there is one, and a quick talk/stop
-// action chip on the right so the user can trigger or stop a turn from
-// the top of the panel. A host that caps the row sets maxWidth; the
-// notice then elides first.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -14,7 +11,7 @@ Row {
   readonly property var tk: service ? service.tokens : ({})
   readonly property var wv: service.wordView
   readonly property bool active: service && (service.busy || service.status === "speaking")
-  // 0 means no cap
+  
   property real maxWidth: 0
 
   spacing: M.scale.space.sm

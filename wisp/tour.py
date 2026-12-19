@@ -1,14 +1,3 @@
-"""The first minute (B12): `wispd onboard --tour`.
-
-Five spoken steps that show the product working: hello, watch it draw,
-circle something, ask about the screen, try dictation. Each step speaks one
-line, then (except hello) waits for the user to do it and passes when the
-turn it caused shows up in the decision log and trace. A step that is not
-done in time is skipped, not failed, and is offered again next run. Passes
-are recorded in onboard.json under "tour" so the tour can resume and be
-replayed from Settings. Nothing is injected into the daemon: the user's own
-turns are the proof.
-"""
 import dataclasses
 import json
 import time
@@ -20,7 +9,7 @@ from . import config, trace
 class TourStep:
     id: str
     say: str
-    needs: str = ""     # "", "draw", "ring", "answer", "dictation"
+    needs: str = ""                                                
 
 
 STEPS = (
@@ -45,8 +34,6 @@ def _route(rec: dict) -> str:
 
 
 def turns_since(since_iso: str, decisions=None, trace_file=None) -> list:
-    """The turns decided after `since_iso`: {turn, route, points,
-    drawings} from the decision log and the trace."""
     path = decisions or config.DECISIONS
     out = []
     try:
@@ -73,7 +60,6 @@ def turns_since(since_iso: str, decisions=None, trace_file=None) -> list:
 
 
 def passed(step: TourStep, turns: list) -> bool:
-    """Did any of `turns` do what `step` asked?"""
     for t in turns:
         if step.needs == "draw" and (t["drawings"] or t["points"]):
             return True
@@ -91,10 +77,6 @@ def passed(step: TourStep, turns: list) -> bool:
 def run(say, turns, mark, log=print, only="", wait_s: float = 90.0,
         poll_s: float = 1.0, sleep=time.sleep, clock=time.monotonic,
         done=()) -> list:
-    """Walk the tour. `say(line)` speaks and shows a line; `turns(since)`
-    returns `turns_since`-shaped turns; `mark(step_id)` records a pass;
-    `done` are steps already recorded (skipped unless `only` names one).
-    Returns [{id, status}] with status passed | skipped | already."""
     results = []
     for step in STEPS:
         if only and step.id != only:

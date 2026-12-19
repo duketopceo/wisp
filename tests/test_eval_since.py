@@ -1,5 +1,3 @@
-"""`[eval] since` limits the v1 gate to turns from the build being shipped,
-and a dry-run act turn says so instead of claiming it clicked."""
 import json
 import pathlib
 import tempfile

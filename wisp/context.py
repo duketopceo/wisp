@@ -1,9 +1,3 @@
-"""Focus context — what the user is looking at right now.
-
-snapshot() → "[focus] app=godot title=… doing=…" injected into the act
-loop (and answer route) so "this" / "fix it" resolve against the real
-screen instead of a void. [act] context = full|minimal|off.
-"""
 import json
 import threading
 import time
@@ -27,8 +21,6 @@ def _last_dayflow() -> str:
 
 
 def app_skills(app: str, limit: int = 3) -> list:
-    """Skills whose name/description mentions the focused app — pinned
-    regardless of the transcript keyword score."""
     app = (app or "").lower()
     if not app:
         return []
@@ -43,7 +35,6 @@ def focused_app() -> str:
 
 
 def focus_url_host(app: str = "", title: str = "") -> str:
-    """Best-effort URL host from the focused window title when in a browser."""
     raw = f"{app} {title}".lower()
     for host in ("mail.google.com", "github.com", "linear.app",
                  "dashboard.stripe.com", "stripe.com", "notion.so",
@@ -66,9 +57,6 @@ def focus_url_host(app: str = "", title: str = "") -> str:
 
 
 def windows_map() -> str:
-    """'ws1:BrowserOS — Personal · ws4:Godot' — every open window per
-    workspace, so 'the browser' resolves by title when several are up
-    and 'what's on workspace N' is answerable without a tool call."""
     try:
         from . import tools as _tools
         clients = _tools.desktop.clients()
@@ -80,7 +68,7 @@ def windows_map() -> str:
     for c in clients:
         w = c.get("workspace") or {}
         wsid = w.get("id", 0)
-        ws = str(wsid) if wsid and wsid > 0 else \
+        ws = str(wsid) if wsid and wsid > 0 else\
             (w.get("name") or "scratch")
         cls = c.get("class") or c.get("initialClass") or "?"
         title = (c.get("title") or "")[:40]
@@ -138,13 +126,12 @@ def snapshot(cfg: dict) -> str:
                     source="a saved skill file on disk")
                 needs = info.get("pulls_tools") or []
                 if needs:
-                    # the playbook's own steps name tools; say which ones it
-                    # declares so a missing one is visible before a call
-                    # fails rather than after
+                                                                            
+                                                                        
                     out += ("\n[app_skill needs] " + ", ".join(needs)
                             + " (declared by the playbook; not a grant)")
-                # reuse is observable: run 2 of a gauntlet case shows
-                # whether the saved skill was injected
+                                                                     
+                                                      
                 from . import trace
                 trace.emit(trace.current(), "app_skill", "context",
                            {"name": info.get("name", ""),
@@ -170,10 +157,6 @@ WINDOW_TEXT_CAP = 4000
 
 
 def window_text_block(result) -> str:
-    """The focused window's text as a quoted reference block for the
-    answer model, or "" when there is none (source `none`). Untrusted
-    screen data: delimiters defanged, control characters stripped, size
-    capped. Never traced or logged."""
     text = getattr(result, "text", "") or ""
     if not text.strip() or getattr(result, "source", "none") == "none":
         return ""
@@ -188,8 +171,6 @@ def window_text_block(result) -> str:
 
 
 def window_text_gatherer(cfg: dict):
-    """Gatherer for `Speculative`: the focused window's text, read at
-    key press (wisp.window_text.collect; a miss is a `none` Result)."""
     def gather():
         from . import window_text
         return window_text.collect(cfg)
@@ -197,19 +178,12 @@ def window_text_gatherer(cfg: dict):
 
 
 class Speculative:
-    """Context gathered at key press, while the user is still talking
-    (W4). Each gatherer runs on its own thread so the screenshot and the
-    window map overlap each other and the recording; `take()` hands a
-    result to the turn once, and only if it is younger than the TTL.
-    `cancel()` (interrupt, phantom release, no audio) discards everything,
-    including results that land afterwards. A gatherer that raises is a
-    miss: the pipeline falls back to gathering inline."""
 
     def __init__(self, gatherers: dict, ttl: float = SPECULATIVE_TTL_S,
                  clock=time.monotonic, delays: dict | None = None):
         self._gatherers = dict(gatherers)
-        # seconds a gatherer waits before it starts; a cancel during the
-        # wait means it never runs (a tap takes no screenshot)
+                                                                        
+                                                              
         self._delays = dict(delays or {})
         self._cancel_ev = threading.Event()
         self._ttl = ttl
@@ -249,8 +223,6 @@ class Speculative:
 
     def take(self, name: str, wait: float = 0.0, consume: bool = True,
              ttl: float | None = None):
-        """The gathered value, or None (missing, failed, stale, cancelled
-        or still running past `wait` seconds)."""
         ev = self._done.get(name)
         if ev is None:
             return None

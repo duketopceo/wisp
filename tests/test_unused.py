@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Nothing unused ships.
-
-An icon source, copy key or shell-plugin/lib function must be used somewhere
-other than its own definition: by production code, or by a test that drives
-it. Keys built at run time from a prefix ("ui.tab." + key) are allowed only
-through PREFIXES, and every prefix there must itself still be built by
-production code, so the allow-list cannot outlive its use.
-"""
 import pathlib
 import re
 import sys
@@ -15,33 +7,31 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import copy as wcopy  # noqa: E402
+from wisp import copy as wcopy              
 
 ICON_SRC = ROOT / "assets" / "icons" / "src"
 LIB = ROOT / "shell-plugin" / "lib"
 CODE = (".py", ".qml", ".js", ".mjs")
 PROD_DIRS = ("shell-plugin", "shells", "wisp", "wispd", "scripts")
-# Generated tables and the copy source: a key or icon named there is its
-# definition, not a use.
+                                                                        
+                        
 DEFINITIONS = {ROOT / "wisp" / "copy.py", LIB / "copy.js", LIB / "icons.js"}
 
-# Copy-key families built from a prefix at run time. Each entry names the
-# prefix; test_every_prefix_family_is_still_built ties it to the code that
-# builds it.
+                                                                         
 PREFIXES = (
-    "ui.agent.",          # + task state or outcome
-    "ui.manage.audit.",   # + audit decision
-    "ui.empty.",          # + tab (and + ".hint")
-    "ui.page.",           # + page frame (and + ".hint")
-    "ui.onboard.step.",   # + step id
-    "ui.onboard.state.",  # + step state
-    "ui.cua.",            # + cua state
-    "ui.home.",           # + daemon status
-    "ui.tab.",            # + Panel tab key
-    "ui.settings.",       # + schema group
-    "ui.rate.",           # + label status
-    "set.cat.",           # + settings page
-    "set.group.",         # + sidebar group
+    "ui.agent.",                                   
+    "ui.manage.audit.",                     
+    "ui.empty.",                                 
+    "ui.page.",                                         
+    "ui.onboard.step.",              
+    "ui.onboard.state.",                
+    "ui.cua.",                         
+    "ui.home.",                            
+    "ui.tab.",                             
+    "ui.settings.",                       
+    "ui.rate.",                           
+    "set.cat.",                            
+    "set.group.",                          
 )
 
 
@@ -59,11 +49,11 @@ def _read(paths):
 
 
 PROD = _read(_files(PROD_DIRS))
-# Icons are drawn only by the shell surfaces.
+                                             
 SURFACES = {p: t for p, t in PROD.items()
             if p.is_relative_to(ROOT / "shell-plugin") or p.is_relative_to(ROOT / "shells")}
-# Tests and their QML harness (scenes.json names fixtures and tabs); the
-# pixel goldens are not code.
+                                                                        
+                             
 TESTS = _read([p for p in _files(["tests"], CODE + (".json",))
                if "snapshots" not in p.parts and "golden" not in p.parts])
 
@@ -75,8 +65,8 @@ def _quoted(name, texts):
 
 class TestUnused(unittest.TestCase):
     def test_every_icon_source_is_referenced_by_name(self):
-        # Icons are a production asset: a name only a test lists, or a
-        # Python string that happens to match, is not a use.
+                                                                      
+                                                            
         unused = [p.stem for p in sorted(ICON_SRC.glob("*.svg"))
                   if not _quoted(p.stem, SURFACES)]
         self.assertEqual(unused, [], "icon sources nothing draws; remove "
@@ -101,12 +91,12 @@ class TestUnused(unittest.TestCase):
         unused = []
         for lib in sorted(LIB.glob("*.js")):
             src = lib.read_text()
-            # comments do not count as a use
+                                            
             code = re.sub(r"(?m)^\s*//.*$|\s//\s.*$", "", src)
             for name in re.findall(r"(?m)^function\s+(\w+)\s*\(", src):
                 own = len(re.findall(r"(?<![\w$.])" + name + r"\b", code)) - 1
-                # other files reach a lib function through its import alias
-                # (Ink.textOn) or, in node-driven tests, by name
+                                                                           
+                                                                
                 qualified = re.compile(r"\." + name + r"\b|[\"']" + name + r"[\"']")
                 if own == 0 and not any(qualified.search(t) for p, t in others.items()
                                         if p != lib):

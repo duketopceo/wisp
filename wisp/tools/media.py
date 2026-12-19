@@ -1,6 +1,3 @@
-"""Omarchy-native media control (TLY-430): playback and volume through
-the commands Omarchy's own media keys run, never a click on a player
-and never a key press. Falls back to playerctl, else SKIP."""
 import shutil
 import subprocess
 
@@ -17,7 +14,7 @@ _ALIASES = {
     "mute_toggle": "mute",
 }
 
-# arg -> argv, per control surface
+                                  
 _OMARCHY = {
     "play_pause": ["omarchy-shell", "media", "playPause"],
     "pause": ["omarchy-shell", "media", "playPause"],
@@ -55,8 +52,6 @@ def _run(argv: list) -> tuple:
 
 
 def media(arg: str) -> str:
-    """Media playback and volume: play_pause, pause, play, next,
-    previous, volume_up, volume_down, mute."""
     key = _ALIASES.get(
         "_".join(str(arg or "").strip().lower().replace("-", " ").split()))
     if key is None:

@@ -1,5 +1,3 @@
-"""B33: the optional local wake word. Off by default, deaf to wisp's own
-voice, refuses open speakers, and only takes a turn after the phrase."""
 import array
 import math
 import pathlib
@@ -9,11 +7,10 @@ import threading
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import config, echo_cancel, wakeword as ww  # noqa: E402
+from wisp import config, echo_cancel, wakeword as ww              
 
 
 def tone(chunks, amp=4000):
-    """`chunks` 100 ms of loud 'speech' (a 220 Hz tone)."""
     out = bytearray()
     n = ww.CHUNK_BYTES // 2
     for c in range(chunks):
@@ -96,8 +93,8 @@ class Detect(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_wisps_own_voice_does_not_trigger_it(self):
-        # fixture: a recording of wisp speaking the phrase; the speaking flag
-        # is up while it plays and the tail covers the echo after it
+                                                                             
+                                                                    
         speaking = {"on": True}
         det, calls = self.detector("hey wisp", lambda: speaking["on"])
         own = tone(20) + hush(8)
@@ -105,7 +102,7 @@ class Detect(unittest.TestCase):
         self.assertNotIn(True, got)
         self.assertEqual(calls, [], "never even sent to the model")
         speaking["on"] = False
-        got = self.run_pcm(det, tone(8) + hush(2))      # still in the tail
+        got = self.run_pcm(det, tone(8) + hush(2))                         
         self.assertNotIn(True, got)
         self.assertEqual(calls, [])
 

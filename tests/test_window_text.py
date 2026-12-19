@@ -1,11 +1,8 @@
-"""Window-text collector (companion core U2): sources, caps, privacy,
-time budgets and the press-time prefetch. Hermetic: fake tree, fake cua,
-fake OCR, injected clock."""
 import sys
 import unittest
 
 sys.path.insert(0, ".")
-from wisp import context, elementtree as et, window_text  # noqa: E402
+from wisp import context, elementtree as et, window_text              
 
 WIN = {"class": "editor", "title": "notes.txt", "at": [0, 0],
        "size": [800, 600]}

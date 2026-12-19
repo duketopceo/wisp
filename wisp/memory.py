@@ -1,19 +1,3 @@
-"""Curated long-term memory — MEMORY.md + USER.md (Hermes pattern),
-plus a decaying VOLATILE.md layer (H8).
-
-VOLATILE.md holds recent context that should fade instead of polluting
-USER.md: one bullet per line with an expiry, `- fact | until: YYYY-MM-DD`.
-Expired lines are dropped on load, the file is capped by a char and line
-budget (soonest-expiring lines are evicted first), and a line worth
-keeping can be promoted to MEMORY.md.
-
-Two bounded files under DATA_DIR: MEMORY.md (facts Wisp learned, ~800
-token budget) and USER.md (who the user is, ~500 tokens). Both are
-injected as a frozen snapshot into every brain call's system context, so
-context survives across days without a service. The `memory` tool lets
-the act loop curate them itself: add / replace / remove, substring
-matched — one bullet per line, `# ` headers preserved.
-"""
 import dataclasses
 import pathlib
 import re
@@ -25,7 +9,7 @@ MEMORY_FILE = config.DATA_DIR / "MEMORY.md"
 USER_FILE = config.DATA_DIR / "USER.md"
 VOLATILE_FILE = config.DATA_DIR / "VOLATILE.md"
 
-# rough token bound (chars / 4); files stay small enough to inject whole
+                                                                        
 MEMORY_BUDGET = 800 * 4
 USER_BUDGET = 500 * 4
 VOLATILE_BUDGET = 400 * 4
@@ -53,14 +37,6 @@ def _save(path, text: str, budget: int) -> str | None:
 
 
 def edit(target: str, op: str, old: str = "", new: str = "") -> str:
-    """memory tool entry: target 'memory'|'user'|'volatile', op add|replace|remove|promote.
-
-    add:    append `- new` bullet
-    replace: rewrite the bullet containing substring `old` to `- new`
-    remove: drop the bullet containing substring `old`
-    write:  replace the whole body (GUI editor; `new` is the full text)
-    promote: promote a volatile entry matching `old` (or `new`) to MEMORY.md
-    """
     if op == "promote":
         return promote_volatile_entry(old or new)
     if target == "volatile":
@@ -112,8 +88,8 @@ def edit(target: str, op: str, old: str = "", new: str = "") -> str:
     lines = text.splitlines()
     if op == "write":
         body = new or old
-        # a whole-file editor sends the header too; keep exactly one
-        # (blank or whitespace-only lines before it do not hide it)
+                                                                    
+                                                                   
         lead = body.splitlines()
         while lead and not lead[0].strip():
             lead.pop(0)
@@ -124,7 +100,7 @@ def edit(target: str, op: str, old: str = "", new: str = "") -> str:
         err = _save(path, "\n".join(lines).rstrip() + "\n", budget)
         return f"FAIL ({err})" if err else f"OK ({target} write)"
     if op == "add":
-        new = new or old  # tool form 'memory|add|fact' lands in old
+        new = new or old                                            
         if not new:
             return "FAIL (add needs new=)"
         core = new.lstrip("- ").strip().lower()
@@ -151,14 +127,13 @@ def edit(target: str, op: str, old: str = "", new: str = "") -> str:
 
 _SYNC_BEGIN = "## constitution"
 _SYNC_END = "## /constitution"
-# An older managed heading is the same region, so a configured sync
-# does not leave it beside the new block.
+                                                                   
+                                         
 _REGION_BEGIN = {_SYNC_BEGIN, "## luke-agents"}
 _REGION_END = {_SYNC_END, "## /luke-agents"}
 
 
 def _constitution_bullets(text: str) -> list[str]:
-    """Non-empty lines of a constitution file, as memory bullets."""
     bullets = []
     for raw in text.splitlines():
         line = raw.strip()
@@ -174,11 +149,6 @@ def _constitution_bullets(text: str) -> list[str]:
 
 
 def _drop_managed_region(lines: list[str]) -> list[str] | None:
-    """Lines outside the managed region, or None when a begin marker has no
-    matching end.
-
-    An unterminated region would otherwise swallow everything after it and the
-    sync would write that loss back, so the caller must fail instead."""
     out = []
     skip = False
     for line in lines:
@@ -197,13 +167,6 @@ def _drop_managed_region(lines: list[str]) -> list[str] | None:
 
 
 def sync_constitution(constitution: str | None = None) -> str:
-    """Write a managed constitution block from a file's own lines.
-
-    No path (None or empty) reports not configured and does not create
-    or edit MEMORY.md. A missing file fails, names the path, and does
-    not write. The result must fit MEMORY_BUDGET or the call fails
-    without writing. Other memory lines stay; the file is not deduped.
-    """
     raw = (constitution or "").strip()
     if not raw:
         return "not configured"
@@ -240,15 +203,12 @@ def sync_constitution(constitution: str | None = None) -> str:
 
 
 def run(arg: str) -> str:
-    """Tool form: 'target|op|old|new' — act loop passes one string."""
     parts = [p.strip() for p in arg.split("|", 3)]
     parts += [""] * (4 - len(parts))
     return edit(parts[0], parts[1], parts[2], parts[3])
 
 
 def snapshot() -> str:
-    """Frozen context block injected into every brain call. Empty when
-    neither file has content beyond its header."""
     parts = []
     for path, label in ((MEMORY_FILE, "memory"), (USER_FILE, "user")):
         text = _load(path, "")
@@ -260,10 +220,6 @@ def snapshot() -> str:
 
 
 def volatile_snapshot(today=None, path=None, persist: bool = True) -> str:
-    """`[recent]` block of live (unexpired) VOLATILE.md lines, or "".
-
-    Expired entries are also removed from disk (persist=True) so they do not
-    linger when nothing else edits the file."""
     target = path or VOLATILE_FILE
     if not target.exists():
         return ""
@@ -303,9 +259,6 @@ class VolatileEntry:
 
 
 def parse_volatile_line(line: str) -> VolatileEntry | None:
-    """Parse `- text | until: YYYY-MM-DD` (or `(until: YYYY-MM-DD)` /
-    `until: YYYY-MM-DD`) into `VolatileEntry(text, until)`. Returns None
-    when `line` is not a valid bullet with a parseable ISO date."""
     s = (line or "").strip()
     if not s or s.startswith("#"):
         return None
@@ -326,7 +279,6 @@ def parse_volatile_line(line: str) -> VolatileEntry | None:
 
 
 def format_volatile_line(text: str, until: str | date | datetime) -> str:
-    """Format a volatile fact and its expiry date as `- <text> | until: YYYY-MM-DD`."""
     d_str = _coerce_date(until).isoformat()
     clean = (text or "").strip()
     if clean.startswith("-"):
@@ -344,7 +296,7 @@ def _enforce_volatile_caps(
 ) -> list[VolatileEntry]:
     kept = list(entries)
     while max_lines > 0 and len(kept) > max_lines:
-        # Drop the soonest-expiring (or oldest) entry first
+                                                           
         soonest_idx = min(range(len(kept)), key=lambda i: kept[i].until)
         kept.pop(soonest_idx)
     while kept:
@@ -385,8 +337,6 @@ def load_volatile(
     max_lines: int = VOLATILE_MAX_LINES,
     persist: bool = True,
 ) -> list[VolatileEntry]:
-    """Load VOLATILE.md, drop entries whose `until < today`, enforce line and
-    character budget caps, and optionally persist the compacted file."""
     target_path = path or VOLATILE_FILE
     cur_str = _coerce_date(today).isoformat()
     raw = _load(target_path, _VOLATILE_HEAD)
@@ -428,11 +378,9 @@ def add_volatile(
     budget_chars: int = VOLATILE_BUDGET,
     max_lines: int = VOLATILE_MAX_LINES,
 ) -> str:
-    """Add or refresh a volatile entry with `until: YYYY-MM-DD`, enforcing
-    expiry compaction and char/line budgets."""
     target_path = path or VOLATILE_FILE
     cur = _coerce_date(today)
-    # A fact is one file line: fold any embedded newlines/tabs into spaces.
+                                                                           
     text = " ".join((text or "").split())
     parsed = parse_volatile_line(text)
     if parsed is not None:
@@ -459,10 +407,10 @@ def add_volatile(
         max_lines=max_lines,
         persist=False,
     )
-    # Reject a past expiry before touching any existing entry.
+                                                              
     if until_str < cur.isoformat():
         return f"FAIL (expiry {until_str} is in the past)"
-    # Deduplicate existing entry with same text (case-insensitive)
+                                                                  
     entries = [e for e in entries if e.text.lower() != fact.lower()]
     new_entry = VolatileEntry(text=fact, until=until_str)
     entries.append(new_entry)
@@ -485,8 +433,6 @@ def promote_volatile_entry(
     today: str | date | datetime | None = None,
     volatile_path=None,
 ) -> str:
-    """Promote a volatile entry matching `query` (substring, case-insensitive)
-    into `MEMORY.md` without its `until:` tag, and remove it from `VOLATILE.md`."""
     target_path = volatile_path or VOLATILE_FILE
     q = (query or "").strip()
     if not q:
@@ -496,8 +442,8 @@ def promote_volatile_entry(
     if not matched:
         return f"FAIL (no volatile line containing {q!r})"
     chosen = matched[0]
-    # Exact-equivalent check only: a substring match in an unrelated memory
-    # bullet must not cause the volatile fact to be dropped unpromoted.
+                                                                           
+                                                                       
     mem_lines = _load(MEMORY_FILE, _MEMORY_HEAD).splitlines()
     want = chosen.text.strip().lstrip("- ").strip().lower()
     known = any(l.strip().startswith("-")
@@ -515,9 +461,6 @@ def promote_volatile_entry(
 
 
 def context_block(transcript: str = "") -> str:
-    """One assembled context block — memory snapshot + skills index +
-    recall top-k — shared by the Jev-state path and chat path so the two
-    injection formats can't drift."""
     from . import recall, skills
     parts = []
     snap = snapshot()
@@ -552,8 +495,8 @@ def context_block(transcript: str = "") -> str:
     if transcript:
         rec = recall.context_for(transcript)
         if rec:
-            # A stored transcript carries whatever a page or an earlier answer held, so it is third-party text on
-            # the way back in, not Wisp's own memory.
+                                                                                                                 
+                                                     
             body, _ = framing.clean(rec, framing.CAP_CHARS)
             parts.append(framing.data_block(
                 "recall", "Earlier turns from this conversation, recalled.",

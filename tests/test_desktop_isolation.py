@@ -1,8 +1,7 @@
-"""The suite never sees the live desktop or the real user runtime dir."""
 import os
 import unittest
 
-import wisp  # noqa: F401  (the import is what isolates the env)
+import wisp                                                     
 from wisp import hypr
 
 

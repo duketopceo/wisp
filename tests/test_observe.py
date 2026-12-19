@@ -1,14 +1,3 @@
-"""U5 `observe` — the act loop's model-facing frame capture.
-
-A frame comes from the focused app's control channel `ui.screenshot`
-when the app ships a channel (a fake JSON-lines server stands in),
-else a cua `zoom` crop in the run's "wisp" session (a fake `call()`
-boundary). The verify path's visible deny gate runs BEFORE any
-capture — a deny-listed or unreadable surface means no frame, no
-rec dir, no pack entry. A captured frame lands in a minted
-`turn-9NNNN/` dir with driver-shaped action.json + evidence.json so
-packs.write indexes it with kind:"observe".
-"""
 import base64
 import json
 import pathlib
@@ -28,17 +17,14 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
-import cli_env  # noqa: E402
+import cli_env              
 
-from wisp import act, cua, observe, packs, record, tools  # noqa: E402
-from wisp import control  # noqa: E402
-from wisp import trace as _trace  # noqa: E402
+from wisp import act, cua, observe, packs, record, tools              
+from wisp import control              
+from wisp import trace as _trace              
 
-
-# ------------------------------------------------------------ fixtures
 
 def _png_bytes(w=8, h=8):
-    """Minimal RGB8 PNG — no PIL needed."""
     def chunk(tag, data):
         return (struct.pack(">I", len(data)) + tag + data
                 + struct.pack(">I", zlib.crc32(tag + data)))
@@ -55,7 +41,6 @@ JPEG = (b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01"
 
 
 class CtrlServer:
-    """Loopback JSON-lines server — one reply dict per request line."""
 
     def __init__(self, handler):
         self.handler = handler
@@ -127,8 +112,6 @@ def ok(result):
 
 
 class FakeCua:
-    """The cua driver boundary: replies[tool] -> reply dict, or an
-    Exception to raise, or a callable(args, kw) -> dict."""
 
     def __init__(self, replies):
         self.replies = dict(replies)
@@ -150,7 +133,6 @@ class FakeCua:
         return [c for c in self.calls if c["tool"] == tool]
 
 
-# compositor fixtures — a focused FilmCraft window and a plain foot
 WIN_FC = {"class": "ai.storyteller.filmcraft", "title": "FilmCraft — x",
           "address": "0xabc", "pid": 4242,
           "bounds": (100.0, 50.0, 800.0, 600.0)}
@@ -166,8 +148,6 @@ MONS = [{"activeWorkspace": {"id": 1}}]
 
 
 class ObserveCase(unittest.TestCase):
-    """rec/, packs/, shots/, salt and the trace file all live in a
-    temp dir."""
 
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
@@ -198,7 +178,6 @@ class ObserveCase(unittest.TestCase):
 
 
 class TestChannel(ObserveCase):
-    """Lane 1: a focused channel app -> ui.screenshot writes the PNG."""
 
     def test_channel_screenshot_lands_in_turn_dir(self):
         def h(method, params):
@@ -217,11 +196,11 @@ class TestChannel(ObserveCase):
         self.assertEqual(out["path"], frame)
         self.assertEqual(out["turn_dir"], self.rec / "turn-90000")
         self.assertEqual(frame.read_bytes(), PNG)
-        # the request carried the destination path + no panel
+                                                             
         params = srv.requests[0][1]
         self.assertEqual(params["path"], str(frame))
         self.assertNotIn("panel", params)
-        # driver-shaped metadata — packs can index the dir
+                                                          
         action = json.loads(
             (self.rec / "turn-90000" / "action.json").read_text())
         self.assertEqual(action["tool"], "observe")
@@ -246,8 +225,8 @@ class TestChannel(ObserveCase):
         self.assertEqual(srv.requests[0][1]["panel"], "timeline")
 
     def test_channel_inline_image_reply_is_written(self):
-        # an app may return the image instead of writing the path —
-        # either way the frame lands
+                                                                   
+                                    
         b64 = base64.b64encode(PNG).decode()
         srv = CtrlServer(lambda m, p: ok({"image": b64}))
         self.addCleanup(srv.close)
@@ -259,9 +238,8 @@ class TestChannel(ObserveCase):
         self.assertEqual(frame.read_bytes(), PNG)
 
     def test_channel_written_non_image_is_deleted(self):
-        # F3: the app writes into our evidence dir but its bytes stay
-        # untrusted — a non-image payload is unlinked, then the reply's
-        # inline image is tried instead
+                                                                     
+                                                                       
         def h(method, params):
             pathlib.Path(params["path"]).write_bytes(
                 b"definitely not an image, just text")
@@ -272,7 +250,7 @@ class TestChannel(ObserveCase):
         out = observe.capture("", cfg, rec_dir=self.rec, win=WIN_FC,
                               clients=CLIENTS_OK, monitors=MONS)
         frame = self.rec / "turn-90000" / "observe.png"
-        self.assertEqual(frame.read_bytes(), PNG)   # inline fallback
+        self.assertEqual(frame.read_bytes(), PNG)                    
         self.assertTrue(out["result"].startswith("SHOT "))
 
     def test_channel_written_non_image_without_inline_dies(self):
@@ -286,12 +264,12 @@ class TestChannel(ObserveCase):
                               clients=CLIENTS_OK, monitors=MONS)
         self.assertIsNone(out["path"])
         self.assertEqual(out["source"], None)
-        # the hostile file never survived in the evidence dir
+                                                             
         self.assertFalse(
             (self.rec / "turn-90000" / "observe.png").exists())
 
     def test_channel_written_oversize_is_deleted(self):
-        # F4: an app-written file over IMG_CAP is not evidence
+                                                              
         def h(method, params):
             pathlib.Path(params["path"]).write_bytes(
                 PNG + b"\x00" * (observe.IMG_CAP + 1))
@@ -306,8 +284,8 @@ class TestChannel(ObserveCase):
             (self.rec / "turn-90000" / "observe.png").exists())
 
     def test_channel_written_symlink_is_deleted(self):
-        # a symlink target is NOT a regular file — the channel cannot
-        # alias evidence to bytes it doesn't own
+                                                                     
+                                                
         def h(method, params):
             p = pathlib.Path(params["path"])
             real = p.parent / "real.png"
@@ -325,7 +303,6 @@ class TestChannel(ObserveCase):
 
 
 class TestZoom(ObserveCase):
-    """Lane 2: no channel on the focused app -> cua zoom crop."""
 
     def _fake(self, zoom_reply=None, zoom_exc=None):
         replies = {
@@ -355,19 +332,19 @@ class TestZoom(ObserveCase):
         frame = self.rec / "turn-90000" / "observe.jpg"
         self.assertEqual(out["path"], frame)
         self.assertEqual(frame.read_bytes(), JPEG)
-        # snapshot-first ordering: list -> get_window_state -> zoom
+                                                                   
         tools_called = [c["tool"] for c in fake.calls]
         self.assertEqual(tools_called,
                          ["list_windows", "get_window_state", "zoom"])
-        # same session as the recording — the label flows explicitly
+                                                                    
         for c in fake.calls:
             self.assertEqual(c["session"], "wisp")
         zoom = fake.calls_named("zoom")[0]["args"]
         self.assertEqual((zoom["window_id"], zoom["pid"]), (7, 777))
         self.assertEqual((zoom["x1"], zoom["y1"], zoom["x2"],
                           zoom["y2"]), (0, 0, 700, 500))
-        # get_window_state primed a screenshot context, not an AT-SPI
-        # walk
+                                                                     
+              
         snap = fake.calls_named("get_window_state")[0]["args"]
         self.assertTrue(snap["include_screenshot"])
         self.assertFalse(snap["include_accessibility_tree"])
@@ -418,13 +395,12 @@ class TestZoom(ObserveCase):
                               cua_client=fake)
         self.assertTrue(out["result"].startswith("SKIP"))
         self.assertIsNone(out["path"])
-        # nothing was captured or minted
+                                        
         self.assertFalse(fake.calls)
         self.assertFalse(self.rec.exists())
 
 
 class TestSuppression(ObserveCase):
-    """R9: the verify gate precedes every capture attempt."""
 
     def test_deny_listed_surface_suppresses(self):
         srv = CtrlServer(lambda m, p: ok({"path": p.get("path")}))
@@ -437,11 +413,11 @@ class TestSuppression(ObserveCase):
         self.assertTrue(out["suppressed"])
         self.assertTrue(out["result"].startswith("SUPPRESSED"))
         self.assertIn("deny-listed", out["result"])
-        # no frame, no rec dir minted, neither lane was attempted
+                                                                 
         self.assertEqual(srv.requests, [])
         self.assertFalse(fake.calls)
         self.assertFalse(self.rec.exists())
-        # and nothing durable lands in a pack either
+                                                    
         pack = packs.write("t-o1", [{"tool": "observe", "arg": "",
                                      "result": out["result"]}],
                            rec_dir=self.rec, recorded=False,
@@ -465,8 +441,6 @@ class TestSuppression(ObserveCase):
 
 
 class TestPackLinkage(ObserveCase):
-    """The observe dir indexes like recorded evidence, provenance
-    marked."""
 
     def test_observe_frame_in_manifest_frames(self):
         def h(method, params):
@@ -488,7 +462,7 @@ class TestPackLinkage(ObserveCase):
                            clients=CLIENTS_OK, monitors=MONS)
         self.assertEqual(pack, self.store / "t-o1")
         m = self.manifest()
-        # frames[] carries the observe dir, the frame marked observe
+                                                                    
         entry = next(e for e in m["frames"]
                      if e["dir"] == "turn-90000")
         kinds = {f["name"]: f["kind"] for f in entry["files"]}
@@ -496,19 +470,19 @@ class TestPackLinkage(ObserveCase):
         self.assertIn("action.json", kinds)
         self.assertIn("evidence.json", kinds)
         self.assertGreaterEqual(m["frame_count"], 1)
-        # the action index links the step to the dir + stamped ts
+                                                                 
         a = next(a for a in m["actions"] if a["tool"] == "observe")
         self.assertEqual(a["turn_dir"], "turn-90000")
         self.assertIn("ts", a)
-        # the actual file is durable in the pack
+                                                
         self.assertEqual(
             (pack / "turn-90000" / "observe.png").read_bytes(), PNG)
-        # rec/ intermediates were cleaned after promotion
+                                                         
         self.assertFalse(self.rec.exists())
 
     def test_shots_fallback_links_nothing(self):
-        # no turn context -> the frame lands in shots/; capture()
-        # reports no turn_dir so the pack stays empty
+                                                                 
+                                                     
         srv = CtrlServer(lambda m, p: ok({"image": base64.b64encode(
             PNG).decode()}))
         self.addCleanup(srv.close)
@@ -522,9 +496,6 @@ class TestPackLinkage(ObserveCase):
 
 
 class TestPathConfinement(ObserveCase):
-    """F4: a reply's file-path image key is only honored when the
-    resolved real path sits inside the minted evidence dir — it can
-    never become a read of an arbitrary host path."""
 
     def _zoom_fake(self, reply):
         return FakeCua({
@@ -545,8 +516,8 @@ class TestPathConfinement(ObserveCase):
             monitors=MONS, cua_client=fake)
 
     def test_path_key_outside_the_evidence_dir_refused(self):
-        # a hostile reply points at a host file — outside root => the
-        # key is ignored entirely (no read, no frame)
+                                                                     
+                                                     
         secret = pathlib.Path(self.td.name) / "secret.png"
         secret.write_bytes(PNG)
         fake = self._zoom_fake({"path": str(secret)})
@@ -563,8 +534,8 @@ class TestPathConfinement(ObserveCase):
         self.assertIsNone(out["path"])
 
     def test_path_key_inside_the_evidence_dir_serves(self):
-        # the reply is computed at call time: it points at a file it
-        # just wrote inside the freshly-minted evidence dir
+                                                                    
+                                                           
         def zoom(args):
             d = max(self.rec.glob("turn-9*"))
             (d / "channel-wrote.png").write_bytes(PNG)
@@ -583,8 +554,8 @@ class TestPathConfinement(ObserveCase):
         self.assertEqual(out["path"].read_bytes(), PNG)
 
     def test_symlink_path_key_never_serves(self):
-        # inside-root name aliased to outside bytes — resolve() moves
-        # it out of root, so it is refused
+                                                                     
+                                          
         outside = pathlib.Path(self.td.name) / "outside.png"
         outside.write_bytes(PNG)
 
@@ -606,7 +577,6 @@ class TestPathConfinement(ObserveCase):
 
 
 class TestToolWiring(unittest.TestCase):
-    """REGISTRY -> schema -> run() -> wisp.observe.observe."""
 
     def test_schema_advertises_observe(self):
         names = {t["function"]["name"] for t in tools.tool_schemas()}
@@ -625,9 +595,6 @@ class TestToolWiring(unittest.TestCase):
 
 
 class TestLoopObserve(unittest.TestCase):
-    """The act loop: observe feeds the frame to the model through the
-    existing image path and links the turn dir — without running the
-    verdict ladder on a read-only capture."""
 
     def test_observe_attaches_image_and_turn_dir(self):
         td = tempfile.TemporaryDirectory()
@@ -645,27 +612,27 @@ class TestLoopObserve(unittest.TestCase):
             {"role": "assistant", "content": "looks good"},
         ]
         steps = []
-        with mock.patch.object(act, "_post", side_effect=replies), \
-                mock.patch.object(act, "_write_pack"), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
+                mock.patch.object(act, "_write_pack"),\
                 mock.patch("wisp.brain.provider",
                            return_value={"name": "openrouter",
                                          "vision": "true",
-                                         "tools": "true"}), \
+                                         "tools": "true"}),\
                 mock.patch.object(observe, "observe",
-                                  return_value=f"SHOT {frame}") as o, \
+                                  return_value=f"SHOT {frame}") as o,\
                 mock.patch.object(act, "_attach_image") as att:
             out = act.run_act_loop("inspect the app", {"agent": {}},
                                    steps_out=steps,
                                    initial_image="aGk=")
         self.assertTrue(out.startswith("ACTED"), out)
         o.assert_called_once()
-        # the frame attaches through the existing model_image path,
-        # flagged as a cropped inspect-only view (coords=False)
+                                                                   
+                                                               
         att.assert_called_once()
         a_args, a_kw = att.call_args
         self.assertEqual(a_args[1], str(frame))
         self.assertEqual(a_kw.get("coords"), False)
-        # the step links the turn dir but carries no verdict ladder
+                                                                   
         self.assertEqual(steps[0]["turn_dir"], str(d))
         self.assertNotIn("verify", steps[0])
         self.assertNotIn("verdict", steps[0])
@@ -683,10 +650,10 @@ class TestLoopObserve(unittest.TestCase):
         suppressed = ("SUPPRESSED (deny-listed surface visible: "
                       "gcr-prompter — observation declined; no frame "
                       "captured)")
-        with mock.patch.object(act, "_post", side_effect=replies), \
-                mock.patch.object(act, "_write_pack"), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
+                mock.patch.object(act, "_write_pack"),\
                 mock.patch.object(observe, "observe",
-                                  return_value=suppressed), \
+                                  return_value=suppressed),\
                 mock.patch.object(act, "_attach_image") as att:
             out = act.run_act_loop("inspect", {"agent": {}},
                                    steps_out=steps,

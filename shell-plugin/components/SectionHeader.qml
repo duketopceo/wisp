@@ -1,6 +1,5 @@
-// Section heading inside a settings page (U3): a title, an optional
-// one-line note under it, and a keyline above when it is not the first
-// section on the page.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -40,7 +39,7 @@ Column {
     font.pixelSize: M.fontSize("title", root.ts)
     font.weight: Font.DemiBold
 
-    // a page heading takes focus on a page change: show where it is
+    
     Rectangle {
       visible: root.activeFocus
       anchors.fill: parent

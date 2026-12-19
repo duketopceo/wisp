@@ -1,4 +1,3 @@
-"""macOS DMG release tooling (U3): deterministic script-contract tests."""
 import pathlib
 import stat
 import unittest
@@ -38,7 +37,7 @@ class MacosDmgTest(unittest.TestCase):
     def test_unsigned_build_is_supported_and_honest(self):
         self.assertIn("unsigned build", SCRIPT)
         self.assertIn("Gatekeeper", SCRIPT)
-        # an unsigned dmg must never be described as notarized
+                                                              
         self.assertNotIn("notarized: $DMG_NAME", SCRIPT.split("else")[0])
 
     def test_headless_layout_fallback(self):

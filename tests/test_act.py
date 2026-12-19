@@ -1,4 +1,3 @@
-"""Tests for wisp/act.py — the bounded tool-call loop."""
 import os
 import json
 import pathlib
@@ -7,13 +6,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, ".")
-from wisp import act, session, tools  # noqa: E402
+from wisp import act, session, tools              
 
-# U4: every run_act_loop call in this file reaches the real cua-driver
-# when it's live — that starts a real recording, and the turn-end pack
-# write would touch ~/.local/share/wisp/packs + shots/. The loop's own
-# behavior is under test here; the pack seam is stubbed module-wide
-# (packs.write has its own suite).
+                                                                      
 _WRITE_PACK = None
 
 
@@ -28,7 +23,7 @@ def tearDownModule():
 
 
 def _msg(content=None, calls=None):
-    # _post returns the provider message object (U6 provider seam)
+                                                                  
     msg = {"role": "assistant", "content": content}
     if calls:
         msg["tool_calls"] = calls
@@ -45,7 +40,7 @@ class Schemas(unittest.TestCase):
     def test_derives_from_registry(self):
         names = {t["function"]["name"] for t in tools.tool_schemas()}
         assert "launch" in names and "type_text" in names
-        assert "agent_spawn" in names  # fn=None but agents provides it
+        assert "agent_spawn" in names                                  
         assert "bogus" not in names
 
     def test_schema_shape(self):
@@ -60,7 +55,7 @@ class Gate(unittest.TestCase):
         assert act._gate("launch", "discord", {"agent": {}}, None) is None
 
     def test_unknown_tool_skipped(self):
-        # risk_of defaults unknown names to the shell tier — safest choice
+                                                                          
         out = act._gate("bogus", "x", {"agent": {}}, None)
         assert out and "SKIPPED" in out
 
@@ -74,8 +69,8 @@ class Gate(unittest.TestCase):
         assert out and "REFUSED" in out
 
     def test_interactive_runs_without_confirm(self):
-        # Known ordinary surfaces execute without confirmation; absent live
-        # identity and sensitive surfaces deliberately require confirmation.
+                                                                           
+                                                                            
         with mock.patch("wisp.platform.active_window", return_value={
                 "class": "firefox", "title": "Ordinary page"}):
             assert act._gate("click", "10,10", {"agent": {}}, None) is None
@@ -84,7 +79,7 @@ class Gate(unittest.TestCase):
             assert act._gate("key", "enter", {"agent": {}}, None) is None
 
     def test_interactive_denylist_still_applies(self):
-        # prompt-free tier must not type destruction into a terminal
+                                                                    
         out = act._gate("type_text", "rm -rf /", {"agent": {}}, None)
         assert out and "REFUSED" in out
 
@@ -104,7 +99,6 @@ class Loop(unittest.TestCase):
         self.cfg = {"agent": {}}
 
     def _tmp_png(self):
-        """A fake screenshot file, removed after the test."""
         import tempfile, pathlib
         fd, name = tempfile.mkstemp(suffix=".png")
         os.close(fd)
@@ -120,27 +114,27 @@ class Loop(unittest.TestCase):
     def test_executes_then_finishes(self):
         replies = [_msg(calls=[_call("launch", "discord")]),
                    _msg(content="opened it")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run",
                                return_value="LAUNCHED discord") as run:
             r = act.run_act_loop("open discord", self.cfg,
                              initial_image="aGk=")
-        # the launch, then one verify shot before the done claim stands
+                                                                       
         self.assertEqual([c[0][0] for c in run.call_args_list],
                          ["launch", "screenshot"])
-        # the verify shot is a check, not a step
+                                                
         assert r.startswith("ACTED (1 steps)")
 
     def test_unconfirmed_done_leaves_the_goal_open(self):
         from wisp import goals
-        # the skipped tab earns one retry nudge, then the done check
+                                                                    
         replies = [_msg(calls=[_call("tab", "stripe")]),
                    _msg(content="Switched to Stripe."),
                    _msg(content="Switched to Stripe."),
                    _msg(content="Switched to Stripe.")]
         self.addCleanup(setattr, goals, "CURRENT", None)
         goals.join_or_new("open my stripe tab", "foot", self.cfg)
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run",
                                return_value="SKIP (no open tab matches "
                                             "'stripe')"):
@@ -153,7 +147,7 @@ class Loop(unittest.TestCase):
         replies = [_msg(calls=[_call("launch", "editor")]),
                    _msg(content="Done, I opened the editor."),
                    _msg(content="Done, I opened the editor.")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run",
                                return_value="REFUSED (guard)"):
             r = act.run_act_loop("open the editor", self.cfg,
@@ -165,18 +159,18 @@ class Loop(unittest.TestCase):
         self.assertEqual(copylint.check_string(r.split(": ", 1)[1]), [])
 
     def test_narrated_next_step_is_nudged_back_into_loop(self):
-        # live run 2026-10-27: one click, then "Now I'm taking a
-        # screenshot…" with no tool call ended the turn as ACTED
+                                                                
+                                                                
         replies = [_msg(calls=[_call("click", "61 267")]),
                    _msg(content="I clicked the Capabilities button. Now "
                                 "I'm taking a screenshot to see if the "
                                 "settings are visible."),
                    _msg(calls=[_call("screenshot")]),
                    _msg(content="Settings are open."),
-                   # the click was skipped (no confirm channel on an
-                   # unidentified surface): one retry nudge, same answer
+                                                                    
+                                                                        
                    _msg(content="Settings are open.")]
-        with mock.patch.object(act, "_post", side_effect=replies) as post, \
+        with mock.patch.object(act, "_post", side_effect=replies) as post,\
              mock.patch.object(tools, "run", return_value="ok") as run:
             r = act.run_act_loop("open settings", self.cfg,
                                  initial_image="aGk=")
@@ -212,8 +206,8 @@ class Loop(unittest.TestCase):
             "Open up my stripe tablet", steps, start_focus="foot"))
 
     def test_unsupported_done_focusing_another_app_is_a_change(self):
-        # 'play music' -> spotify, 'open my email' -> thunderbird: the
-        # request names a role, not the app, but the screen did change
+                                                                      
+                                                                      
         for task, app in (("play some music", "spotify"),
                           ("open my email", "thunderbird")):
             steps = [{"tool": "launch", "arg": app,
@@ -268,7 +262,7 @@ class Loop(unittest.TestCase):
 
     def test_interrupt_stops_loop(self):
         replies = [_msg(calls=[_call("launch", "x")])] * 20
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="ok"):
             r = act.run_act_loop("loop", self.cfg,
                                  interrupted=lambda: True)
@@ -282,14 +276,14 @@ class Loop(unittest.TestCase):
             flag["stop"] = True
             return "ok"
         replies = [_msg(calls=[_call("launch", "x")])] * 5
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", side_effect=stop_after_one):
             r = act.run_act_loop("loop", self.cfg, interrupted=should_stop)
         assert r == "INTERRUPTED (user)"
 
     def test_aborts_at_max_steps(self):
         replies = [_msg(calls=[_call("launch", "x")])] * 20
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="ok"):
             r = act.run_act_loop("loop forever", self.cfg)
         assert r.startswith("ABORTED (max")
@@ -304,7 +298,7 @@ class Loop(unittest.TestCase):
         replies = [_msg(calls=[_call("shell", "rm -rf /")]),
                    _msg(content="can't do that")]
         cfg = {"agent": {"allow_shell": "true"}}
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run") as run:
             r = act.run_act_loop("delete everything", cfg,
                              initial_image="aGk=")
@@ -316,46 +310,44 @@ class Loop(unittest.TestCase):
         bad = {"id": "c1", "function":
                {"name": "launch", "arguments": "{not json"}}
         replies = [_msg(calls=[bad]), _msg(content="ok")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="LAUNCHED"):
             r = act.run_act_loop("open something", self.cfg)
         assert r.startswith("ACTED")
 
     def test_reobserve_before_click_after_mutation(self):
-        # soak fix: a screen-changing step invalidates the last
-        # screenshot — the loop must re-shoot before the next click,
-        # not click stale pixels
+                                                               
+                                                                    
         calls = []
         import tempfile, pathlib
         shot = self._tmp_png()
         shot.write_bytes(b"\x89PNG\r\n\x1a\nfake")
         def fake_run(name, arg, cfg, harness=None):
             calls.append(name)
-            return f"SHOT {shot}" if name == "screenshot" \
+            return f"SHOT {shot}" if name == "screenshot"\
                 else "ok"
         replies = [_msg(calls=[_call("launch", "x")]),
                    _msg(calls=[_call("click", "100,200")]),
                    _msg(content="done"),
                    _msg(content="done")]
         cfg = {"agent": {}, "brain.openrouter": {"vision": "true"}}
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch("wisp.brain.provider",
                         return_value={"name": "openrouter",
                                       "vision": "true",
-                                      "tools": "true"}), \
-             mock.patch.object(act, "_attach_image"), \
+                                      "tools": "true"}),\
+             mock.patch.object(act, "_attach_image"),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("click the thing", cfg,
                              confirm=lambda pr: True)
         assert r.startswith("ACTED")
-        # screenshot must sit between the mutation and the click
-        # startup observe + post-mutation re-observe
-        # ... and a verify shot after the click, before done stands
+                                                                
+                                                    
         assert calls == ["screenshot", "launch", "screenshot", "click",
                          "screenshot"]
 
     def test_no_reobserve_when_screen_fresh(self):
-        # trigger-time image is still valid → first click goes straight
+                                                                       
         calls = []
         def fake_run(name, arg, cfg, harness=None):
             calls.append(name)
@@ -363,25 +355,22 @@ class Loop(unittest.TestCase):
         replies = [_msg(calls=[_call("click", "10,20")]),
                    _msg(content="done")]
         cfg = {"agent": {}, "brain.openrouter": {"vision": "true"}}
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch("wisp.brain.provider",
                         return_value={"name": "openrouter",
                                       "vision": "true",
-                                      "tools": "true"}), \
+                                      "tools": "true"}),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("click", cfg, initial_image="aGk=",
                              confirm=lambda pr: True)
         assert r.startswith("ACTED")
-        # no re-observe BEFORE the click; the only shot is the verify
-        # pass after it
+                                                                     
+                       
         assert calls == ["click", "screenshot"]
 
     def test_done_after_unobserved_keys_is_checked_on_a_fresh_shot(self):
-        # gauntlet files-new-folder (2026-11-11): ctrl+shift+n, type,
-        # enter, then "done" judged from the pre-keypress screenshot —
-        # the typing had gone into the file manager's search box. A
-        # done claim after screen-changing steps nobody has looked at
-        # gets one fresh screenshot and a request to confirm against it.
+                                                                     
+                                                                      
         import tempfile, pathlib
         shot = self._tmp_png()
         shot.write_bytes(b"\x89PNG\r\n\x1a\nfake")
@@ -400,12 +389,12 @@ class Loop(unittest.TestCase):
             seen.append(json.dumps(messages, default=str))
             return replies.pop(0)
         cfg = {"agent": {}}
-        with mock.patch.object(act, "_post", side_effect=post), \
+        with mock.patch.object(act, "_post", side_effect=post),\
              mock.patch("wisp.brain.provider",
                         return_value={"name": "openrouter",
                                       "vision": "true",
-                                      "tools": "true"}), \
-             mock.patch.object(act, "_attach_image"), \
+                                      "tools": "true"}),\
+             mock.patch.object(act, "_attach_image"),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("create a new folder called archive",
                                  cfg, initial_image="aGk=",
@@ -423,12 +412,12 @@ class Loop(unittest.TestCase):
         def fake_run(name, arg, cfg, harness=None):
             calls.append(name)
             return f"SHOT {shot}" if name == "screenshot" else "KEY"
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch("wisp.brain.provider",
                         return_value={"name": "openrouter",
                                       "vision": "true",
-                                      "tools": "true"}), \
-             mock.patch.object(act, "_attach_image"), \
+                                      "tools": "true"}),\
+             mock.patch.object(act, "_attach_image"),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("press the keys", cfg,
                                  initial_image="aGk=",
@@ -436,8 +425,8 @@ class Loop(unittest.TestCase):
         return r, calls
 
     def test_verify_shot_does_not_spend_the_step_budget(self):
-        # a run that finishes on its last allowed step still gets its
-        # done claim checked and answered, not ABORTED (max N steps)
+                                                                     
+                                                                    
         cfg = {"agent": {}, "agents": {"act_max_steps": "2"}}
         r, calls = self._verify_run(
             [_msg(calls=[_call("key", "a")]),
@@ -446,8 +435,8 @@ class Loop(unittest.TestCase):
         self.assertEqual(calls, ["key", "screenshot"])
 
     def test_each_new_change_gets_its_own_verify_shot(self):
-        # done -> verify -> the model keeps working -> done again: the
-        # second claim is checked against the screen after the new step
+                                                                      
+                                                                       
         r, calls = self._verify_run(
             [_msg(calls=[_call("key", "a")]),
              _msg(content="done"),
@@ -458,8 +447,8 @@ class Loop(unittest.TestCase):
         self.assertIn("pressed a and b", r)
 
     def test_done_on_a_clean_screen_takes_no_extra_shot(self):
-        # a run whose last step was already observed (or that changed
-        # nothing) answers at once — no verify screenshot, no extra call
+                                                                     
+                                                                        
         calls = []
 
         def fake_run(name, arg, cfg, harness=None):
@@ -467,12 +456,12 @@ class Loop(unittest.TestCase):
             return "SHOT d" if name == "screenshot" else "ok"
         replies = [_msg(calls=[_call("screenshot")]),
                    _msg(content="It shows the home folder.")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch("wisp.brain.provider",
                         return_value={"name": "openrouter",
                                       "vision": "true",
-                                      "tools": "true"}), \
-             mock.patch.object(act, "_attach_image"), \
+                                      "tools": "true"}),\
+             mock.patch.object(act, "_attach_image"),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("what is on screen", {"agent": {}},
                                  initial_image="aGk=")
@@ -480,9 +469,8 @@ class Loop(unittest.TestCase):
         self.assertIn("home folder", r)
 
     def test_empty_reply_is_not_a_done_claim(self):
-        # gauntlet files-rename (2026-11-11): the model's first reply had
-        # no text and no tool call, and the run reported "ACTED (0
-        # steps): done". An empty reply is nudged back into the loop.
+                                                                         
+                                                                  
         calls = []
 
         def fake_run(name, arg, cfg, harness=None):
@@ -491,7 +479,7 @@ class Loop(unittest.TestCase):
         replies = [_msg(content=""),
                    _msg(calls=[_call("key", "f2")]),
                    _msg(content="Renamed it.")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("rename draft.txt to final.txt",
                                  {"agent": {}}, initial_image="aGk=",
@@ -502,7 +490,7 @@ class Loop(unittest.TestCase):
 
     def test_repeated_empty_replies_stall_instead_of_acting(self):
         with mock.patch.object(act, "_post",
-                               return_value=_msg(content="")), \
+                               return_value=_msg(content="")),\
              mock.patch.object(tools, "run") as run:
             r = act.run_act_loop("rename draft.txt to final.txt",
                                  {"agent": {}}, initial_image="aGk=")
@@ -511,8 +499,8 @@ class Loop(unittest.TestCase):
         self.assertTrue(r.startswith("STALLED"), r)
 
     def test_no_blind_click_without_any_image(self):
-        # no trigger image + vision → the loop observes before the
-        # first model call, not just before the first click
+                                                                  
+                                                           
         import tempfile, pathlib
         shot = self._tmp_png()
         shot.write_bytes(b"\x89PNG\r\n\x1a\nfake")
@@ -524,23 +512,22 @@ class Loop(unittest.TestCase):
                    _msg(content="done"),
                    _msg(content="done")]
         cfg = {"agent": {}}
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch("wisp.brain.provider",
                         return_value={"name": "openrouter",
                                       "vision": "true",
-                                      "tools": "true"}), \
-             mock.patch.object(act, "_attach_image"), \
+                                      "tools": "true"}),\
+             mock.patch.object(act, "_attach_image"),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("click", cfg,
                                  confirm=lambda pr: True)
         assert r.startswith("ACTED")
-        # observe first, click, then the verify shot before done stands
+                                                                       
         assert calls == ["screenshot", "click", "screenshot"]
 
     def test_dom_clean_observe_serves_cache(self):
-        # DOM mode + clean screen: a model-requested re-observe adds
-        # nothing (unneeded_observe is the dominant judged waste) —
-        # serve the prior shot and skip the eval round-trip
+                                                                    
+                                                                   
         calls = []
         def fake_run(name, arg, cfg, harness=None):
             calls.append(name)
@@ -549,7 +536,7 @@ class Loop(unittest.TestCase):
                    _msg(calls=[_call("screenshot")]),
                    _msg(content="done")]
         cfg = {"agent": {}, "screen": {"dom_page": "p"}}
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("look twice", cfg,
                                  initial_image="aGk=")
@@ -557,7 +544,7 @@ class Loop(unittest.TestCase):
         assert calls == ["screenshot"], calls
 
     def test_dom_dirty_observe_runs_fresh(self):
-        # a mutating step must invalidate the cache
+                                                   
         calls = []
         def fake_run(name, arg, cfg, harness=None):
             calls.append(name)
@@ -567,7 +554,7 @@ class Loop(unittest.TestCase):
                    _msg(calls=[_call("screenshot")]),
                    _msg(content="done")]
         cfg = {"agent": {}, "screen": {"dom_page": "p"}}
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("click then look", cfg,
                                  initial_image="aGk=",
@@ -576,9 +563,8 @@ class Loop(unittest.TestCase):
         assert calls == ["screenshot", "click", "screenshot"], calls
 
     def test_dom_id_click_skips_reobserve(self):
-        # click 'btn-x' dispatches through getElementById +
-        # scrollIntoView — stale legend coords can't misaim it, so a
-        # dirty screen must NOT trigger the auto re-observe
+                                                           
+                                                                    
         calls = []
         def fake_run(name, arg, cfg, harness=None):
             calls.append(name)
@@ -590,23 +576,23 @@ class Loop(unittest.TestCase):
                    _msg(content="done")]
         cfg = {"agent": {}, "screen": {"dom_page": "p"},
                "brain.openrouter": {"vision": "true"}}
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch("wisp.brain.provider",
                         return_value={"name": "openrouter",
                                       "vision": "true",
-                                      "tools": "true"}), \
+                                      "tools": "true"}),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("type then click id", cfg,
                                  initial_image="aGk=",
                                  confirm=lambda pr: True)
         assert r.startswith("ACTED")
-        # no screenshot between the type mutation and the id click (the
-        # last one is the verify pass before done)
+                                                                       
+                                                  
         assert calls == ["screenshot", "type_text", "click",
                          "screenshot"], calls
 
     def test_dom_coord_click_still_reobserves(self):
-        # coordinate clicks DO depend on fresh pixels — keep the soak
+                                                                     
         calls = []
         def fake_run(name, arg, cfg, harness=None):
             calls.append(name)
@@ -618,12 +604,12 @@ class Loop(unittest.TestCase):
                    _msg(content="done")]
         cfg = {"agent": {}, "screen": {"dom_page": "p"},
                "brain.openrouter": {"vision": "true"}}
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch("wisp.brain.provider",
                         return_value={"name": "openrouter",
                                       "vision": "true",
-                                      "tools": "true"}), \
-             mock.patch.object(act, "_attach_image"), \
+                                      "tools": "true"}),\
+             mock.patch.object(act, "_attach_image"),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("type then click xy", cfg,
                                  initial_image="aGk=",
@@ -633,7 +619,7 @@ class Loop(unittest.TestCase):
                          "click", "screenshot"], calls
 
     def test_dom_first_observe_never_cached(self):
-        # no prior shot → nothing to serve
+                                          
         calls = []
         def fake_run(name, arg, cfg, harness=None):
             calls.append(name)
@@ -641,14 +627,14 @@ class Loop(unittest.TestCase):
         replies = [_msg(calls=[_call("screenshot")]),
                    _msg(content="done")]
         cfg = {"agent": {}, "screen": {"dom_page": "p"}}
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             act.run_act_loop("look", cfg, initial_image="aGk=")
         assert calls == ["screenshot"], calls
 
     def test_pixel_mode_observe_never_cached(self):
-        # pixel shots reflect a live screen the user may change —
-        # elision is DOM-mode only
+                                                                 
+                                  
         calls = []
         def fake_run(name, arg, cfg, harness=None):
             calls.append(name)
@@ -656,7 +642,7 @@ class Loop(unittest.TestCase):
         replies = [_msg(calls=[_call("screenshot")]),
                    _msg(calls=[_call("screenshot")]),
                    _msg(content="done")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", side_effect=fake_run):
             r = act.run_act_loop("look twice", self.cfg,
                                  initial_image="aGk=")
@@ -671,39 +657,32 @@ class Loop(unittest.TestCase):
         assert r == "ASK_USER which account?"
 
     def test_non_dict_arguments_are_tool_errors_not_crashes(self):
-        # providers emit `arguments` as a JSON string OR an object —
-        # a list, a bare scalar, or a non-{arg} object must leave the
-        # arg empty and the call a normal tool error, never crash the
-        # run
+                                                                    
+                                                                     
         shapes = [
-            {"arg": "discord"},                       # already an object
-            [1, 2],                                   # a list
-            "42",                                     # bare scalar
-            {"cmd": "discord"},                       # dict, no arg key
+            {"arg": "discord"},                                          
+            [1, 2],                                           
+            "42",                                                  
+            {"cmd": "discord"},                                         
         ]
         for raw in shapes:
             call = {"id": "c1", "type": "function",
                     "function": {"name": "launch", "arguments": raw}}
             replies = [_msg(calls=[call]), _msg(content="ok")]
-            with mock.patch.object(act, "_post", side_effect=replies), \
+            with mock.patch.object(act, "_post", side_effect=replies),\
                  mock.patch.object(tools, "run",
                                    return_value="LAUNCHED") as run:
                 r = act.run_act_loop("open it", self.cfg)
             self.assertTrue(r.startswith("ACTED"), (raw, r))
-            # the object form dispatches with its arg; the rest fall to
-            # an empty arg (launch "" — a tool-level error result, not
-            # an exception)
-            # (screenshots around it are the startup observe and the
-            # verify pass before done)
+                                                                       
+                                                                      
             self.assertIn("launch", [c[0][0] for c in run.call_args_list])
 
     def test_blocked_results_burn_the_error_budget(self):
-        # a tool that can never dispatch (BLOCKED is the CUA guard's
-        # refusal) must abort like any other repeated failure —
-        # before the fix only ERROR/SKIP/REFUS counted, so a blocked
-        # model could spin the full step budget
+                                                                    
+                                                               
         replies = [_msg(calls=[_call("click", "10,20")])] * 20
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run",
                                return_value="BLOCKED (input outside "
                                             "scope)"):
@@ -713,14 +692,14 @@ class Loop(unittest.TestCase):
 
     def test_failed_results_burn_the_error_budget(self):
         replies = [_msg(calls=[_call("launch", "x")])] * 20
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run",
                                return_value="FAIL (hyprctl died)"):
             r = act.run_act_loop("launch forever", self.cfg)
         assert r.startswith("ABORTED (repeated failures)"), r
 
     def test_confirm_once_per_tool_and_app(self):
-        # one yes covers the rest of the (tool, app) session
+                                                            
         from wisp.state import State
         st = mock.Mock()
         st.focus = {"app": "firefox"}
@@ -735,12 +714,12 @@ class Loop(unittest.TestCase):
         replies = [_msg(calls=[_call("close", "w1")]),
                    _msg(calls=[_call("close", "w2")]),
                    _msg(content="closed")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="ok"):
             r = act.run_act_loop("close stuff", cfg, state=st,
                                  confirm=confirm)
         assert r.startswith("ACTED")
-        assert len(prompts) == 1  # second call hit the confirm cache
+        assert len(prompts) == 1                                     
 
     def test_confirm_once_scoped_to_app(self):
         st = mock.Mock()
@@ -753,15 +732,15 @@ class Loop(unittest.TestCase):
             n[0] += 1
             return True
 
-        # different focus app → fresh confirm
+                                             
         replies = [_msg(calls=[_call("close", "w1")]),
                    _msg(content="ok")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="ok"):
             act.run_act_loop("t", cfg, state=st, confirm=confirm)
         st.focus = {"app": "godot"}
-        st.confirmed = set()  # new session
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        st.confirmed = set()               
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="ok"):
             act.run_act_loop("t", cfg, state=st, confirm=confirm)
         assert n[0] == 2
@@ -784,7 +763,7 @@ class Loop(unittest.TestCase):
     def test_acting_state_published(self):
         st = mock.Mock()
         replies = [_msg(calls=[_call("launch", "x")]), _msg(content="ok")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="ok"):
             act.run_act_loop("task", self.cfg, state=st)
         calls = [c.args[0] for c in st.transition.call_args_list]
@@ -792,9 +771,6 @@ class Loop(unittest.TestCase):
 
 
 class ActionStream(unittest.TestCase):
-    """U2: every proposed tool call is a lifecycle entry — queued when
-    the model asks, in flight while gates/dispatch run, then terminal.
-    `steps` keeps its compat strings; the stream is the richer log."""
 
     def setUp(self):
         import tempfile, pathlib
@@ -811,7 +787,7 @@ class ActionStream(unittest.TestCase):
     def test_tool_call_lands_done(self):
         replies = [_msg(calls=[_call("launch", "discord")]),
                    _msg(content="opened it")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="LAUNCHED"):
             act.run_act_loop("open discord", self.cfg, state=self.st,
                          initial_image="aGk=")
@@ -823,7 +799,7 @@ class ActionStream(unittest.TestCase):
     def test_each_call_gets_its_own_entry(self):
         replies = [_msg(calls=[_call("launch", "a"), _call("launch", "b")]),
                    _msg(content="both")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="ok"):
             act.run_act_loop("open two", self.cfg, state=self.st,
                          initial_image="aGk=")
@@ -831,8 +807,8 @@ class ActionStream(unittest.TestCase):
 
     def test_refused_call_lands_cancelled_with_the_reason(self):
         replies = [_msg(calls=[_call("bogus")]), _msg(content="can't"),
-                   _msg(content="can't")]     # after the retry nudge
-        with mock.patch.object(act, "_post", side_effect=replies), \
+                   _msg(content="can't")]                            
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run") as run:
             act.run_act_loop("break things", self.cfg, state=self.st,
                          initial_image="aGk=")
@@ -843,8 +819,8 @@ class ActionStream(unittest.TestCase):
 
     def test_failed_tool_lands_failed(self):
         replies = [_msg(calls=[_call("launch", "x")]), _msg(content="hm"),
-                   _msg(content="hm")]        # after the retry nudge
-        with mock.patch.object(act, "_post", side_effect=replies), \
+                   _msg(content="hm")]                               
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run",
                                return_value="ERROR (nope)"):
             act.run_act_loop("open", self.cfg, state=self.st,
@@ -855,7 +831,7 @@ class ActionStream(unittest.TestCase):
         def die(name, arg, cfg, harness=None):
             raise act.cancel.Cancelled()
         replies = [_msg(calls=[_call("launch", "x")])]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", side_effect=die):
             act.run_act_loop("t", self.cfg, state=self.st,
                          initial_image="aGk=")
@@ -874,8 +850,8 @@ class ActionStream(unittest.TestCase):
         self.assertEqual(e["label"], "which account?")
 
     def test_confirm_gate_and_tool_entries_both_lifecycle(self):
-        # a denied confirm cancels the tool entry AND resolves the
-        # confirm's own entry — the stream holds both halves
+                                                                  
+                                                            
         from wisp import cancel, confirm
         st = self.st
         st.focus = {"app": "firefox"}
@@ -883,7 +859,7 @@ class ActionStream(unittest.TestCase):
         token = cancel.CancelToken()
         ask = confirm.make(st, broker.waiter(token), token, "t1", {})
         replies = [_msg(calls=[_call("close", "w1")]), _msg(content="ok"),
-                   _msg(content="ok")]        # after the retry nudge
+                   _msg(content="ok")]                               
         import threading
         done = threading.Event()
 
@@ -896,7 +872,7 @@ class ActionStream(unittest.TestCase):
                 import time
                 time.sleep(0.005)
         threading.Thread(target=offer_no, daemon=True).start()
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run") as run:
             act.run_act_loop("close w1", self.cfg, state=st, confirm=ask,
                          initial_image="aGk=")
@@ -912,10 +888,6 @@ class ActionStream(unittest.TestCase):
 
 
 class AskUser(unittest.TestCase):
-    """U4: ask_user is a T0 question tool — the model asks mid-loop,
-    the question parks on the prompt broker as a `question` card, and
-    the click/typed/spoken answer comes back as the tool result so the
-    loop continues instead of ending the turn."""
 
     def setUp(self):
         import pathlib, tempfile
@@ -932,8 +904,6 @@ class AskUser(unittest.TestCase):
             "t-ask", self.cfg)
 
     def _offer(self, **kw):
-        """Resolve the next pending prompt from a thread — the way a
-        shell pick or a voice answer arrives over IPC."""
         import threading, time
         def run():
             for _ in range(600):
@@ -978,7 +948,7 @@ class AskUser(unittest.TestCase):
         self.assertEqual(t["status"], "done")
 
     def test_indexed_click_answer(self):
-        # IPC `choice 2` → broker index → that option's text comes back
+                                                                       
         seen = []
 
         def post(messages, cfg):
@@ -994,8 +964,8 @@ class AskUser(unittest.TestCase):
         self.assertIn("USER ANSWERED: blue", tool_msgs[-1]["content"])
 
     def test_free_form_answer_no_options(self):
-        # no options → the broker takes any pick string verbatim — a
-        # typed `choice` or a spoken reply resolves the question
+                                                                    
+                                                                
         seen = []
 
         def post(messages, cfg):
@@ -1014,9 +984,8 @@ class AskUser(unittest.TestCase):
         self.assertIsNone(self._questions()[-1].get("options"))
 
     def test_answer_is_redacted_from_the_stream_and_steps(self):
-        # a free-text answer can carry secrets — the model sees it
-        # verbatim, but the action stream, step record and state.json
-        # only get a redacted form
+                                                                  
+                                                                     
         secret = "hunter2-the-password"
         seen = []
 
@@ -1027,21 +996,21 @@ class AskUser(unittest.TestCase):
 
         self._offer(pick=secret)
         from wisp import goals
-        with mock.patch.object(goals, "record_steps") as rec, \
+        with mock.patch.object(goals, "record_steps") as rec,\
              mock.patch.object(act, "_post", side_effect=post):
             act.run_act_loop("store it", self.cfg, state=self.st,
                              ask=self.ask, initial_image="aGk=")
-        # model-facing tool result keeps the verbatim answer
+                                                            
         tool_msgs = [m for m in seen[-1] if m.get("role") == "tool"]
         self.assertIn(f"USER ANSWERED: {secret}", tool_msgs[-1]["content"])
-        # the persistent surfaces never see it
+                                              
         snap = self.st.snapshot()
         self.assertNotIn(secret, json.dumps(snap))
         t = [a for a in snap["actions"]
              if a["label"] == "ask_user"][-1]
         self.assertEqual(t["status"], "done")
         self.assertIn("chars", t["reason"])
-        # the step record (what trajectories persist) is redacted too
+                                                                     
         self.assertTrue(rec.called)
         for c in rec.call_args_list:
             self.assertNotIn(secret, json.dumps(c.args[0]))
@@ -1053,15 +1022,14 @@ class AskUser(unittest.TestCase):
             r = act.run_act_loop("t", self.cfg, state=self.st,
                                  ask=self.ask, initial_image="aGk=")
         self.assertTrue(r.startswith("ACTED"), r)
-        # no parked card was ever published for an empty question
+                                                                 
         self.assertEqual(self._questions(), [])
 
     def test_unanswered_question_lapses_to_no_answer(self):
-        # the waiter returning nothing on the deadline → the question
-        # entry cancels with reason=timeout and the model gets a
-        # NO_ANSWER tool result, not a stuck loop
+                                                                     
+                                                                
         from wisp import confirm
-        clock = iter([0.0, 999.0]).__next__  # start, then past the cap
+        clock = iter([0.0, 999.0]).__next__                            
         ask = confirm.make_ask(self.st, lambda *a, **k: None,
                                self.token, "t1", self.cfg, clock=clock)
         seen = []
@@ -1082,8 +1050,8 @@ class AskUser(unittest.TestCase):
         self.assertIn("NO_ANSWER", tool_msgs[-1]["content"])
 
     def test_no_channel_returns_no_answer(self):
-        # callers without a broker (direct/IPC runs) still get a
-        # bounded legible result — never a hang
+                                                                
+                                               
         replies = [_msg(calls=[_call("ask_user", "which?")]),
                    _msg(content="guessed")]
         with mock.patch.object(act, "_post", side_effect=replies):
@@ -1115,10 +1083,6 @@ class AskUser(unittest.TestCase):
 
 
 class Budgets(unittest.TestCase):
-    """U4: bounds beyond step count — wall-clock seconds and per-run
-    spend. A tripped bound publishes a `failed` stream entry with
-    reason `budget` plus the steps so far, and the result names what
-    tripped."""
 
     def setUp(self):
         import pathlib, tempfile
@@ -1133,10 +1097,10 @@ class Budgets(unittest.TestCase):
         cfg = {"agent": {}, "agents": {"act_max_seconds": "0.05"}}
 
         def slow_post(messages, cfg):
-            _t.sleep(0.08)   # burn past the cap inside the model call
+            _t.sleep(0.08)                                            
             return _msg(calls=[_call("launch", "x")])
 
-        with mock.patch.object(act, "_post", side_effect=slow_post), \
+        with mock.patch.object(act, "_post", side_effect=slow_post),\
              mock.patch.object(tools, "run", return_value="ok"):
             r = act.run_act_loop("loop", cfg, state=self.st,
                                  initial_image="aGk=")
@@ -1146,16 +1110,16 @@ class Budgets(unittest.TestCase):
 
     def test_usd_cap_aborts_with_budget_entry(self):
         cfg = {"agent": {}, "agents": {"act_max_usd": "0.01"}}
-        # spend0 snapshot, in-budget checks, then the run's delta
-        # crosses the cap — bounded abort on the next gate point
+                                                                 
+                                                                
         totals = iter([{"cost": 0.0}, {"cost": 0.0}, {"cost": 0.0},
                        {"cost": 0.02}, {"cost": 0.02}])
         replies = [_msg(calls=[_call("launch", "x")]),
                    _msg(content="done")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(act.ledger, "session_totals",
                                side_effect=lambda: next(
-                                   totals, {"cost": 0.02})), \
+                                   totals, {"cost": 0.02})),\
              mock.patch.object(tools, "run", return_value="ok"):
             r = act.run_act_loop("loop", cfg, state=self.st,
                                  initial_image="aGk=")
@@ -1166,7 +1130,7 @@ class Budgets(unittest.TestCase):
     def test_max_steps_is_a_budget_abort(self):
         cfg = {"agent": {}, "agents": {"act_max_steps": "1"}}
         replies = [_msg(calls=[_call("launch", "x")])] * 3
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="ok"):
             r = act.run_act_loop("loop", cfg, state=self.st,
                                  initial_image="aGk=")
@@ -1176,8 +1140,6 @@ class Budgets(unittest.TestCase):
 
 
 class Continuity(unittest.TestCase):
-    """U4: a follow-up turn's user message carries the previous turn's
-    outcome — not only learn-flagged corrections."""
 
     def test_prior_turn_lands_in_user_message(self):
         from wisp import session
@@ -1187,17 +1149,17 @@ class Continuity(unittest.TestCase):
             seen.append(messages[1])
             return _msg(content="done")
 
-        with mock.patch.object(act, "_post", side_effect=post), \
+        with mock.patch.object(act, "_post", side_effect=post),\
              mock.patch.object(session, "tail", return_value=[
                  {"transcript": "open discord",
                   "reply": "opened it",
-                  "result": "ACTED (1 steps): opened it"}]), \
+                  "result": "ACTED (1 steps): opened it"}]),\
              mock.patch.object(session, "as_text",
                                return_value="user: open discord\n"
                                             "wisp: opened it"):
             act.run_act_loop("now close it", {"agent": {}})
         um = seen[0]["content"]
-        if isinstance(um, list):  # vision attach → parts list
+        if isinstance(um, list):                              
             um = "".join(p.get("text", "") for p in um)
         self.assertIn("[previous turn]", um)
         self.assertIn("open discord", um)
@@ -1205,9 +1167,6 @@ class Continuity(unittest.TestCase):
 
 
 class RouteFallback(unittest.TestCase):
-    """U4: an unknown or missing Jev route for an actionable request
-    dispatches to the act loop — no dead SKIP. Explicit routes are
-    untouched; Jev's decision path is not in this file."""
 
     CFG = {"agent": {"risk_threshold": "9"}}
 
@@ -1271,20 +1230,20 @@ class Timing(unittest.TestCase):
         st.state = {}
         st.transition = lambda s, **kw: st.state.update(status=s, **kw)
         with mock.patch.object(pipeline, "record",
-                               return_value=__import__("pathlib").Path("/tmp/x.wav")), \
+                               return_value=__import__("pathlib").Path("/tmp/x.wav")),\
              mock.patch.object(pipeline, "transcribe",
-                               return_value="hello"), \
+                               return_value="hello"),\
              mock.patch.object(pipeline, "execute",
-                               return_value="ANSWERED"), \
+                               return_value="ANSWERED"),\
              mock.patch.object(pipeline, "ask_chat",
-                               return_value="hi there"), \
-             mock.patch.object(pipeline, "notify"), \
+                               return_value="hi there"),\
+             mock.patch.object(pipeline, "notify"),\
              mock.patch.object(sys.modules["wisp.session"],
-                               "append_turn"), \
+                               "append_turn"),\
              mock.patch.object(sys.modules["wisp.session"], "tail",
-                               return_value=[]), \
+                               return_value=[]),\
              mock.patch.object(sys.modules["wisp.session"], "as_text",
-                               return_value=""), \
+                               return_value=""),\
              mock.patch.object(pipeline, "log_decision",
                                side_effect=lambda r: logged.update(r)):
             rc = pipeline.run_listen(cfg, st)
@@ -1294,8 +1253,6 @@ class Timing(unittest.TestCase):
 
 
 class ActionText(unittest.TestCase):
-    """UI-TARS-style 'Action: name(args)' replies — providers flagged
-    action_text=true emit literal action text instead of tool_calls."""
 
     def test_parse_click(self):
         r = act._parse_action_text(
@@ -1361,9 +1318,9 @@ class ActionText(unittest.TestCase):
                                 "tools": "false", "action_text": "true"}}
         replies = [_msg(content="Thought: aim\nAction: click(10, 20)"),
                    _msg(content="DONE")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch("wisp.platform.active_window", return_value={
-                 "class": "firefox", "title": "Ordinary page"}), \
+                 "class": "firefox", "title": "Ordinary page"}),\
              mock.patch.object(tools, "run",
                                return_value="CLICKED x") as run:
             r = act.run_act_loop("click it", cfg)
@@ -1399,7 +1356,7 @@ class ActionText(unittest.TestCase):
                "brain.uitars": {"action_text": "true", "tools": "false"}}
         replies = [_msg(content='Action: type("rm -rf /")'),
                    _msg(content="DONE")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run") as run:
             r = act.run_act_loop("type it", cfg)
         run.assert_not_called()
@@ -1413,16 +1370,13 @@ class ActionText(unittest.TestCase):
 
 
 class TrajOrdering(unittest.TestCase):
-    """F1: the trajectory snapshot lands AFTER _terminal_verify — a
-    verdict flipped at the terminal re-check must reach the
-    trajectory, not the pre-verify one."""
 
     def test_traj_snapshots_post_verify_steps(self):
         seen = []
 
         def verify(steps, cfg):
             seen.append("verify")
-            steps[-1]["verdict"] = "missed"   # the flipped verdict
+            steps[-1]["verdict"] = "missed"                        
 
         def traj(task, harness, steps, out, cfg, recorder):
             seen.append("traj")
@@ -1433,10 +1387,10 @@ class TrajOrdering(unittest.TestCase):
                "brain.uitars": {"action_text": "true", "tools": "false"}}
         replies = [_msg(content="Action: click(10, 20)"),
                    _msg(content="DONE")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
-             mock.patch.object(tools, "run", return_value="CLICKED"), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
+             mock.patch.object(tools, "run", return_value="CLICKED"),\
              mock.patch.object(act, "_terminal_verify",
-                               side_effect=verify), \
+                               side_effect=verify),\
              mock.patch.object(act, "_record_traj",
                                side_effect=traj):
             r = act.run_act_loop("click it", cfg)

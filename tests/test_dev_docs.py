@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""U6: the starter task list and DEV_MODE.md. Every task in the starter
-list must pre-screen (devrun's own function) to a route the runner does
-not skip, and the doc must only name commands that exist (also covered by
-test_docs_lint)."""
 import pathlib
 import sys
 import unittest

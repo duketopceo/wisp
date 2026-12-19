@@ -1,7 +1,3 @@
-"""B14 watchable browser lane: the loopback protocol, pairing, the
-refusals (stale refs, password fields, too many steps), Stop within a
-second, the proof screenshot and the extension manifest. A fake extension
-speaks the real HTTP protocol, so no browser is needed."""
 import base64
 import http.client
 import json
@@ -42,8 +38,6 @@ def request(lane, method, path, body=None, token="", origin=ORIGIN,
 
 
 class FakeExtension(threading.Thread):
-    """Polls like the real extension and answers from a tiny page model:
-    a login form (email + password) and a button. Records every command."""
 
     def __init__(self, lane, hang_on=""):
         super().__init__(daemon=True)
@@ -83,7 +77,7 @@ class FakeExtension(threading.Thread):
         for s in cmd["steps"]:
             op = s["do"]
             if op == self.hang_on:
-                return None            # never answers: a stuck page
+                return None                                         
             if op == "open":
                 results.append({"ok": True, "tab": 7})
             elif op == "snapshot":
@@ -112,15 +106,9 @@ class FakeExtension(threading.Thread):
         return {"ok": True, "results": results}
 
     def stop(self):
-        """Stop polling and wait for the thread: a fake still inside its
-        1 s long-poll would take the next test's command and answer it with
-        a stale token, so that command would never get a result."""
         self.live = False
-        # a poll in flight holds the last /poll for up to 1 s; a batch
-        # picked up just before stop() would otherwise never get its
-        # /result and the caller burns the full CALL_TIMEOUT_S on it
-        # (the flake in test_every_reason_in_the_set_is_accepted).
-        # Draining here answers anything already picked up.
+                                                                      
+                                                                    
         if self.is_alive() and self is not threading.current_thread():
             self.join(timeout=3)
 
@@ -240,12 +228,12 @@ class Steps(LaneCase):
     def test_password_field_is_read_but_never_filled(self):
         ext = self.paired()
         self.run_tool("snapshot")
-        # the open step is missing, but the fake page model does not care
+                                                                         
         sent = len(self.batch_cmds(ext))
         out = self.run_tool("fill 1:1 hunter2")
         self.assertTrue(out.startswith("REFUSED"), out)
         self.assertIn("never filled", out)
-        self.assertEqual(len(self.batch_cmds(ext)), sent)   # nothing sent
+        self.assertEqual(len(self.batch_cmds(ext)), sent)                 
         ok = self.run_tool("fill 1:0 me@example.com")
         self.assertTrue(ok.startswith("OK"), ok)
 
@@ -304,8 +292,6 @@ class Steps(LaneCase):
 
 
 class KeepReason(LaneCase):
-    """U6: a kept tab names why it stayed, from a closed set, and the
-    reason is reported back rather than only stored."""
 
     def test_a_valid_reason_round_trips(self):
         ext = self.paired()
@@ -333,10 +319,10 @@ class KeepReason(LaneCase):
         self.assertIn("'because' is not one of", out)
         for want in browser.KEEP_REASONS:
             self.assertIn(want, out)
-        self.assertEqual(len(self.batch_cmds(ext)), sent)   # nothing sent
+        self.assertEqual(len(self.batch_cmds(ext)), sent)                 
 
     def test_every_reason_in_the_set_is_accepted(self):
-        self.paired()        # one pairing: re-pairing per reason raced
+        self.paired()                                                  
         for want in browser.KEEP_REASONS:
             out = self.run_tool(json.dumps({"steps": [
                 {"do": "keep", "why": want}]}))
@@ -411,11 +397,11 @@ class Turns(LaneCase):
         th.join(5)
         self.assertEqual(got["out"], browser.MSG_STOPPED)
         self.assertLess(time.monotonic() - t_stop, 1.0)
-        # the rest of the turn is refused, nothing more is sent
+                                                               
         sent = len(ext.cmds)
         self.assertEqual(self.run_tool("snapshot"), browser.MSG_STOPPED)
         self.assertEqual(len(ext.cmds), sent)
-        # the next turn starts clean and tells the extension to resume
+                                                                      
         self.turn = "t2"
         ext.hang_on = ""
         self.assertTrue(self.run_tool("snapshot").startswith("OK"))
@@ -423,9 +409,6 @@ class Turns(LaneCase):
 
 
 class FieldRule(unittest.TestCase):
-    """The field rule has one fixture. The extension's unit test
-    (browser-extension/tests/fieldrule.test.ts) reads the same file, so
-    the Python and TypeScript rules cannot drift apart."""
 
     CASES = json.loads((ROOT / "tests" / "fixtures"
                         / "sensitive_fields.json").read_text())["cases"]

@@ -1,13 +1,10 @@
-"""`[dev] isolated_session`: every input path is instance-scoped or
-refused (KTD6, R5). Offline: a fake Wayland socket for the virtual
-pointer and a recorder in place of every spawned tool."""
 import os
 import pathlib
 import subprocess
 import unittest
 from unittest import mock
 
-import shorttmp  # tests/ is on sys.path (unittest discover -s tests)
+import shorttmp                                                      
 
 from fakes.wayland import FakeWayland
 from wisp import devrun, ipc, pointer, platform, realinput, vpointer
@@ -24,7 +21,6 @@ REL = ["-m", "logo", "-m", "ctrl", "-m", "alt", "-m", "shift"]
 
 
 class Recorder:
-    """Stands in for `_cancel.run`: records argv + env, never spawns."""
 
     def __init__(self, rc=0):
         self.calls, self.rc = [], rc
@@ -67,7 +63,7 @@ class Base(unittest.TestCase):
 
 class Backend(Base):
     def test_auto_picks_vpointer_even_with_every_uinput_tool_present(self):
-        with mock.patch("wisp.platform._which", return_value=True), \
+        with mock.patch("wisp.platform._which", return_value=True),\
              mock.patch("wisp.platform._cua_live", return_value="/live/cua"):
             reg = pointer.Registry(ISO)
             self.assertEqual(reg.names(), ["vpointer", "guide"])
@@ -86,15 +82,15 @@ class Backend(Base):
         self.assertEqual(reg.names(),
                          ["cua", "hyprcursor", "ydotool", "wlrctl",
                           "guide"])
-        with mock.patch("wisp.platform._which", return_value=True), \
+        with mock.patch("wisp.platform._which", return_value=True),\
              mock.patch("wisp.platform._cua_live", return_value="/s"):
             self.assertEqual(reg.select().name, "cua")
         with mock.patch("wisp.platform._which",
-                        side_effect=lambda b: b in ("hyprctl", "ydotool")), \
+                        side_effect=lambda b: b in ("hyprctl", "ydotool")),\
              mock.patch("wisp.platform._cua_live", return_value=None):
             self.assertEqual(reg.select().name, "hyprcursor")
         with mock.patch("wisp.platform._which",
-                        side_effect=lambda b: b == "ydotool"), \
+                        side_effect=lambda b: b == "ydotool"),\
              mock.patch("wisp.platform._cua_live", return_value=None):
             self.assertEqual(reg.select().name, "ydotool")
 
@@ -108,15 +104,15 @@ class Backend(Base):
             out = system.click("100,200@logical", ISO)
         self.assertEqual(out, "CLICKED(100,200)")
         ma = [a for o, r, a in self.wl.requests if r == "motion_absolute"]
-        # extent = bounding box of the two logical outputs
+                                                          
         self.assertEqual(ma[-1][1:3], (100, 200))
-        self.assertEqual(self.rec.calls, [])      # nothing spawned at all
+        self.assertEqual(self.rec.calls, [])                              
         buttons = [a for o, r, a in self.wl.requests if r == "button"]
         self.assertEqual([b[2] for b in buttons], [1, 0])
 
     def test_model_coordinates_click_without_an_element_hit_test(self):
-        # an isolated session has no control/a11y provider, so the hit
-        # test finds nothing; that must not refuse every model point
+                                                                      
+                                                                    
         with mock.patch("wisp.grounding.target_at_point",
                         return_value=None) as hit:
             out = system.click("100,200@logical", ISO)
@@ -125,7 +121,7 @@ class Backend(Base):
 
     def test_click_does_not_arm_the_real_input_watch(self):
         with mock.patch("wisp.grounding.target_at_point",
-                        return_value={"title": "x"}), \
+                        return_value={"title": "x"}),\
              mock.patch("wisp.realinput.arm") as arm:
             system.click("10,10@logical", ISO)
             system.move("10,10@logical", ISO)
@@ -189,7 +185,7 @@ class KeysAndText(Base):
         self.assertEqual(self.rec.calls, [])
 
     def test_type_text_uses_wtype_on_stdin(self):
-        with mock.patch("wisp.platform._which", return_value=True), \
+        with mock.patch("wisp.platform._which", return_value=True),\
              mock.patch("wisp.gauntlet.keystroke_guard",
                         return_value=None):
             out = system.type_text("hello", ISO)
@@ -200,8 +196,8 @@ class KeysAndText(Base):
         self.assertEqual(env["WAYLAND_DISPLAY"], "wayland-iso")
 
     def test_type_text_steps_the_wisp_submap_aside(self):
-        # wtype's keymap matches the instance's Esc bind: typing inside
-        # the submap interrupted every turn (found live)
+                                                                       
+                                                        
         events = []
 
         class Ctx:
@@ -215,17 +211,17 @@ class KeysAndText(Base):
             events.append("wtype")
             return subprocess.CompletedProcess(argv, 0, b"", b"")
 
-        with mock.patch("wisp.platform._which", return_value=True), \
+        with mock.patch("wisp.platform._which", return_value=True),\
              mock.patch("wisp.gauntlet.keystroke_guard",
-                        return_value=None), \
-             mock.patch("wisp.keys.suspended", return_value=Ctx()), \
+                        return_value=None),\
+             mock.patch("wisp.keys.suspended", return_value=Ctx()),\
              mock.patch("wisp.tools.system._cancel.run", run):
             out = system.type_text("hello", ISO)
         self.assertEqual(out, "TYPED")
         self.assertEqual(events, ["leave", "wtype", "enter"])
 
     def test_type_text_steps_the_wisp_submap_aside_live(self):
-        # live runs use wtype on Hyprland too: same Esc-bind interrupt
+                                                                      
         events = []
 
         class Ctx:
@@ -240,8 +236,8 @@ class KeysAndText(Base):
             return subprocess.CompletedProcess(argv, 0, b"", b"")
 
         with mock.patch("wisp.platform.type_text_cmd",
-                        return_value=["wtype", "-"]), \
-             mock.patch("wisp.keys.suspended", return_value=Ctx()), \
+                        return_value=["wtype", "-"]),\
+             mock.patch("wisp.keys.suspended", return_value=Ctx()),\
              mock.patch("wisp.tools.system._cancel.run", run):
             out = system.type_text("hello", {})
         self.assertEqual(out, "TYPED")
@@ -272,7 +268,7 @@ class KeysAndText(Base):
     def test_missing_instance_env_is_a_refusal(self):
         env = {k: v for k, v in os.environ.items()
                if k != "WAYLAND_DISPLAY"}
-        with mock.patch.dict(os.environ, env, clear=True), \
+        with mock.patch.dict(os.environ, env, clear=True),\
              mock.patch("wisp.platform._which", return_value=True):
             out = system.key("enter", ISO)
         self.assertTrue(out.startswith("REFUSED"), out)
@@ -285,7 +281,7 @@ class RunConfig(unittest.TestCase):
         cmd = {"cmd": "config", "set": {"dev.isolated_session": "false"}}
         peer = {"pid": 1, "uid": 1000}
         with mock.patch("wisp.agents.classify_peer",
-                        return_value={"marked": True, "task_id": "t1"}), \
+                        return_value={"marked": True, "task_id": "t1"}),\
              mock.patch("wisp.agents.record_refusal"):
             out = ipc.check_peer_authz(cmd, peer)
         self.assertEqual(out["reason"], "safety_key")

@@ -34,7 +34,7 @@ function Panel(): React.JSX.Element {
     retry: () => send('retry'),
     disconnect: () => send('disconnect'),
     stop: () => send('stop'),
-    // permissions.request needs this click as its user gesture
+    
     allowSite: () => {
       if (ui.pendingGrant) void chrome.permissions.request({ origins: [ui.pendingGrant.pattern] });
     },

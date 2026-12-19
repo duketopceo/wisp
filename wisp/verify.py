@@ -1,35 +1,3 @@
-"""Verify ladder + verdict model (U2, KTD2).
-
-Every cua-recorded mutating step flows through a cheap-first ladder:
-
-    action_truth refused  -> verdict refused (no compare, no judge)
-    deny-listed surface visible / window list unreadable (R9)
-                          -> verdict suppressed, turn-dir PNGs deleted
-    delivered             -> run ALL applicable cheap rungs
-        masked pixel diff at the predicted region (before.png vs
-            after.png cropped to the predicted rect — PIL first,
-            ImageMagick `compare` fallback)
-        channel rungs from the registry (U3's control lane plugs in
-            via register_rung; unregistered = abstains by absence)
-    two rungs agree       -> verdict, corroborated: true
-    one rung votes        -> verdict, corroborated: false (R2a: a lone
-                           "region changed" or "region unchanged" is
-                           down-weighted — symmetric)
-    disagreement / mutual abstention
-                          -> VLM judge on the before/after pair
-        (image-pair brain.chat when supports_vision, or a named
-        `[verify] vlm` provider).
-        Judge timeout/error/garbage -> unverifiable.
-
-Unknown evidence NEVER resolves to `landed`: abstentions, missing
-frames, dead judges and parse failures all land on `unverifiable`.
-
-The verdict dict {verdict, source, corroborated, evidence, detail,
-claim} rides the tool_result suffix in act.py, a `verify` trace event,
-and the step record — the loop surfaces `missed` to the model rather
-than auto-retrying (a forged negative must not become an action-
-repetition primitive).
-"""
 import json
 import pathlib
 import re
@@ -59,13 +27,12 @@ def _f(v, default: float) -> float:
 def settings(cfg: dict | None) -> dict:
     v = (cfg or {}).get("verify", {}) or {}
     return {
-        # named VLM judge endpoint: "provider:model" resolved through
-        # the brain provider machinery (empty -> primary brain)
+                                                                     
+                                                               
         "vlm": str(v.get("vlm") or "").strip(),
         "judge_timeout_s": _f(v.get("judge_timeout_s"), 20.0),
-        # masked-diff thresholds: >=landed_min votes landed, <=missed_max
-        # votes missed, between -> abstain (conservative: ambiguity pays
-        # the judge, not a false verdict)
+                                                                         
+                                                                        
         "pixel_landed_min": _f(v.get("pixel_landed_min"), 0.02),
         "pixel_missed_max": _f(v.get("pixel_missed_max"), 0.001),
         "pixel_eps": int(_f(v.get("pixel_eps"), 16)),
@@ -75,28 +42,21 @@ def settings(cfg: dict | None) -> dict:
 
 
 class JudgeUnavailable(Exception):
-    """The VLM judge cannot see this pair — endpoint absent, not
-    vision-capable, or a frame won't encode. Always -> unverifiable."""
 
 
-# ------------------------------------------------------------- rungs
-#
-# The rung registry: name -> fn(ctx) -> {"vote", "detail"}. `pixel`
-# ships here; U3's control lane registers its diff hook as "control"
-# when an app's channel exists — an unregistered channel simply
-# abstains by absence (no entry, no vote).
+    pass
+
 
 def _abstain(detail: str) -> dict:
     return {"vote": "abstain", "detail": str(detail)[:120]}
 
 
 def _pixel_rung(ctx) -> dict:
-    """Masked pixel diff of before/after at the predicted region."""
     rect = (ctx.claim or {}).get("rect")
     if not rect:
         return _abstain("no predicted region")
     wait = ctx.st["frame_wait_s"]
-    if not _wait_file(ctx.before, wait) \
+    if not _wait_file(ctx.before, wait)\
             or not _wait_file(ctx.after, wait):
         return _abstain("frame missing")
     box = _frame_rect(rect, ctx.mons)
@@ -111,9 +71,6 @@ def _pixel_rung(ctx) -> dict:
     return _abstain(f"ambiguous change {frac:.2%}")
 
 
-# Readers return the visible text of the field a step just wrote to
-# (an a11y value, a DOM value), or None when they cannot see it. The
-# a11y and browser lanes add one by name; none present = abstain.
 READERS: dict = {}
 
 
@@ -122,10 +79,8 @@ def _norm_text(t: str) -> str:
 
 
 def _readback_rung(ctx) -> dict:
-    """Typed text read back from the target field. Seen = landed, a
-    readable field without the text = missed, unreadable = abstain."""
     step = ctx.step or {}
-    if (step.get("tool") or (ctx.claim or {}).get("tool")) \
+    if (step.get("tool") or (ctx.claim or {}).get("tool"))\
             not in ("type", "fill", "paste"):
         return _abstain("not a text step")
     want = _norm_text(step.get("arg"))
@@ -149,16 +104,10 @@ RUNGS = {"pixel": _pixel_rung, "readback": _readback_rung}
 
 
 def register_rung(name: str, fn) -> None:
-    """Add/replace a verify rung. U3 registers its control-lane diff as
-    "control" for apps with a channel — the same ctx contract applies:
-    vote landed|missed|abstain plus a short detail."""
     RUNGS[str(name)] = fn
 
 
 def _wait_file(path, seconds: float) -> bool:
-    """The driver's after.png can lag its action.json — a short poll
-    before abstaining (the same race match_turn's bounded wait covers
-    in U1)."""
     p = pathlib.Path(path)
     deadline = time.monotonic() + seconds
     while True:
@@ -173,9 +122,6 @@ def _wait_file(path, seconds: float) -> bool:
 
 
 def _frame_rect(rect, mons) -> list:
-    """Logical (x,y,w,h) -> compositor-frame px through the shared
-    raw-canvas model (grim draws the whole layout at the highest output
-    scale, bbox at the origin). No monitors: 1:1."""
     from . import points
     x, y, w, h = (float(v) for v in list(rect)[:4])
     mons = [m for m in (mons or []) if isinstance(m, dict)]
@@ -186,8 +132,6 @@ def _frame_rect(rect, mons) -> list:
 
 
 def _diff_frac(before, after, rect, st) -> float | None:
-    """Fraction of region pixels differing past pixel_eps, or None to
-    abstain. PIL in-process first; ImageMagick compare fallback."""
     if _PIL_AVAILABLE:
         return _diff_pil(before, after, rect, st["pixel_eps"])
     return _diff_magick(before, after, rect, st["pixel_eps"])
@@ -206,8 +150,8 @@ def _diff_pil(before, after, rect, eps: int):
             d = ImageChops.difference(
                 a.crop((x0, y0, x1, y1)).convert("RGB"),
                 b.crop((x0, y0, x1, y1)).convert("RGB"))
-        # a change in ANY channel counts: per-pixel max across bands so
-        # a hue-only flip still registers
+                                                                       
+                                         
         mx = None
         for band in d.split():
             mx = band if mx is None else ImageChops.lighter(mx, band)
@@ -219,11 +163,6 @@ def _diff_pil(before, after, rect, eps: int):
 
 
 def _diff_magick(before, after, rect, eps: int):
-    """Fraction of region pixels differing past eps via the ImageMagick
-    pipeline: crop both to the region, per-pixel difference, per-pixel
-    max across RGB bands (a hue-only flip still counts), threshold at
-    eps, and %[fx:mean] of the binary = the changed fraction. `compare
-    -metric AE` is a weighted sum, not a count — it can't do this."""
     im = shutil.which("magick") or shutil.which("convert")
     if not im:
         return None
@@ -255,22 +194,12 @@ def _diff_magick(before, after, rect, eps: int):
         return None
 
 
-# -------------------------------------------------------- postcondition
-
 def postcondition(name: str, arg: str = "", tool_arg: str = "",
                   tgt=None, cfg: dict | None = None) -> dict:
-    """The claim the ladder verifies, predicted at dispatch: the
-    element rect when grounding resolved one (a11y/control lane), else
-    the target's pixel region, else a bare 'effect visible' claim the
-    pixel rung abstains on and only the judge can score."""
     st = settings(cfg)
     rect = getattr(tgt, "rect", None) if tgt is not None else None
-    # F12: an element rect only enters the claim from a provider whose
-    # geometry we trust (the a11y tree). The control channel is
-    # UNAUTHENTICATED loopback — letting its rect set the pixel rung's
-    # diff box would let the channel corroborate itself, so a control
-    # lane target falls through to the neutral point-region claim (its
-    # x,y center was already validated against compositor bounds).
+                                                                      
+                                                               
     rect_src = getattr(tgt, "source", "") if tgt is not None else ""
     if rect and rect_src != "control":
         try:
@@ -300,14 +229,6 @@ def postcondition(name: str, arg: str = "", tool_arg: str = "",
             "label": getattr(tgt, "label", "") if tgt else ""}
 
 
-# ------------------------------------------------------------- privacy
-#
-# R9/KTD6: a deny-listed surface that is VISIBLE (a mapped client on a
-# workspace some monitor shows — focus is irrelevant; credential
-# dialogs render unfocused) suppresses capture entirely. An unreadable
-# compositor window list suppresses too (fail-safe). Suppression is
-# quarantine-by-deletion: no deny-interval frame survives the turn.
-
 def _clients():
     from . import hypr
     return hypr.query("clients")
@@ -319,7 +240,6 @@ def _monitors():
 
 
 def _resolve(v, default_fn):
-    """list|callable|None -> resolved value or None on any failure."""
     try:
         if callable(v):
             return v()
@@ -331,11 +251,6 @@ def _resolve(v, default_fn):
 
 
 def visible_deny_all(cfg, clients=None, monitors=None):
-    """(offenders, readable) — every mapped client of a deny-listed class
-    on a visible workspace, in compositor order. `clients`/`monitors` take
-    the compositor lists directly or as callables (None -> hypr socket).
-    readable=False when the window list can't be fetched: the caller
-    suppresses rather than captures."""
     try:
         if callable(clients):
             listing = clients()
@@ -349,7 +264,7 @@ def visible_deny_all(cfg, clients=None, monitors=None):
         return [], False
     mons = _resolve(monitors, _monitors)
     if not mons:
-        vis = None       # workspace visibility unknown -> all mapped count
+        vis = None                                                         
     else:
         vis = set()
         for m in mons:
@@ -365,9 +280,9 @@ def visible_deny_all(cfg, clients=None, monitors=None):
         if not c.get("mapped", True) or c.get("hidden"):
             continue
         ws = c.get("workspace") or {}
-        if vis is not None and isinstance(ws, dict) \
+        if vis is not None and isinstance(ws, dict)\
                 and ws.get("id") is not None and ws["id"] not in vis:
-            continue    # on a workspace no monitor is showing
+            continue                                          
         if cua_safety.deny_match(c.get("class") or "",
                                  c.get("title") or "", cfg, s=s):
             found.append(c)
@@ -375,19 +290,11 @@ def visible_deny_all(cfg, clients=None, monitors=None):
 
 
 def visible_deny(cfg, clients=None, monitors=None):
-    """(offender|None, readable) — the first of `visible_deny_all`."""
     found, readable = visible_deny_all(cfg, clients, monitors)
     return (found[0] if found else None), readable
 
 
 def suppress(turn_dir, why: str) -> dict:
-    """Delete every frame image in the action's turn dir — quarantine is
-    secure deletion, not retention (PNG before/after frames AND the
-    JPEG a cua zoom writes, U5) — plus the text evidence a deny
-    interval can smear into: *_state.json AT-SPI dumps and control_*.json
-    channel snapshots (F10). The deletion is itself recorded:
-    evidence.json gains the driver's `privacy_suppressed` convention
-    for the pack-write re-check (U4)."""
     d = pathlib.Path(turn_dir)
     deleted = []
     try:
@@ -420,8 +327,6 @@ def suppress(turn_dir, why: str) -> dict:
     return rec["suppression"]
 
 
-# --------------------------------------------------------------- judge
-
 _JUDGE_SYSTEM = (
     "You are the verification judge for one GUI automation step. You "
     "are shown two full-screen frames — BEFORE then AFTER a dispatched "
@@ -437,9 +342,6 @@ _JUDGE_SYSTEM = (
 
 
 def _judge_msgs(before, after, claim, step):
-    """Image-pair messages for the judge. The claim and the action's
-    arg are untrusted model-produced text — they ride the prompt as
-    quoted JSON values, never interpolated instructions (KTD4)."""
     from .tools.system import model_image
     urls = []
     for p in (before, after):
@@ -463,8 +365,6 @@ def _judge_msgs(before, after, claim, step):
 
 
 def _parse_judge(text: str) -> dict:
-    """Strict JSON verdict out of the VLM reply; anything unparseable
-    degrades to unverifiable — never a landed default."""
     m = re.search(r"\{[^{}]*\}", text or "", re.S)
     if m:
         try:
@@ -480,11 +380,6 @@ def _parse_judge(text: str) -> dict:
 
 
 def _vlm_judge(before, after, claim, step, cfg) -> dict:
-    """The ambiguity rung — an image-pair brain call. `[verify] vlm =
-    "provider:model"`
-    pins a declared-vision endpoint; otherwise the primary brain must
-    support vision. Every failure path raises JudgeUnavailable (or the
-    provider's own error) — the caller maps it to unverifiable."""
     st = settings(cfg)
     from . import brain
     spec = st["vlm"]
@@ -514,8 +409,6 @@ def _vlm_judge(before, after, claim, step, cfg) -> dict:
     return _parse_judge(txt)
 
 
-# -------------------------------------------------------------- ladder
-
 def _mk(verdict: str, source: str, corroborated: bool, evidence: str,
         detail: str) -> dict:
     return {"verdict": verdict, "source": source,
@@ -525,8 +418,6 @@ def _mk(verdict: str, source: str, corroborated: bool, evidence: str,
 
 def _ladder(step, claim, tdir, after_path, cfg, *, rungs, judge,
             monitors) -> dict:
-    """All applicable cheap rungs vote; agreement corroborates,
-    disagreement or mutual abstention escalates to the judge."""
     st = settings(cfg)
     mons = _resolve(monitors, _monitors) or []
     ctx = SimpleNamespace(
@@ -554,7 +445,7 @@ def _ladder(step, claim, tdir, after_path, cfg, *, rungs, judge,
                    evidence,
                    "; ".join(f"{n}: {votes[n].get('detail', '')}"
                              for n in sorted(votes)))
-    why = "rungs disagree" if len(distinct) > 1 \
+    why = "rungs disagree" if len(distinct) > 1\
         else "all rungs abstained"
     tally = "; ".join(
         [f"{n}: {votes[n]['vote']} ({votes[n].get('detail', '')})"
@@ -569,8 +460,8 @@ def _ladder(step, claim, tdir, after_path, cfg, *, rungs, judge,
     v = str(out.get("verdict") or "").lower()
     detail = str(out.get("detail") or out.get("reason") or "")
     if v in _VOTES:
-        # the judge confirmed on the full before/after pair — R2a's
-        # label-grade path (judge-confirmation counts as corroboration)
+                                                                   
+                                                                       
         return _mk(v, "judge", True, evidence,
                    f"{why} ({tally}); judge: {detail}"[:300])
     return _mk("unverifiable", "judge", False, evidence,
@@ -579,8 +470,6 @@ def _ladder(step, claim, tdir, after_path, cfg, *, rungs, judge,
 
 
 def _emit(turn, step, vd: dict, terminal: bool) -> None:
-    """`verify` trace event — same emit shape as ground/ground_refused
-    (kind = subsystem so `wispd trace --kind verify` works)."""
     try:
         from . import trace as _trace
         _trace.emit(turn or _trace.current(), "verify", "verify", {
@@ -597,9 +486,6 @@ def _emit(turn, step, vd: dict, terminal: bool) -> None:
 
 
 def _privacy_gate(cfg, tdir, evidence: str, clients, monitors):
-    """R9 post-dispatch deny-surface re-check — runs before any frame
-    is read so a dialog the click just spawned deletes the evidence.
-    Verdict dict on suppression, None when the surface is clean."""
     off, readable = visible_deny(cfg, clients=clients,
                                monitors=monitors)
     if not readable:
@@ -622,11 +508,6 @@ def verdict(step: dict, *, name: str = "", arg: str = "",
             terminal: bool = False, turn: str | None = None,
             clients=None, monitors=None, rungs=None,
             judge=None) -> dict | None:
-    """Run the ladder for one recorded step; return the verdict dict.
-
-    None when the step wasn't recorded (no turn_dir — the U1
-    `not_recorded` seed stands). Otherwise ALWAYS a dict: refused,
-    suppressed, a rung verdict, judge's, or unverifiable."""
     tdir = step.get("turn_dir")
     if not tdir:
         return None
@@ -638,9 +519,8 @@ def verdict(step: dict, *, name: str = "", arg: str = "",
             arg or step.get("arg", ""),
             tool_arg or step.get("arg", ""), tgt, cfg)
     evidence = str(tdir)
-    # one compositor snapshot feeds the deny gate AND the rungs —
-    # resolve only the absent case: a caller's callable/list must reach
-    # the gate untouched (a failing callable IS the unreadable signal)
+                                                                 
+                                                                       
     if clients is None:
         clients = _resolve(None, _clients)
     if monitors is None:
@@ -652,19 +532,16 @@ def verdict(step: dict, *, name: str = "", arg: str = "",
             vd = _mk("refused", "action_truth", False, evidence,
                      str(truth.get("refusal") or "dispatch refused"))
         elif _is_move(name or step.get("tool")):
-            # F7: a cursor reposition has no postcondition the pixel or
-            # state rungs can score — the pointer arriving IS the whole
-            # effect. Scoring it minted a corroborated 'missed' on
-            # every move (region around the dest unchanged); abstain.
+                                                                       
+                                                                       
             vd = _mk("unverifiable", "none", False, evidence,
                      "cursor move: position-only action, no "
                      "postcondition to score")
         else:
-            # U3: importing control registers its diff rung — absent
-            # channel/snapshot it just abstains; a broken import must
-            # never take the ladder down
+                                                                    
+                                                                     
             try:
-                from . import control as _ctl  # noqa: F401
+                from . import control as _ctl              
             except Exception:
                 pass
             vd = _ladder(step, claim, tdir, after_path, cfg,
@@ -675,8 +552,6 @@ def verdict(step: dict, *, name: str = "", arg: str = "",
     return vd
 
 
-# position-only tools — nothing to postcondition but the pointer
-# arriving, which no rung can score from frames
 _MOVE_TOOLS = frozenset({"move", "move_cursor", "mousemove",
                          "pointer_move"})
 
@@ -686,9 +561,6 @@ def _is_move(name) -> bool:
 
 
 def _capture(path) -> bool:
-    """Fresh full-screen PNG at `path` via the platform screenshot
-    command — raw compositor pixels, the same space the driver's
-    before.png uses (no logical normalization)."""
     try:
         from . import cancel as _cancel
         from . import platform as _pf
@@ -707,11 +579,6 @@ def terminal_verdict(step: dict, *, cfg: dict | None = None,
                      claim: dict | None = None, turn: str | None = None,
                      clients=None, monitors=None, rungs=None,
                      judge=None, capture=None) -> dict | None:
-    """R3: capture once more at loop exit and re-run the ladder for the
-    turn's final recorded mutation — the driver's after.png can predate
-    the effect rendering (the FilmCraft ~70px miss sat behind exactly
-    this gap). Returns the fresh verdict, or None when capture failed
-    (the recorded verdict stands)."""
     tdir = step.get("turn_dir")
     if not tdir:
         return None
@@ -719,13 +586,11 @@ def terminal_verdict(step: dict, *, cfg: dict | None = None,
     tdir = pathlib.Path(str(tdir))
     if claim is None:
         claim = (step.get("verify") or {}).get("claim")
-    # keep the caller's client/monitor FORM for the inner verdict:
-    # None re-resolves fresh at terminal time, a callable re-invokes,
-    # an explicit list is honored as the caller's fixture (F6 — the
-    # final deny check must not run on the T0 window list)
+                                                                  
+                                                                     
     orig_clients, orig_monitors = clients, monitors
-    # one snapshot feeds both gates — the capture-path R9 check BEFORE
-    # a frame is written, then verdict()'s post-dispatch re-check
+                                                                      
+                                                                 
     if clients is None:
         clients = _resolve(None, _clients)
     if monitors is None:
@@ -733,8 +598,8 @@ def terminal_verdict(step: dict, *, cfg: dict | None = None,
     vd = _privacy_gate(cfg, tdir, str(tdir), clients, monitors)
     if vd is None:
         if _is_move(step.get("tool")):
-            return None    # F7: a position-only step has nothing to
-                           # re-score — keep the mid-loop abstention
+            return None                                             
+                                                                    
         cap = capture or _capture
         shot = tdir / "after_terminal.png"
         try:

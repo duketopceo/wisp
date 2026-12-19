@@ -1,5 +1,5 @@
-//! wispd — Wisp companion core daemon (Rust parity port).
-//! Contract: docs/IPC_CONTRACT.md. CLI mirrors the Python `wispd`.
+
+
 mod agents;
 mod brain;
 mod config;
@@ -46,18 +46,18 @@ fn main() {
             client(&json!({"cmd": "task_cancel", "name": n}), false)
         }
         "agent" => {
-            // GUI hook — `wispd agent <task>` spawns a background
-            // runtime task via the configured brain.agent_runtime
+            
+            
             let t = std::env::args().skip(2).collect::<Vec<_>>().join(" ");
             client(&json!({"cmd": "agent", "task": t}), false)
         }
         "memory" => {
-            // `wispd memory 'target|op|old|new'` — MEMORY/USER.md edit
+            
             let a = std::env::args().skip(2).collect::<Vec<_>>().join(" ");
             client(&json!({"cmd": "memory", "arg": a}), false)
         }
         "memory-write" => {
-            // GUI editor path — `wispd memory-write <target> <base64>`
+            
             let t = std::env::args().nth(2).unwrap_or_default();
             let b64 = std::env::args().nth(3).unwrap_or_default();
             use base64::Engine;
@@ -69,8 +69,8 @@ fn main() {
                            "body": body}), false)
         }
         "label" => {
-            // bare `label` prints the soak report; otherwise tag the
-            // last turn via IPC (daemon down → write directly)
+            
+            
             let label = std::env::args().nth(2).unwrap_or_default();
             if label.is_empty() {
                 println!("{}", learn::soak_stats());
@@ -108,9 +108,8 @@ fn main() {
         }
         "backfill" => { println!("{}", recall::backfill()); 0 }
         "config" => {
-            // `wispd config` → IPC get; `wispd config set section.key v`
-            // → IPC set first, local write only when the daemon is down
-            // (parity with the Python CLI).
+            
+            
             let args: Vec<String> = std::env::args().skip(2).collect();
             if args.first().map(|s| s.as_str()) == Some("set") {
                 if args.len() < 3 {
@@ -177,7 +176,7 @@ fn client(cmd: &Value, spawn_if_down: bool) -> i32 {
             eprintln!("wispd not running");
             return 1;
         }
-        // inline fallback: run the listen cycle in-process (Python parity)
+        
         let cfg = config::load();
         let st = Arc::new(state::State::new(config::state_file()));
         let ctl = pipeline::ChoiceCtl {
@@ -254,16 +253,15 @@ fn dispatch(cmd: Value, st_h: &Arc<state::State>,
             cfg_h2: &Arc<std::sync::Mutex<config::Cfg>>) -> Value {
         match cmd.get("cmd").and_then(|c| c.as_str()).unwrap_or("") {
             "status" => {
-                // refresh tasks + republish state.json — Python wispd
-                // calls st.transition(st.status) here
+                
+                
                 let cur = st_h.status();
                 st_h.transition(&cur, &[("tasks", agents::tasks())]);
                 json!({"ok": true, "state": st_h.snapshot()})
             }
             "listen" => {
-                // push-to-talk: phase "start"/"stop" from the
-                // press/release binds; empty phase = toggle (compat).
-                // [audio] seconds is the watchdog safety cap.
+                
+                
                 let phase =
                     cmd.get("phase").and_then(|v| v.as_str()).unwrap_or("");
                 let mut guard = rec_h.lock().unwrap();
@@ -276,8 +274,8 @@ fn dispatch(cmd: Value, st_h: &Arc<state::State>,
                 if let Some(mut rec) = guard.take() {
                     drop(guard);
                     if rec.t0.elapsed() < std::time::Duration::from_millis(400) {
-                        // phantom release / key-repeat bounce — kill the
-                        // recorder quietly instead of a doomed pipeline
+                        
+                        
                         rec.sampler_stop.store(true, Ordering::SeqCst);
                         let _ = rec.child.kill();
                         let _ = rec.child.wait();
@@ -330,8 +328,8 @@ fn dispatch(cmd: Value, st_h: &Arc<state::State>,
                     Ok(rec) => *guard = Some(rec),
                 }
                 busy_h.store(false, Ordering::SeqCst);
-                // watchdog: auto-stop at the cap so a forgotten press
-                // can't record forever
+                
+                
                 let secs = cfg_h.lock().unwrap().audio_seconds;
                 let rec_w = rec_h.clone();
                 let st_w = st_h.clone();
@@ -390,8 +388,8 @@ fn dispatch(cmd: Value, st_h: &Arc<state::State>,
                        "result": agents::spawn(t, &cfg_guard)})
             }
             "memory" => {
-                // "body" = GUI whole-doc write (pipes/newlines safe);
-                // "arg" = tool grammar 'target|op|old|new'
+                
+                
                 if let Some(b) = cmd.get("body").and_then(|v| v.as_str()) {
                     let t = cmd.get("target").and_then(|v| v.as_str())
                         .unwrap_or("memory");
@@ -420,8 +418,8 @@ fn dispatch(cmd: Value, st_h: &Arc<state::State>,
             "config" => {
                 if let Some(set) = cmd.get("set").and_then(|v| v.as_object()) {
                     for (k, v) in set {
-                        // last-dot split — brain.ollama.base_url →
-                        // section "brain.ollama", key "base_url"
+                        
+                        
                         let (sec, key) = k.rsplit_once('.').unwrap_or(("", ""));
                         if sec.is_empty() || key.is_empty() {
                             return json!({"ok": false,
@@ -434,7 +432,7 @@ fn dispatch(cmd: Value, st_h: &Arc<state::State>,
                     }
                     *cfg_h2.lock().unwrap() = config::load();
                 }
-                // parity with Python: section -> {key: string} flat map
+                
                 json!({"ok": true,
                        "config": flat_config(&cfg_h2.lock().unwrap().raw)})
             }
@@ -447,8 +445,7 @@ fn dispatch(cmd: Value, st_h: &Arc<state::State>,
         }
 }
 
-/// Flatten the parsed TOML config into section -> {key: string} — the
-/// shape Python's flat parser returns over IPC (all values strings).
+
 fn flat_config(raw: &toml::Value) -> Value {
     let mut out = serde_json::Map::new();
     if let Some(t) = raw.as_table() {
@@ -473,8 +470,8 @@ fn flat_config(raw: &toml::Value) -> Value {
 
 #[cfg(test)]
 mod tests {
-    //! Single test fn: HOME/XDG env is process-global, so all
-    //! file-level contract checks live in one serial test.
+    
+    
     #[test]
     fn memory_recall_skills_contract() {
         let tmp = std::env::temp_dir()
@@ -483,7 +480,7 @@ mod tests {
         std::env::set_var("HOME", &tmp);
         std::env::set_var("XDG_RUNTIME_DIR", &tmp);
 
-        // memory: add/replace/remove + snapshot
+        
         assert!(crate::memory::run("memory|add|prefers vim")
             .starts_with("OK"));
         assert!(crate::memory::run("memory|replace|vim|prefers nvim")
@@ -495,7 +492,7 @@ mod tests {
         assert!(crate::memory::snapshot().contains("prefers nvim"));
         assert!(!crate::memory::snapshot().contains("scratch"));
 
-        // recall: index + FTS5 top-k + tool form
+        
         crate::recall::index_turn("how restart pipewire",
                                 "systemctl --user restart wireplumber",
                                 "");
@@ -504,14 +501,14 @@ mod tests {
         assert!(crate::recall::search("zzzqqq", 5).is_empty());
         assert!(crate::recall::run("").contains("no recall hits"));
 
-        // skills: create/list/view/edit/delete + tool registration
+        
         assert!(crate::skills::run_manage(
             "create|echoer|echoes args|body").starts_with("OK"));
         assert!(crate::skills::run_manage("list").contains("echoer"));
         assert!(crate::skills::view("echoer").contains("name: echoer"));
         assert!(crate::skills::run_manage(
             "write_file|echoer|run.sh|echo SKILL:$1").starts_with("OK"));
-        // declare the tool in frontmatter
+        
         let f = crate::config::data_dir()
             .join("skills/echoer/SKILL.md");
         std::fs::write(&f, "---\nname: echoer\ndescription: echoes args\
@@ -525,7 +522,7 @@ mod tests {
         assert!(crate::skills::run_manage("delete|echoer").starts_with("OK"));
         assert!(crate::skills::view("echoer").starts_with("FAIL"));
 
-        // registry parity: new tools present with expected tiers
+        
         assert_eq!(crate::tools::risk_of("memory"), "mutating");
         assert_eq!(crate::tools::risk_of("recall"), "safe");
         assert_eq!(crate::tools::risk_of("nonexistent"), "shell");
@@ -546,14 +543,12 @@ mod tests {
         assert_eq!(pts.len(), 2);
         assert_eq!(pts[1]["label"], json!("b"));
 
-        // unclosed POINTS stays visible (parity: same as Python)
+        
         let (clean, pts) = crate::points::extract("t [POINTS:not-json] m");
         assert!(clean.contains("POINTS"));
         assert!(pts.is_empty());
 
-        // scale-2 eDP-1 + scale-1 DP-3 at logical (1728,0); the overlap
-        // region [1728,3456) belongs to the later output (grim draws in
-        // order, last wins)
+        
         let mons = vec![
             json!({"x":0,"y":0,"width":3456,"height":2160,"scale":2}),
             json!({"x":1728,"y":0,"width":3440,"height":1440,"scale":1}),

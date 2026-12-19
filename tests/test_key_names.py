@@ -1,8 +1,3 @@
-"""The key tool knows the function keys, Delete and Insert on both paths.
-
-The ydotool path sends evdev codes; the isolated path sends wtype keysym
-names. Gauntlet runs failed files-rename with "unknown key 'f2'".
-"""
 import types
 import unittest
 from unittest import mock
@@ -17,7 +12,7 @@ def _ok(*_a, **_k):
 
 class KeyNamesTest(unittest.TestCase):
     def press(self, name):
-        with mock.patch.object(system._cancel, "run", side_effect=_ok) as run, \
+        with mock.patch.object(system._cancel, "run", side_effect=_ok) as run,\
                 mock.patch.object(system._vp, "is_isolated", return_value=False):
             out = system.key(name, {})
         return out, run

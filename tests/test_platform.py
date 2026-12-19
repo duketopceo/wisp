@@ -1,5 +1,3 @@
-"""Platform seam tests — Linux adapters.
-No subprocess is spawned; we assert argv shape + graceful None."""
 import os
 import unittest
 from pathlib import Path
@@ -20,7 +18,7 @@ class TestPlatform(unittest.TestCase):
     def test_linux_dirs_unchanged(self):
         env = {k: v for k, v in os.environ.items()
                if k != "XDG_CONFIG_HOME"}
-        with _with_os("linux"), \
+        with _with_os("linux"),\
                 mock.patch.dict(os.environ, env, clear=True):
             cfg, data, rt = platform.dirs()
             self.assertTrue(cfg.as_posix().endswith(".config/wisp"))
@@ -28,8 +26,8 @@ class TestPlatform(unittest.TestCase):
                 ".local/share/wisp"))
 
     def test_xdg_config_home_moves_the_config_dir(self):
-        # the gauntlet driver points it at a throwaway directory so its
-        # daemon never reads the owner's config or .env
+                                                                       
+                                                       
         with _with_os("linux"), mock.patch.dict(
                 os.environ, {"XDG_CONFIG_HOME": "/tmp/gauntlet/config"}):
             cfg, data, _ = platform.dirs()
@@ -57,11 +55,10 @@ class TestPlatform(unittest.TestCase):
                 self.assertEqual(platform.tts_binary(), "espeak-ng")
 
     def test_grim_writes_a_fast_png(self):
-        # the capture is decoded once and re-encoded by the normalize
-        # pass, so grim's own zlib work is wasted: level 1 (150 vs 219 ms
-        # for a 3456x2234 frame), same pixels
-        with _with_os("linux"), \
-                mock.patch.dict(os.environ, {"WISP_DESKTOP": "hyprland"}), \
+                                                                     
+                                                                         
+        with _with_os("linux"),\
+                mock.patch.dict(os.environ, {"WISP_DESKTOP": "hyprland"}),\
                 mock.patch.object(platform, "_which", return_value=True):
             self.assertEqual(platform.screenshot_cmd(Path("/t/s.png")),
                              ["grim", "-l", "1", "/t/s.png"])
@@ -70,8 +67,8 @@ class TestPlatform(unittest.TestCase):
                 ["grim", "-l", "1", "-o", "DP-3", "/t/s.png"])
 
     def test_toggle_cmds_omit_duration(self):
-        # seconds=None → open-ended capture for mic toggle; the
-        # recorder must carry NO duration flag (stopped by SIGINT).
+                                                               
+                                                                   
         with _with_os("linux"):
             with mock.patch.object(platform, "_which",
                                    return_value=True):
@@ -82,7 +79,6 @@ class TestPlatform(unittest.TestCase):
                 self.assertIn("--sample-count", rec2)
 
     def test_desktop_matrix(self):
-        """Adapter selection per linux desktop — PATH fully faked."""
         cases = [
             ("hyprland", "grim", "wtype"),
             ("gnome", "gnome-screenshot", "ydotool"),
@@ -100,7 +96,6 @@ class TestPlatform(unittest.TestCase):
                 self.assertEqual(platform.current(), "linux")
 
     def test_desktop_fallback_order(self):
-        """Hyprland missing grim → falls through to next screenshotter."""
         def which(b):
             return b != "grim"
         with _with_os("linux"),                 mock.patch.dict(os.environ,
@@ -134,7 +129,7 @@ class TestPlatform(unittest.TestCase):
             self.assertFalse(platform.wm_ok(p))
 
     def test_macos_and_windows_telemetry_seams(self):
-        with _with_os("macos"), \
+        with _with_os("macos"),\
                 mock.patch.object(platform, "_which", return_value=True):
             self.assertEqual(platform.current(), "macos")
             self.assertEqual(platform.desktop(), "")
@@ -146,7 +141,7 @@ class TestPlatform(unittest.TestCase):
                              "sox")
             self.assertEqual(platform.tts_binary(), "say")
             self.assertEqual(platform.audio_player(), ["afplay"])
-        with _with_os("windows"), \
+        with _with_os("windows"),\
                 mock.patch.object(platform, "_which", return_value=True):
             self.assertEqual(platform.current(), "windows")
             self.assertEqual(platform.desktop(), "")
@@ -157,11 +152,7 @@ class TestPlatform(unittest.TestCase):
             self.assertEqual(platform.tts_binary(), "powershell")
 
 
-
 class TestDefaultApps(unittest.TestCase):
-    """The default [apps] map must match the host. These are the names
-    Jev resolves "open the terminal" against, so a Linux name on macOS
-    turns every such request into a SKIP."""
 
     def test_linux_defaults_unchanged(self):
         with _with_os("linux"):
@@ -173,25 +164,23 @@ class TestDefaultApps(unittest.TestCase):
         txt = config._apps_toml()
         self.assertTrue(txt.startswith("[apps]\n"))
         self.assertIn('terminal = "ghostty"', txt)
-        # the rest of the default config no longer carries a stale block
+                                                                        
         self.assertNotIn("[apps]", config.DEFAULT_CONFIG)
 
 
-
 class TestClients(unittest.TestCase):
-    """clients() is Hyprland-only and queries the socket."""
 
     def test_linux_queries_hypr_socket_not_hyprctl(self):
-        with _with_os("linux"), \
+        with _with_os("linux"),\
              mock.patch.object(desktop.hypr, "query",
-                               return_value=[{"class": "a"}]) as q, \
+                               return_value=[{"class": "a"}]) as q,\
              mock.patch("subprocess.run") as run:
             self.assertEqual(desktop.clients(), [{"class": "a"}])
         q.assert_called_once_with("clients")
         run.assert_not_called()
 
     def test_empty_when_hypr_down(self):
-        with _with_os("linux"), \
+        with _with_os("linux"),\
              mock.patch.object(desktop.hypr, "query",
                                side_effect=desktop.hypr.HyprError(
                                    "unavailable")):
@@ -203,9 +192,6 @@ if __name__ == "__main__":
 
 
 class TestLoadEnvKey(unittest.TestCase):
-    """key_env may be a comma list of sources tried in order —
-    omaseal:// refs and env/.env names — so keyring users and plain
-    installs resolve the same secret."""
 
     def test_env_direct(self):
         with mock.patch.dict(os.environ, {"GROQ_API_KEY": "k1"}):
@@ -214,7 +200,7 @@ class TestLoadEnvKey(unittest.TestCase):
     def test_list_falls_through_dead_omaseal(self):
         def dead(cmd, **_):
             return mock.Mock(returncode=1, stdout="")
-        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "k2"}), \
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "k2"}),\
                 mock.patch("subprocess.run", side_effect=dead):
             self.assertEqual(config.load_env_key(
                 "omaseal://groq/default,GROQ_API_KEY"), "k2")
@@ -222,13 +208,13 @@ class TestLoadEnvKey(unittest.TestCase):
     def test_list_omaseal_wins_when_alive(self):
         def ok(cmd, **_):
             return mock.Mock(returncode=0, stdout="ring-key\n")
-        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "env-key"}), \
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "env-key"}),\
                 mock.patch("subprocess.run", side_effect=ok):
             self.assertEqual(config.load_env_key(
                 "omaseal://groq/default,GROQ_API_KEY"), "ring-key")
 
     def test_omaseal_binary_absent_falls_through(self):
-        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "k3"}), \
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "k3"}),\
                 mock.patch("subprocess.run",
                            side_effect=FileNotFoundError):
             self.assertEqual(config.load_env_key(
@@ -239,13 +225,13 @@ class TestLoadEnvKey(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             envf = Path(td) / ".env"
             envf.write_text("GROQ_API_KEY=from-file\n")
-            with mock.patch.dict(os.environ, {}, clear=True), \
+            with mock.patch.dict(os.environ, {}, clear=True),\
                     mock.patch.object(config, "ENV_FILE", envf):
                 self.assertEqual(config.load_env_key("GROQ_API_KEY"),
                                  "from-file")
 
     def test_all_miss_returns_empty(self):
-        with mock.patch.dict(os.environ, {}, clear=True), \
+        with mock.patch.dict(os.environ, {}, clear=True),\
                 mock.patch.object(config, "ENV_FILE",
                                   Path("/nonexistent/.env")):
             self.assertEqual(config.load_env_key("NOPE_API_KEY"), "")

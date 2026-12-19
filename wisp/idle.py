@@ -1,6 +1,3 @@
-"""Idle cost as a number (B29): CPU percent and resident memory of the
-running daemon over a short window with nothing asked, checked against
-the `idle_cpu_pct` and `idle_rss_mb` rows of wisp/budgets.json."""
 import os
 import time
 
@@ -13,11 +10,10 @@ def _ticks_per_s() -> int:
 
 
 def cpu_ticks(pid: int, proc="/proc") -> int | None:
-    """utime + stime of a process, in clock ticks."""
     try:
         with open(f"{proc}/{pid}/stat") as f:
             raw = f.read()
-        rest = raw[raw.rindex(")") + 2:].split()   # comm may hold spaces
+        rest = raw[raw.rindex(")") + 2:].split()                         
         return int(rest[11]) + int(rest[12])
     except (OSError, ValueError, IndexError):
         return None
@@ -37,8 +33,6 @@ def rss_mb(pid: int, proc="/proc") -> float | None:
 def sample(pid: int, seconds: float = 3.0, proc="/proc",
            clock=time.monotonic, sleep=time.sleep,
            hz: int | None = None) -> dict | None:
-    """{pid, seconds, cpu_pct, rss_mb} measured over `seconds`, or None
-    when the process is not readable."""
     hz = hz or _ticks_per_s()
     a, t0 = cpu_ticks(pid, proc), clock()
     if a is None:
@@ -61,7 +55,6 @@ def budgets() -> dict:
 
 
 def breaches(s: dict, b: dict | None = None) -> list:
-    """Plain sentences for each budget the sample is over; [] is fine."""
     b = b or budgets()
     out = []
     if s["cpu_pct"] > b["cpu_pct"]:

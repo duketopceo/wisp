@@ -1,5 +1,3 @@
-"""U3 + U4: Routines end-to-end wiring (CLI target, daemon-down fallback,
-reap outcome recording, unread state, and voice-taught routines)."""
 import pathlib
 import sys
 import tempfile
@@ -10,9 +8,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from cli_env import CliEnv  # noqa: E402
-from agent_util import reap_tick  # noqa: E402
-from wisp import agents, route, routines, stage_execute  # noqa: E402
+from cli_env import CliEnv              
+from agent_util import reap_tick              
+from wisp import agents, route, routines, stage_execute              
 
 
 class RoutinesWireU3Test(unittest.TestCase):
@@ -39,7 +37,7 @@ class RoutinesWireU3Test(unittest.TestCase):
 
     def test_cli_agents_run_daemon_down_fallback_spawns_and_reconciles(self):
         with CliEnv(daemon=False) as env:
-            env.shim("codex", "exit 0")  # a one-shot runtime: opencode needs the daemon
+            env.shim("codex", "exit 0")                                                 
             r_store = routines.RoutineStore(env.data / "routines.json")
             r_store.create(
                 routines.Routine(
@@ -60,10 +58,10 @@ class RoutinesWireU3Test(unittest.TestCase):
             self.assertEqual(rec["routine_id"], "inbox-digest")
             self.assertEqual(rec["spawned_by"], "routine:inbox-digest")
 
-            # Wait for shim to write .exit, then reconcile as on daemon start
+                                                                             
             import time
             deadline = time.monotonic() + 5.0
-            while agents._alive(rec["pid"], rec.get("pstart", "")) \
+            while agents._alive(rec["pid"], rec.get("pstart", ""))\
                     and time.monotonic() < deadline:
                 time.sleep(0.05)
 
@@ -79,7 +77,7 @@ class RoutinesWireU3Test(unittest.TestCase):
             self.assertEqual(len(done), 1)
             self.assertEqual(done[0]["status"], "done")
             self.assertTrue(done[0]["unread"])
-            self.assertEqual(notified, [])  # quiet completion -> no toast
+            self.assertEqual(notified, [])                                
             updated = r_store.get("inbox-digest")
             self.assertTrue(updated.unread)
             self.assertEqual(updated.last_status, "ok")
@@ -97,7 +95,7 @@ class RoutinesWireU3Test(unittest.TestCase):
         notifications = []
 
         for run_no in (1, 2, 3, 4):
-            # Force run even after pause on run 4 to verify no 2nd notification
+                                                                               
             if run_no == 4:
                 r = self.store.get("flaky-sync")
                 r.enabled = True
@@ -185,7 +183,7 @@ class VoiceTaughtRoutinesU4Test(unittest.TestCase):
         self.cfg = {"agent": {"risk_threshold": "9"}}
 
     def test_teach_intent_with_explicit_schedule_confirms_and_creates_units(self):
-        # Pre-grant opt-in so we isolate the T2 creation confirm card
+                                                                     
         self.store.set_opted_in(True)
         cards = []
 
@@ -219,7 +217,7 @@ class VoiceTaughtRoutinesU4Test(unittest.TestCase):
         self.assertTrue((self.unit_dir / "wisp-routine-morning-standup.service").is_file())
         self.assertTrue((self.unit_dir / "wisp-routine-morning-standup.timer").is_file())
 
-        # Colon time ('9:30am') must not split the task on ':30am'
+                                                                  
         parsed_colon = routines.parse_teach_intent(
             "Save this as my triage routine every day at 9:30am to triage issues")
         self.assertEqual(parsed_colon["schedule"], "*-*-* 09:30:00")
@@ -229,7 +227,7 @@ class VoiceTaughtRoutinesU4Test(unittest.TestCase):
         self.assertFalse(self.store.has_opted_in())
         prompts = []
 
-        # 1) Decline at the first-run opt-in gate -> nothing persisted
+                                                                      
         res_declined = routines.teach_routine(
             "Save this as my inbox check routine every hour to check unread mail",
             self.cfg,
@@ -244,7 +242,7 @@ class VoiceTaughtRoutinesU4Test(unittest.TestCase):
         self.assertEqual(self.store.list(), [])
         self.assertFalse(self.store.has_opted_in())
 
-        # 2) Approve opt-in gate + approve T2 creation card -> routine created
+                                                                              
         prompts.clear()
         res_ok = routines.teach_routine(
             "Save this as my inbox check routine every hour to check unread mail",
@@ -284,7 +282,7 @@ class VoiceTaughtRoutinesU4Test(unittest.TestCase):
         self.assertEqual(h["route"], "learn")
 
         self.store.set_opted_in(True)
-        with mock.patch.object(routines, "DEFAULT_ROUTINES_FILE", self.store_path), \
+        with mock.patch.object(routines, "DEFAULT_ROUTINES_FILE", self.store_path),\
              mock.patch.object(routines.config, "HOME", self.td):
             res = stage_execute.execute(
                 {"route": {"choice": "learn"}, "risk": {"score": 1}},

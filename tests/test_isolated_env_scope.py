@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Isolated runs: the real-input yield watch stays off, and compositor
-queries / spawned tools never resolve the owner's live instance."""
 import os
 import pathlib
 import sys
@@ -11,7 +9,7 @@ import unittest.mock as mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import hypr, platform, realinput, stage_capture  # noqa: E402
+from wisp import hypr, platform, realinput, stage_capture              
 
 ISO_CFG = {"dev": {"isolated_session": "true"},
            "pointer": {"mode": "drive"}}

@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""The gauntlet case battery (U7): every case is sound, safe and fits the
-categories the gauntlet scores. Offline; nothing is launched."""
 import importlib.util
 import json
 import pathlib
@@ -48,7 +46,7 @@ class Battery(unittest.TestCase):
                             (c["category"] == "menu" and c["app"] == "menu"),
                             c["id"])
             self.assertIn(c["check"]["type"], G.CHECK_TYPES, c["id"])
-            # a case with no deterministic check says so: judge fallback
+                                                                        
             if c["check"]["type"] == "judge":
                 self.assertEqual(c["check"], {"type": "judge"})
 
@@ -74,7 +72,7 @@ class Battery(unittest.TestCase):
             self.assertIsNone(TYPING.search(c["goal"]), c["goal"])
             self.assertEqual(c["check"]["type"], "judge")
             self.assertFalse(c["learnable"])
-            self.assertEqual(G.case_apps(c), [])      # no sandbox window
+            self.assertEqual(G.case_apps(c), [])                         
 
     def test_learnable_cases_name_a_sandbox_app_with_a_skill_seed(self):
         learnable = [c for c in self.cases if c["learnable"]]
@@ -89,8 +87,8 @@ class Battery(unittest.TestCase):
         self.assertEqual({c["category"] for c in held},
                          set(G.CATEGORIES))
         share = len(held) / len(self.cases)
-        # R2: at least 15 held-out cases, so the share runs higher than
-        # the original 25-45% band
+                                                                       
+                                  
         self.assertGreaterEqual(len(held), 15)
         self.assertTrue(0.25 <= share <= 0.65, share)
 

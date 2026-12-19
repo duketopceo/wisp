@@ -1,13 +1,3 @@
-"""Control-channel capability lane (U3, KTD3).
-
-A fake JSON-lines server on a loopback TCP port stands in for
-FilmCraft's `--control 9876` channel — offline, no real app. The suite
-covers the client bounds (connect/read timeouts, malformed lines never
-crash), the app->endpoint registry (built-in FilmCraft + `control.<app>`
-config), element->rect resolution validated against compositor-derived
-window bounds (spoofed rects rejected), the grounding provider, and the
-verify rung's landed/missed/abstain votes.
-"""
 import json
 import pathlib
 import socket
@@ -21,19 +11,16 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import control, grounding as g  # noqa: E402
-from wisp import trace as _trace  # noqa: E402
-import wisp.verify as verify  # noqa: E402
+from wisp import control, grounding as g              
+from wisp import trace as _trace              
+import wisp.verify as verify              
 
 
-CLOSE = "close"          # handler token: drop the connection, no reply
-SILENT = "silent"        # handler token: hold the request unanswered
+CLOSE = "close"                                                        
+SILENT = "silent"                                                    
 
 
 class CtrlServer:
-    """Loopback JSON-lines server. `handler(method, params, conn_no)`
-    -> a reply dict sent as one JSON line, or a list mixing reply dicts
-    and raw bytes sent in order. CLOSE/SILENT steer the connection."""
 
     def __init__(self, handler):
         self.handler = handler
@@ -88,8 +75,8 @@ class CtrlServer:
                     elif isinstance(part, str):
                         conn.sendall(part.encode())
                     else:
-                        # real replies echo the request id — anything
-                        # needing a wrong/missing id goes out as bytes
+                                                                     
+                                                                      
                         d = dict(part)
                         d.setdefault("id", req.get("id"))
                         conn.sendall(json.dumps(d).encode() + b"\n")
@@ -102,8 +89,8 @@ class CtrlServer:
                 pass
 
     def close(self):
-        # shutdown() first: a thread blocked in accept() keeps a closed
-        # listener serving on Linux — refuse new conns, then close
+                                                                       
+                                                                  
         try:
             self._srv.shutdown(socket.SHUT_RDWR)
         except OSError:
@@ -124,8 +111,6 @@ def ok(result):
 
 
 def dead_port() -> int:
-    """A port nothing listens on (bound-then-closed plain socket —
-    never under a live accept thread)."""
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
@@ -144,8 +129,7 @@ INSPECT = {"window": [1280, 720], "pixelsPerPoint": 1.0, "fps": 60.1,
            "playback": {"playing": False, "audioClock": 0.0},
            "selection": [], "dialog": None, "elements": 2}
 
-# the focused FilmCraft window, compositor-derived: hypr `clients`
-# carries at/size; `activewindow` carries identity + a bounds copy
+                                                                  
 WIN_BOUNDS = (100.0, 50.0, 800.0, 600.0)
 AW = {"class": "ai.storyteller.filmcraft", "title": "FilmCraft — seq",
       "address": "0xabc", "pid": 4242,
@@ -158,7 +142,7 @@ CLIENTS = [{"address": "0xabc", "class": "ai.storyteller.filmcraft",
 
 
 def _win():
-    with mock.patch.object(control, "_clients", return_value=CLIENTS), \
+    with mock.patch.object(control, "_clients", return_value=CLIENTS),\
             mock.patch.object(control, "_activewindow",
                               return_value=AW):
         return control.focused_window()
@@ -194,7 +178,7 @@ class ClientTransport(unittest.TestCase):
         with self.assertRaises(control.ControlError) as cm:
             c.call("ui.elements")
         self.assertEqual(cm.exception.code, "timeout")
-        # reconnect-once: exactly two connections attempted
+                                                           
         self.assertEqual(srv.conns, 2)
 
     def test_connect_refused_is_down(self):
@@ -282,7 +266,7 @@ class Registry(unittest.TestCase):
         self.assertIsNotNone(ep)
         self.assertEqual((ep.app, ep.host, ep.port),
                          ("filmcraft", "127.0.0.1", 9876))
-        # title alone also hits
+                               
         self.assertIsNotNone(
             reg.match({"class": "", "title": "FilmCraft — x"}))
         self.assertIsNone(reg.match({"class": "foot", "title": "shell"}))
@@ -330,7 +314,7 @@ class Registry(unittest.TestCase):
         st = control.settings({"control": {"connect_timeout_s": "9",
                                            "read_timeout_s": "120"}})
         self.assertEqual(st["connect_s"], 9.0)
-        self.assertEqual(st["read_s"], 60.0)      # clamped
+        self.assertEqual(st["read_s"], 60.0)               
         st = control.settings({"control": {"connect_timeout_s": "zz"}})
         self.assertEqual(st["connect_s"], control.CONNECT_S)
 
@@ -342,7 +326,7 @@ class WindowAndRects(unittest.TestCase):
         self.assertEqual(win["bounds"], WIN_BOUNDS)
 
     def test_focused_window_falls_back_to_activewindow_size(self):
-        with mock.patch.object(control, "_clients", return_value=[]), \
+        with mock.patch.object(control, "_clients", return_value=[]),\
                 mock.patch.object(control, "_activewindow",
                                   return_value=AW):
             win = control.focused_window()
@@ -356,53 +340,48 @@ class WindowAndRects(unittest.TestCase):
         aw = dict(AW)
         del aw["at"], aw["size"]
         with mock.patch.object(control, "_clients",
-                               side_effect=OSError("down")), \
+                               side_effect=OSError("down")),\
                 mock.patch.object(control, "_activewindow",
                                   return_value=aw):
             win = control.focused_window(cua=cua)
         self.assertEqual(win["bounds"], WIN_BOUNDS)
 
     def test_no_focused_window(self):
-        with mock.patch.object(control, "_clients", return_value=[]), \
+        with mock.patch.object(control, "_clients", return_value=[]),\
                 mock.patch.object(control, "_activewindow",
                                   return_value={}):
             self.assertIsNone(control.focused_window())
 
     def test_window_local_rect_resolves(self):
         win = {"bounds": WIN_BOUNDS}
-        # element at window-local (10,20,30,40) -> global (110,70,30,40)
+                                                                        
         g = control.resolve_rect([10, 20, 30, 40], win)
         self.assertEqual(g, (110.0, 70.0, 30.0, 40.0))
 
     def test_already_global_rect_resolves(self):
-        # a rect inside the window ONLY read as global: cx must sit
-        # inside [bounds.x, bounds.x+w) yet push the local read past
-        # the far edge -> rect.x+cx_local > w. Documented space (local)
-        # is tried first, so this proves the fallback interpretation.
-        win = {"bounds": WIN_BOUNDS}          # (100,50,800,600)
-        # cx 850 inside [100,900]; local read pushes it to 950 > 908
+                                                                   
+                                                                    
+        win = {"bounds": WIN_BOUNDS}                            
+                                                                    
         g = control.resolve_rect([835, 50, 30, 30], win)
         self.assertEqual(g, (835.0, 50.0, 30.0, 30.0))
-        # when BOTH reads land inside, the documented local space wins
+                                                                      
         g = control.resolve_rect([200, 100, 30, 40], win)
         self.assertEqual(g, (300.0, 150.0, 30.0, 40.0))
 
     def test_spoofed_rect_outside_window_rejected(self):
         win = {"bounds": WIN_BOUNDS}
-        # (5000,5000) is inside no interpretation of an 800x600 window
-        # at (100,50): window-local -> (5100,5050), global -> center
-        # (5005,5005) — both outside
+                                                                      
+                                                                    
         self.assertIsNone(
             control.resolve_rect([5000, 5000, 10, 10], win))
-        # a huge rect whose center lands beyond the window edge
+                                                               
         self.assertIsNone(
             control.resolve_rect([-5000, -5000, 10, 10], win))
 
     def test_pixels_per_point_scale_interpretation(self):
-        # HiDPI: egui points at ppt=2 ~ physical px on a scale-1
-        # monitor — a channel rect of (1500,1000) is outside an
-        # 800x600 logical window in BOTH base spaces, and lands inside
-        # only under the pt->logical factor (scale/ppt = 0.5)
+                                                                
+                                                               
         win = {"bounds": (0.0, 0.0, 800.0, 600.0)}
         mons = [{"x": 0, "y": 0, "width": 800, "height": 600,
                  "scale": 1.0}]
@@ -422,9 +401,6 @@ class WindowAndRects(unittest.TestCase):
 
 
 class Provider(unittest.TestCase):
-    """grounding._control: registry match on the focused app, elements
-    fetch, rect-vs-window validation, then a Candidate on the standard
-    global frame — the cua dispatch path consumes it unchanged."""
 
     def ctx(self, target="audio bin", timeout=1.0, cfg=None):
         cfg = cfg or {}
@@ -451,12 +427,12 @@ class Provider(unittest.TestCase):
             c = g._control(self.ctx(cfg=cfg))
         self.assertIsNotNone(c)
         self.assertEqual(c.source, "control")
-        # window-local rect (10,20,30,40) on a window at (100,50)
+                                                                 
         self.assertEqual((c.x, c.y), (125.0, 90.0))
         self.assertEqual(c.frame, "global")
         self.assertEqual(c.rect, (110.0, 70.0, 30.0, 40.0))
         self.assertEqual(c.confidence, 1.0)
-        # the pre-dispatch snapshot landed for the verify rung
+                                                              
         self.assertIn(("t-ctl1", "filmcraft"), control._BEFORE)
         self.assertEqual(
             control._BEFORE[("t-ctl1", "filmcraft")]["hit"]["id"],
@@ -481,7 +457,7 @@ class Provider(unittest.TestCase):
     def test_no_channel_for_app_skips(self):
         aw = {"class": "foot", "title": "shell", "address": "0x9"}
         with mock.patch.object(control, "_clients",
-                               return_value=[]), \
+                               return_value=[]),\
                 mock.patch.object(control, "_activewindow",
                                   return_value=aw):
             with self.assertRaises(g.Skip):
@@ -537,16 +513,12 @@ class Provider(unittest.TestCase):
                 monitors=[{"x": 0, "y": 0, "width": 800, "height": 600,
                            "scale": 1.0}])
         self.assertEqual(t.source, "control")
-        # tools.Razor rect (50,60,20,20) -> global (150,110) center
+                                                                   
         self.assertEqual((t.x, t.y), (160, 120))
         self.assertEqual(t.rect, (150.0, 110.0, 20.0, 20.0))
 
 
 class Rung(unittest.TestCase):
-    """verify_rung: before-snapshot stashed at aim time vs a fresh
-    after-read; votes landed/missed and abstains cleanly on every
-    unavailable shape. Never sole-sources (corroboration is the
-    ladder's)."""
 
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
@@ -561,7 +533,7 @@ class Rung(unittest.TestCase):
 
     def _rung(self, ctx):
         with mock.patch.object(control, "_clients",
-                               return_value=CLIENTS), \
+                               return_value=CLIENTS),\
                 mock.patch.object(control, "_activewindow",
                                   return_value=AW):
             return control.verify_rung(ctx)
@@ -582,11 +554,11 @@ class Rung(unittest.TestCase):
         ctx = self._ctx(cfg=cfg)
         control.note_before(ctx.turn_dir.parent.name, "filmcraft",
                             INSPECT, ELEMENTS)
-        state["n"] = 1                       # the click changed the tool
+        state["n"] = 1                                                   
         v = self._rung(ctx)
         self.assertEqual(v["vote"], "landed")
         self.assertIn("tool", v["detail"])
-        # evidence artifacts persisted into the recorded action dir
+                                                                   
         self.assertTrue(
             (ctx.turn_dir / "control_before.json").exists())
         after = json.loads(
@@ -610,7 +582,7 @@ class Rung(unittest.TestCase):
             if m == "ui.elements":
                 return ok(ELEMENTS)
             out = dict(INSPECT)
-            out["fps"] = 61.7                # jitter, not an effect
+            out["fps"] = 61.7                                       
             out["playback"] = {"playing": False, "audioClock": 0.4}
             return ok(out)
         srv = CtrlServer(h)
@@ -639,7 +611,7 @@ class Rung(unittest.TestCase):
     def test_no_channel_abstains(self):
         ctx = self._ctx()
         aw = {"class": "foot", "title": "x"}
-        with mock.patch.object(control, "_clients", return_value=[]), \
+        with mock.patch.object(control, "_clients", return_value=[]),\
                 mock.patch.object(control, "_activewindow",
                                   return_value=aw):
             v = control.verify_rung(ctx)
@@ -679,12 +651,10 @@ class Rung(unittest.TestCase):
         self.assertIn("control", verify.RUNGS)
         self.assertIs(verify.RUNGS["control"], control.verify_rung)
 
-    # -- F5: a (turn, app) snapshot is single-use and bound to the
-    # dispatch it was stashed for ------------------------------
-
+                                                                  
     def test_snapshot_from_earlier_action_abstains(self):
-        # the snap's monotonic stamp predates this step's aim_mono —
-        # it was written for a previous dispatch and must not serve
+                                                                    
+                                                                   
         srv = CtrlServer(lambda m, p, c: ok(ELEMENTS if m == "ui.elements"
                                             else INSPECT))
         self.addCleanup(srv.close)
@@ -692,15 +662,15 @@ class Rung(unittest.TestCase):
         ctx = self._ctx(cfg=cfg)
         control.note_before(ctx.turn_dir.parent.name, "filmcraft",
                             INSPECT, ELEMENTS)
-        # this dispatch's aim opened a full second AFTER the snap was
-        # stashed — i.e. the snap belongs to a previous action
+                                                                     
+                                                              
         key = (ctx.turn_dir.parent.name, "filmcraft")
         ctx.step["aim_mono"] = control._BEFORE[key]["at"] + 1.0
         self.assertEqual(self._rung(ctx)["vote"], "abstain")
 
     def test_snapshot_inside_the_aim_window_serves(self):
-        # note_before ran after aim_mono — the real ordering — so the
-        # fresh snap votes normally
+                                                                     
+                                   
         srv = CtrlServer(lambda m, p, c: ok(ELEMENTS if m == "ui.elements"
                                             else INSPECT))
         self.addCleanup(srv.close)
@@ -721,8 +691,8 @@ class Rung(unittest.TestCase):
                             INSPECT, ELEMENTS)
         first = self._rung(ctx)
         self.assertEqual(first["vote"], "missed")
-        # a second rung (re-verify, retry) finds nothing — the snap
-        # was popped, so a later action can never inherit it
+                                                                   
+                                                            
         second = self._rung(ctx)
         self.assertEqual(second["vote"], "abstain")
         self.assertIn("snapshot", second["detail"])
@@ -735,15 +705,15 @@ class Rung(unittest.TestCase):
         ctx = self._ctx(cfg=cfg)
         control.note_before(ctx.turn_dir.parent.name, "filmcraft",
                             INSPECT, ELEMENTS)
-        # age the snap past the TTL directly — a parked turn's snap
-        # must never reach a re-dispatch's verify
+                                                                   
+                                                 
         key = (ctx.turn_dir.parent.name, "filmcraft")
         control._BEFORE[key]["at"] -= control._BEFORE_TTL_S + 1
         self.assertEqual(self._rung(ctx)["vote"], "abstain")
 
     def test_control_vote_never_sole_sources(self):
-        # through the ladder: control votes landed alone -> landed but
-        # corroborated False (R2a reconcile already in verify.py)
+                                                                      
+                                                                 
         import zlib, struct
 
         def chunk(tag, data):
@@ -804,7 +774,7 @@ class Untrusted(unittest.TestCase):
         srv = CtrlServer(lambda m, p, c: ok(deep))
         self.addCleanup(srv.close)
         with control.ControlClient("127.0.0.1", srv.port) as c:
-            out = c.inspect()          # bounded, never raises
+            out = c.inspect()                                 
         self.assertIsInstance(out, dict)
 
     def test_nan_and_infinity_sanitized(self):
@@ -812,7 +782,7 @@ class Untrusted(unittest.TestCase):
             b'{"id":1,"ok":true,"result":{"fps":NaN,"x":Infinity}}\n'))
         self.addCleanup(srv.close)
         with control.ControlClient("127.0.0.1", srv.port) as c:
-            out = c.inspect()          # json.loads parses NaN/Infinity
+            out = c.inspect()                                          
         self.assertEqual(out["fps"], "nan")
         self.assertEqual(out["x"], "inf")
 
@@ -832,7 +802,7 @@ class Untrusted(unittest.TestCase):
         control._BEFORE.clear()
         control.note_before("t-x", "filmcraft", INSPECT, ELEMENTS)
         with mock.patch.object(control, "_clients",
-                               return_value=CLIENTS), \
+                               return_value=CLIENTS),\
                 mock.patch.object(control, "_activewindow",
                                   return_value=AW):
             v = control.verify_rung(ctx)

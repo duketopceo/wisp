@@ -1,4 +1,3 @@
-"""mcp_call tool — arg parsing, server lookup, both transports."""
 import io
 import json
 import sys
@@ -6,7 +5,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, ".")
-from wisp.tools import mcpclient  # noqa: E402
+from wisp.tools import mcpclient              
 
 
 class ArgParsing(unittest.TestCase):
@@ -63,7 +62,7 @@ class HttpTransport(unittest.TestCase):
         with mock.patch("urllib.request.urlopen",
                         return_value=self._resp(reply)):
             out = mcpclient._call_http("http://x/mcp", "nope", {})
-        # The server's own error text is third-party text too, so it is fenced rather than formatted by hand.
+                                                                                                             
         self.assertIn("<<<mcp_error\n", out)
         self.assertIn("-32601: no such tool", out)
 
@@ -81,7 +80,7 @@ class StdioTransport(unittest.TestCase):
         proc.stdout = lines
         proc.stdout.fileno = mock.Mock(return_value=0)
         proc.stdin = mock.Mock()
-        with mock.patch("subprocess.Popen", return_value=proc), \
+        with mock.patch("subprocess.Popen", return_value=proc),\
              mock.patch("wisp.tools.mcpclient.select.select",
                         return_value=([0], [], [])):
             out = mcpclient._call_stdio("fakeserver", {}, "t", {})
@@ -93,13 +92,13 @@ class StdioTransport(unittest.TestCase):
                                    "tools/call"])
 
     def test_silent_server_times_out(self):
-        # the blocking-readline bug: a server that never writes must
-        # not stall past the deadline — select guards the read
+                                                                    
+                                                              
         proc = mock.Mock()
         proc.stdout = io.StringIO("")
         proc.stdout.fileno = mock.Mock(return_value=0)
         proc.stdin = mock.Mock()
-        with mock.patch("subprocess.Popen", return_value=proc), \
+        with mock.patch("subprocess.Popen", return_value=proc),\
              mock.patch("wisp.tools.mcpclient.select.select",
                         return_value=([], [], [])):
             with self.assertRaisesRegex(RuntimeError, "reply timeout"):
@@ -110,7 +109,7 @@ class EndToEnd(unittest.TestCase):
     def test_dispatch_prefers_url(self):
         spec = {"url": "http://x/mcp", "command": "ignored"}
         with mock.patch.object(mcpclient, "_server_spec",
-                               return_value=spec), \
+                               return_value=spec),\
              mock.patch.object(mcpclient, "_call_http",
                                return_value="via http") as h:
             out = mcpclient.call('srv t {"a": 1}', {"mcp": {}})
@@ -121,7 +120,7 @@ class EndToEnd(unittest.TestCase):
     def test_dispatch_stdio(self):
         spec = {"command": "mycmd --flag"}
         with mock.patch.object(mcpclient, "_server_spec",
-                               return_value=spec), \
+                               return_value=spec),\
              mock.patch.object(mcpclient, "_call_stdio",
                                return_value="via stdio") as s:
             out = mcpclient.call("srv t {}", {"mcp": {}})

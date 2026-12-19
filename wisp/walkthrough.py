@@ -1,11 +1,3 @@
-"""Step-by-step interactive walkthrough state machine (H1).
-
-Models HeyClicky's walkthrough tutor: up to 15 steps, a running done_log
-that refuses to re-issue an already-completed step, load-wait detection when
-the window title contains loading markers or the accessibility element tree
-is empty, a 20 s no-change timeout that prompts 'done, or stuck?' instead of
-looping, Esc cancel that clears state, and a window-state diff helper.
-"""
 from __future__ import annotations
 
 import dataclasses
@@ -31,9 +23,8 @@ _LOADING_RES = tuple(
     re.compile(r"(?<![\w])" + re.escape(m.rstrip(".")) + r"(?![\w])")
     for m in LOADING_MARKERS
 )
-# A marker only counts as "still loading" when it is the whole title, ends
-# it, is followed by an ellipsis, or is followed by a title separator. That
-# keeps "Downloading", "Opening Hours.pdf" and "Connecting Devices" out.
+                                                                          
+                                                                           
 _LOADING_TAIL = re.compile(r"^(?:\s*$|\.{2,}|\u2026|\s+[-\u2013\u2014|:])")
 
 
@@ -50,10 +41,6 @@ def _norm_key(text: str) -> str:
 
 
 def _read_lines(text) -> list | None:
-    """(line, (x, y) | None) pairs from a window-text read, or None when
-    nothing was read. Accepts a `window_text.Result`, a string, or a list
-    of strings / {"text", "x", "y"} dicts (lines that know where they
-    sit)."""
     if text is None:
         return None
     if hasattr(text, "text") and hasattr(text, "source"):
@@ -83,14 +70,6 @@ def _words(text: str) -> set:
 
 def text_changed_near(before, after, rect, step: "Step | None" = None
                       ) -> bool:
-    """True when the window text changed near the target. A changed line
-    that knows its position is near when it sits within one target size
-    of `rect` (x0, y0, x1, y1). The window-text collector returns
-    unpositioned lines, so those are near only when they contain a whole
-    word (four letters or more) of the step's target label: the target's
-    own caption changing, not a chat line or a clock that happens to
-    share a word with the instruction. A step with no label has no
-    unpositioned evidence. Nothing read on either side is no evidence."""
     b, a = _read_lines(before), _read_lines(after)
     if b is None or a is None:
         return False
@@ -104,7 +83,7 @@ def text_changed_near(before, after, rect, step: "Step | None" = None
     pad = max(x1 - x0, y1 - y0)
     for line, pos in changed:
         if pos is not None and rect:
-            if x0 - pad <= pos[0] <= x1 + pad \
+            if x0 - pad <= pos[0] <= x1 + pad\
                     and y0 - pad <= pos[1] <= y1 + pad:
                 return True
         elif pos is None and cap and _words(line) & cap:
@@ -114,7 +93,6 @@ def text_changed_near(before, after, rect, step: "Step | None" = None
 
 @dataclasses.dataclass
 class Step:
-    """One walkthrough step: spoken text + optional target point."""
 
     text: str
     point: dict | None = None
@@ -134,7 +112,6 @@ class Step:
 
 def is_loading_state(window: dict | None = None,
                      tree: dict | None = None) -> bool:
-    """True when window title has loading markers or element tree is empty."""
     title = ""
     if isinstance(window, dict):
         title = str(window.get("title") or window.get("name") or "").lower()
@@ -146,8 +123,8 @@ def is_loading_state(window: dict | None = None,
 
     if isinstance(tree, dict):
         els = tree.get("elements")
-        # Only an explicit empty list is an empty tree; a window-only
-        # snapshot (no "elements" key) says nothing about loading.
+                                                                     
+                                                                  
         if isinstance(els, list) and len(els) == 0:
             return True
     elif tree is None and window is None:
@@ -186,8 +163,6 @@ def _element_sig(el: dict) -> tuple:
 
 
 def diff_window_state(before: dict | None, after: dict | None) -> dict:
-    """Compare two window/tree snapshots and report whether a user action
-    changed focus, window identity, or the accessibility element tree."""
     b = before if isinstance(before, dict) else {}
     a = after if isinstance(after, dict) else {}
 
@@ -240,7 +215,6 @@ def diff_window_state(before: dict | None, after: dict | None) -> dict:
 
 
 class Walkthrough:
-    """State machine for an interactive multi-step walkthrough."""
 
     def __init__(
         self,
@@ -304,11 +278,6 @@ class Walkthrough:
         step: Step | dict | str | None = None,
         now: float = 0.0,
     ) -> dict:
-        """Issue `step` (or the next queued step).
-
-        Refuses to re-issue any step already in `done_log` (or `failed_log`),
-        and refuses past `max_steps` with a spoken summary.
-        """
         if self.status == "cancelled":
             return {
                 "action": "cancelled",
@@ -379,9 +348,6 @@ class Walkthrough:
         }
 
     def drop_pending(self) -> list:
-        """Forget every step not yet done: the queue and the issued step
-        nobody has acted on. The plan was made from a screen that no
-        longer matches, so the caller plans again."""
         dropped = list(self._queue)
         if self.current_step is not None:
             dropped.insert(0, self.current_step)
@@ -411,7 +377,6 @@ class Walkthrough:
             self.current_step = None
 
     def _advance(self) -> dict:
-        """The active step is done: issue the next, or report advanced."""
         done_step = self.current_step
         self.mark_step_done(done_step)
         if self._queue:
@@ -437,12 +402,6 @@ class Walkthrough:
         text_before=None,
         text_after=None,
     ) -> dict:
-        """Evaluate user progress on the active step. Beyond the window
-        diff there are two completion signals for a step with a target
-        `rect` (x0, y0, x1, y1): a `click` position (from click_watch)
-        inside it finishes the step and one outside it does not, and a
-        window-text change near it (`text_before` / `text_after`, from
-        the window-text collector) finishes it without a click."""
         if self.status == "cancelled":
             return {"action": "cancelled", "spoken": "stopped"}
         if self.current_step is None:
@@ -521,7 +480,6 @@ class Walkthrough:
         }
 
     def cancel(self, state=None) -> dict:
-        """Handle Esc cancel: clear walkthrough state and overlay."""
         self.current_step = None
         self._queue.clear()
         self.status = "cancelled"

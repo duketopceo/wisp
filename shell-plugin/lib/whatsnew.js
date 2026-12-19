@@ -1,14 +1,9 @@
 .pragma library
 
-// What's-new card model (B26): turns `wispd whatsnew --json` into a card
-// and builds the argv for its actions. Pure functions, no strings shown to
-// users. The daemon decides whether there is anything to show (first
-// install, an already seen version and a version with no changelog entry
-// all come back as no card); this only normalizes what it sent.
 
 var MAX_LINES = 3
 
-// `wispd ... --json` stdout (envelope or bare data) -> card or null
+
 function parse(stdout) {
   var o
   try { o = JSON.parse(stdout) } catch (e) { return null }
@@ -34,7 +29,7 @@ function statusCommand(wispd) { return [wispd, "whatsnew", "--json"] }
 
 function seenCommand(wispd) { return [wispd, "whatsnew", "--seen", "--json"] }
 
-// only the project's own https address is ever opened
+
 function linkCommand(url) {
-  return /^https:\/\/github\.com\//.test(url || "") ? ["xdg-open", url] : []
+  return /^https:\/\/github\.com\
 }

@@ -1,4 +1,3 @@
-"""B10: named agents with a folder, a contract, and routing by name."""
 import json
 import pathlib
 import sys
@@ -8,8 +7,8 @@ from datetime import datetime, timezone
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import agent_home, agents, stage_execute, stage_route  # noqa: E402
-from wisp import tools  # noqa: E402,F401  (import before Popen is patched)
+from wisp import agent_home, agents, stage_execute, stage_route              
+from wisp import tools                                                     
 
 
 class Base(unittest.TestCase):
@@ -60,8 +59,6 @@ class Base(unittest.TestCase):
         self.addCleanup(q.stop)
 
     def prompt_of(self, i):
-        """The prompt the i-th spawned agent was given. It is stdin, not
-        argv: other local accounts can read argv while it runs."""
         self.assertNotIn("Task: ", " ".join(self.popen[i][0]))
         return self.stdins[i]
 
@@ -185,7 +182,7 @@ class Runs(Base):
             "create", name="Scout", role="research helper", task=""))
         self.assertIn("Scout is ready", out)
         self.assertTrue((self.root / "scout" / "AGENTS.md").is_file())
-        self.assertEqual(self.popen, [])       # no task, nothing to run
+        self.assertEqual(self.popen, [])                                
 
     def test_a_task_starts_the_first_run_in_the_folder(self):
         out = self.run_named(agent_home.encode(
@@ -211,7 +208,7 @@ class Runs(Base):
         self.assertEqual(out, "ACTED (0 steps): Scout is on it.")
         self.assertIn("tokio is the runtime to look at", self.prompt_of(1))
         self.assertIn("Task: now compare with async-std", self.prompt_of(1))
-        self.assertEqual(agent_home.known(), ["Scout"])      # one agent
+        self.assertEqual(agent_home.known(), ["Scout"])                 
         names = [json.loads(l)["agent"] for l in
                  self.tasks.read_text().splitlines()]
         self.assertEqual(names, ["scout", "scout"])
@@ -219,11 +216,11 @@ class Runs(Base):
     def test_telling_a_busy_agent_leaves_a_message(self):
         self.run_named(agent_home.encode(
             "create", name="Scout", role="r", task="long job"))
-        self.alive.return_value = True            # still running
+        self.alive.return_value = True                           
         out = self.run_named(agent_home.encode(
             "tell", name="Scout", message="also check tokio"))
         self.assertIn("still working", out)
-        self.assertEqual(len(self.popen), 1)       # no second process
+        self.assertEqual(len(self.popen), 1)                          
         self.alive.return_value = False
         self.run_named(agent_home.encode(
             "tell", name="Scout", message="and then summarize"))
@@ -250,7 +247,7 @@ class Runs(Base):
         self.assertIn("WISP_TASK_ID", env)
 
     def test_a_tell_with_no_live_session_still_uses_the_inbox(self):
-        # no ACP manager running: the one-shot inbox path is unchanged
+                                                                      
         self.run_named(agent_home.encode(
             "create", name="Scout", role="r", task="long job"))
         self.alive.return_value = True

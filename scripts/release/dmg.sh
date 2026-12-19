@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# macOS arm64 .dmg build (release tooling; docs/plans U3).
-#
-# Usage: scripts/release/dmg.sh build|verify|sha256
-#
-# Signing is automatic when a Developer ID identity is installed, and skipped
-# otherwise so the release still produces a real (unsigned) .dmg. An unsigned
-# DMG is never described as notarized: Gatekeeper asks the user to confirm.
-#
-#   IDENTITY=Developer ID Application   signing identity name
-#   SIGN=1|0                            force signing on/off
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-build/Wisp.app}"
@@ -39,8 +29,6 @@ build() {
   mode="$(signing_mode)"
   if [ "$mode" = signed ]; then
     command -v codesign >/dev/null || { log "codesign missing"; exit 1; }
-    # Sign nested executables, libraries and plugins inside out. --deep is
-    # never used to sign; it is verification-only.
     find "$APP_DIR" -type f -perm -u+x \
          -exec codesign -s "$IDENTITY" --options runtime --timestamp {} +
     codesign -s "$IDENTITY" --options runtime --timestamp --force "$APP_DIR"
@@ -55,8 +43,6 @@ build() {
     --app-drop-link 480 160 \
     --no-internet-enable \
     "$DMG_NAME" "$APP_DIR" || {
-      # Finder styling needs a GUI session; in CI (or a headless shell) build
-      # the same DMG without the AppleScript layout pass.
       log "create-dmg layout pass failed; retrying without Finder styling"
       rm -f "$DMG_NAME"
       create-dmg --skip-jenkins --no-internet-enable \

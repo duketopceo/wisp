@@ -1,5 +1,3 @@
-"""B32: four questions seed the profile and offer three starters; a routine
-starter is only scheduled after a yes; skip ends cleanly."""
 import json
 import pathlib
 import sys
@@ -7,14 +5,12 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import agent_home, onboard, routines, starter_pack as sp  # noqa: E402
+from wisp import agent_home, onboard, routines, starter_pack as sp              
 
 ANSWERS = ["I am a nurse", "Epiphany and Slack", "slow logins", "short"]
 
 
 def script(answers, yes=()):
-    """ask returns `answers` in order; confirm says yes to offers whose
-    text contains one of `yes`."""
     it = iter(answers)
     asked = []
 
@@ -99,7 +95,7 @@ class Interview(unittest.TestCase):
             self.assertEqual(self.store.list(), [])
 
     def test_silence_counts_as_skip(self):
-        res = self.go(ANSWERS[:2])      # then nothing heard
+        res = self.go(ANSWERS[:2])                          
         self.assertEqual(res["status"], "skipped")
 
     def test_a_long_answer_with_a_skip_word_is_an_answer(self):

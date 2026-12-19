@@ -1,13 +1,3 @@
-"""Bounded, allow-listed fetcher for 3D model cards (B13).
-
-The same rules as `imagefetch`, for a `::model[url=...]` object: https
-only, the host on `[models] allow` (default: GitHub's raw host, where the
-Khronos sample models live), every redirect hop re-checked, no private
-addresses, a body cap (`[models] max_kb`, default 4096) and a timeout.
-Only the parts the card needs (`model3d.parse`) are stored, to
-`<data dir>/models/<id>.json` (0600) with the source URL; the downloaded
-file itself is dropped.
-"""
 from __future__ import annotations
 
 import json
@@ -25,11 +15,15 @@ DEFAULT_TIMEOUT_S = 8
 
 
 class ModelRefused(Exception):
-    """The model may not be fetched. `str(e)` is a sentence to speak."""
+
+
+    pass
 
 
 class ModelFailed(Exception):
-    """Allowed, but the fetch or the file failed. `str(e)` is speakable."""
+
+
+    pass
 
 
 def models_dir() -> pathlib.Path:
@@ -56,8 +50,6 @@ def _limit(cfg, key, default, cast=int):
 
 
 def check_url(url: str, cfg=None) -> str:
-    """The host of `url` when it may be fetched; raises ModelRefused with a
-    spoken reason otherwise. Never touches the network."""
     try:
         u = urllib.parse.urlsplit(str(url or "").strip())
         host = (u.hostname or "").lower().rstrip(".")
@@ -88,7 +80,6 @@ def _public(host: str) -> None:
 
 
 def lookup(url: str):
-    """The stored parts of `url` as {title, parts, source, host}, or None."""
     meta = models_dir() / f"{imagefetch.url_id(url)}.json"
     try:
         rec = json.loads(meta.read_text())
@@ -122,8 +113,6 @@ def _open(url, cfg, opener, timeout):
 
 
 def fetch(url: str, cfg=None, *, opener=None, resolve=None) -> dict:
-    """Fetch `url`, extract its parts and store them; the stored record.
-    `opener(url, timeout)` and `resolve(host)` are test seams."""
     url = str(url or "").strip()
     host = check_url(url, cfg)
     have = lookup(url)

@@ -1,6 +1,5 @@
-// Agent row: name, state word, elapsed time and the last log line.
-// States: queued, running (ember tick), done, failed, cancelled,
-// interrupted (waiting on the user to say continue).
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 

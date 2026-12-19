@@ -1,65 +1,4 @@
 #!/usr/bin/env python3
-"""The isolated test session: a second, invisible Hyprland instance.
-
-    python scripts/isolated_session.py start      # launch + canary
-    python scripts/isolated_session.py status     # JSON, exit 1 if down
-    python scripts/isolated_session.py canary     # re-run the input canary
-    python scripts/isolated_session.py smoke      # the full gate (U2)
-    python scripts/isolated_session.py stop       # idempotent
-
-The gauntlet and the click probe drive THIS instance with
-`--session isolated` instead of the owner's desktop, so their input,
-screenshots and windows never reach the live session (R5). Design: the
-plan's KTD5 (launch environment, headless outputs, fallbacks) and KTD6
-(instance-scoped input: wisp/vpointer.py + wtype, never uinput).
-
-Launch modes. NESTED-HIDDEN is the default and the only one proven on
-this machine (Hyprland 0.56.2, aquamarine 0.15.0): that aquamarine has no
-`AQ_BACKENDS`, so a launch with no parent socket falls through to
-DRM/libseat and dies (`CBackend::create() failed!`). Nested mode launches
-the instance as a client of the live compositor: `WAYLAND_DISPLAY` is the
-ABSOLUTE live socket, but only for the Hyprland process itself. Its window
-(class `aquamarine`) appears on the live session and is moved at once, by
-pid, to a special workspace nobody toggles (hidden, silent: the owner's
-active workspace never changes). Headless mode (`AQ_BACKENDS=headless`,
-no parent socket) is kept only for an aquamarine that really supports it:
-`--mode headless` is refused unless libaquamarine contains `AQ_BACKENDS`.
-Neither mode ever tries DRM on purpose; nothing starts from a tty.
-
-Launch environment (KTD5): the OUTER environment (the one the private bus
-inherits as its activation environment) is the INSTANCE environment:
-private `XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY=wayland-1` (relative to it),
-no `DISPLAY`, signature, `HYPRLAND_CMD`, `NOTIFY_SOCKET` or live bus;
-`HYPRLAND_NO_SD_VARS=1`, `HYPRLAND_NO_SD_NOTIFY=1`,
-`HYPRLAND_NO_CRASHREPORTER=1`. The private D-Bus is `dbus-run-session`
-with our own minimal config that lists NO service directories, so nothing
-(keyring, portals, gvfs) is ever bus-activated. A live finding: with the
-stock config a browser's Secret Service request activated the keyring
-prompter, which `systemd --user` then showed on the LIVE session. Browsers
-also get `--password-store=basic`. The test-only
-`isolated_session/hyprland.lua` (xwayland off) is the config.
-
-Two headless outputs are created through the instance socket and shaped
-like the owner's layout: 3456x2160 at scale 2 and 3440x1440 at scale 1
-(R6); in nested mode the nested backend's own output (WAYLAND-1) is then
-disabled. `start` writes an env file (signature, wayland display, runtime
-dir, bus address, the live signature it must differ from) that U3's
-drivers source.
-
-Starting and stopping never touch the owner's systemd user environment,
-D-Bus session or `wispd.service` (R7): nothing here calls
-`systemctl --user set-environment`, `import-environment` or
-`dbus-update-activation-environment`, and `smoke` proves it by
-snapshotting that state before and after.
-
-Exit codes: 0 ok, 1 a check failed (the session is stopped when `start`
-fails), 2 a precondition or usage error.
-
-Everything that touches the system goes through `Deps`, so
-tests/test_isolated_session.py drives every path with fakes. The launch
-flags, the `hyprctl output create headless` flow and the marker-window
-probes are verified live by `smoke` (the first live action of the plan).
-"""
 import argparse
 import contextlib
 import json
@@ -80,29 +19,28 @@ sys.path.insert(0, str(ROOT))
 
 CONFIG_LUA = HERE / "isolated_session" / "hyprland.lua"
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
-# R6: the owner's two outputs. (width, height, scale, x, y) in layout
-# coordinates; the second output sits right of the first's logical width.
+                                                                     
+                                                                         
 OUTPUTS = (
     {"width": 3456, "height": 2160, "scale": 2, "x": 0, "y": 0},
     {"width": 3440, "height": 1440, "scale": 1, "x": 1728, "y": 0},
 )
 REFRESH_HZ = 60
 START_TIMEOUT_S = 30.0
-# The instance's runtime dir lives under a SHORT root: Hyprland's socket
-# is <dir>/hypr/<61-char signature>/.socket2.sock, which overflows
-# sun_path (107 bytes) under /run/user/1000/<long name>.
+                                                                        
+                                                                  
 RUNTIME_ROOT = "/tmp"
 RUNTIME_PREFIX = "wi-"
 MODE_NESTED, MODE_HEADLESS = "nested", "headless"
-# the instance's own socket name inside its private runtime dir
+                                                               
 INSTANCE_DISPLAY = "wayland-1"
-# the live special workspace the nested window is parked on (never toggled)
+                                                                           
 HIDE_WORKSPACE = "special:wispisolated"
 HIDE_TIMEOUT_S = 15.0
-# where aquamarine ships; scanned for the AQ_BACKENDS variable
+                                                              
 AQ_LIB_GLOBS = ("/usr/lib/libaquamarine.so*", "/usr/lib64/libaquamarine.so*",
                 "/usr/lib/*/libaquamarine.so*")
-# every browser we start: never ask a keyring
+                                             
 BROWSER_SAFE_FLAGS = ("--password-store=basic",)
 SOAK_S = 1800
 SOAK_POLL_S = 30.0
@@ -110,12 +48,10 @@ ENV_KEYS = ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY",
             "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
             "WISP_ISOLATED_SESSION", "WISP_ISOLATED_STATE",
             "WISP_ISOLATED_OUTPUTS", "WISP_LIVE_SIGNATURE")
-# pause after the marker window is focused and still, before clicking it
+                                                                        
 READY_SETTLE_S = 0.3
 
-# the page the canary and smoke open: a full-window button (click ->
-# title "canary-hit") above an input pinned to the top strip (typing ->
-# title "typed-<value>")
+                                                                    
 MARKER_HTML = (
     "<title>canary-wait</title>"
     "<body style='margin:0'>"
@@ -127,7 +63,9 @@ LIVE_SERVICE = "wispd.service"
 
 
 class SessionError(RuntimeError):
-    """A start/check failure with a message the owner can act on."""
+
+
+    pass
 
 
 def default_state_dir(environ=None) -> pathlib.Path:
@@ -137,10 +75,7 @@ def default_state_dir(environ=None) -> pathlib.Path:
     return pathlib.Path(base) / "wisp-isolated"
 
 
-# -- env file -----------------------------------------------------------------
-
 def write_env_file(path, env: dict) -> None:
-    """`KEY=value` lines, shell-quoted so `set -a; . file` works."""
     p = pathlib.Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     lines = [f"{k}={shlex.quote(str(env[k]))}"
@@ -153,8 +88,6 @@ def write_env_file(path, env: dict) -> None:
 
 
 def load_env_file(path) -> dict:
-    """Parse an env file written by `write_env_file`. Raises
-    SessionError when it is missing or incomplete."""
     try:
         text = pathlib.Path(path).read_text(encoding="utf-8")
     except OSError:
@@ -175,8 +108,6 @@ def load_env_file(path) -> dict:
 
 
 def env_file_path(arg=None, environ=None) -> pathlib.Path:
-    """Where a driver reads the env file: the flag, then
-    `WISP_ISOLATED_ENV`, then the default state dir."""
     e = os.environ if environ is None else environ
     if arg:
         return pathlib.Path(arg)
@@ -186,9 +117,6 @@ def env_file_path(arg=None, environ=None) -> pathlib.Path:
 
 
 def check_target(state: dict, environ=None) -> None:
-    """Refuse a target whose signature equals the live one (KTD6). The
-    live signature is the one `start` recorded; failing that, the
-    caller's own environment."""
     e = os.environ if environ is None else environ
     live = state.get("WISP_LIVE_SIGNATURE") or e.get(
         "HYPRLAND_INSTANCE_SIGNATURE", "")
@@ -201,7 +129,6 @@ def check_target(state: dict, environ=None) -> None:
 
 
 def overrides(state: dict) -> dict:
-    """The variables that point a process at the instance."""
     out = {"WISP_ISOLATED_SESSION": "1",
            "XDG_RUNTIME_DIR": state["XDG_RUNTIME_DIR"],
            "WAYLAND_DISPLAY": state["WAYLAND_DISPLAY"],
@@ -213,8 +140,6 @@ def overrides(state: dict) -> dict:
 
 
 def apply_overrides(env: dict, state: dict) -> dict:
-    """`env` pointed at the instance, in place: no X display and no
-    leftover live D-Bus address even when the instance has no bus."""
     env.pop("DISPLAY", None)
     env.pop("DBUS_SESSION_BUS_ADDRESS", None)
     env.update(overrides(state))
@@ -223,9 +148,6 @@ def apply_overrides(env: dict, state: dict) -> dict:
 
 @contextlib.contextmanager
 def applied_env(state: dict):
-    """Run the caller's process "inside" the instance: its compositor
-    queries and spawned tools resolve the instance, never the live
-    session. `os.environ` is restored on exit."""
     saved = dict(os.environ)
     try:
         apply_overrides(os.environ, state)
@@ -235,16 +157,7 @@ def applied_env(state: dict):
         os.environ.update(saved)
 
 
-# -- the launch environment ---------------------------------------------------
-
 def launch_env(environ: dict, runtime_dir, mode=MODE_NESTED) -> dict:
-    """The OUTER environment of the instance (KTD5): what `dbus-run-session`
-    and the private bus inherit. It is the instance environment, never the
-    live one: the display, signature, live bus and notify socket are
-    dropped, the runtime dir is private and `WAYLAND_DISPLAY` is the
-    instance's own relative socket. (The nested Hyprland process alone gets
-    the absolute live socket, in `launch_argv`.) Headless mode has no
-    wayland display at all and pins the backend."""
     env = dict(environ)
     for k in ("DISPLAY", "WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE",
               "HYPRLAND_CMD", "DBUS_SESSION_BUS_ADDRESS", "WAYLAND_SOCKET",
@@ -262,10 +175,6 @@ def launch_env(environ: dict, runtime_dir, mode=MODE_NESTED) -> dict:
     return env
 
 
-# no <standard_session_servicedirs/>, no <includedir>: the bus can
-# activate nothing but the accessibility bus, from one private service dir
-# that holds org.a11y.Bus alone ({servicedirs}). Policy mirrors the stock
-# session bus (same user only, EXTERNAL auth).
 DBUS_CONF = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig>
@@ -282,7 +191,6 @@ DBUS_CONF = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configu
 """
 
 
-# where at-spi2-core installs its bus launcher
 A11Y_LAUNCHERS = ("/usr/lib/at-spi-bus-launcher",
                   "/usr/libexec/at-spi-bus-launcher",
                   "/usr/lib/at-spi2-core/at-spi-bus-launcher")
@@ -290,11 +198,6 @@ A11Y_SERVICE = "[D-BUS Service]\nName=org.a11y.Bus\nExec={exe}\n"
 
 
 def write_dbus_conf(runtime_dir) -> str:
-    """Write the bus config into the runtime dir. It can activate one
-    thing: the accessibility bus (window text and click-by-name read the
-    AT-SPI tree, as on a real desktop), from a private service dir that
-    holds only that unit, with no SystemdService key so systemd --user
-    is never asked. No launcher installed: no service dir at all."""
     rd = pathlib.Path(runtime_dir)
     exe = next((p for p in A11Y_LAUNCHERS if os.path.isfile(p)), None)
     dirs = ""
@@ -310,7 +213,6 @@ def write_dbus_conf(runtime_dir) -> str:
     return str(path)
 
 
-# written by the shim: bus address, and Hyprland's pid ($$ before exec)
 _SHIM = ('rd=$1; parent=$2; shift 2; '
          'printf %s "$DBUS_SESSION_BUS_ADDRESS" > "$rd/bus.addr"; '
          'printf %s "$$" > "$rd/hyprland.pid"; '
@@ -320,10 +222,6 @@ _SHIM = ('rd=$1; parent=$2; shift 2; '
 
 def launch_argv(runtime_dir, config=CONFIG_LUA, mode=MODE_NESTED,
                 parent_socket="", dbus_conf="") -> list:
-    """dbus-run-session (our minimal config) gives the instance its own
-    bus; the shim records the bus address and its pid, sets the ABSOLUTE
-    parent socket for the Hyprland process only (nested mode), then execs
-    Hyprland."""
     argv = ["dbus-run-session"]
     if dbus_conf:
         argv.append(f"--config-file={dbus_conf}")
@@ -334,22 +232,17 @@ def launch_argv(runtime_dir, config=CONFIG_LUA, mode=MODE_NESTED,
 
 
 def instance_env(base: dict, state: dict) -> dict:
-    """The env a tool must have to talk to the instance only: the
-    instance's runtime dir, display, signature and bus; no DISPLAY."""
     return apply_overrides(dict(base), state)
 
 
-# -- system access ------------------------------------------------------------
-
 class Deps:
-    """Everything the launcher does to the system, replaceable in tests."""
 
     def __init__(self, environ=None, clock=time.monotonic,
                  sleep=time.sleep):
         self.environ = dict(os.environ if environ is None else environ)
         self.clock, self.sleep = clock, sleep
 
-    # processes
+               
     def spawn(self, argv, env, log_path):
         log = open(log_path, "ab")
         return subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL,
@@ -372,9 +265,6 @@ class Deps:
         return True
 
     def pid_is_session(self, pid) -> bool:
-        """True only when `pid` is the launcher we started (a
-        dbus-run-session group leader), not a process that inherited a
-        stale pid after a reboot."""
         try:
             cmd = pathlib.Path(f"/proc/{int(pid)}/cmdline").read_bytes()
             leader = os.getpgid(int(pid)) == int(pid)
@@ -389,8 +279,6 @@ class Deps:
             pass
 
     def aq_supports_backends(self) -> bool:
-        """True only when the installed aquamarine really reads
-        AQ_BACKENDS (detect, never assume)."""
         import glob
         for pat in AQ_LIB_GLOBS:
             for lib in glob.glob(pat):
@@ -401,7 +289,7 @@ class Deps:
                     continue
         return False
 
-    # filesystem
+                
     def mkdtemp(self, parent) -> str:
         d = tempfile.mkdtemp(prefix=RUNTIME_PREFIX, dir=parent)
         os.chmod(d, 0o700)
@@ -425,7 +313,7 @@ class Deps:
         except OSError:
             return ""
 
-    # the marker window (canary / smoke): a browser on the instance
+                                                                   
     def spawn_marker(self, env, profile_dir):
         exe = next((b for b in ("chromium", "google-chrome-stable", "brave")
                     if shutil.which(b)), None)
@@ -445,8 +333,6 @@ class Deps:
                                 start_new_session=True)
 
     def image_nonblack(self, path) -> bool:
-        """True when the PNG has any non-black pixel. Raises
-        SessionError when no image tool is available."""
         if shutil.which("magick"):
             r = self.run(["magick", str(path), "-format",
                           "%[fx:maxima]", "info:"])
@@ -459,8 +345,6 @@ class Deps:
                            "screenshot")
 
     def open_sandbox_apps(self, env, state_dir) -> list:
-        """Open the gauntlet sandbox's browser and file manager against
-        the instance, report [(app, ok, detail)], close them."""
         import importlib.util
         spec = importlib.util.spec_from_file_location(
             "gauntlet_sandbox", HERE / "gauntlet" / "sandbox.py")
@@ -480,7 +364,7 @@ class Deps:
                 try:
                     w = box.start(app)
                     out.append((app, True, f"window {w.address}"))
-                except Exception as e:                  # noqa: BLE001
+                except Exception as e:                                
                     out.append((app, False, str(e)[:120]))
         finally:
             box.close()
@@ -494,10 +378,7 @@ def _urlquote(s: str) -> str:
     return urllib.parse.quote(s, safe="")
 
 
-# -- session state ------------------------------------------------------------
-
 class Session:
-    """start / status / stop / canary / smoke over one state directory."""
 
     def __init__(self, deps=None, state_dir=None, out=print,
                  mode=MODE_NESTED):
@@ -515,7 +396,7 @@ class Session:
     def meta_file(self) -> pathlib.Path:
         return self.state_dir / "session.json"
 
-    # -- live reference -----------------------------------------------------
+                                                                             
     def _meta(self) -> dict:
         try:
             return json.loads(self.d.read_text(self.meta_file) or "{}")
@@ -523,8 +404,6 @@ class Session:
             return {}
 
     def live_signature(self) -> str:
-        """The live compositor's signature: what `start` recorded, else
-        this process's own (never the instance's)."""
         return self._meta().get("live_signature") or self.d.environ.get(
             "HYPRLAND_INSTANCE_SIGNATURE", "")
 
@@ -540,7 +419,6 @@ class Session:
         return env
 
     def live_hyprctl(self, *args):
-        """Read-only query against the LIVE session."""
         r = self.d.run(["hyprctl", *args], env=self._live_env())
         return r
 
@@ -554,7 +432,6 @@ class Session:
                                "(hyprctl cursorpos)") from None
 
     def live_client_infos(self) -> dict:
-        """address -> client dict for the LIVE session (read-only)."""
         r = self.live_hyprctl("-j", "clients")
         try:
             return {c["address"]: c for c in json.loads(r.stdout.decode())}
@@ -565,7 +442,6 @@ class Session:
         return set(self.live_client_infos())
 
     def live_workspace(self):
-        """The live active workspace id, or None when unreadable."""
         r = self.live_hyprctl("-j", "activeworkspace")
         try:
             return json.loads(r.stdout.decode()).get("id")
@@ -573,11 +449,8 @@ class Session:
             return None
 
     def live_leaks(self, baseline=None) -> list:
-        """Describe every client on the LIVE session that is not in the
-        baseline recorded by `start` (plus the hidden nested window).
-        Reporting only: a stray window is never closed or touched."""
         m = self._meta()
-        base = set(m.get("live_baseline") or []) if baseline is None \
+        base = set(m.get("live_baseline") or []) if baseline is None\
             else set(baseline)
         if m.get("hidden_address"):
             base.add(m["hidden_address"])
@@ -588,9 +461,8 @@ class Session:
                            f"title={c.get('title', '?')!r}")
         return out
 
-    # -- instance ---------------------------------------------------------------
+                                                                                 
     def state(self) -> dict:
-        """The recorded instance env (SessionError when none)."""
         return load_env_file(self.env_file)
 
     def _ienv(self, state=None) -> dict:
@@ -616,10 +488,10 @@ class Session:
 
     def running(self) -> bool:
         pid = self._meta().get("pid")
-        return bool(pid) and self.d.pid_alive(pid) \
+        return bool(pid) and self.d.pid_alive(pid)\
             and self.d.pid_is_session(pid)
 
-    # -- start ------------------------------------------------------------------
+                                                                                 
     def start(self) -> int:
         d, env = self.d, self.d.environ
         if env.get("WISP_ISOLATED_SESSION") == "1":
@@ -633,7 +505,7 @@ class Session:
         parent = env.get("WAYLAND_DISPLAY", "")
         rt = env.get("XDG_RUNTIME_DIR", "")
         wsock = parent if os.path.isabs(parent) else os.path.join(rt, parent)
-        if not parent or not rt or not d.exists(wsock) \
+        if not parent or not rt or not d.exists(wsock)\
                 or env.get("XDG_SESSION_TYPE") == "tty":
             self.out("no live Wayland session to start from (a tty would "
                      "contend for DRM master); refusing")
@@ -656,7 +528,7 @@ class Session:
                 "mode": self.mode}
         self.meta_file.write_text(json.dumps(meta))
         try:
-            # what is on the live session before anything of ours runs
+                                                                      
             meta["live_baseline"] = sorted(self.live_clients())
             meta["live_workspace"] = self.live_workspace()
             self.meta_file.write_text(json.dumps(meta))
@@ -705,10 +577,6 @@ class Session:
             raise SessionError("canary failed: " + res[1])
 
     def _hide_nested(self, meta, rdir, proc) -> None:
-        """Park the nested Hyprland's window (found by ITS pid, never by
-        class) on a special workspace of the live session, silently, as
-        soon as it appears. Fails when it cannot be found or hidden, or
-        when the owner's active workspace changed."""
         d = self.d
         end = d.clock() + HIDE_TIMEOUT_S
         hpid = None
@@ -770,9 +638,8 @@ class Session:
             d.sleep(0.25)
 
     def _outputs(self, state) -> None:
-        """Create the two headless outputs and shape them (R6)."""
         names = []
-        # nested mode: the nested backend's own output (WAYLAND-1)
+                                                                  
         preexisting = [m.get("name") for m in self.monitors(state)
                        if m.get("name")]
         for spec in OUTPUTS:
@@ -828,10 +695,8 @@ class Session:
                                    "appeared")
             d.sleep(0.25)
 
-    # -- stop -------------------------------------------------------------------
+                                                                                 
     def stop(self) -> int:
-        """Kill the process group, remove the runtime dir and the env
-        file. Safe to call twice."""
         d = self.d
         m = self._meta()
         pid = m.get("pid")
@@ -845,7 +710,7 @@ class Session:
             if d.pid_alive(pid):
                 d.kill_group(pid, signal.SIGKILL)
         rd = m.get("runtime_dir") or ""
-        if rd and os.path.basename(rd).startswith(RUNTIME_PREFIX) \
+        if rd and os.path.basename(rd).startswith(RUNTIME_PREFIX)\
                 and os.path.dirname(rd) == RUNTIME_ROOT:
             d.rmtree(rd)
         for f in (self.env_file, self.meta_file):
@@ -857,8 +722,6 @@ class Session:
         return EXIT_OK
 
     def _graceful_exit(self) -> None:
-        """Ask the instance (its own socket only) to exit, wait briefly.
-        The caller kills just the process group it started if needed."""
         d = self.d
         try:
             st = self.state()
@@ -870,7 +733,7 @@ class Session:
         while pid and d.pid_alive(pid) and d.clock() < end:
             d.sleep(0.1)
 
-    # -- status -----------------------------------------------------------------
+                                                                                 
     def status(self) -> int:
         up = self.running()
         info = {"running": up, "mode": self._meta().get("mode", self.mode)}
@@ -886,14 +749,11 @@ class Session:
         self.out(json.dumps(info))
         return EXIT_OK if up and "error" not in info else EXIT_FAIL
 
-    # -- the marker window ---------------------------------------------------------
+                                                                                    
     def _marker(self, state, proc_holder):
-        """Open the marker page in the instance; (client dict)."""
         d = self.d
-        # keyed on (address, pid): Hyprland addresses are heap pointers, and
-        # a dying previous marker's address is reused by the next window
-        # (seen live: the new marker was taken for the old one and "never
-        # appeared")
+                                                                            
+                                                                        
         before = {(c["address"], c.get("pid")) for c in self.clients(state)}
         prof = d.mkdtemp(state["XDG_RUNTIME_DIR"])
         proc_holder["profile"] = prof
@@ -921,14 +781,14 @@ class Session:
         if p is not None:
             try:
                 self.d.kill_group(p.pid, signal.SIGTERM)
-                # reap it: the next marker must not start while this
-                # window is still mapped
+                                                                    
+                                        
                 try:
                     p.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     self.d.kill_group(p.pid, signal.SIGKILL)
                     p.wait(timeout=2)
-            except Exception:                           # noqa: BLE001
+            except Exception:                                         
                 pass
         if holder.get("profile"):
             self.d.rmtree(holder["profile"])
@@ -943,12 +803,6 @@ class Session:
             d.sleep(0.25)
 
     def _wait_ready(self, state, client, timeout=8.0) -> dict:
-        """The window's fresh client record once it is focused and its
-        geometry has held for two polls. `hyprctl clients` lists a window
-        as soon as it maps, but the browser has not committed a surface
-        yet; a pointer move before that is hit-tested against nothing, so
-        the client never gets a wl_pointer.enter and drops the press
-        (seen live: ~1 in 3 canary clicks lost)."""
         d = self.d
         end = d.clock() + timeout
         last, stable = None, 0
@@ -977,18 +831,14 @@ class Session:
         vpointer.click(cx, cy, (bw, bh), origin=(bx, by),
                        env=vpointer.isolated_env(self._ienv(state)))
 
-    # -- canary -----------------------------------------------------------------
+                                                                                 
     def canary(self) -> tuple:
-        """(ok, detail). A marker window in the instance is clicked
-        through the virtual-pointer client; the window must see it, the
-        live cursor must not move and no new client may appear on the
-        live session."""
         try:
             state = self.state()
             live = self._meta().get("live_signature")
             if not live or live == state["HYPRLAND_INSTANCE_SIGNATURE"]:
-                # without a recorded live session the "live" queries
-                # would hit the instance and every assertion pass
+                                                                    
+                                                                 
                 return False, ("cannot tell the live session from the "
                                "instance (no session record from start)")
             cur0, cl0 = self.live_cursor(), self.live_clients()
@@ -1003,7 +853,7 @@ class Session:
             title = self._wait_title(state, client["address"],
                                      "canary-hit")
             cur1, leaks = self.live_cursor(), self.live_leaks(base)
-        except Exception as e:                          # noqa: BLE001
+        except Exception as e:                                        
             return False, f"{type(e).__name__}: {e}"[:200]
         finally:
             self._close_marker(holder)
@@ -1018,12 +868,8 @@ class Session:
                            f"since start (reported, not touched): {leaks}")
         return True, "ok"
 
-    # -- smoke ------------------------------------------------------------------
+                                                                                 
     def snapshot_live(self) -> dict:
-        """Bytes of the owner's systemd user environment and the
-        `wispd.service` state: R7 says start/stop leaves them alone
-        (dbus-broker mirrors systemd's environment as its activation
-        environment, so this covers both)."""
         e = self._live_env()
         snap = {}
         for key, argv in (
@@ -1035,9 +881,6 @@ class Session:
         return snap
 
     def smoke(self, soak_s=SOAK_S) -> int:
-        """The gate. Prints one line per check; exit 0 only when every
-        check passed. Starts the session if none is up, and stops it
-        again only if it started it."""
         results = []
 
         def check(name, ok, detail=""):
@@ -1083,18 +926,11 @@ class Session:
         return EXIT_FAIL if failed else EXIT_OK
 
     def _leak_result(self) -> tuple:
-        """(ok, detail) for 'no new client on the live session since
-        start'. Any stray window (a keyring prompt, say) fails the gate and
-        is only reported."""
         leaks = self.live_leaks()
         return (not leaks, "new live client(s), reported and left alone "
                 "(close them yourself): " + "; ".join(leaks))
 
     def _bus_check(self, state) -> tuple:
-        """The private bus may activate the accessibility bus and nothing
-        else: no standard or included dirs, and at most one servicedir,
-        the session's own, which write_dbus_conf fills with org.a11y.Bus
-        alone."""
         rd = state["XDG_RUNTIME_DIR"]
         conf = self.d.read_text(os.path.join(rd, "dbus.conf"))
         dirs = re.findall(r"<servicedir>(.*?)</servicedir>", conf or "")
@@ -1143,7 +979,7 @@ class Session:
         self._smoke_wtype(state, check)
         try:
             apps = d.open_sandbox_apps(self._ienv(state), self.state_dir)
-        except Exception as e:                          # noqa: BLE001
+        except Exception as e:                                        
             apps = [("apps", False, f"{type(e).__name__}: {e}"[:120])]
         for app, ok, detail in apps:
             check(f"sandbox:{app}", ok, detail)
@@ -1168,7 +1004,7 @@ class Session:
                   "" if reached and not leaked else
                   f"instance title {title!r}; leaked to live: "
                   f"{bool(leaked)}")
-        except Exception as e:                          # noqa: BLE001
+        except Exception as e:                                        
             check("wtype-instance-only", False,
                   f"{type(e).__name__}: {e}"[:160])
         finally:
@@ -1203,7 +1039,6 @@ class Session:
 
 
 def canary_for(state: dict) -> tuple:
-    """(ok, detail): the input canary for the session `state` describes."""
     return Session(state_dir=state.get("WISP_ISOLATED_STATE")
                    or None).canary()
 
@@ -1212,8 +1047,6 @@ def _lua(s) -> str:
     from wisp import hypr
     return hypr.lua_str(s)
 
-
-# -- CLI ------------------------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(

@@ -1,5 +1,3 @@
-"""U6: a bare "how do I <task>" can teach in one step or many, and
-`[teach] auto = "false"` restores the routing from before."""
 import json
 import pathlib
 import sys
@@ -10,8 +8,8 @@ from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from wisp import pipeline, stage_route, walkthrough as wt  # noqa: E402
-from wisp import walkthrough_run as wr  # noqa: E402
+from wisp import pipeline, stage_route, walkthrough as wt              
+from wisp import walkthrough_run as wr              
 
 _TMP = None
 
@@ -95,7 +93,7 @@ class Routing(unittest.TestCase):
                 turn="t", token=mock.Mock(), model="never-called",
                 harness={"apps": {}}, context="", wait_for_choice=None,
                 answers={}, result="", reply="", app="none")
-            with mock.patch("wisp.trace.emit"), \
+            with mock.patch("wisp.trace.emit"),\
                     mock.patch.object(stage_route, "fast_route",
                                       return_value=None):
                 self.assertTrue(pipeline.route_stage(ctx))
@@ -106,7 +104,7 @@ class Desk:
     def __init__(self):
         self.said, self.points = [], []
         self.state = mock.Mock()
-        self.state.transition.side_effect = \
+        self.state.transition.side_effect =\
             lambda status, **kw: self.points.append(kw.get("points"))
         self.slept = 0
 
@@ -133,10 +131,10 @@ class Delivery(unittest.TestCase):
 
     def run_it(self, raw, one_step=True):
         desk = Desk()
-        ground = lambda label, cfg: SimpleNamespace(  # noqa: E731
+        ground = lambda label, cfg: SimpleNamespace(              
             x=40, y=30, rect=None)
         with mock.patch("wisp.brain.chat",
-                        lambda m, c, timeout=0: {"content": raw}), \
+                        lambda m, c, timeout=0: {"content": raw}),\
                 mock.patch("wisp.brain.supports_vision", return_value=False):
             out = wr.run("split this pane", {}, desk.state, env=desk.env(),
                          ground=ground, monitors=[{"width": 1000,
@@ -153,7 +151,7 @@ class Delivery(unittest.TestCase):
         self.assertEqual((pt["x"], pt["y"], pt["label"]),
                          (40, 30, "Split pane"))
         self.assertEqual(desk.slept, 0)
-        self.assertEqual(out, "WALKED (1 steps): ")     # nothing more to say
+        self.assertEqual(out, "WALKED (1 steps): ")                          
         self.assertIsNone(wr.paused())
 
     def test_a_longer_plan_runs_as_a_walkthrough(self):
@@ -163,7 +161,7 @@ class Delivery(unittest.TestCase):
             calls.append(ev["step"].label)
             w.mark_step_done()
             return w.issue_step(now=0.0)
-        with mock.patch.object(wr, "_do_step", fake), \
+        with mock.patch.object(wr, "_do_step", fake),\
                 mock.patch.object(wr, "plan", side_effect=[
                     wr.parse_steps(reply("File", "Export")), []]):
             desk = Desk()

@@ -1,4 +1,3 @@
-"""B4: tone under a mark, the pen's pace, and parity with lib/ink.js."""
 import base64
 import io
 import pathlib
@@ -7,10 +6,10 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import jsnode  # noqa: E402
-from PIL import Image  # noqa: E402
-from wisp import ink, speech  # noqa: E402
-from test_stage_speak import StageBase, DRAW_REPLY  # noqa: E402
+import jsnode              
+from PIL import Image              
+from wisp import ink, speech              
+from test_stage_speak import StageBase, DRAW_REPLY              
 
 
 def png_b64(w, h, left, right, split):
@@ -29,7 +28,7 @@ class Tone(unittest.TestCase):
         self.assertEqual(ink.tone(ink.luminance(250, 250, 245)), "light")
 
     def test_the_crossover_gives_equal_contrast(self):
-        # white on L and black on L meet at about 0.179
+                                                       
         l_ = ink.LIGHT_BELOW
         self.assertAlmostEqual((1.05) / (l_ + 0.05), (l_ + 0.05) / 0.05,
                                delta=0.02)
@@ -69,8 +68,6 @@ class Tone(unittest.TestCase):
 
 
 class Seed(unittest.TestCase):
-    """The daemon's per-stroke seed: stable for a turn and slot, different
-    across slots and turns, and what lib/ink.js turns into the same path."""
 
     def test_stable_per_turn_and_slot_and_distinct_otherwise(self):
         self.assertEqual(ink.stroke_seed("t1", 0), ink.stroke_seed("t1", 0))
@@ -112,13 +109,13 @@ class Pace(unittest.TestCase):
 class InTheTurn(StageBase):
     def test_each_drawing_gets_the_tone_of_the_screen_under_it(self):
         ctx = self.ctx({"voice": {"enabled": "false"}, "agent": {}})
-        # ring at (100,200) over the dark left; arrow tip (300,400) over
-        # the light right
+                                                                        
+                         
         ctx.shot_b64 = png_b64(500, 500, (6, 6, 10), (245, 245, 240), 200)
         from unittest import mock
         from wisp import pipeline, stage_speak
         with mock.patch.object(pipeline, "ask_chat",
-                               return_value=DRAW_REPLY), \
+                               return_value=DRAW_REPLY),\
                 mock.patch.object(pipeline.speech, "speak",
                                   return_value=None):
             stage_speak._answer(ctx)
@@ -133,7 +130,7 @@ class InTheTurn(StageBase):
         from unittest import mock
         from wisp import pipeline, stage_speak
         with mock.patch.object(pipeline, "ask_chat",
-                               return_value=DRAW_REPLY), \
+                               return_value=DRAW_REPLY),\
                 mock.patch.object(pipeline.speech, "speak",
                                   return_value=None):
             stage_speak._answer(ctx)

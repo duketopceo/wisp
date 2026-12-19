@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Scan a directory for personal-info denylist tokens.
-
-The list comes from WISP_PERSONAL_DENYLIST_FILE when that variable is
-set, otherwise from WISP_PERSONAL_DENYLIST (one token per line). A hit
-prints ``path:line`` relative to the scan root and the process exits
-non-zero. Denied tokens are never printed. With no list set, the scan
-prints a skip notice and exits 0.
-"""
 import os
 import pathlib
 import sys
@@ -24,13 +16,6 @@ def _parse(text: str) -> list[str]:
 
 
 def _fold_map(text: str) -> tuple[str, list[int]]:
-    """Return (casefolded text, index of each folded char in the original).
-
-    Neither a regex with IGNORECASE nor slicing by folded indexes is correct
-    here: casefold expands (Straße -> strasse, U+0130 -> two code points), so
-    IGNORECASE misses the expansion and folded offsets drift. Mapping every
-    folded character back to its source index keeps both cases covered.
-    """
     folded: list[str] = []
     origin: list[int] = []
     for index, char in enumerate(text):
@@ -41,8 +26,6 @@ def _fold_map(text: str) -> tuple[str, list[int]]:
 
 
 def _redact(text: str, tokens: list[str]) -> str:
-    """Replace tokens, matching case-insensitively including casefold
-    expansions, and never printing the token."""
     out = text
     for token in tokens:
         if not token:
@@ -62,7 +45,6 @@ def _redact(text: str, tokens: list[str]) -> str:
 
 
 def _load(redact_tokens: list[str]) -> tuple[str, list[str]]:
-    """Return (mode, tokens). mode is skip, fail, or scan."""
     file_spec = (os.environ.get("WISP_PERSONAL_DENYLIST_FILE") or "").strip()
     if file_spec:
         path = pathlib.Path(file_spec).expanduser()
@@ -83,15 +65,12 @@ def _load(redact_tokens: list[str]) -> tuple[str, list[str]]:
 
 
 class _Incomplete(Exception):
-    """A file or directory could not be read, so the scan is inconclusive."""
+
+
+    pass
 
 
 def _text(path: pathlib.Path) -> str | None:
-    """Decoded text, or None when the file is deliberately skipped as binary.
-
-    A read failure raises _Incomplete instead of returning None: reporting a
-    clean scan for a file that was never read is a false negative on the one
-    check meant to catch secrets."""
     try:
         with path.open("rb") as handle:
             chunk = handle.read(8192)

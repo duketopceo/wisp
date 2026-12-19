@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""Draw the synthetic U1 teach fixtures under tests/fixtures/teach/.
-
-Each case is one directory: capture.png (a 640x400 mock UI drawn here with
-PIL, never a real screenshot), case.json (goal, expected kind, expected
-target region, and the labelled controls the capture contains: the recorded
-stand-in for label grounding) and reply.json (a recorded planner reply).
-
-THE REPLIES ARE HAND-AUTHORED. They are not real model output. They imitate
-what the current planner (one JSON object of say/label/why steps, kind
-optional) could plausibly return, and a few are deliberately wrong so the
-baseline is below 100% and later units have something to move.
-
-Run: python scripts/gen_teach_fixtures.py   (rewrites the fixtures in place)
-"""
 import json
 import pathlib
 import sys
@@ -20,9 +6,8 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "teach"
-# U9 app-skill cases live apart from the baseline battery above: their
-# replies are written to be correct, so mixing them in would inflate the
-# measured teach baseline (docs/ACCURACY.md).
+                                                                      
+                                                                        
 SKILL_OUT = OUT.parent / "teach-skills"
 W, H = 640, 400
 BG, BAR, FG = (30, 32, 38), (52, 56, 66), (225, 228, 235)
@@ -36,7 +21,6 @@ def _text(d, xy, s, fill=FG):
 
 
 class Scene:
-    """A mock window plus the labelled controls drawn into it."""
 
     def __init__(self, title):
         self.img = Image.new("RGB", (W, H), BG)
@@ -140,7 +124,6 @@ def omarchy_settings():
     return s
 
 
-# (id, app, goal, scene, expected kind, target (label or None), radius, reply)
 CASES = []
 
 
@@ -173,7 +156,7 @@ case("terminal-new-tab", "terminal", "open a second terminal tab",
                 "Tabs let you keep several shells open side by side."), fence=True))
 case("browser-new-tab", "browser", "open a new tab in the browser",
      browser, "click", "New tab",
-     # DELIBERATE wrong-target: points at the bookmark star
+                                                           
      reply(step("Click the plus next to your tabs.", "Bookmark this page",
                 "A new tab keeps this page open.")))
 case("browser-address-bar", "browser", "how do I type a web address",
@@ -182,7 +165,7 @@ case("browser-address-bar", "browser", "how do I type a web address",
                 "That is where a site address goes.")))
 case("browser-open-settings", "browser", "open the browser settings",
      browser, "click", "Menu",
-     # DELIBERATE no-element: label is not on screen and no coordinates
+                                                                       
      reply(step("Open the Settings page.", "Settings",
                 "Settings holds privacy and startup options.")))
 case("writer-bold", "libreoffice", "make the selected text bold in Writer",
@@ -203,12 +186,12 @@ case("gimp-paintbrush", "gimp", "pick the paintbrush tool",
                 "The brush paints soft strokes in your foreground colour.")))
 case("gimp-crop-handle", "gimp", "resize the crop box from the bottom-right corner",
      gimp, "handle", "Bottom-right crop handle",
-     # DELIBERATE wrong-target: the top-left handle
+                                                   
      reply(step("Drag the corner handle to resize the crop.",
                 "Top-left crop handle", "Dragging a corner resizes the box.")))
 case("gimp-layer-eye", "gimp", "show me what the eye icon in Layers does",
      gimp, "hover", "Layer visibility eye",
-     # DELIBERATE wrong-kind: right control, explicit click instead of hover
+                                                                            
      reply(step("Click the eye icon in the layers panel.",
                 "Layer visibility eye", "It hides or shows the layer.",
                 kind="click")))
@@ -227,15 +210,11 @@ case("omarchy-no-activities", "omarchy", "open the Activities overview to find a
                 "Apps start from the launcher, not an overview.")))
 case("omarchy-display-settings", "omarchy", "change the display scaling in settings",
      omarchy_settings, "click", "Display",
-     # DELIBERATE no-element: prose, no JSON object at all
+                                                          
      "Sure. Open the settings app, find the display section, and look for the "
      "scaling option there.")
 
 
-# U9: one synthetic case per skill added from docs/research/app-skill-targets.md.
-# Each draws a generic mock window (a menu row, a tool column, a work area)
-# and asks for one labelled control; every reply is correct.
-# (skill, window title, goal, [menu labels], target label, say, why)
 _APP_CASES = [
     ("alacritty", "Terminal", "open a second Alacritty window", ["New window"],
      "New window", "Click New window at the top.", "Alacritty has no tabs, so a second window is the way."),

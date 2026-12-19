@@ -1,5 +1,3 @@
-"""U10: the state bus carries the teaching step (kind, radius, index, total,
-wait reason) so the overlay can draw it. No network, no model, no desktop."""
 import json
 import pathlib
 import sys
@@ -10,8 +8,8 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from wisp import state as state_mod  # noqa: E402
-from wisp import walkthrough as wt, walkthrough_run as wr  # noqa: E402
+from wisp import state as state_mod              
+from wisp import walkthrough as wt, walkthrough_run as wr              
 
 FIXTURES = ROOT / "tests" / "fixtures" / "states"
 TEACH_KEYS = {"kind", "radius", "index", "total", "wait"}
@@ -19,7 +17,7 @@ TEACH_KEYS = {"kind", "radius", "index", "total", "wait"}
 
 class TeachFields(unittest.TestCase):
     def test_a_step_without_kind_or_radius_is_a_click(self):
-        # works on master, before U2 adds Step.kind and Step.radius
+                                                                   
         t = wr.teach_fields(SimpleNamespace(text="x"), 1, 3)
         self.assertEqual(t, {"kind": "click", "radius": None, "index": 1,
                              "total": 3, "wait": "click"})
@@ -53,7 +51,7 @@ class Published(unittest.TestCase):
     def test_each_step_publishes_its_kind_index_and_total(self):
         published = []
         st = mock.Mock()
-        st.transition.side_effect = \
+        st.transition.side_effect =\
             lambda status, **kw: published.append((status, kw))
         windows = iter([{"title": "a"}, {"title": "b"}] * 10)
         last = [{"title": "a"}]

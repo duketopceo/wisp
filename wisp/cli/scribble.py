@@ -1,4 +1,3 @@
-"""Scribble to ask: `scribble set` / `scribble clear` (B7)."""
 import json
 
 from .registry import CliError, GROUPS, command

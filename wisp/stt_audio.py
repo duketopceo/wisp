@@ -1,10 +1,3 @@
-"""PCM helpers for speech-to-text: tail trim and tail energy.
-
-Trailing silence after the user stops talking makes whisper models invent
-credits and outros ("The End", "Thanks for watching"). Trimming the clip
-and measuring how quiet the tail was supports a conservative post-filter
-without touching real utterances that end on those words.
-"""
 from __future__ import annotations
 
 import array
@@ -25,7 +18,7 @@ MIN_TAIL_KEEP_S = 0.15
 MAX_TAIL_TRIM_S = 12.0
 SPEECH_RMS = 120.0
 QUIET_RMS = 45.0
-# WAV PCM is little-endian regardless of host byte order.
+                                                         
 _WAV_LE = True
 
 
@@ -53,7 +46,6 @@ def _rms_frame(pcm: bytes, at: int, frame_bytes: int) -> float:
 
 
 def tail_stats(pcm: bytes, rate: int = RATE) -> dict:
-    """Energy after the last speech frame and overall clip length."""
     if rate != RATE:
         raise ValueError(f"expected {RATE} Hz audio, got {rate}")
     frame = max(SAMPLE_BYTES, int(rate * FRAME_S) * SAMPLE_BYTES)
@@ -70,7 +62,7 @@ def tail_stats(pcm: bytes, rate: int = RATE) -> dict:
                 "no_speech_detected": True}
     tail = pcm[last_speech:]
     tail_s = len(tail) / float(rate * SAMPLE_BYTES)
-    tail_rms = _rms_frame(tail, 0, len(tail) // SAMPLE_BYTES * SAMPLE_BYTES) \
+    tail_rms = _rms_frame(tail, 0, len(tail) // SAMPLE_BYTES * SAMPLE_BYTES)\
         if tail else 0.0
     return {"last_speech_end": last_speech, "tail_bytes": len(tail),
             "tail_s": round(tail_s, 3),
@@ -81,8 +73,6 @@ def tail_stats(pcm: bytes, rate: int = RATE) -> dict:
 
 def trim_trailing_silence(path: Path, *, min_keep_s: float = MIN_TAIL_KEEP_S
                           ) -> tuple[Path, dict]:
-    """Return `(wav_path, meta)` — a trimmed copy when worth it, else the
-    original path. `meta` always includes tail_stats fields."""
     try:
         pcm, rate = _read_pcm(path)
     except (OSError, wave.Error, EOFError, ValueError):
@@ -122,7 +112,6 @@ def tail_stats_file(path: Path) -> dict:
 
 
 def prepare_for_stt(path: Path) -> tuple[Path, dict, Path | None]:
-    """Trim when helpful; always return tail energy stats for filtering."""
     out, meta = trim_trailing_silence(path)
     if "tail_rms" not in meta:
         meta.update(tail_stats_file(out))

@@ -3,9 +3,7 @@ import QtTest
 import "../../../shell-plugin/lib/bar.js" as B
 import "../../../shell-plugin/components"
 
-// Bar mark (Ember U10): mouse button -> action, tooltip lines, with a mock
-// service. BarActions is non-visual and takes any object with
-// trigger() and interrupt().
+
 TestCase {
   name: "bar"
 
@@ -128,7 +126,7 @@ TestCase {
     compare(l[7], "+3 more")
   }
 
-  // ---- pill state map (U3) -------------------------------------------
+  
   function ps(o) {
     var base = { status: "idle", result: "", errorCode: "", offline: false,
       confirm: false, windowOpen: false, rateable: false, run: null }
@@ -136,7 +134,7 @@ TestCase {
     return B.pillState(base)
   }
 
-  // dev session badge (U5): idle shows it alone, live states keep their pill
+  
   function test_dev_badge_only_while_the_session_is_on() {
     verify(!ps({ status: "idle" }).visible)
     verify(!ps({ status: "idle" }).dev)
@@ -213,9 +211,9 @@ TestCase {
     var cancelled = ps({ status: "done", windowOpen: true, rateable: false })
     verify(!cancelled.thumbs)
     verify(!cancelled.visible)
-    // hidden while offline
+    
     verify(!ps({ status: "done", windowOpen: true, rateable: true, offline: true }).visible)
-    // a new turn ends the window even if the flag is still up
+    
     verify(!ps({ status: "listening", windowOpen: true, rateable: true }).thumbs)
   }
 
@@ -224,8 +222,8 @@ TestCase {
     compare(w("speaking", "done", "t1", "t1", false, true), "open")
     compare(w("acting", "done", "t1", "t1", false, true), "open")
     compare(w("done", "done", "t1", "t1", false, true), "keep")
-    compare(w("offline", "done", "t1", "t1", false, true), "keep")   // snapshot of an old turn
-    compare(w("speaking", "done", "t1", "t1", false, false), "keep")  // cancelled or errored
+    compare(w("offline", "done", "t1", "t1", false, true), "keep")   
+    compare(w("speaking", "done", "t1", "t1", false, false), "keep")  
     compare(w("done", "listening", "t1", "t2", false, false), "close")
     compare(w("done", "done", "t1", "t2", false, true), "close")
     compare(w("speaking", "done", "t1", "t1", true, true), "close")

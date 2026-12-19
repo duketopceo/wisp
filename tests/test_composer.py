@@ -1,5 +1,3 @@
-"""Double-Control typed composer (U1, KTD1): tap detector, bind install and
-fallback, the `tap` fastkey command, and the typed-question path."""
 import importlib.machinery
 import importlib.util
 import os
@@ -13,11 +11,10 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from wisp import composer, fastkey, hypr  # noqa: E402
+from wisp import composer, fastkey, hypr              
 
 
 def taps(det, *spans, talk=False):
-    """Feed (down, up) pairs; returns the list of detector verdicts."""
     out = []
     for down, up in spans:
         out.append(det.feed("down", down, talk_held=talk))
@@ -42,14 +39,14 @@ class TestTapDetector(unittest.TestCase):
     def test_a_long_hold_is_a_chord_not_a_tap(self):
         d = composer.TapDetector()
         self.assertFalse(any(taps(d, (0.0, 0.40), (0.5, 0.58))))
-        # and a hold between two real taps breaks the pair
+                                                          
         d = composer.TapDetector()
         self.assertFalse(any(taps(d, (0.0, 0.08), (0.2, 0.6))))
 
     def test_taps_while_talk_key_held_are_ignored(self):
         d = composer.TapDetector()
         self.assertFalse(any(taps(d, (0.0, 0.08), (0.2, 0.28), talk=True)))
-        # and one tap made during talk does not pair with a later one
+                                                                     
         d = composer.TapDetector()
         d.feed("down", 0.0, talk_held=True)
         d.feed("up", 0.08, talk_held=True)
@@ -98,7 +95,6 @@ RUNNER = ["/usr/bin/python3", "/opt/wisp/wisp/fastkey.py", "--sock", "/s"]
 
 
 class FakeBinds:
-    """Stands in for the hypr module's bind(); records every call."""
 
     def __init__(self, fail_lone=False, fail_fallback=False):
         self.calls = []
@@ -204,7 +200,7 @@ class TestDaemonPath(unittest.TestCase):
 
     def _taps(self, seq, times):
         clock = mock.Mock()
-        clock.monotonic.side_effect = times   # only composer reads this
+        clock.monotonic.side_effect = times                             
         with mock.patch.object(composer, "time", clock):
             return [self.h({"cmd": "tap", "phase": p}) for p in seq]
 
@@ -227,8 +223,8 @@ class TestDaemonPath(unittest.TestCase):
         self.assertEqual(self.events, [("composer", {"action": "open"})])
 
     def test_open_prefetches_context_for_the_typed_question(self):
-        # review #3: the submitted `ask` takes ctl["spec"] like a spoken
-        # turn, so the composer's question gets the window text too
+                                                                        
+                                                                   
         old, new = mock.Mock(), mock.Mock()
         self.ctl["spec"] = old
         spec = mock.Mock()
@@ -261,15 +257,13 @@ class TestDaemonPath(unittest.TestCase):
             self.assertTrue(done.wait(2))
         self.assertEqual(out, {"ok": True, "asked": True})
         st, cfg, ctl, wav, spans, tid, typed = seen[0]
-        self.assertIs(ctl, self.ctl)   # the one daemon control block
-        self.assertIsNone(wav)         # typed: no audio, same turn runner
+        self.assertIs(ctl, self.ctl)                                 
+        self.assertIsNone(wav)                                            
         self.assertEqual(typed, "what is this page?")
         self.assertEqual(tid, self.bus.current_turn())
 
 
-
 class TestComposerWindow(unittest.TestCase):
-    """The composer types in its own window; the overlay never takes keys."""
 
     def read(self, name):
         return (pathlib.Path(__file__).resolve().parents[1]

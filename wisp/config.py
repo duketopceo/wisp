@@ -1,4 +1,3 @@
-"""Paths, config file, secrets, and the local harness catalog."""
 import json
 import os
 import pathlib
@@ -24,8 +23,8 @@ SOCK_FILE = RUN_DIR / "wispd.sock"
 SESSION_FILE = DATA_DIR / "session.jsonl"
 TASKS_FILE = DATA_DIR / "tasks.jsonl"
 TASK_LOGS = DATA_DIR / "tasks"
-# Paper notes live under XDG_STATE_HOME (see wisp.note.notes_dir); this
-# constant is the default Linux path for docs/callers that need a Path.
+                                                                       
+                                                                       
 NOTES_DIR = pathlib.Path(
     os.environ.get("XDG_STATE_HOME",
                    str(pathlib.Path.home() / ".local" / "state"))) / "wisp" / "notes"
@@ -33,7 +32,7 @@ HARNESS_FILE = CFG_DIR / "harness.json"
 WHISPER_HOME = HOME / "src" / "whisper.cpp"
 WHISPER_BIN = WHISPER_HOME / "build" / "bin" / "whisper-cli"
 
-# Optional structured grounding provider, not the retired turn router.
+                                                                      
 JEV_ENDPOINT = os.environ.get(
     "WISP_JEV_ENDPOINT", "https://openrouter.ai/api/alpha/decisions")
 CHAT_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
@@ -613,8 +612,6 @@ queue_max = 50
 """
 
 
-# Default app map. These are the names Jev resolves "open the
-# terminal" against. The live catalog (tools/adapters.py) supplies the rest.
 _DEFAULT_APPS = {
     "linux": {
         "browser": "chromium", "terminal": "ghostty", "files": "nautilus",
@@ -629,7 +626,6 @@ def _default_apps() -> dict:
 
 
 def _apps_toml() -> str:
-    """The [apps] block rendered for this host."""
     return "[apps]\n" + "".join(
         f'{k} = "{v}"\n' for k, v in _default_apps().items())
 
@@ -695,7 +691,6 @@ def _default_cfg_dict() -> dict:
 
 
 def load_config() -> dict:
-    """Parse a flat [section] key = "value" TOML subset without deps."""
     cfg = {}
     if CFG_FILE.exists():
         section = None
@@ -717,7 +712,6 @@ def load_config() -> dict:
 
 
 def local_enabled(cfg: dict | None) -> bool:
-    """[local] enabled — local model servers are opt-in (default off)."""
     v = ((cfg or {}).get("local", {}) or {}).get("enabled", "false")
     return str(v).strip().lower() == "true"
 
@@ -736,8 +730,6 @@ STT_DEFAULTS = {
 
 
 def stt_settings(cfg: dict | None) -> dict:
-    """[stt] with the hosted defaults filled in under whatever the user
-    set — load_config does not merge defaults into an existing file."""
     return {**STT_DEFAULTS, **((cfg or {}).get("stt") or {})}
 
 
@@ -753,22 +745,15 @@ WEB_DEFAULTS = {
 
 
 def web_settings(cfg: dict | None) -> dict:
-    """[web] role URLs with the defaults under whatever the user set —
-    an empty value falls back too. load_config does not merge defaults
-    into an existing file."""
     user = (cfg or {}).get("web") or {}
     return {**WEB_DEFAULTS,
             **{k: v for k, v in user.items() if str(v).strip()}}
 
 
-# a keyring that is locked or wedged must not hang a turn
 OMASEAL_TIMEOUT_S = 3
 
 
 def key_label(name: str) -> str:
-    """The name to show for a key_env list: its first plain env var
-    (GROQ_API_KEY for `omaseal://groq/default,GROQ_API_KEY`), else the
-    list itself."""
     cands = [c.strip() for c in str(name).split(",") if c.strip()]
     return next((c for c in cands
                  if not c.startswith(("omaseal://", "keyring://"))),
@@ -776,12 +761,6 @@ def key_label(name: str) -> str:
 
 
 def load_env_key(name: str) -> str:
-    """Resolve a secret. `name` may be a comma-separated list of
-    sources tried in order — `keyring://svc/acct` (desktop Secret
-    Service via secret-tool), `omaseal://svc/acct` refs and plain env
-    var names (also looked up in .env) — so an omaseal user can keep
-    `omaseal://groq/default,GROQ_API_KEY` and a non-omaseal install
-    still resolves the same key. "" when nothing yields a value."""
     for cand in (c.strip() for c in str(name).split(",")):
         if not cand:
             continue
@@ -826,8 +805,6 @@ def load_env_key(name: str) -> str:
 
 
 def require_key(name: str) -> str:
-    """load_env_key for a key a turn cannot go on without: a miss raises
-    the `key_missing` WispError naming the key and `wispd onboard`."""
     key = load_env_key(name)
     if not key:
         from . import errors_codes
@@ -843,8 +820,6 @@ def load_api_key() -> str:
 
 
 def load_harness() -> dict | None:
-    """Local personalization built by scripts/build_harness.py.
-    Never committed — lives in ~/.config/wisp/."""
     try:
         return json.loads(HARNESS_FILE.read_text())
     except Exception:
@@ -852,21 +827,17 @@ def load_harness() -> dict | None:
 
 
 def set_config(section: str, key: str, value: str) -> None:
-    """Update one key in config.toml, preserving comments and order.
-    Appends the key under its section (or a new section) when absent.
-    The flat parser can't represent quotes/backslashes/comments inside a
-    value — reject them rather than writing corrupt TOML."""
     if any(c in value for c in '"\\#\n'):
         raise ValueError("config values may not contain \" \\ # or newline")
-    if (section, key) == ("wakeword", "enabled") \
+    if (section, key) == ("wakeword", "enabled")\
             and value.strip().lower() == "true":
-        # always-listening is refused over open speakers (B33)
+                                                              
         from . import wakeword
         ok, why = wakeword.can_enable()
         if not ok:
             raise ValueError("the wake word stays off: " + why)
-    # keys in the settings schema (wisp/settings_schema.py) are also
-    # checked for type and range, so every writer shares one rule
+                                                                    
+                                                                 
     from . import settings_schema
     bad = settings_schema.message(f"{section}.{key}", value)
     if bad:
@@ -874,7 +845,7 @@ def set_config(section: str, key: str, value: str) -> None:
     if settings_schema.field(f"{section}.{key}"):
         value = value.strip()
     import re as _re
-    # section may be nested ("brain.ollama"); key stays a bare name
+                                                                   
     for part, pat in ((section, r"[A-Za-z0-9_.-]+"),
                       (key, r"[A-Za-z0-9_-]+")):
         if not _re.fullmatch(pat, part or ""):
@@ -910,4 +881,4 @@ def set_config(section: str, key: str, value: str) -> None:
             lines.insert(at, f'{key} = "{value}"')
     tmp = CFG_FILE.with_suffix(".toml.tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    tmp.replace(CFG_FILE)  # atomic — a crash can't truncate the config
+    tmp.replace(CFG_FILE)

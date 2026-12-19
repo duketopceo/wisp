@@ -1,11 +1,5 @@
-// Panel Dev tab (local only, behind `[dev] panel` or a dev session): the
-// latest dev run (when, tasks, judged vs confirmed accuracy, the outcome
-// mix, drift, cost and an A/B pair line), the v1 gate card, the recent turns with a stacked per-stage bar, the selected turn's stage
-// breakdown and the top misses. A pure renderer: the Panel hands in the
-// parsed `wispd dev turns --json` data (service.devData), the loading flag
-// and the error code, and the refresh button leaves through `refresh`
-// (the Panel calls service.loadDev). Rows select on click; the newest turn
-// is selected until one is picked. No timers, no files, no processes.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/dev.js" as D
@@ -15,16 +9,16 @@ Column {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // the reply's data: {turns, gate, rated, finished, rated_share, misses}
+  
   property var reply: null
   property bool loading: false
-  // "" when fine, else a short code (the words come from the copy table)
+  
   property string error: ""
-  // `wispd dev runs --json` data: {runs: [...]}, newest first
+  
   property var runsReply: null
   property bool runsLoading: false
   property string runsError: ""
-  // the picked turn id; "" selects the newest
+  
   property string selectedId: ""
   signal refresh()
 
@@ -57,7 +51,7 @@ Column {
   width: 340
   spacing: M.scale.space.md
 
-  // header: the card title and the refresh button, always present
+  
   Item {
     width: parent.width
     height: Math.max(M.size.control, gateTitle.implicitHeight, refreshLabel.implicitHeight)
@@ -96,8 +90,7 @@ Column {
     }
   }
 
-  // 0. latest dev run: independent of the turn log, shown once its read has
-  // started (loading), failed or answered
+  
   Rectangle {
     visible: root.runsLoading || root.runsError !== "" || root.runsReply !== null
     width: parent.width
@@ -181,7 +174,7 @@ Column {
         }
       }
 
-      // accuracy: judged is the headline, confirmed is the owner's own count
+      
       Item {
         visible: root.run !== null
         width: parent.width
@@ -207,7 +200,7 @@ Column {
         }
       }
 
-      // outcome mix bar and its words
+      
       Row {
         visible: root.run !== null && root.rv.segments.length > 0
         height: 8
@@ -246,7 +239,7 @@ Column {
         font.pixelSize: M.fontSize("label", root.ts)
       }
 
-      // A/B: the pair counts, and the one setting that differed
+      
       Text {
         textFormat: Text.PlainText
         visible: root.run !== null && root.rv.ab
@@ -270,7 +263,7 @@ Column {
     }
   }
 
-  // loading, error and empty states stand in for the body
+  
   Text {
     textFormat: Text.PlainText
     visible: root.loading && !root.hasData
@@ -329,7 +322,7 @@ Column {
     }
   }
 
-  // an error while older data is still showing
+  
   Text {
     textFormat: Text.PlainText
     visible: root.error !== "" && root.hasData
@@ -340,7 +333,7 @@ Column {
     font.pixelSize: M.fontSize("label", root.ts)
   }
 
-  // 1. gate card
+  
   Rectangle {
     visible: root.hasData
     width: parent.width
@@ -381,7 +374,7 @@ Column {
         }
       }
 
-      // progress bar with a tick at the gate
+      
       Item {
         width: parent.width
         height: 6
@@ -440,7 +433,7 @@ Column {
     }
   }
 
-  // 2. recent turns
+  
   Column {
     visible: root.hasData
     width: parent.width
@@ -465,7 +458,7 @@ Column {
         readonly property var widths: D.barWidths(shares, root.barW)
         width: root.width
         objectName: "turnRow"
-        // rowH is the floor; a large text scale grows the row to its two lines
+        
         height: Math.max(root.rowH, rowCol.implicitHeight + 2 * M.scale.space.xs)
         radius: M.radius.chip
         color: on ? root.tk.selection : "transparent"
@@ -500,7 +493,7 @@ Column {
           }
         }
 
-        // stacked stage bar
+        
         Row {
           x: parent.width - root.barW - M.size.control - M.scale.space.sm
           anchors.verticalCenter: parent.verticalCenter
@@ -517,7 +510,7 @@ Column {
           }
         }
 
-        // label: check, cross or a hollow circle
+        
         Item {
           x: parent.width - M.size.control
           width: M.size.control
@@ -548,7 +541,7 @@ Column {
       }
     }
 
-    // legend: the stage colors
+    
     Flow {
       width: parent.width
       spacing: M.scale.space.md
@@ -576,7 +569,7 @@ Column {
     }
   }
 
-  // 3. selected turn
+  
   Rectangle {
     visible: root.hasData && root.pick !== null
     width: parent.width
@@ -605,7 +598,7 @@ Column {
         font.pixelSize: M.fontSize("body", root.ts)
       }
 
-      // key release to first voice, with its stage breakdown
+      
       Column {
         readonly property var fv: root.pick ? D.firstVoiceView(root.pick.first_voice) : null
         visible: fv !== null
@@ -684,7 +677,7 @@ Column {
     }
   }
 
-  // 4. top misses
+  
   Column {
     visible: root.hasData && root.reply.misses && root.reply.misses.length > 0
     width: parent.width

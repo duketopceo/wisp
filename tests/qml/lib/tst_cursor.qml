@@ -4,7 +4,7 @@ import "../../../shell-plugin/lib/cursor.js" as Cur
 import "../../../shell-plugin/lib/companion.js" as Co
 import "../../../shell-plugin/lib/ink.js" as Ink
 
-// Cursor target, beacon, bubble geometry and companion surface rules.
+
 TestCase {
   name: "cursor"
 
@@ -85,9 +85,7 @@ TestCase {
     compare(Co.pillVisible("idle"), false)
   }
 
-  // buddy target precedence: cua.target (global, shifted by the screen
-  // origin) over a guide step (already layer coords) over the newest point
-  // while speaking
+  
   function test_buddy_target_shifts_cua_by_origin() {
     var t = Co.buddyTarget({ cuaTarget: { x: 2000, y: 500, label: "Save", confidence: 1, phase: "aim" },
       guide: { x: 10, y: 10, label: "g" }, status: "acting", points: [] },
@@ -115,8 +113,7 @@ TestCase {
     compare(Co.buddyTarget(null, { x: 0, y: 0 }, "click", "unsure"), null)
   }
 
-  // a following buddy hides while the pointer is on another screen; flight,
-  // hold and the tail do not depend on the pointer
+  
   function test_buddy_hidden_off_screen_only_while_following() {
     compare(Co.buddyOffScreen("follow", null), true)
     compare(Co.buddyOffScreen("follow", { x: 1, y: 1 }), false)
@@ -164,8 +161,7 @@ TestCase {
     compare(Cur.drawSync([a], [full(ring(1))]).kind, "none")
   }
 
-  // ---- fixed safety ceilings (the plugin cannot know the layout) ----
-
+  
   function inkBox(d) {
     var rec = Cur.drawings([d])[0]
     var seeds = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55]
@@ -227,8 +223,7 @@ TestCase {
     compare(d[2].x2, 1900); compare(d[2].y2, 1000)
   }
 
-  // a cross-monitor arrow keeps its head; its tail is pulled in until the
-  // ink fits the canvas cap, and an on-screen 4K diagonal is untouched
+  
   function test_a_long_arrow_keeps_its_head_and_fits_the_canvas() {
     var a = Cur.drawings([{ kind: "arrow", x1: 100, y1: 500, x2: 5200, y2: 700 }])[0]
     compare(a.x2, 5200); compare(a.y2, 700)

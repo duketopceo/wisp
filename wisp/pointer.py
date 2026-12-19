@@ -1,35 +1,3 @@
-"""Pointer backend registry (W8).
-
-One `Backend` per injector, in auto order: cua (zwlr_virtual_pointer —
-clicks ride a separate agent cursor, no real-pointer move, no focus
-steal; `move_cursor(scope:"desktop")` DOES drive the real OS pointer)
-> hyprcursor (Hyprland cursor move + ydotool click) > ydotool > wlrctl
-> guide (never drives; the ghost cursor shows the target and the user
-clicks). U5: every dispatch reports the delivery it actually used —
-`backend_delivery` in wisp/delivery.py is the truth table — and any
-real-pointer dispatch arms the realinput yield watch so user input
-takes the pointer back mid-call. `Registry(cfg).select()` returns the
-backend that `[pointer] backend` resolves to:
-
-  auto (default, or any unknown value)  first available in auto order
-  <name>                                that backend only; unavailable
-                                        means None (no silent fallthrough)
-  none                                  None (guide mode)
-  exclude=(...)                         fallback lookup: names skipped,
-                                        the pin ignored, auto order
-
-Rules carried from W1, unchanged:
-  * move is idempotent and falls through: a failed cua move tries the
-    Hyprland socket eval (on Hyprland), then the next backend in auto
-    order. A non-cua move on Hyprland goes over the socket eval first.
-  * a click is NEVER retried on another backend (double-click risk): a
-    failed click is reported and the act loop re-observes.
-  * a cancelled turn raises `cancel.Cancelled` before any call and
-    mid-call; it is never a failure to fall back from.
-
-Coordinates are logical Hyprland desktop coordinates (the `desktop`
-frame cua is told); no backend rescales them.
-"""
 import dataclasses
 import logging
 import os
@@ -51,9 +19,9 @@ _ARGV_TIMEOUT_S = 10
 @dataclasses.dataclass(frozen=True)
 class Outcome:
     ok: bool
-    backend: str | None = None   # who performed (or last attempted) it
-    error: str = ""              # cua_code or short reason when not ok
-    delivery: str = ""           # "background"|"pointer"|"guide" (U5)
+    backend: str | None = None                                         
+    error: str = ""                                                    
+    delivery: str = ""                                                
 
 
 class Backend:
@@ -83,15 +51,15 @@ class Backend:
         return False
 
     def cancel(self) -> None:
-        """In-flight calls die with the turn's CancelToken (it kills
-        the child process group); nothing is held between calls."""
+
+
+        pass
 
 
 class CuaBackend(Backend):
     name = "cua"
-    # "background" holds for CLICK only (virtual-pointer clicks never
-    # move the user cursor); move_cursor(scope:"desktop") is a
-    # real-pointer drive — see delivery.backend_delivery.
+                                                                     
+                                                              
     capabilities = frozenset({"background", "no_focus_steal"})
     coordinate_space = "desktop"
 
@@ -124,8 +92,7 @@ class CuaBackend(Backend):
             self.last_error = e.cua_code
             return False
 
-    # every cua-bound dispatch carries the stable "wisp" session label
-    # (U1 — session-filtered turn recording attributes by it)
+                                                                      
     def move(self, x, y) -> bool:
         return self._do(self.client.move_cursor, x, y,
                         session=_cua.SESSION)
@@ -137,7 +104,7 @@ class CuaBackend(Backend):
 def _run_argv(cmds: list) -> bool:
     from .pipeline import hypr_env
     for c in cmds:
-        realinput.check()   # a human grabbed the pointer mid-sequence
+        realinput.check()                                             
         try:
             r = _cancel.run(c, capture_output=True, env=hypr_env(),
                             timeout=_ARGV_TIMEOUT_S)
@@ -188,17 +155,12 @@ class WlrctlBackend(ArgvBackend):
 
 
 class VpointerBackend(Backend):
-    """Isolated-session pointer (KTD6): `zwlr_virtual_pointer_v1` on the
-    instance socket named by `WAYLAND_DISPLAY`. The only driving backend
-    an isolated run offers; it can never reach the live seat because it
-    only ever talks to that one compositor. Coordinates are logical
-    desktop coords, mapped over the layout's bounding box."""
     name = "vpointer"
     capabilities = frozenset({"background", "scroll"})
 
     def __init__(self, env=None, layout=None):
         self._env = env
-        self._layout = layout       # () -> (x, y, w, h) logical bbox
+        self._layout = layout                                        
 
     def _env_now(self) -> dict:
         return _vp.isolated_env(self._env)
@@ -265,9 +227,8 @@ class Registry:
         self.cfg = cfg or {}
         self.isolated = _vp.is_isolated(self.cfg)
         if self.isolated:
-            # KTD6: the registry offers only the instance-scoped
-            # backend — cua (bound to the live compositor), hyprcursor,
-            # ydotool (uinput) and wlrctl are not in the table at all
+                                                                
+                                                                       
             self._b = {b.name: b for b in (VpointerBackend(),
                                            GuideBackend())}
         else:
@@ -295,14 +256,13 @@ class Registry:
         return (self.cfg.get("pointer", {}) or {}).get("backend", "auto")
 
     def select(self, exclude: tuple = ()) -> Backend | None:
-        """The driving backend to use, or None (guide mode)."""
         auto = [b for b in self._b.values() if b.drives]
         if exclude:
             return next((b for b in auto
                          if b.name not in exclude and b.available()), None)
         want = self.pin
         if self.isolated and want in NAMES and want not in self._b:
-            return None     # a pin on a refused injector never falls through
+            return None                                                      
         if want in self._b and self._b[want].drives:
             b = self._b[want]
             return b if b.available() else None
@@ -310,10 +270,8 @@ class Registry:
             return None
         return next((b for b in auto if b.available()), None)
 
-    # -- actions -------------------------------------------------------
+                                                                        
     def _pick(self, name: str | None) -> Backend | None:
-        """`name` = a backend already resolved by the caller (platform
-        shim); otherwise resolve from cfg."""
         if name:
             b = self._b.get(name)
             return b if b is not None and b.drives else None
@@ -325,11 +283,11 @@ class Registry:
         if b is None:
             return Outcome(False, None, "no_backend", "guide")
         if b.name == "vpointer":
-            # the instance's own cursor: no real pointer, no yield watch
+                                                                        
             return Outcome(b.move(x, y), b.name,
                            getattr(b, "last_error", ""), "background")
-        # every move path drives the real cursor (cua's scope:desktop
-        # move included) — arm the yield watch before touching it
+                                                                     
+                                                                 
         realinput.arm()
         if b.name == "cua":
             if b.move(x, y):
@@ -348,8 +306,6 @@ class Registry:
         return Outcome(ok, b.name, delivery="pointer")
 
     def _move_fallback(self, x, y, err: str) -> Outcome:
-        """cua move failed: hypr eval (on Hyprland), then the next
-        backend in auto order."""
         if platform.uses_hypr() and hypr.run_lua(hypr.cursor_move(x, y)):
             realinput.expect(x, y)
             return Outcome(True, "hypr", delivery="pointer")
@@ -381,8 +337,8 @@ class Registry:
         if b is None or "scroll" not in b.capabilities:
             return Outcome(False, b.name if b else None, "unsupported",
                            "guide" if b is None else "background")
-        # wheel scrolls inject axis events at the focused surface —
-        # the pointer never moves
+                                                                   
+                                 
         return Outcome(b.scroll(dx, dy), b.name, delivery="background")
 
     def health(self) -> list:
@@ -395,18 +351,10 @@ _downgrade_logged = False
 
 def teaching_backend(cfg: dict | None = None,
                      reg: Registry | None = None) -> Backend:
-    """The pointer for teaching (walkthrough, demo): the guide backend,
-    always. A registry lookup that would hand back a click-capable
-    backend is a bug in the caller: it raises when WISP_STRICT_TEACH=1
-    (the test suite sets it) and otherwise downgrades to guide with one
-    log line per process. Clicks stay guide-mode until the cua input
-    module exists (docs/CUA.md, "Click seam")."""
     global _downgrade_logged
     reg = reg or Registry(cfg)
-    # the lookup the other lanes use is select(): it honors the
-    # [pointer] backend pin, so a pin on a click-capable backend is what
-    # this lane must not follow ("auto" is never consulted here, which
-    # keeps the answer independent of what happens to be installed)
+                                                               
+                                                                        
     got = reg._b.get(reg.pin)
     if got is not None and got.drives and got.available():
         if os.environ.get("WISP_STRICT_TEACH") == "1":

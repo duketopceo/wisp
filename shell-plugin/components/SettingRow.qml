@@ -1,9 +1,5 @@
-// One setting (U3): label, one help line, the control for its kind and a
-// state strip (saving, saved, the daemon's error, or "changed from
-// default" with a reset). One layout for every kind: the control sits
-// right of the text, or under it when the row is narrow. `def` is a
-// lib/settings.js field; the row picks the control from def.kind and
-// re-emits its commit(value). reset() commits the schema default.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/settings.js" as S
@@ -14,8 +10,8 @@ Item {
   property var service: null
   property var def: ({})
   property string value: ""
-  // "", "queued", "saving", "saved" or "error" (the host sets it around a
-  // write); queued and saving lock the control and show the saving strip
+  
+  
   property string saveState: ""
   property string errorText: ""
   signal commit(string value)
@@ -29,7 +25,7 @@ Item {
   readonly property bool hasDefault: kind !== "secret" && def !== null
     && def.default !== undefined
   readonly property bool busy: saveState === "saving" || saveState === "queued"
-  // the value and the default in schema format, so 8 reads as 8.00
+  
   readonly property string shown: S.formatValue(key, value)
   readonly property string defaultShown: hasDefault ? S.formatValue(key, String(def.default)) : ""
   readonly property bool differs: hasDefault && shown !== defaultShown

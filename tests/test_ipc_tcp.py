@@ -1,5 +1,3 @@
-"""Experimental TCP framing and fail-closed authorization on loopback.
-No authenticated native Windows IPC boundary exists yet."""
 import os
 import json
 import socket
@@ -75,8 +73,8 @@ class TestTcpTransport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             sock = Path(td) / "wispd.sock"
             handler = mock.Mock(return_value={"ok": True})
-            with mock.patch.object(ipc, "_TCP", False), \
-                    mock.patch.dict(os.environ, {"WISP_OS": "linux"}), \
+            with mock.patch.object(ipc, "_TCP", False),\
+                    mock.patch.dict(os.environ, {"WISP_OS": "linux"}),\
                     mock.patch.object(ipc, "_peer_cred", return_value=None):
                 d = ipc.Daemon(handler, sock_file=sock)
                 d.start()
@@ -137,12 +135,12 @@ class TestTcpTransport(unittest.TestCase):
                     d.stop()
 
     def test_use_tcp_follows_os_dynamically(self):
-        # _TCP is an import-time snapshot; _use_tcp() must honor a
-        # later WISP_OS override so tests + dev hooks work.
-        with mock.patch.object(ipc, "_TCP", False), \
+                                                                  
+                                                           
+        with mock.patch.object(ipc, "_TCP", False),\
                 mock.patch.dict(os.environ, {"WISP_OS": "windows"}):
             self.assertTrue(ipc._use_tcp())
-        with mock.patch.object(ipc, "_TCP", False), \
+        with mock.patch.object(ipc, "_TCP", False),\
                 mock.patch.dict(os.environ, {"WISP_OS": "linux"}):
             self.assertFalse(ipc._use_tcp())
 

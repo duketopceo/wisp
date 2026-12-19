@@ -1,6 +1,3 @@
-"""CUA safety layer (W9): app lists, rolling rate limits, kill switch,
-dry-run, audit log, confirm-once, cancel. No real driver/hyprctl/ydotool:
-the dispatch callable is a mock and subprocess is patched where relevant."""
 import json
 import os
 import pathlib
@@ -11,10 +8,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import act, cancel, cua_safety, platform  # noqa: E402
+from wisp import act, cancel, cua_safety, platform              
 
-# U4: the unfaked loop call below reaches a live cua-driver's
-# recording + pack write; the pack seam is stubbed module-wide
+                                                             
 _WRITE_PACK = None
 _LIVE_WINDOW = None
 
@@ -106,7 +102,7 @@ class Policy(unittest.TestCase):
         r.app = "Slack"
         self.assertTrue(r.guard().run("click", "1,2", r.runner)
                         .startswith("REFUSED"))
-        r.app = "kate"   # not on the allow list
+        r.app = "kate"                          
         self.assertTrue(r.guard().run("click", "1,2", r.runner)
                         .startswith("REFUSED"))
         r.app = "firefox"
@@ -175,7 +171,7 @@ class RateLimit(unittest.TestCase):
         self.assertEqual(r.runner.call_count, 3)
         r.clock.t += 59
         self.assertTrue(g.run("click", "1,2", r.runner).startswith("REFUSED"))
-        r.clock.t += 2          # oldest calls roll out of the 60 s window
+        r.clock.t += 2                                                    
         self.assertEqual(g.run("click", "1,2", r.runner), "CLICKED(1,2)")
 
     def test_limit_is_per_window(self):
@@ -261,10 +257,10 @@ class DryRun(unittest.TestCase):
         r = Rig(dry_run="true")
         self.addCleanup(r.close)
         from wisp import cua, pointer
-        with mock.patch("subprocess.run") as run, \
-                mock.patch("subprocess.Popen") as popen, \
-                mock.patch.object(cua.Cua, "call") as call, \
-                mock.patch.object(cancel, "run") as crun, \
+        with mock.patch("subprocess.run") as run,\
+                mock.patch("subprocess.Popen") as popen,\
+                mock.patch.object(cua.Cua, "call") as call,\
+                mock.patch.object(cancel, "run") as crun,\
                 mock.patch.object(pointer.Registry, "click") as click:
             out = r.guard().run("click", "10,20", r.runner)
             r.guard().run("type_text", "hello", r.runner)
@@ -365,12 +361,12 @@ class ConfirmTier(unittest.TestCase):
             return True
         self.assertIsNone(act._gate("click", "1,2", c, confirm, state=st))
         self.assertIsNone(act._gate("click", "3,4", c, confirm, state=st))
-        self.assertEqual(len(asks), 1)             # once for (click, kate)
+        self.assertEqual(len(asks), 1)                                     
         self.assertIsNone(act._gate("type_text", "x", c, confirm, state=st))
-        self.assertEqual(len(asks), 2)             # new tool
+        self.assertEqual(len(asks), 2)                       
         st.focus = {"app": "firefox"}
         self.assertIsNone(act._gate("click", "1,2", c, confirm, state=st))
-        self.assertEqual(len(asks), 3)             # new app
+        self.assertEqual(len(asks), 3)                      
         self.assertEqual(st.confirmed, {("click", "kate"),
                                         ("type_text", "kate"),
                                         ("click", "firefox")})
@@ -387,22 +383,22 @@ class ActWiring(unittest.TestCase):
                 {"id": "1", "function": {"name": "click",
                                          "arguments": '{"arg":"1,2"}'}}]},
             {"role": "assistant", "content": "done"},
-            {"role": "assistant", "content": "done"}])  # retry nudge answered
-        with mock.patch.object(act, "_post", lambda m, cf: next(msgs)), \
+            {"role": "assistant", "content": "done"}])                        
+        with mock.patch.object(act, "_post", lambda m, cf: next(msgs)),\
                 mock.patch.object(act.tools, "run",
-                                  lambda *a, **k: calls.append(a) or "X"), \
-                mock.patch("wisp.brain.supports_tools", return_value=True), \
-                mock.patch("wisp.context.snapshot", return_value=""), \
-                mock.patch("wisp.context.focused_app", return_value=""), \
+                                  lambda *a, **k: calls.append(a) or "X"),\
+                mock.patch("wisp.brain.supports_tools", return_value=True),\
+                mock.patch("wisp.context.snapshot", return_value=""),\
+                mock.patch("wisp.context.focused_app", return_value=""),\
                 mock.patch("wisp.platform.active_window",
                            return_value={"class": "KeePassXC",
-                                         "title": "Password vault"}), \
+                                         "title": "Password vault"}),\
                 mock.patch("wisp.trajectories.context_for",
-                           return_value=""), \
-                mock.patch("wisp.trajectories.record"), \
-                mock.patch("wisp.goals.context_text", return_value=""), \
-                mock.patch("wisp.goals.record_steps"), \
-                mock.patch("wisp.goals.close"), \
+                           return_value=""),\
+                mock.patch("wisp.trajectories.record"),\
+                mock.patch("wisp.goals.context_text", return_value=""),\
+                mock.patch("wisp.goals.record_steps"),\
+                mock.patch("wisp.goals.close"),\
                 mock.patch.object(cua_safety, "audit_default_path",
                                   lambda: pathlib.Path(os.devnull)):
             steps = []

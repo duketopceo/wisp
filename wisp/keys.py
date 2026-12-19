@@ -1,21 +1,3 @@
-"""Keyboard submap: Esc stops, Enter confirms, number keys choose (W24).
-
-Binds live in a Hyprland submap that Wisp enters only while a turn is
-`acting` or `awaiting_choice` and leaves on every other status. Inside it
-the keys are modifier-free (Esc, Enter, 1..9), which is safe precisely
-because the submap swallows nothing outside those states, and clicks from
-the pointer backends never take focus, so Esc stays reachable while cua
-acts. The registry in wisp/hypr.py owns the Lua, the stale cleanup, the
-conflict check and the shutdown leave; this module owns the policy.
-
-  awaiting_choice, n options  Esc stop · Enter = option 1 · 1..min(n,9)
-  acting / no options         Esc stop
-
-Esc runs `fastkey.py ... interrupt`, the same IPC `interrupt` command as
-`wispd interrupt`, without the cold-import cost. The agent's own `key`
-steps go through Hyprland too, so they run inside `suspended()`.
-Config: `[keys] submap = "true"` (default) / "false".
-"""
 from __future__ import annotations
 
 import contextlib
@@ -27,11 +9,10 @@ from . import config, hypr
 
 NAME = "wisp"
 MAX_CHOICES = 9
-ACTIVE: "Keys | None" = None   # the daemon's instance, for suspended()
+ACTIVE: "Keys | None" = None                                           
 
 
 def runner_for(sock) -> list:
-    """argv prefix of the lightweight key client for this daemon socket."""
     return [sys.executable,
             str(pathlib.Path(__file__).with_name("fastkey.py")),
             "--sock", str(sock)]
@@ -39,7 +20,7 @@ def runner_for(sock) -> list:
 
 def mode_for(status: str, n_choices: int = 0) -> str:
     if status == "awaiting_choice":
-        return f"choose:{min(int(n_choices), MAX_CHOICES)}" \
+        return f"choose:{min(int(n_choices), MAX_CHOICES)}"\
             if n_choices > 0 else "stop"
     if status == "acting":
         return "stop"
@@ -62,10 +43,10 @@ class Keys:
         self._runner = runner or runner_for(config.SOCK_FILE)
         self._log = log or (lambda m: None)
         self._lock = threading.RLock()
-        self.mode = ""          # what the daemon wants
+        self.mode = ""                                 
         self.handle = None
-        self.defined = ""       # mode whose binds are defined
-        self.active = False     # compositor is in our submap
+        self.defined = ""                                     
+        self.active = False                                  
         self.conflicts: list = []
         self._suspended = 0
         self._sub = None
@@ -73,9 +54,8 @@ class Keys:
         self._stop = threading.Event()
         self._thread = None
 
-    # -- state-driven ---------------------------------------------
+                                                                   
     def start(self) -> None:
-        """Daemon start: clear a submap a crashed daemon left behind."""
         try:
             hypr.leave_submap(force=True)
         except hypr.HyprError as e:
@@ -88,7 +68,7 @@ class Keys:
                 return
             self.mode = want
             if self._suspended:
-                return          # applied when the key step ends
+                return                                          
             self._apply()
 
     def _apply(self) -> None:
@@ -123,7 +103,6 @@ class Keys:
 
     @contextlib.contextmanager
     def suspended(self):
-        """Out of the submap while the agent presses keys of its own."""
         with self._lock:
             was = self.active
             if was and not self._leave():
@@ -144,7 +123,7 @@ class Keys:
                     else:
                         self._apply()
 
-    # -- bus ------------------------------------------------------
+                                                                   
     def attach(self, bus) -> threading.Thread:
         self._sub = bus.subscribe(maxsize=256)
         self._bus = bus
@@ -186,6 +165,5 @@ class Keys:
 
 
 def suspended():
-    """Module-level hook for `key` tool steps: no-op without a daemon."""
     k = ACTIVE
     return k.suspended() if k is not None else contextlib.nullcontext()

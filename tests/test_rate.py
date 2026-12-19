@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""U2: one-tap rating. shell-plugin/lib/rate.js (pure, run under node) plus
-the static wiring of the answer-card buttons, the Now-tab note, the
-service members and the bind. Daemon-side rate_prompt tests live in
-test_wispd.py / test_contract.py; the install bind in test_clean_box.py."""
 import pathlib
 import re
 import unittest
@@ -36,7 +32,7 @@ def receipt(last, turn="t1", verdict="correct"):
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestRateLib(unittest.TestCase):
     def test_rateable_only_for_a_finished_answer(self):
-        # the bar pill's 8 s window: unchanged, a stopped turn never opens it
+                                                                             
         f = "R.rateable(%r, %r, %r, %r)"
         self.assertTrue(js(f % ("done", "hi", "ANSWERED x", "")))
         self.assertFalse(js(f % ("done", "", "ANSWERED x", "")))
@@ -47,7 +43,7 @@ class TestRateLib(unittest.TestCase):
         self.assertFalse(js(f % ("done", "hi", "ANSWERED x", "cancelled")))
 
     def test_card_thumbs_offer_every_terminal_turn(self):
-        # the answer card keeps the owner's verdict on a stopped turn
+                                                                     
         c = "R.cardRateable(%r)"
         self.assertTrue(js(c % "done"))
         for live in ("listening", "transcribing", "deciding", "acting",
@@ -119,7 +115,7 @@ class TestWiring(unittest.TestCase):
         src = self.read("shell-plugin/components/RateRow.qml")
         self.assertIn('"thumb-up"', src)
         self.assertIn('"thumb-down"', src)
-        # both buttons are one inline Btn, named by its `word`
+                                                              
         self.assertIn("Accessible.name: word", src)
         self.assertEqual(src.count("Btn {"), 2)
         self.assertIn("Accessible.role: Accessible.Button", src)
@@ -152,8 +148,8 @@ class TestWiring(unittest.TestCase):
         self.assertIn("skipRatePrompt", body)
 
     def test_prompt_reactions_key_on_the_turn_not_the_object(self):
-        # normalize() builds a fresh {turn} every message: only a turn
-        # change (not the var's changed signal) may open the panel
+                                                                      
+                                                                  
         for p in ("shell-plugin/WispService.qml",
                   "tests/qml/harness/FixtureService.qml"):
             src = self.read(p)

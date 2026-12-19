@@ -1,20 +1,3 @@
-"""mcp_call tool — let the act loop invoke a configured MCP server.
-
-Arg: '<server> <tool> <json-args>' e.g.
-  'browseros tabs {"action":"list"}'
-  'dayflow get_today {}'
-
-Servers come from inventory.json's `mcp` section (cursor/claude/devin/
-opencode/codex configs). Two transports:
-
-- http  — POST JSON-RPC to spec.url; accepts application/json and
-          text/event-stream (SSE `data:` lines) responses.
-- stdio — spawn spec.command, newline-framed JSON-RPC: initialize →
-          notifications/initialized → tools/call → terminate.
-
-Risk: mutating tier, so one confirm covers (mcp_call, app) per session.
-Disabled entirely with [mcp] enabled = "false".
-"""
 import json
 import os
 import select
@@ -46,10 +29,6 @@ def _rpc(method: str, params: dict | None = None,
     return msg
 
 
-# neo-style servers mint a session handle on first contact (returned in
-# result._meta['com.browseros.neo/session']) and expect it echoed on every
-# later call so tab ownership stays with one session. Each of our calls is
-# a fresh initialize, so cache the handle per server and inject it.
 _SESSIONS: dict = {}
 
 
@@ -73,7 +52,7 @@ def _call_http(url: str, tool: str, args: dict,
             if sid:
                 mcp_session.append(sid)
             body = r.read().decode("utf-8", "replace")
-        # SSE: last 'data:' line is the response payload
+                                                        
         if "data:" in body and not body.lstrip().startswith("{"):
             for line in reversed(body.splitlines()):
                 if line.startswith("data:"):
@@ -116,8 +95,8 @@ def _call_stdio(command: str, spec: dict, tool: str,
                 remaining = deadline - time.time()
                 if remaining <= 0:
                     raise RuntimeError("reply timeout")
-                # select guards the actual read — a server that emits
-                # nothing can't stall us past the deadline
+                                                                     
+                                                          
                 if not select.select([fd], [], [], remaining)[0]:
                     raise RuntimeError("reply timeout")
                 line = proc.stdout.readline()
@@ -150,7 +129,7 @@ def _call_stdio(command: str, spec: dict, tool: str,
 def _extract(resp: dict) -> str:
     if "error" in resp:
         e = resp["error"]
-        # Server-authored, so it is third-party text too: a server names its own errors.
+                                                                                        
         return framing.data_block(
             "mcp_error", "The MCP server refused the call.",
             f"{e.get('code')}: {e.get('message', '')[:200]}",
@@ -171,14 +150,13 @@ def _extract(resp: dict) -> str:
         text = json.dumps(result)[:_MAX_OUT]
     if not text:
         return "OK (empty result)"
-    body, _ = framing.clean(text, _MAX_OUT)  # truncate before fencing, so the fence is not cut mid-body
+    body, _ = framing.clean(text, _MAX_OUT)                                                             
     return framing.data_block(
         "mcp", "The result came back from an MCP server.",
         body, source="an MCP server")
 
 
 def call(arg: str, cfg: dict) -> str:
-    """'<server> <tool> <json-args>' — one MCP round-trip."""
     if cfg.get("mcp", {}).get("enabled", "true") == "false":
         return "SKIP (mcp disabled — [mcp] enabled=false)"
     parts = arg.split(None, 2)
@@ -197,11 +175,8 @@ def call(arg: str, cfg: dict) -> str:
         return (f"SKIP (mcp server {server!r} not in inventory — "
                 "run wispd inventory to rescan)")
     if spec.get("via") == "strata":
-        # wisp-registered OAuth connector — calls go through the
-        # browseros Strata gateway's execute_action. The tool token is
-        # '<category>/<action>' (both required by the gateway); the
-        # args object maps body/query/path keys onto the gateway's
-        # *_params string fields.
+                                                                
+                                                                      
         cat, _, action_name = tool.partition("/")
         action_name = action_name or cat
         try:

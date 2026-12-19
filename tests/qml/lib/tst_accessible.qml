@@ -5,12 +5,7 @@ import "../../../shell-plugin/lib/metrics.js" as M
 import "../../../shell-plugin/components"
 import "../harness"
 
-// Construction rules (one-surface U7): every interactive control in the
-// Panel (each tab, Dev included) and the settings window (each sidebar
-// page and category) has an accessible name, and shows a visible change
-// when it takes focus. The scan (harness/A11yScan.qml) is tested on a
-// fixture first, so a blind scan cannot pass. Both grabs of a focus
-// check come from the same run; nothing is compared with stored pixels.
+
 Item {
   id: root
   width: 960
@@ -28,7 +23,7 @@ Item {
 
   A11yScan { id: scan }
 
-  // takes focus between checks, so every "before" grab is unfocused
+  
   Item { id: sink; width: 1; height: 1; activeFocusOnTab: false }
 
   PanelBody {
@@ -51,7 +46,7 @@ Item {
     loaded: true
   }
 
-  // fixture: one named and one unnamed control
+  
   Item {
     id: fixture
     visible: false
@@ -65,16 +60,14 @@ Item {
       id: bareCtl; objectName: "bareCtl"; x: 50; width: 40; height: 20
       activeFocusOnTab: true
     }
-    Rectangle { x: 0; y: 25; width: 40; height: 10 }   // not a control
-    Rectangle {                                       // named, not focusable
+    Rectangle { x: 0; y: 25; width: 40; height: 10 }   
+    Rectangle {                                       
       objectName: "tabCtl"; x: 50; y: 25; width: 40; height: 10
       Accessible.role: Accessible.PageTab; Accessible.name: "Now"
     }
   }
 
-  // fixture: two named text fields. A focused text input draws a cursor,
-  // which is not a focus indicator; only the framed one shows focus. Its
-  // input is inset inside the frame like the RunCard answer field.
+  
   Item {
     id: textFixture
     visible: false
@@ -124,11 +117,10 @@ Item {
       return JSON.parse(x.responseText)
     }
 
-    // the snapshot scenes are the list of states a surface has; the scan
-    // walks each one, so a control that only shows in one state is seen
+    
     function scene(name) { return readJson("../harness/scenes.json")[name] }
 
-    // load a variant's state fixture (and its fixture mods) into the service
+    
     function loadState(variant) {
       var raw = readJson("../../fixtures/states/" + (variant._state || "idle") + ".json")
       var mods = raw._fixture || {}
@@ -138,16 +130,14 @@ Item {
       svc.load(raw, mods)
     }
 
-    // set a variant's own props on the item; harness keys start with "_"
+    
     function applyProps(item, variant, defaults) {
       for (var d in defaults) item[d] = defaults[d]
       for (var k in variant)
         if (k[0] !== "_" && k !== "width" && k !== "height") item[k] = variant[k]
     }
 
-    // `size` is the item's standard size. A host scene (sized) renders at
-    // the size its scene or variant declares, as snap.py does; a scene
-    // embedded in the Panel (NowTab, RunCard) keeps the Panel's size.
+    
     function auditVariants(item, names, defaults, label, size, sized, extra) {
       var bad = []
       for (var n = 0; n < names.length; n++) {
@@ -170,25 +160,21 @@ Item {
       return bad
     }
 
-    // scroll the nearest scrolling page so the control is on screen
+    
     function reveal(item) {
       for (var p = item.parent; p; p = p.parent) {
         if (typeof p.ensureVisible === "function") { p.ensureVisible(item); break }
       }
     }
 
-    // at least part of the control is inside the scene: a list taller
-    // than a minimum-size window can never fit whole, and the pixel check
-    // below clips to the window anyway
+    
     function onScreen(scene, item) {
       var r = item.mapToItem(scene, 0, 0, item.width, item.height)
       return r.width > 0 && r.height > 0 && r.x < scene.width && r.y < scene.height
           && r.x + r.width > 0 && r.y + r.height > 0
     }
 
-    // where a control's focus indicator may sit: an editable control's
-    // nearest bordered ancestor (the field's frame, which the input is
-    // often inset inside), otherwise the control itself
+    
     function frameOf(scene, item) {
       if (!scan.editable(item)) return item
       for (var p = item.parent; p && p !== scene; p = p.parent)
@@ -196,19 +182,17 @@ Item {
       return item
     }
 
-    // the text cursor of the focused item, in scene coordinates, or null.
-    // A cursor is not a focus indicator, so its pixels are not compared.
+    
     function cursorMask(scene) {
       var f = scene.Window.activeFocusItem
       if (!f || f.cursorRectangle === undefined || !f.cursorVisible) return null
       var c = f.cursorRectangle
       var r = f.mapToItem(scene, c.x, c.y, Math.max(1, c.width), c.height)
-      var aa = 2   // antialiased cursor edges
+      var aa = 2   
       return { x0: r.x - aa, y0: r.y - aa, x1: r.x + r.width + aa, y1: r.y + r.height + aa }
     }
 
-    // true when any pixel in the control's frame, inflated by the focus
-    // ring width, differs between the two grabs, outside the mask
+    
     function changed(before, after, scene, item, mask) {
       var pad = M.scale.focusRing + 1
       var box = frameOf(scene, item)
@@ -225,8 +209,7 @@ Item {
       return false
     }
 
-    // every control in the scene: named, and focus changes its pixels.
-    // Returns the failures and the object names the scan saw.
+    
     function audit(scene, label) {
       var list = scan.controls(scene)
       var bad = scan.nameless(list).map(function (d) { return label + ": unnamed " + d })
@@ -235,8 +218,8 @@ Item {
         var c = list[i]
         if (c.objectName) seen.push(c.objectName)
         if (!scan.focusable(c)) continue
-        // grabImage renders the window synchronously, so no frame wait
-        // is needed (waitForRendering blocks when nothing changes)
+        
+        
         reveal(c)
         if (!onScreen(scene, c)) {
           bad.push(label + ": off screen " + scan.describe(c))
@@ -256,7 +239,7 @@ Item {
       return { bad: bad, seen: seen, focusable: list.filter(scan.focusable).length }
     }
 
-    // floor: the scan saw every name in `want`, so it is not blind
+    
     function missed(seen, want, prefix, label) {
       return want.filter(function (k) { return seen.indexOf(prefix + k) < 0 })
                  .map(function (k) { return label + ": scan missed " + prefix + k })
@@ -292,8 +275,7 @@ Item {
       verify(!scan.focusable(findChild(fixture, "tabCtl")))
     }
 
-    // the cursor alone changes the pixels of a focused text field, so a
-    // field with no focus ring used to pass; the audit masks it out
+    
     function test_text_cursor_is_not_a_focus_indicator() {
       textFixture.visible = true
       waitForRendering(textFixture)
@@ -323,8 +305,7 @@ Item {
       finish(bad)
     }
 
-    // every PanelBody scene, and every Now tab state scene, under its own
-    // state: questions, choices, confirms, rate prompts and banners
+    
     function test_panel_scenes() {
       body.visible = true
       var defaults = { tab: 0, whatsnew: null, onboard: null, skills: [],
@@ -338,7 +319,7 @@ Item {
       finish(bad)
     }
 
-    // every SettingsHost scene (search, offline, unreadable, connectors...)
+    
     function test_settings_window_scenes() {
       host.visible = true
       var defaults = { query: "", values: ({}), saveStates: ({}), errors: ({}),
@@ -354,7 +335,7 @@ Item {
     }
 
     function test_settings_window_pages_and_categories() {
-      // every page shows its loaded body, with data, so its controls exist
+      
       svc.load({ status: "idle", tasks: {
         "weekly report": { task: "weekly report", status: "running",
                            line: "reading", seconds: 12 } } }, {})
@@ -367,8 +348,8 @@ Item {
       host.memoryText = "- prefers dark themes\n"
       host.userText = "Answer briefly.\n"
       host.visible = true
-      // the search box, the sidebar and the page heading take focus on
-      // every page; a page with controls of its own has more
+      
+      
       var chrome = 3
       var bad = []
       for (var i = 0; i < S.SIDEBAR.length; i++) {
@@ -378,8 +359,8 @@ Item {
         waitForRendering(host)
         var r = audit(host, label)
         bad = bad.concat(r.bad, missed(r.seen, S.SIDEBAR, "cat:", label))
-        // floor: every page but the read-only Status pages has a control
-        // of its own to focus
+        
+        
         if (S.STATUS_PAGES.indexOf(page) < 0 && r.focusable <= chrome)
           bad.push(label + ": only " + r.focusable + " focusable controls")
       }

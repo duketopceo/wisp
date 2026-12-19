@@ -7,9 +7,7 @@ import "../../../shell-plugin/lib/metrics.js" as M
 import "../../../shell-plugin/lib/creature.js" as C
 import "../../../shell-plugin/lib/buddy.js" as Buddy
 
-// The one status table: every surface function returns the table's values
-// for each status. status.js is generated from
-// wisp/status.py; tests/test_status_table.py checks it against Python.
+
 TestCase {
   name: "status"
 

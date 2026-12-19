@@ -1,18 +1,3 @@
-"""Dictation safety net (B24): your dictated words are never lost.
-
-Every finished dictation is appended to a local history, whether it landed
-or not. A failed insert keeps the text so `wispd dictate retry` can try
-again and `wispd dictate copy` can put it on the clipboard. A long
-recording writes each transcribed chunk to a session journal as it goes, so
-a crash or kill keeps what was said; the next start moves it into the
-history.
-
-The history lives in `~/.local/share/wisp/dictation-history.jsonl` (mode
-0600), is bounded by `[dictation] history_max` entries and `history_days`
-days, can be turned off with `[dictation] history = "false"`, and is wiped
-by `wispd dictate clear`. It never leaves the machine and never enters a
-prompt: nothing but the `dictate` commands reads it.
-"""
 import json
 import os
 import pathlib
@@ -63,7 +48,6 @@ def _read(path=None) -> list:
 
 
 def _write(recs: list, path=None) -> None:
-    """Rewrite the file atomically with mode 0600."""
     p = pathlib.Path(path or FILE)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + f".{os.getpid()}.tmp")
@@ -75,7 +59,6 @@ def _write(recs: list, path=None) -> None:
 
 
 def _keep(recs: list, s: dict, now=None) -> list:
-    """Apply the age and count bounds (newest entries win)."""
     cutoff = (now or _now()) - timedelta(days=s["days"])
     fresh = []
     for r in recs:
@@ -90,8 +73,6 @@ def _keep(recs: list, s: dict, now=None) -> list:
 
 def add(text: str, status: str, cfg=None, app: str = "", via: str = "",
         raw: str = "", note: str = "", path=None) -> dict | None:
-    """Append one dictation. status: inserted | failed | ignored |
-    recovered. Returns the record, or None when history is off."""
     s = settings(cfg)
     text = (text or "").strip()
     if not s["enabled"] or not text:
@@ -111,14 +92,11 @@ def add(text: str, status: str, cfg=None, app: str = "", via: str = "",
 
 
 def entries(limit: int = 0, path=None) -> list:
-    """Newest first."""
     recs = list(reversed(_read(path)))
     return recs[:limit] if limit else recs
 
 
 def get(index: int = 0, failed_only: bool = False, path=None):
-    """The `index`-th newest entry (0 = newest); with `failed_only` the
-    newest of those that did not land."""
     recs = entries(path=path)
     if failed_only:
         recs = [r for r in recs if r.get("status") in ("failed",
@@ -136,8 +114,6 @@ def mark(ts: str, status: str, path=None) -> None:
 
 
 def clear(path=None, journal=None) -> int:
-    """Wipe the history and any session journal; the number of entries
-    removed."""
     n = len(_read(path))
     for p in (path or FILE, journal or JOURNAL):
         try:
@@ -147,11 +123,7 @@ def clear(path=None, journal=None) -> int:
     return n
 
 
-# -- session journal ---------------------------------------------------
-
 class Journal:
-    """The transcribed chunks of one long recording, written as they
-    arrive so an interruption keeps what was said."""
 
     def __init__(self, cfg=None, path=None, history=None):
         self.path = pathlib.Path(path or JOURNAL)
@@ -177,7 +149,6 @@ class Journal:
             pass
 
     def done(self) -> None:
-        """The recording finished normally: its text is in the turn."""
         try:
             self.path.unlink()
         except OSError:
@@ -185,8 +156,6 @@ class Journal:
 
 
 def recover(cfg=None, journal=None, history=None) -> str:
-    """Move a journal left by a killed recording into the history. The
-    text that was said, "" when there was none."""
     p = pathlib.Path(journal or JOURNAL)
     try:
         lines = p.read_text().splitlines()
@@ -209,11 +178,9 @@ def recover(cfg=None, journal=None, history=None) -> str:
     return text
 
 
-# -- faithful cleanup ---------------------------------------------------
-
 _FILLER = {"um", "uh", "umm", "uhh", "hmm", "mm", "mmm", "er", "erm",
            "ah", "eh", "huh", "hm"}
-# what a speech model writes for silence or a tap with no speech
+                                                                
 _SILENCE = {"you", "thank you", "thanks for watching",
             "thank you for watching", "bye", "bye bye",
             "subtitles by the amara.org community"}
@@ -225,9 +192,6 @@ def words(text: str) -> list:
 
 
 def is_silence(text: str) -> bool:
-    """True for a transcript with nothing said: empty, punctuation,
-    filler sounds only, or the stock phrase a speech model invents for
-    near-silence. Cleanup and compose never run on it."""
     ws = words(text)
     if not ws or all(w in _FILLER for w in ws):
         return True
@@ -235,10 +199,6 @@ def is_silence(text: str) -> bool:
 
 
 def faithful(spoken: str, written: str, extra=()) -> bool:
-    """Cleanup never adds words that were not spoken. `written` may drop
-    words and change case or punctuation; it may bring in only a few new
-    ones (a spelling fix), not a sentence. `extra` are allowed words (the
-    right-hand side of personal corrections)."""
     said = set(words(spoken)) | {w for e in extra for w in words(e)}
     new = [w for w in words(written) if w not in said]
     return len(new) <= max(2, len(words(spoken)) // 4)

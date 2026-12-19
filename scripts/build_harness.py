@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Build wisp's local Jev harness from dayflow activity data.
-
-Mines ~/.local/share/dayflow/dayflow.db for the apps and projects the user
-actually uses, resolves each to a launch command (PATH binary, ~/.local/bin
-shim, or omarchy-launch-webapp for web apps), and writes
-
-    ~/.config/wisp/harness.json
-
-Local-only personalization — never committed to the repo. Re-run anytime
-(`wispd harness` calls this too). wispd merges it over its built-in defaults.
-"""
 import json
 import re
 import shutil
@@ -24,7 +13,7 @@ DAYFLOW_DB = HOME / ".local" / "share" / "dayflow" / "dayflow.db"
 OUT = HOME / ".config" / "wisp" / "harness.json"
 BINDINGS = HOME / ".config" / "hypr" / "bindings.lua"
 
-# Canonical app name -> launch command. Web apps ride omarchy-launch-webapp.
+                                                                            
 WEB = "omarchy-launch-webapp"
 KNOWN = {
     "terminal":  ("ghostty", "terminal, shell, command line, console"),
@@ -66,7 +55,7 @@ KNOWN = {
     "activity":  ("activity-monitor", "activity monitor"),
 }
 
-# dayflow activity app names -> canonical names above.
+                                                      
 ALIASES = {
     "terminal": "terminal", "ghostty": "terminal", "com.mitchellh.ghostty": "terminal",
     "org.omarchy.terminal": "terminal",
@@ -152,10 +141,10 @@ def main() -> int:
             continue
         entry = {"launch": cmd, "cues": cues}
         if counts.get(name):
-            entry["seen"] = counts[name]  # usage frequency -> Jev prior
+            entry["seen"] = counts[name]                                
         apps[name] = entry
 
-    # Web-app fallbacks for dayflow-seen names with no binary.
+                                                              
     for day_name, canon in ALIASES.items():
         if canon in apps or canon not in KNOWN or counts.get(canon, 0) == 0:
             continue

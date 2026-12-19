@@ -10,8 +10,7 @@ export interface LogRow extends LogEntry {
   n: number;
 }
 
-/** Everything the side panel draws. Kept in storage.session so the panel
- *  and the service worker agree after either one restarts. */
+
 export interface UiState {
   link: LinkState;
   consent: boolean;

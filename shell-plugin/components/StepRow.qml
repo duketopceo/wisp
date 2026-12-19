@@ -1,7 +1,5 @@
-// One step of a turn: state icon plus the humanized step text. States:
-// pending, running (2px ember tick), done, failed, cancelled, confirm
-// (needs your ok).
-// The raw tool string stays on `raw` for a tooltip or details view.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 

@@ -1,13 +1,3 @@
-"""Copy lint: the no-emoji, no-dash, no-banned-word rules (WISP-PLAN
-section 0, DESIGN-v2 5.9) applied to user-facing strings.
-
-Only string literals are checked; comments and docstrings are exempt.
-Rules, per string:
-  - no emoji or Unicode symbol stand-ins (arrows, dingbats, misc symbols,
-    pictographs, variation selectors)
-  - no em dash or en dash
-  - no banned word (marketing filler and apology words)
-"""
 import ast
 import re
 
@@ -24,7 +14,6 @@ _BANNED = re.compile(r"\b(" + "|".join(map(re.escape, BANNED)) + r")\b",
 
 
 def check_string(s: str) -> list:
-    """Rule names `s` breaks (empty when clean)."""
     out = []
     if EMOJI.search(s):
         out.append("emoji")
@@ -36,7 +25,6 @@ def check_string(s: str) -> list:
 
 
 def python_strings(source: str) -> list:
-    """String constants of a Python module, docstrings excluded."""
     tree = ast.parse(source)
     docs = set()
     for n in ast.walk(tree):
@@ -57,15 +45,12 @@ _STR = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'")
 
 
 def qml_strings(source: str) -> list:
-    """String literals of QML/JS source with comments removed. A `//` that
-    follows a quote or colon (URLs) is not treated as a comment."""
     src = _BLOCK.sub("", source)
     src = _LINE.sub(lambda m: m.group(1), src)
     return [m.group()[1:-1] for m in _STR.finditer(src)]
 
 
 def violations(strings) -> list:
-    """[(string, [rules])] for every string that breaks a rule."""
     bad = []
     for s in strings:
         rules = check_string(s)

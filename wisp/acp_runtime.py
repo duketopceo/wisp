@@ -1,20 +1,3 @@
-"""ACP runtime for the `opencode` agent runtime (U9, KTD1/3/5/13/14).
-
-A `Manager` owns one `HelperProcess` per named helper (or per unnamed
-task): a long-lived `ori opencode acp` child launched from the pinned
-install under the private OpenCode home, inside the exit shim and the
-systemd scope, with a process record in the registry. Each task is a
-`SessionRun`: its own ACP session (own MCP token, model picked from
-`[agents] acp_models`), a prompt queue that runs one prompt at a time
-and never drops one, and a worker thread. Updates become readable lines
-in `tasks/<id>.log`; permission requests go through `agent_policy` and,
-when risky, the daemon ask queue; the stop reason, not the agent's
-words, decides the status.
-
-The manager is a daemon-wide singleton (`set_manager`). `agents.spawn`,
-`run_named`, `cancel` and `_reap_expired` route to it for opencode;
-codex/claude/devin never touch it.
-"""
 import collections
 import os
 import pathlib
@@ -32,7 +15,7 @@ DEFAULT_MODELS = ("openrouter/particle-ai/particle-1,"
                   "openrouter/deepseek/deepseek-v4-flash,"
                   "openrouter/deepseek/deepseek-v4.1-flash,"
                   "openrouter/google/gemini-3.5-flash-lite")
-PROGRESS_GAP_S = 2.0        # task_progress events: at most one per 2 s
+PROGRESS_GAP_S = 2.0                                                   
 LINE_MAX = 200
 ANSWER_MAX = 4000
 SWEEP_S = 5.0
@@ -51,11 +34,15 @@ def set_manager(mgr) -> None:
 
 
 class _Skip(Exception):
-    """The runtime can't start: spawn answers `SKIP (<reason>)`."""
+
+
+    pass
 
 
 class _Fail(Exception):
-    """A session ends `failed` with this reason."""
+
+
+    pass
 
 
 def _opt(cfg, key, default) -> str:
@@ -91,15 +78,13 @@ def _offered(opt) -> list:
     for o in (opt or {}).get("options") or []:
         if isinstance(o, dict) and "value" in o:
             out.append(o["value"])
-        elif isinstance(o, dict):           # a group of options
+        elif isinstance(o, dict):                               
             out += [g["value"] for g in o.get("options") or []
                     if isinstance(g, dict) and "value" in g]
     return out
 
 
 def waiting(rec: dict) -> bool:
-    """True while a question or risky-action ask from this task is
-    pending (the `waiting` marker the Agents tab shows)."""
     names = {rec.get("name"), rec.get("agent")} - {None, ""}
     if agent_mcp.is_asking(names):
         return True
@@ -113,11 +98,11 @@ class HelperProcess:
         self.ephemeral = ephemeral
         self.conn = None
         self.rec: dict = {}
-        self.active = 0                 # runs holding this process
+        self.active = 0                                            
         self.idle_since = mgr.clock()
         self.closing = False
         self._shut = False
-        self.sessions: dict = {}        # session id -> SessionRun
+        self.sessions: dict = {}                                  
 
     def usable(self) -> bool:
         return (self.conn is not None and self.conn.dead is None
@@ -142,7 +127,7 @@ class HelperProcess:
         if agents._systemd_scope_enabled(cfg):
             cmd = agents.wrap_systemd_scope(cmd, self.id)
         try:
-            # its own session, so the registry can signal the whole group
+                                                                         
             self.conn = acp.AcpConnection(
                 cmd, env=env, cwd=str(cwd), on_update=self._on_update,
                 on_permission=self._on_permission, start_new_session=True)
@@ -160,8 +145,7 @@ class HelperProcess:
             self.shutdown(kill=True)
             raise _Skip(f"agent failed to start: {e}") from None
 
-    # reader-thread callbacks -------------------------------------------
-
+                                                                         
     def _on_update(self, sid, upd):
         run = self.sessions.get(sid)
         if run is not None:
@@ -174,11 +158,8 @@ class HelperProcess:
         else:
             run.on_permission(tool_call, options, reply)
 
-    # teardown ------------------------------------------------------------
-
+                                                                           
     def shutdown(self, kill=False) -> None:
-        """Stop the process and everything in its scope, close its
-        record. Idempotent."""
         if self._shut:
             return
         self._shut = True
@@ -202,9 +183,8 @@ class SessionRun:
         self.tf, self.ld, self.cfg = tf, ld, cfg
         self.resume_sid = resume_sid
         self.scratch = scratch
-        # a helper's whole folder (notes/, tmp/, output/) is its own;
-        # an unnamed task works inside its out dir, plus the scratch dir
-        # it was given (DATA_DIR is otherwise refused for writes)
+                                                                     
+                                                                        
         self.policy = agent_policy.SessionPolicy.from_cfg(
             cfg, self.cwd, self.cwd if agent else self.out_dir,
             *([scratch] if scratch else []))
@@ -227,8 +207,7 @@ class SessionRun:
         self.log = ld / f"{name}.log"
         ld.mkdir(parents=True, exist_ok=True)
 
-    # worker --------------------------------------------------------------
-
+                                                                           
     def run(self) -> None:
         try:
             self._open()
@@ -244,7 +223,7 @@ class SessionRun:
             self._settle()
         except _Fail as e:
             self.finish("failed", str(e))
-        except Exception as e:  # noqa: BLE001 — never leave it "running"
+        except Exception as e:                                           
             self.finish("failed", f"{type(e).__name__}: {e}")
 
     def _settle(self) -> None:
@@ -296,7 +275,6 @@ class SessionRun:
         return str(err)
 
     def _turn(self, text) -> bool:
-        """Run one prompt. False when the session is over."""
         conn = self.proc.conn
         self.since_tool, self.buf = [], ""
         try:
@@ -322,12 +300,11 @@ class SessionRun:
             self.outcome = ("failed", f"agent stopped: {stop}")
         return True
 
-    # queue / cancel ------------------------------------------------------
-
+                                                                           
     def enqueue(self, text) -> bool:
         with self.lock:
-            # a cancelling run never reads its queue again: refuse, so the
-            # caller falls back to a new session instead of dropping it
+                                                                          
+                                                                       
             if self.closed or self.cancelling:
                 return False
             self.queue.append(text)
@@ -344,10 +321,9 @@ class SessionRun:
 
     def _grace(self) -> None:
         if not self.ended.wait(_secs(self.cfg, "cancel_grace_s", 10)):
-            self.proc.shutdown(kill=True)       # then its sessions end
+            self.proc.shutdown(kill=True)                              
 
-    # updates (reader thread) ----------------------------------------------
-
+                                                                            
     def _append(self, text) -> None:
         text = _one_line(text)
         if not text:
@@ -380,7 +356,7 @@ class SessionRun:
         self.buf = ""
 
     def on_update(self, upd) -> None:
-        if self.loading:            # session/load replays history
+        if self.loading:                                          
             return
         kind = upd.get("sessionUpdate")
         if kind == "agent_message_chunk":
@@ -389,7 +365,7 @@ class SessionRun:
                 self.since_tool.append(text)
                 self._scan(text)
         elif kind == "tool_call":
-            self.since_tool = []    # the answer is what comes after
+            self.since_tool = []                                    
             title = _one_line(upd.get("title") or upd.get("kind") or "tool")
             what = upd.get("kind") or "tool"
             self.titles[upd.get("toolCallId")] = (what, title)
@@ -406,8 +382,7 @@ class SessionRun:
             if steps:
                 self._line("plan: " + "; ".join(steps))
 
-    # permissions (reader thread: never block) --------------------------------
-
+                                                                               
     def on_permission(self, tool_call, options, reply) -> None:
         def pick(kind):
             return next((o.get("optionId") for o in options
@@ -429,8 +404,8 @@ class SessionRun:
             self._ask(tool_call, title, allow, reject, reply)
 
     def _allowed(self, tool_call, asked: bool = False) -> None:
-        # auto-allowed calls only taint the session when they write; a
-        # call the user approved may have written anything (policy-unknown)
+                                                                      
+                                                                           
         kind = tool_call.get("kind")
         if kind in ("edit", "delete", "move") or (
                 asked and kind not in ("read", "search", "think", "fetch")):
@@ -451,11 +426,10 @@ class SessionRun:
                 self.agent or self.id, "permission", title, None,
                 self.mgr.ask_clock() + _secs(self.cfg, "ask_timeout_s", 120),
                 on_answer)
-        except Exception:  # noqa: BLE001 — fail closed
+        except Exception:                              
             on_answer(None)
 
-    # end -------------------------------------------------------------------
-
+                                                                             
     def finish(self, status, reason="", announce=True) -> None:
         with self.lock:
             if self.finished:
@@ -479,7 +453,7 @@ class SessionRun:
             close.update(delivered=delivered,
                          deliverables=info["deliverables"],
                          open_actions=info["open_actions"])
-        if rec.get("routine_id") and not rec.get("routine_recorded") \
+        if rec.get("routine_id") and not rec.get("routine_recorded")\
                 and status != "interrupted":
             rout = agents._record_routine_for_task(rec, status, delivered)
             if rout is not None:
@@ -515,12 +489,9 @@ class Manager:
         self._thread = None
 
     def start(self) -> None:
-        """Daemon start: anything a previous daemon left running is
-        killed and its sessions marked interrupted (R12), then the idle
-        sweep runs."""
         try:
             agents.sweep_orphans(self.tf)
-        except Exception:  # noqa: BLE001
+        except Exception:                
             pass
         self._thread = threading.Thread(target=self._loop, daemon=True,
                                         name="acp-idle")
@@ -530,12 +501,10 @@ class Manager:
         while not self._stop.wait(SWEEP_S):
             try:
                 self.sweep()
-            except Exception:  # noqa: BLE001
+            except Exception:                
                 pass
 
     def stop(self) -> None:
-        """Daemon stop: running sessions end `interrupted` (never
-        replayed), then every process and its scope is stopped."""
         self._stop.set()
         with self._lock:
             runs, procs = list(self._runs.values()), list(self._procs.values())
@@ -548,8 +517,7 @@ class Manager:
         if self._thread is not None:
             self._thread.join(2)
 
-    # asks --------------------------------------------------------------
-
+                                                                         
     def ask_begin(self, name) -> None:
         with self._lock:
             self._asks[name] += 1
@@ -568,11 +536,10 @@ class Manager:
         try:
             if self.bus is not None:
                 self.bus.emit_event(event, **data)
-        except Exception:  # noqa: BLE001
+        except Exception:                
             pass
 
-    # processes ----------------------------------------------------------
-
+                                                                          
     def _acquire(self, key, cfg, tf, ld, cwd, ephemeral) -> HelperProcess:
         with self._start_lock:
             with self._lock:
@@ -582,7 +549,7 @@ class Manager:
                     return proc
                 self._procs.pop(key, None)
             if proc is not None:
-                proc.shutdown(kill=True)    # dead or closing: fresh start
+                proc.shutdown(kill=True)                                  
             proc = HelperProcess(self, key, tf, ld, ephemeral)
             proc.start(cfg, cwd)
             with self._lock:
@@ -597,8 +564,6 @@ class Manager:
         proc.shutdown()
 
     def sweep(self) -> None:
-        """Idle reaping: a helper process with no session idles out after
-        `[agents] acp_idle_s`; a dead one is closed."""
         idle = _secs(self.cfg, "acp_idle_s", 900)
         now = self.clock()
         with self._lock:
@@ -637,12 +602,11 @@ class Manager:
         try:
             if self.bus is not None:
                 self.bus.publish(None, tasks=agents.tasks(self.tf, self.ld))
-        except Exception:  # noqa: BLE001
+        except Exception:                
             pass
         agents.emit_finished(self.bus, entry, self.on_finished)
 
-    # tasks ----------------------------------------------------------------
-
+                                                                            
     def _launch(self, run) -> None:
         with self._lock:
             self._runs[run.id] = run
@@ -672,7 +636,6 @@ class Manager:
         return f"SPAWNED {name} (acp {proc.id})"
 
     def tell(self, slug, text) -> bool:
-        """Queue a follow-up into the helper's live session."""
         with self._lock:
             runs = [r for r in self._runs.values() if r.agent == slug]
         return any(r.enqueue(text) for r in runs)
@@ -686,8 +649,6 @@ class Manager:
         return f"CANCELLED {task_id}"
 
     def expire(self, task_id) -> bool:
-        """A session past `[agent] task_timeout_s`: cancel it, record
-        `timed_out` (never a signal to the process)."""
         with self._lock:
             run = self._runs.get(task_id)
         if run is None or run.cancelling:
@@ -697,8 +658,6 @@ class Manager:
         return True
 
     def resume(self, rec) -> str:
-        """"continue" on an interrupted session: a fresh process and
-        `session/load` with the stored id."""
         name, sid = rec["name"], rec.get("session_id")
         shown = rec.get("agent") or name
         cant = (f"ACTED (0 steps): {shown} can't be picked back up, so it "
@@ -726,7 +685,6 @@ class Manager:
 
 
 class _Stub:
-    """Releases a process hold taken for a run that never started."""
 
     def __init__(self, proc, name):
         self.proc, self.id = proc, name

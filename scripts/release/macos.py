@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""macOS arm64 packaging helpers (release tooling; see docs/plans U2, U3).
-
-Three deterministic pieces:
-
-- `assert_arm64` parses `lipo -info` (or `file` when lipo is absent) and
-  rejects anything but arm64, so a wrongly-archived payload fails the build.
-- `app_bundle` assembles `Wisp.app` (Info.plist, the arm64 `wispd`
-  executable, the .icns) from a PyInstaller onedir output.
-- `signing_available` reports whether a Developer ID identity exists, so the
-  DMG step can produce a real unsigned artifact instead of failing.
-
-An unsigned DMG is a real artifact; it is never described as notarized.
-"""
 import argparse
 import json
 import plistlib
@@ -53,7 +40,6 @@ def _run(cmd: list[str]) -> str:
 
 
 def assert_arm64(path: Path) -> str:
-    """Return the arch name parsed from lipo/file output; raise if not arm64."""
     if shutil.which("lipo"):
         out = _run(["lipo", "-info", str(path)])
     else:
@@ -66,12 +52,10 @@ def assert_arm64(path: Path) -> str:
 
 
 def otool_check(path: Path) -> None:
-    """A plain `otool -L` run must succeed on a linked arm64 artifact."""
     _run(["otool", "-L", str(path)])
 
 
 def signing_available(identity: str = "Developer ID Application") -> bool:
-    """True when a matching code-signing identity is installed."""
     if not shutil.which("security"):
         return False
     try:
@@ -82,13 +66,12 @@ def signing_available(identity: str = "Developer ID Application") -> bool:
 
 
 def build(dist_dir: Path) -> Path:
-    """Build wispd with PyInstaller, target-arch arm64, return the bundle dir."""
     root = Path(__file__).resolve().parent.parent.parent
     entry = root / "wispd"
     if not entry.is_file():
         raise ValueError(f"wispd entry missing at {entry}")
-    # The daemon reads package data at runtime (budgets.json, skills_seed,
-    # prompts), so it ships as bundle data next to the interpreter.
+                                                                          
+                                                                   
     package = root / "wisp"
     if not package.is_dir():
         raise ValueError(f"wisp package missing at {package}")
@@ -109,7 +92,6 @@ def build(dist_dir: Path) -> Path:
 
 
 def runnable(built: Path) -> Path:
-    """The executable inside a PyInstaller onedir (or onefile) output."""
     if built.is_file():
         return built
     candidate = built / EXECUTABLE
@@ -120,7 +102,6 @@ def runnable(built: Path) -> Path:
 
 def app_bundle(built: Path, out: Path, icns: Path | None = None,
                version: str = "1.0.0") -> Path:
-    """Assemble <out>/Wisp.app around the built arm64 executable."""
     exe = runnable(built)
     assert_arm64(exe)
     app = Path(out) / APP_NAME
@@ -133,9 +114,7 @@ def app_bundle(built: Path, out: Path, icns: Path | None = None,
     frameworks.mkdir(parents=True)
     resources.mkdir(parents=True)
 
-    # PyInstaller's onedir runtime lives in Contents/Frameworks on macOS
-    # (the executable resolves its interpreter from there); the loader sits
-    # in Contents/MacOS.
+                                                                        
     if built.is_dir():
         internal = built / "_internal"
         if not internal.is_dir():
@@ -160,7 +139,7 @@ def app_bundle(built: Path, out: Path, icns: Path | None = None,
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__)
+    p = argparse.ArgumentParser(description='')
     p.add_argument("--build", action="store_true",
                    help="run PyInstaller (requires macOS) before asserting")
     p.add_argument("--app", type=Path, default=None,

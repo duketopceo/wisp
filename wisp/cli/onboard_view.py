@@ -1,12 +1,7 @@
-"""The onboarding checklist and walk, drawn with the guiding light: one
-lit step (the one to do next) and everything else quiet. Pure functions of
-the status data, so tests render them without a terminal."""
 from . import output
 
 
 def _now_index(steps: list):
-    """The step to do next: the first open required one, else the first
-    open one, else none."""
     for want_required in (True, False):
         for i, s in enumerate(steps):
             if s["state"] == "todo" and (s["optional"] is False
@@ -16,8 +11,6 @@ def _now_index(steps: list):
 
 
 def checklist(st: dict, *, color=False, glyphs=False, width=80) -> str:
-    """`wispd onboard` without a terminal: a summary line, one row per
-    step, the fix under the lit step only, and the next command."""
     steps = st["steps"]
     now = _now_index(steps)
     live = [s for s in steps if s["state"] != "na"]
@@ -51,8 +44,6 @@ def checklist(st: dict, *, color=False, glyphs=False, width=80) -> str:
 
 def step_header(title: str, k: int, n: int, *, color=False, glyphs=False,
                 first: bool = False) -> list:
-    """The lit step: `● Microphone   step 1 of 7`, then a quiet detail
-    line is added by the caller."""
     dot = output.step_marker("now", glyphs, color)
     tail = f"step {k} of {n}"
     if color:
@@ -77,10 +68,9 @@ def detail_lines(text: str, width: int = 80) -> list:
 
 
 def result_line(kind: str, text: str, *, color=False) -> str:
-    """kind: done | fail | fix | undo | na. Quiet words, no marks."""
     word = {"done": "done", "fail": "not yet", "fix": "fix:",
             "undo": "undo:", "na": "n/a"}[kind]
     tone = {"done": "ok", "fail": "warn"}.get(kind, "muted")
-    w = output.paint(word, tone) if color and kind in ("done", "fail") \
+    w = output.paint(word, tone) if color and kind in ("done", "fail")\
         else (output.paint(word, "muted") if color else word)
     return f"  {w} {text}"

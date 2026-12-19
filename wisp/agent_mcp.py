@@ -1,16 +1,3 @@
-"""MCP stdio bridge and tool allowlist for background agents (U8, R13).
-
-OpenCode launches `wispd agent-mcp` as its one MCP server. The bridge
-answers `initialize`, `tools/list` and `tools/call` on newline-framed
-JSON-RPC (the server side of tools/mcpclient.py) and forwards each call
-to the daemon as `agent_tool {token, name, args}`. The daemon is the
-authority: `handle()` checks the session token, that the peer is the
-marked process of that session, and the allowlist. The allowlist is the
-boundary, not the token's secrecy (KTD10, KTD11).
-
-Tokens are 32 random bytes, urlsafe, held in memory only, minted per
-session and revoked when it ends. They are never logged.
-"""
 import json
 import secrets
 import threading
@@ -26,7 +13,7 @@ _TASK_TOOLS = frozenset({"task_status", "task_output", "task_artifacts"})
 _NAME_SCHEMA = {"type": "object", "properties": {"name": {
     "type": "string", "description": "your own task name (optional)"}}}
 
-# name -> (description, inputSchema); order is the tools/list order
+                                                                   
 ALLOWLIST = {
     "recall": ("Search Wisp's long-term recall for context.",
                {"type": "object", "properties": {"query": {
@@ -50,15 +37,13 @@ ALLOWLIST = {
                   "required": ["question"]}),
 }
 
-# -- token registry ----------------------------------------------------
-
+                                                                        
 _TOKENS: dict = {}
 _TLOCK = threading.Lock()
-_PENDING: set = set()       # helpers with an ask_user in flight
+_PENDING: set = set()                                           
 
 
 def is_asking(names) -> bool:
-    """True while any of `names` has an ask_user in flight."""
     with _TLOCK:
         return bool(set(names) & _PENDING)
 
@@ -80,8 +65,6 @@ def lookup(token) -> str | None:
         return _TOKENS.get(token) if isinstance(token, str) else None
 
 
-# -- cfg ---------------------------------------------------------------
-
 def _agents_cfg(cfg) -> dict:
     return (cfg or {}).get("agents") or {}
 
@@ -99,15 +82,11 @@ def ask_timeout_s(cfg) -> float:
 
 
 def tool_defs(cfg) -> list:
-    """The MCP `tools/list` payload: the allowlist, minus the memory
-    tools when [agents] mcp_memory is off."""
     mem = memory_enabled(cfg)
     return [{"name": n, "description": d, "inputSchema": s}
             for n, (d, s) in ALLOWLIST.items()
             if mem or n not in _MEMORY_TOOLS]
 
-
-# -- daemon side -------------------------------------------------------
 
 def _refuse(sess: str, name: str, reason: str, tf) -> dict:
     agents.record_refusal(sess, name, tasks_file=tf)
@@ -117,7 +96,6 @@ def _refuse(sess: str, name: str, reason: str, tf) -> dict:
 
 def handle(cmd: dict, peer: dict | None, cfg: dict, ask_queue=None,
            tasks_file=None, clock=None) -> dict:
-    """The `agent_tool` IPC command. Token first, then peer, then name."""
     tf = tasks_file if tasks_file is not None else config.TASKS_FILE
     sess = lookup(cmd.get("token"))
     if sess is None:
@@ -178,14 +156,12 @@ def _ask(helper: str, args: dict, cfg: dict, queue, clock) -> dict:
             done.set()
         queue.submit(helper, "question", question, choices,
                      clock() + secs, on_answer)
-        done.wait(secs + 5)     # the queue ends every ask at its deadline
+        done.wait(secs + 5)                                               
     finally:
         with _TLOCK:
             _PENDING.discard(helper)
     return {"ok": True, "result": (box[0] if box and box[0] else "no answer")}
 
-
-# -- bridge side -------------------------------------------------------
 
 def _reply(rid, result=None, error=None) -> dict:
     msg = {"jsonrpc": "2.0", "id": rid}
@@ -212,8 +188,6 @@ def _call(send, token, params) -> dict:
 
 
 def serve(inp, out, send, token: str, cfg: dict) -> None:
-    """Run the stdio loop until `inp` ends. `send(cmd) -> reply` is the
-    daemon socket call."""
     for line in inp:
         if not line.strip():
             continue
@@ -222,7 +196,7 @@ def serve(inp, out, send, token: str, cfg: dict) -> None:
         except ValueError:
             continue
         if not isinstance(msg, dict) or "id" not in msg:
-            continue            # notifications get no reply
+            continue                                        
         rid, method = msg["id"], msg.get("method")
         params = msg.get("params") or {}
         if method == "initialize":

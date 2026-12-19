@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Gauntlet-run policy (shell through rsh, live hit test, click confirm,
-driver-error write). Every allowance is on the run's own config copy; the
-owner's defaults are asserted unchanged. Offline: fakes only, no desktop,
-no network, no model."""
 import os
 import pathlib
 import sys
@@ -13,12 +9,12 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-import test_gauntlet_driver as tgd  # noqa: E402
-import test_gauntlet_mode as tgm  # noqa: E402
-from wisp import cua_safety, devrun, gauntlet, ipc, policy  # noqa: E402
-from wisp.tools import system  # noqa: E402
-from wisp import tools  # noqa: E402
+import shorttmp              
+import test_gauntlet_driver as tgd              
+import test_gauntlet_mode as tgm              
+from wisp import cua_safety, devrun, gauntlet, ipc, policy              
+from wisp.tools import system              
+from wisp import tools              
 
 
 class PolicyBase(tgm.GauntletBase):
@@ -54,7 +50,7 @@ class TestShellThroughRsh(PolicyBase):
         self.assertIn("refused", out)
 
     def test_grep_reads_inside_the_sandbox_only(self):
-        # terminal-grep-word: a read-only search of a sandbox file
+                                                                  
         out = tools.run("shell", "grep needle a.txt", self.scfg)
         self.assertTrue(out.startswith("SHELL rc="), out)
         self.assertIn("\tgrep needle a.txt", self.log.read_text())
@@ -66,8 +62,8 @@ class TestShellThroughRsh(PolicyBase):
         self.assertIn("not allowed", out)
 
     def test_mkdir_and_touch_work_inside_the_sandbox_only(self):
-        # terminal-make-dir needs a folder made from the terminal; making
-        # files and folders stays inside the sandbox root
+                                                                         
+                                                         
         out = tools.run("shell", "mkdir logs", self.scfg)
         self.assertTrue(out.startswith("SHELL rc=0"), out)
         self.assertTrue((self.sb / "logs").is_dir())
@@ -100,13 +96,13 @@ class TestShellThroughRsh(PolicyBase):
         owner = {"agent": {"allow_shell": "false"}}
         self.assertEqual(policy.gate("shell", "xdg-open x", owner, None),
                          "SKIPPED (shell disabled — set allow_shell=true)")
-        # a read-only line is the safe-shell lane, not the owner's shell
+                                                                        
         self.assertIsNone(policy.gate("shell", "ls", owner, None))
         plain = devrun.run_config(self.cfg, "r1")
         self.assertIn("shell", plain["dev"]["deny_tools"])
         self.assertEqual(plain["dev"].get("sandbox_root"), None)
         self.assertFalse(gauntlet.shell_sandboxed("shell", owner))
-        # a non-gauntlet cfg that merely names a root is not a grant
+                                                                    
         fake = {"dev": {"sandbox_root": str(self.sb)},
                 "agent": {"allow_shell": "false"}}
         self.assertFalse(gauntlet.shell_sandboxed("shell", fake))
@@ -128,15 +124,15 @@ class TestHitTest(PolicyBase):
         inside.start()
         self.addCleanup(inside.stop)
         tgt = mock.Mock(x=100, y=200, element_backed=False)
-        with mock.patch.object(system, "_resolve_target", return_value=tgt), \
-                mock.patch("wisp.points.monitors", return_value=mons), \
-                mock.patch("wisp.points.on_screen", return_value=True), \
+        with mock.patch.object(system, "_resolve_target", return_value=tgt),\
+                mock.patch("wisp.points.monitors", return_value=mons),\
+                mock.patch("wisp.points.on_screen", return_value=True),\
                 mock.patch.object(system, "_human_coordinates",
-                                  return_value=False), \
+                                  return_value=False),\
                 mock.patch("wisp.delivery.resolve_backend",
-                           return_value="cua"), \
+                           return_value="cua"),\
                 mock.patch("wisp.grounding.target_at_point",
-                           return_value=None) as hit, \
+                           return_value=None) as hit,\
                 mock.patch("wisp.pointer.Registry") as reg:
             reg.return_value.click.return_value = mock.Mock(
                 ok=True, delivery="", backend="cua")
@@ -173,7 +169,6 @@ LAYERS = {"eDP-1": {"levels": {
 
 
 class TestClickGuard(PolicyBase):
-    """A gauntlet click runs only on a registered sandbox window."""
 
     def compositor(self, clients=None, layers=None, mons=None):
         data = {"clients": [_client(tgm.WIN, (100, 100), (400, 300))]
@@ -187,13 +182,13 @@ class TestClickGuard(PolicyBase):
     def click(self, cfg, x=150, y=150):
         tgt = mock.Mock(x=x, y=y, element_backed=False)
         cfg = dict(cfg, pointer={"mode": "drive"})
-        with mock.patch.object(system, "_resolve_target", return_value=tgt), \
-                mock.patch("wisp.points.monitors", return_value=MONS), \
-                mock.patch("wisp.points.on_screen", return_value=True), \
+        with mock.patch.object(system, "_resolve_target", return_value=tgt),\
+                mock.patch("wisp.points.monitors", return_value=MONS),\
+                mock.patch("wisp.points.on_screen", return_value=True),\
                 mock.patch.object(system, "_human_coordinates",
-                                  return_value=False), \
+                                  return_value=False),\
                 mock.patch("wisp.delivery.resolve_backend",
-                           return_value="cua"), \
+                           return_value="cua"),\
                 mock.patch("wisp.pointer.Registry") as reg:
             reg.return_value.click.return_value = mock.Mock(
                 ok=True, delivery="", backend="cua")
@@ -241,7 +236,7 @@ class TestClickGuard(PolicyBase):
         clk.assert_not_called()
 
     def test_wisp_overlay_over_the_point_does_not_refuse(self):
-        # wisp-points spans the screen but takes input only on its pill
+                                                                       
         layers = {"eDP-1": {"levels": dict(LAYERS["eDP-1"]["levels"], **{
             "3": LAYERS["eDP-1"]["levels"]["3"] + [
                 {"namespace": "wisp-points", "x": 0, "y": 0,
@@ -281,7 +276,7 @@ class TestClickGuard(PolicyBase):
         self.assertEqual(emit.call_args.args[3]["tool"], "click")
 
     def test_the_menu_case_gets_no_allowance(self):
-        # menu cases register no sandbox window: refused, never executed
+                                                                        
         self.compositor()
         cfg = devrun.run_config(self.cfg, "r1", grant=grant_none(self.dir))
         for x, y in ((1049, 992), (920, 500)):
@@ -291,7 +286,7 @@ class TestClickGuard(PolicyBase):
 
     def test_owner_clicks_are_unaffected(self):
         with mock.patch("wisp.hypr.query",
-                        side_effect=AssertionError("queried")), \
+                        side_effect=AssertionError("queried")),\
                 mock.patch("wisp.grounding.target_at_point",
                            return_value=object()):
             out, clk = self.click({}, 5, 5)

@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Ember snapshot harness (W20, Ember U5): scripts/ui/snap.py.
-
-Pure parts (tolerance compare, case matrix, tolerance table, fixtures)
-always run. The render tests need qmltestrunner and PIL and are skipped
-without them. The harness never opens a Wayland or X window: the render
-environment forces Qt's offscreen platform whatever the parent has set.
-"""
 import json
 import os
 import pathlib
@@ -19,10 +12,10 @@ sys.path.insert(0, str(ROOT / "scripts" / "ui"))
 
 try:
     from PIL import Image
-except ImportError:  # pragma: no cover
+except ImportError:                    
     Image = None
 
-import snap  # noqa: E402
+import snap              
 
 needs_render = unittest.skipUnless(
     snap.find_runner() and Image, "qmltestrunner or PIL missing")
@@ -49,7 +42,7 @@ class TestCompare(unittest.TestCase):
 
     def test_few_bad_pixels_within_fraction(self):
         a, b = solid((20, 20), (0, 0, 0)), solid((20, 20), (0, 0, 0))
-        for x in range(3):  # 3 / 400 = 0.75 %
+        for x in range(3):                    
             b.putpixel((x, 0), (255, 255, 255))
         r = snap.compare_images(a, b, self.TOL)
         self.assertTrue(r.ok)
@@ -120,7 +113,7 @@ class TestMatrix(unittest.TestCase):
                             f"{theme}/1x/{comp}__{fx}", ids)
                 else:
                     for var, props in scene["variants"].items():
-                        # a named viewport renders at its own scale only
+                                                                        
                         vp = snap.VIEWPORTS.get(props.get("_viewport", ""))
                         scale = vp["scale"] if vp else 1
                         self.assertIn(
@@ -193,7 +186,7 @@ class TestRender(unittest.TestCase):
             self.assertTrue(out)
 
     def test_render_is_deterministic(self):
-        with tempfile.TemporaryDirectory() as a, \
+        with tempfile.TemporaryDirectory() as a,\
                 tempfile.TemporaryDirectory() as b:
             ra = snap.render(pathlib.Path(a), only="Pill__")
             rb = snap.render(pathlib.Path(b), only="Pill__")
@@ -237,8 +230,6 @@ class TestRender(unittest.TestCase):
 
 
 class TestCheckCleanup(unittest.TestCase):
-    """check() with no out_dir must not leave /tmp/wisp-snap-* behind when
-    everything matched."""
 
     def test_temp_dir_removed_on_success_and_error(self):
         from unittest import mock
@@ -249,7 +240,7 @@ class TestCheckCleanup(unittest.TestCase):
             return []
 
         ok = snap.Report()
-        with mock.patch.object(snap, "render", fake_render), \
+        with mock.patch.object(snap, "render", fake_render),\
                 mock.patch.object(snap, "compare_dir", lambda *a, **k: ok):
             rep = snap.check()
         self.assertTrue(rep.ok)
@@ -266,7 +257,7 @@ class TestCheckCleanup(unittest.TestCase):
     def test_failing_run_keeps_its_renders(self):
         from unittest import mock
         bad = snap.Report(failures=[snap.Failure("a", "b")])
-        with mock.patch.object(snap, "render", lambda d, **k: []), \
+        with mock.patch.object(snap, "render", lambda d, **k: []),\
                 mock.patch.object(snap, "compare_dir", lambda *a, **k: bad):
             rep = snap.check()
         try:

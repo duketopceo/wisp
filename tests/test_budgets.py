@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Latency budget table, harness measurement and baseline (W2).
-
-The budget table is data (wisp/budgets.json). The replay harness (fakes,
-no models, no network) measures every path it can reach; a regression
-past a budget ceiling fails here. Live-model numbers are NOT measured
-here: see the "live baseline" note in docs/baselines/latency-harness.json.
-"""
 import contextlib
 import io
 import json
@@ -19,8 +12,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from wisp import telemetry  # noqa: E402
-from harness import latency as hl  # noqa: E402
+from wisp import telemetry              
+from harness import latency as hl              
 
 BASELINE = ROOT / "docs" / "baselines" / "latency-harness.json"
 PLAN_BUDGETS = {"P1": 25, "P2": 25, "P3": 600, "P4": 200, "P5": 500,
@@ -141,7 +134,6 @@ class BaselineFileTest(unittest.TestCase):
 
 
 class HarnessCeilingTest(unittest.TestCase):
-    """Run the fake-backed suite and fail on any budget regression."""
 
     def test_harness_measured_paths_stay_under_their_budgets(self):
         scale = hl.ci_scale()

@@ -1,8 +1,5 @@
-// Health section of the Settings tab: endpoints, speech, cua, spend and the
-// last errors, all from the service health rows and spend field plus two
-// one-shot results the Panel passes in (`cua` from wispd cua status --json,
-// `spendModels` from wispd spend --json). States: all ok, a row down, cua
-// down, budget blocked, stale, offline.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/health.js" as H
@@ -15,7 +12,7 @@ Column {
   readonly property real ts: service ? service.textScale : 1
   property var cua: null
   property var spendModels: []
-  // the section title; a settings-window page hides it under its heading
+  
   property bool titled: true
 
   readonly property var tk: service ? service.tokens : ({})
@@ -91,8 +88,8 @@ Column {
 
   Text {
     textFormat: Text.PlainText
-    // W25 moved "out of date" off service.notice (a stale turn reads
-    // reconnecting in the status line); settings views still say it.
+    
+    
     readonly property string line: root.service.notice !== "" ? root.service.notice
       : root.service.stale ? Copy.string("state.stale") : ""
     visible: line !== ""
@@ -102,7 +99,7 @@ Column {
     font.pixelSize: M.fontSize("label", root.ts)
   }
 
-  // endpoints
+  
   Heading { text: root.service.ui("ui.health.endpoints"); font.weight: Font.Normal; color: root.tk.inkMuted; font.pixelSize: M.fontSize("caption", root.ts) }
   Text {
     textFormat: Text.PlainText
@@ -122,7 +119,7 @@ Column {
     }
   }
 
-  // speech
+  
   Row2 {
     visible: root.sec.stt !== null
     good: root.sec.stt ? root.sec.stt.ok : true
@@ -130,7 +127,7 @@ Column {
     detail: root.sec.stt && root.sec.stt.ok ? root.service.ui("ui.bar.ok") : root.service.ui("ui.bar.down")
   }
 
-  // cua
+  
   Heading { text: root.service.ui("ui.health.cua"); font.weight: Font.Normal; color: root.tk.inkMuted; font.pixelSize: M.fontSize("caption", root.ts) }
   Row2 {
     good: root.sec.cua ? root.sec.cua.ok : (root.cv !== null && root.cv.live)
@@ -165,7 +162,7 @@ Column {
     }
   }
 
-  // spend
+  
   Heading { text: root.service.ui("ui.health.spend"); font.weight: Font.Normal; color: root.tk.inkMuted; font.pixelSize: M.fontSize("caption", root.ts) }
   Row2 {
     visible: root.sp.has
@@ -208,7 +205,7 @@ Column {
     }
   }
 
-  // last errors
+  
   Heading { text: root.service.ui("ui.health.errors"); font.weight: Font.Normal; color: root.tk.inkMuted; font.pixelSize: M.fontSize("caption", root.ts) }
   Text {
     textFormat: Text.PlainText

@@ -1,5 +1,3 @@
-"""B19: the landing page leads with the job, loads nothing from anywhere
-else, names a source and date for every number, and stays small."""
 import datetime as dt
 import importlib.util
 import json
@@ -59,7 +57,7 @@ class Page(unittest.TestCase):
     def test_flame_still_is_the_no_javascript_mark_and_icon(self):
         self.assertIn('<img class="flame" src="wisp-128.png"', self.page)
         self.assertIn('rel="icon" href="wisp-32.png"', self.page)
-        # The orange flame app icon renders, copied byte for byte.
+                                                                  
         for name, source in build.FLAME_STILLS.items():
             self.assertTrue(source.is_relative_to(ROOT / "assets/icons/hicolor"), name)
             self.assertEqual((self.out / name).read_bytes(), source.read_bytes(), name)
@@ -97,7 +95,7 @@ class Page(unittest.TestCase):
         self.assertNotIn("{{", self.page)
 
     def test_a_published_recording_becomes_the_hero(self):
-        # the real tree has none yet: the page says so instead of faking one
+                                                                            
         if not list((ROOT / "assets/readme").glob("*.mp4")):
             self.assertIn("No recording is published yet", self.page)
         else:
@@ -142,8 +140,8 @@ class CostCard(unittest.TestCase):
             {"ts": "2026-10-27T10:00:00", "usd": 0.01, "paid": True},
             {"ts": "2026-10-27T11:00:00", "usd": 0.03, "paid": True},
             {"ts": "2026-10-26T11:00:00", "usd": 0.10, "paid": True},
-            {"ts": "2026-10-26T12:00:00", "usd": 0.0, "paid": False},  # local
-            {"ts": "2026-08-01T12:00:00", "usd": 9.0, "paid": True},   # old
+            {"ts": "2026-10-26T12:00:00", "usd": 0.0, "paid": False},         
+            {"ts": "2026-08-01T12:00:00", "usd": 9.0, "paid": True},        
             {"ts": "garbage", "usd": 1, "paid": True},
         ]
         c = costcard.card(rows, today, 30)

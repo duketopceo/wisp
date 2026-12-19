@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Baked shaders (W21, Ember U7): the committed .qsb must match its .frag.
-
-assets/shaders/<name>.frag is the source; scripts/assets/bake_shaders.sh
-bakes it into shell-plugin/shaders/<name>.frag.qsb (the directory the
-installer copies) and records the source hash in <name>.frag.sha256. The
-hash test always runs; the compile test needs qsb and is skipped without.
-"""
 import hashlib
 import os
 import pathlib
@@ -61,7 +54,7 @@ class TestBakedShaders(unittest.TestCase):
                 self.assertGreater(out.stat().st_size, 100)
 
     def test_shader_stays_small(self):
-        # one small shader (DESIGN-v2 7): keep the source lean
+                                                              
         for f in self.frags():
             body = [ln for ln in f.read_text().splitlines()
                     if ln.strip() and not ln.strip().startswith("//")]

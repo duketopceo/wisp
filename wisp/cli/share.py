@@ -1,4 +1,3 @@
-"""Share: export a lesson, skill or helper; import one; routines."""
 import json
 import pathlib
 import sys
@@ -169,8 +168,6 @@ def import_(ctx, a):
                      "status": r["status"], "stored": r["stored"],
                      "text": text}, line)
 
-
-# -- routines -------------------------------------------------------------
 
 def _store():
     from .. import routines

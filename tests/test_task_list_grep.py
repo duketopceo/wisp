@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""U5 from the outside: `wispd task list --grep` finds a past run by its
-subject or by what it learned, which is R6's actual claim."""
 import functools
 import io
 import pathlib
@@ -14,8 +12,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import agents  # noqa: E402
-from wisp.cli import agents as cli_agents  # noqa: E402
+from wisp import agents              
+from wisp.cli import agents as cli_agents              
 
 
 class _Ctx:
@@ -34,8 +32,8 @@ class TaskListGrep(unittest.TestCase):
         self.tf = self.d / "tasks.jsonl"
         self.ld = self.d / "tasks"
         self.ld.mkdir()
-        # tasks() binds its paths as defaults at definition time, so the
-        # CLI's `agents.tasks()` call is pointed at this registry instead
+                                                                        
+                                                                         
         mock.patch.object(
             agents, "tasks",
             functools.partial(agents.tasks, self.tf, self.ld)).start()

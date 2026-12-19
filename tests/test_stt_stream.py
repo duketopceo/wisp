@@ -1,4 +1,3 @@
-"""Streaming STT while the key is held: chunking, joining, fallbacks."""
 import array
 import math
 import pathlib
@@ -10,7 +9,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import config, dictate_history, stage_capture, stt_stream as S  # noqa: E402
+from wisp import config, dictate_history, stage_capture, stt_stream as S              
 
 
 def tone(seconds, amp=8000):
@@ -62,7 +61,7 @@ class HeaderTests(Base):
 
     def test_other_formats_are_refused(self):
         bad = bytearray(S.wav_bytes(b"\0\0" * 10))
-        struct.pack_into("<I", bad, 24, 44100)   # sample rate
+        struct.pack_into("<I", bad, 24, 44100)                
         self.assertIsNone(S.data_offset(bytes(bad)))
         self.assertIsNone(S.data_offset(b"not a wav" * 10))
 
@@ -90,8 +89,8 @@ class StreamerTests(Base):
         n = len(s.texts)
         text = s.finish()
         self.assertEqual(text.split()[:n], [f"part{i + 1}" for i in range(n)])
-        self.assertEqual(len(text.split()), n + 1)   # plus the remainder
-        self.assertEqual(sum(fn.calls[:-1]), s.cut)  # chunks tile the audio
+        self.assertEqual(len(text.split()), n + 1)                       
+        self.assertEqual(sum(fn.calls[:-1]), s.cut)                         
 
     def test_short_utterance_never_streams(self):
         fn = FakeFn()
@@ -105,7 +104,7 @@ class StreamerTests(Base):
         s = self.stream(quiet(9.0) + tone(2.0), fn)
         text = s.finish()
         self.assertEqual(s.texts, [""])
-        self.assertEqual(len(fn.calls), 1)   # only the spoken remainder
+        self.assertEqual(len(fn.calls), 1)                              
         self.assertEqual(text, "part1")
 
     def test_chunk_failure_falls_back_to_the_whole_file(self):
@@ -144,7 +143,7 @@ class TranscribeSeamTests(Base):
 
     def test_streamed_text_skips_the_whole_file_request(self):
         fake = mock.Mock(finish=mock.Mock(return_value="open my email"))
-        with mock.patch.object(S, "claim", return_value=fake), \
+        with mock.patch.object(S, "claim", return_value=fake),\
                 mock.patch.object(stage_capture, "_transcribe_openai") as t:
             self.assertEqual(stage_capture.transcribe(self.path, self.CFG),
                              "open my email")
@@ -152,7 +151,7 @@ class TranscribeSeamTests(Base):
 
     def test_fallback_when_the_stream_gives_up(self):
         fake = mock.Mock(finish=mock.Mock(return_value=None))
-        with mock.patch.object(S, "claim", return_value=fake), \
+        with mock.patch.object(S, "claim", return_value=fake),\
                 mock.patch.object(stage_capture, "_transcribe_openai",
                                   return_value="whole file") as t:
             self.assertEqual(stage_capture.transcribe(self.path, self.CFG),
@@ -160,7 +159,7 @@ class TranscribeSeamTests(Base):
         t.assert_called_once()
 
     def test_no_stream_is_the_ordinary_path(self):
-        with mock.patch.object(S, "claim", return_value=None), \
+        with mock.patch.object(S, "claim", return_value=None),\
                 mock.patch.object(stage_capture, "_transcribe_openai",
                                   return_value="plain") as t:
             self.assertEqual(stage_capture.transcribe(self.path, self.CFG),
@@ -176,7 +175,6 @@ class TranscribeSeamTests(Base):
 
 
 class AbortDeterministicTests(unittest.TestCase):
-    """Cancellation timing without starting a thread or opening a WAV."""
     def stream(self):
         stop = mock.Mock()
         stop.is_set.return_value = False
@@ -204,7 +202,7 @@ class AbortDeterministicTests(unittest.TestCase):
         reader = s.path.open.return_value.__enter__.return_value
         reader.read.side_effect = lambda _: (
             s.abort(), b"\0" * int((s.chunk_s + S.SEARCH_S) * S.BPS))[1]
-        with mock.patch.object(S.time, "sleep"), \
+        with mock.patch.object(S.time, "sleep"),\
              mock.patch.object(S, "quiet_cut", return_value=100):
             s._run()
         s._transcribe.assert_not_called()
@@ -216,9 +214,9 @@ class AbortDeterministicTests(unittest.TestCase):
         s.start = mock.Mock(side_effect=failure)
         s._thread.join.side_effect = RuntimeError("partial thread")
         streams = {}
-        with mock.patch.object(S, "Streamer", return_value=s), \
-             mock.patch.object(S, "_STREAMS", streams), \
-             mock.patch.object(config, "load_config", return_value={}), \
+        with mock.patch.object(S, "Streamer", return_value=s),\
+             mock.patch.object(S, "_STREAMS", streams),\
+             mock.patch.object(config, "load_config", return_value={}),\
              mock.patch.object(dictate_history, "Journal"):
             with self.assertRaises(OSError) as caught:
                 S.begin("/fake/capture.wav", mock.Mock())

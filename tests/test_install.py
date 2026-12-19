@@ -1,9 +1,3 @@
-"""`wispd install --ref` and the deploy record (hosted-install U3).
-
-Every run is a subprocess in the hermetic temp HOME from cli_env.py, with
-PATH cut to shims plus a real `git`; the source repos are throwaway repos
-in a second temp dir. Nothing touches the real home or ~/.local/opt/wisp.
-"""
 import json
 import os
 import pathlib
@@ -14,10 +8,10 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import cli_env  # noqa: E402
-import shorttmp  # noqa: E402
+import cli_env              
+import shorttmp              
 
-from wisp import agent_install, agent_pins, cli  # noqa: E402
+from wisp import agent_install, agent_pins, cli              
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
@@ -32,7 +26,6 @@ def git(repo, *args):
 
 
 def make_repo(root: pathlib.Path) -> pathlib.Path:
-    """A minimal source tree: launcher, a one-file package, desktop template."""
     repo = root / "src"
     (repo / "wisp").mkdir(parents=True)
     git(repo, "init", "-q")
@@ -41,8 +34,8 @@ def make_repo(root: pathlib.Path) -> pathlib.Path:
     (repo / "assets" / "desktop").mkdir(parents=True)
     shutil.copy2(cli_env.ROOT / "assets" / "desktop" / "wisp.desktop",
                  repo / "assets" / "desktop" / "wisp.desktop")
-    # the unit template differs from this checkout's, so a test can tell
-    # which tree the installed unit came from
+                                                                        
+                                             
     (repo / "scripts" / "units").mkdir(parents=True)
     (repo / "scripts" / "units" / "wispd.service").write_text(
         (cli_env.ROOT / "scripts" / "units" / "wispd.service").read_text()
@@ -68,7 +61,7 @@ class InstallRefTest(unittest.TestCase):
             e.shim(name)
         os.symlink(shutil.which("git"), e.home / "bin" / "git")
         e.env.update(GIT_ENV)
-        # install_bind appends to an existing hypr dir (it does not make it)
+                                                                            
         (e.home / ".config" / "hypr").mkdir(parents=True)
         return e
 
@@ -256,7 +249,7 @@ class InstallRefTest(unittest.TestCase):
         code, out, err = e.run(["install", "--dry-run"])
         self.assertEqual(code, 0, err)
         self.assertIn("would back up the edited file", out)
-        self.assertIn("# my edit", desk.read_text())      # untouched
+        self.assertIn("# my edit", desk.read_text())                 
 
     def test_plain_install_records_the_checkout_commit(self):
         e = self.env()
@@ -283,7 +276,6 @@ class InstallRefTest(unittest.TestCase):
 
 
 class InstallAgentsTest(unittest.TestCase):
-    """`wispd install --agents`: the pinned ori and OpenCode, no network."""
 
     def run_agents(self, *extra, results=None):
         import contextlib
@@ -295,8 +287,8 @@ class InstallAgentsTest(unittest.TestCase):
             return (results or {}).get(tool, agent_install.Result("installed"))
 
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(agent_install, "install", fake_install), \
-                contextlib.redirect_stdout(out), \
+        with mock.patch.object(agent_install, "install", fake_install),\
+                contextlib.redirect_stdout(out),\
                 contextlib.redirect_stderr(err):
             code = cli.main(["install", "--agents", *extra], host=None)
         return code, out.getvalue(), err.getvalue(), calls
@@ -322,11 +314,10 @@ class InstallAgentsTest(unittest.TestCase):
             results={"ori": agent_install.Result("failed", "no network")})
         self.assertNotEqual(code, 0)
         self.assertIn("no network", err)
-        self.assertEqual(calls, ["ori"])   # stops at the first failure
+        self.assertEqual(calls, ["ori"])                               
 
 
 class InstallPreflightGate(unittest.TestCase):
-    """A blocking preflight row stops a real install before any write."""
 
     def test_real_install_reports_optional_warnings_before_applying_files(self):
         import contextlib
@@ -344,7 +335,7 @@ class InstallPreflightGate(unittest.TestCase):
                  "detail": "not found; desktop companion unavailable",
                  "fix": "Install Quickshell separately."}]
         out = io.StringIO()
-        with mock.patch.object(preflight, "run", return_value=rows), \
+        with mock.patch.object(preflight, "run", return_value=rows),\
                 contextlib.redirect_stdout(out):
             code = cli.main(["install"], host=Host())
         self.assertEqual(code, 0)
@@ -375,9 +366,9 @@ class InstallPreflightGate(unittest.TestCase):
         rows = [{"id": "architecture", "level": "block",
                  "detail": "unsupported", "fix": "Use Linux x86_64/aarch64."}]
         out = io.StringIO()
-        with mock.patch.object(preflight, "run", return_value=rows), \
-                mock.patch("subprocess.run", side_effect=AssertionError("no service")), \
-                mock.patch("urllib.request.urlopen", side_effect=AssertionError("no network")), \
+        with mock.patch.object(preflight, "run", return_value=rows),\
+                mock.patch("subprocess.run", side_effect=AssertionError("no service")),\
+                mock.patch("urllib.request.urlopen", side_effect=AssertionError("no network")),\
                 contextlib.redirect_stdout(out):
             code = cli.main(["install", "--dry-run"], host=Host())
         self.assertEqual(code, 4)
@@ -397,8 +388,8 @@ class InstallPreflightGate(unittest.TestCase):
         rows = [{"id": "disk space", "level": "block",
                  "detail": "1 MiB free", "fix": "Free space."}]
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(preflight, "run", lambda *a, **k: rows), \
-                contextlib.redirect_stdout(out), \
+        with mock.patch.object(preflight, "run", lambda *a, **k: rows),\
+                contextlib.redirect_stdout(out),\
                 contextlib.redirect_stderr(err):
             code = cli.main(["install"], host=Host())
         self.assertNotEqual(code, 0)

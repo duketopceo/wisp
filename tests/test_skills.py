@@ -1,5 +1,3 @@
-"""U5d: self-authored skills — create/view/edit/delete lifecycle, index
-injection, toolbelt registration, filename safety."""
 import sys
 import tempfile
 import unittest
@@ -7,7 +5,7 @@ import pathlib
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from skill_lint import frontmatter_problems  # noqa: E402
+from skill_lint import frontmatter_problems              
 from wisp import skills, tools
 
 
@@ -46,17 +44,17 @@ class SkillsTest(unittest.TestCase):
         skills.run_manage("create|doomed|d|the body")
         self.assertIn("restorable", skills.run_manage("delete|doomed"))
         self.assertIn("FAIL", skills.run_view("doomed"))
-        # the backup exists and restore brings the body back
+                                                            
         self.assertIn("doomed", skills.run_manage("list_backups"))
         self.assertIn("OK", skills.run_manage("restore|doomed"))
         self.assertIn("the body", skills.run_view("doomed"))
 
     def test_restore_refuses_when_skill_exists_or_no_backup(self):
         skills.run_manage("create|s|d|body")
-        self.assertIn("FAIL", skills.run_manage("restore|s"))  # still here
+        self.assertIn("FAIL", skills.run_manage("restore|s"))              
         skills.run_manage("delete|s")
         self.assertIn("OK", skills.run_manage("restore|s"))
-        self.assertIn("FAIL", skills.run_manage("restore|s"))  # restored once
+        self.assertIn("FAIL", skills.run_manage("restore|s"))                 
 
     def test_delete_is_refused_when_the_backup_fails(self):
         skills.run_manage("create|guarded|d|body")
@@ -64,7 +62,7 @@ class SkillsTest(unittest.TestCase):
             out = skills.run_manage("delete|guarded")
         self.assertIn("FAIL", out)
         self.assertIn("back up", out)
-        # nothing was lost: the skill is still there and viewable
+                                                                 
         self.assertIn("body", skills.run_view("guarded"))
 
     def test_list_backups_without_a_name_lists_everything(self):
@@ -80,8 +78,8 @@ class SkillsTest(unittest.TestCase):
         skills.run_manage("create|old|d|b")
         skills.run_manage("delete|old")
         self.assertIn("old", skills.run_manage("list_backups"))
-        # age the snapshot past the window; the next backup of the same
-        # skill prunes it, so only the fresh snapshot remains listed
+                                                                       
+                                                                    
         snap = next((self.backups / "old").iterdir())
         old = _time.time() - (skills.BACKUP_DAYS + 1) * 86400
         os.utime(snap, (old, old))
@@ -89,7 +87,7 @@ class SkillsTest(unittest.TestCase):
         skills.run_manage("delete|old")
         self.assertIn("backed up 0d ago",
                       skills.run_manage("list_backups|old"))
-        # the aged snapshot is gone — only one snapshot remains
+                                                               
         self.assertEqual(1, len(list((self.backups / "old").iterdir())))
 
     def test_list_and_index(self):
@@ -114,8 +112,6 @@ Body.
 
 
 class PullsToolsTest(unittest.TestCase):
-    """U7: a skill states the tools it needs, a bad statement is refused by
-    name, and the model can see the dependency in the index."""
 
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp()) / "skills"
@@ -147,8 +143,8 @@ class PullsToolsTest(unittest.TestCase):
         self.assertNotIn("needs:", skills.index_text())
 
     def test_a_bracketed_value_tokenises_to_valid_tokens(self):
-        # _list_field strips the brackets; the plan asks for this to be
-        # asserted as the parser dictates rather than assumed a rejection
+                                                                       
+                                                                         
         self.guide(pulls="pulls_tools: [memory, browser]")
         got = [s for s in skills.index() if s["name"] == "g"][0]
         self.assertEqual(got["pulls_tools"], ["memory", "browser"])
@@ -187,7 +183,7 @@ class PullsToolsTest(unittest.TestCase):
     def test_toolbelt_registration(self):
         skills.run_manage("create|echoer|echoes args|b")
         skills.run_manage("write_file|echoer|run.sh|echo SKILL:$1")
-        # declare the tool in frontmatter
+                                         
         f = self.dir / "echoer" / "SKILL.md"
         f.write_text("---\nname: echoer\ndescription: echoes args\n"
                      "tool: run.sh\ntier: safe\n---\nbody\n")
@@ -197,8 +193,8 @@ class PullsToolsTest(unittest.TestCase):
             skills.register_tools()
             self.assertIn("skill_echoer", tools.REGISTRY)
             fn, tier, desc, meta = tools.REGISTRY["skill_echoer"]
-            # tool: scripts run bash — `tier: safe` can't be
-            # self-declared; floor is mutating (confirm-gated)
+                                                            
+                                                              
             self.assertEqual(tier, "mutating")
             self.assertEqual(meta["tier"], "T2")
             self.assertIn("SKILL:hi", fn("hi"))
@@ -218,10 +214,6 @@ class PullsToolsTest(unittest.TestCase):
 
 
 class RequiresBinAdTimeTest(unittest.TestCase):
-    """A skill's `requires_bin` is checked at advertisement time, every
-    time — not only when seed() copies it — so a binary that arrives
-    later makes the skill appear and one that disappears stops the
-    skill being advertised instead of failing at call time."""
 
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp()) / "skills"
@@ -242,7 +234,7 @@ class RequiresBinAdTimeTest(unittest.TestCase):
     def test_hidden_while_bin_missing_listed_once_installed(self):
         self.skill()
         self.assertEqual([], skills.index())
-        # the binary arrives
+                            
         import pathlib as _pl
         fake = _pl.Path(tempfile.mkdtemp()) / "definitely-missing-bin"
         fake.write_text("#!/bin/sh\n")
@@ -279,9 +271,6 @@ seed body v1
 
 
 class SeedVersionTest(unittest.TestCase):
-    """SEED_VERSION + RETIRED_SEEDS: seed() can update an unmodified
-    seed copy and prune a retired one; user edits are marked and never
-    touched by either."""
 
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp()) / "skills"
@@ -330,7 +319,7 @@ class SeedVersionTest(unittest.TestCase):
         skills.RETIRED_SEEDS = frozenset({"s1"})
         skills.seed()
         self.assertFalse((self.dir / "s1").exists())
-        # a foreign skill with the same name is never pruned
+                                                            
         d = self.dir / "s1"
         d.mkdir(parents=True)
         (d / "SKILL.md").write_text(SEED.format(name="s1", extra=""))

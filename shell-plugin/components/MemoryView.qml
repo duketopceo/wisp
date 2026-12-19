@@ -1,7 +1,5 @@
-// Memory page of the settings window (one-surface U3, from the retired
-// console): MEMORY.md and USER.md, the notes Wisp reads at the start of
-// every turn, each in an editor with Save. The shell reads the files and
-// writes through `wispd memory write`; save(which, text) carries the edit.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 

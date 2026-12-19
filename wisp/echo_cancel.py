@@ -1,10 +1,3 @@
-"""`wispd install --echo-cancel` (B33): one PipeWire config file so the mic
-Wisp listens to has the speaker output cancelled out of it, which is what
-lets the optional wake word run over speakers without hearing itself.
-
-The file is a drop-in under ~/.config/pipewire/pipewire.conf.d/. Nothing
-else is touched and PipeWire is not restarted for you.
-"""
 import pathlib
 
 NAME = "60-wisp-echo-cancel.conf"

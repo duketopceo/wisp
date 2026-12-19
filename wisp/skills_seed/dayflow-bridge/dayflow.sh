@@ -1,5 +1,4 @@
 #!/bin/sh
-# dayflow-bridge tool — read-only dayflow queries, allowlisted.
 set -eu
 cmd="${1:-today}"; shift 2>/dev/null || true
 case "$cmd" in

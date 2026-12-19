@@ -1,4 +1,3 @@
-"""B12: the first-minute tour passes step by step against scripted turns."""
 import json
 import pathlib
 import sys
@@ -8,7 +7,7 @@ from datetime import datetime, timezone
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import onboard, tour  # noqa: E402
+from wisp import onboard, tour              
 
 
 def turn(route="answer", drawings=(), points=()):
@@ -38,8 +37,6 @@ class Judging(unittest.TestCase):
 
 class Walk(unittest.TestCase):
     def run_tour(self, script, **kw):
-        """`script`: the turns that appear on poll 1, 2, ... (one list per
-        poll, shared by every step; fixture voice)."""
         said, marks, logs = [], [], []
         polls = {"n": 0}
 

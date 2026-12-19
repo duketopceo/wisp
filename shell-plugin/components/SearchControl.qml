@@ -1,6 +1,5 @@
-// Search field for the settings window (U3). Emits search(text) on every
-// edit; Escape clears it (and emits search("")). The host focuses it on
-// Ctrl+F through focusField().
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 

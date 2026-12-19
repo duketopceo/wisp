@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""The gauntlet driver (U6), offline: a fake `systemctl` on a private
-PATH, a fake daemon (the fake brain), a sandbox whose spawn, compositor
-and kill are fakes, and the real restricted shell run as a subprocess.
-Nothing here starts a real service, launches an app or spends money."""
 import importlib.util
 import json
 import os
@@ -16,9 +12,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-from fakes import BinDir, FakeSystemctl  # noqa: E402
-from wisp import config, devreport, gauntlet as gmode, learn  # noqa: E402
+import shorttmp              
+from fakes import BinDir, FakeSystemctl              
+from wisp import config, devreport, gauntlet as gmode, learn              
 
 _spec = importlib.util.spec_from_file_location(
     "gauntlet_script", ROOT / "scripts" / "gauntlet.py")
@@ -45,7 +41,6 @@ class FakeProc:
 
 
 class FakeDesktop:
-    """The compositor's client list plus spawn/kill, for the Sandbox."""
 
     def __init__(self):
         self.clients_, self.spawned, self.next_pid = [], [], 900000
@@ -83,8 +78,6 @@ class FakeDesktop:
 
 
 class FakeDeps(G.Deps):
-    """The system, faked. `script(goal, arm, n)` -> {steps, ok, usd,
-    reused?} drives the fake daemon's rows."""
 
     def __init__(self, gdir, env=None, ollama=True, script=None):
         super().__init__(env if env is not None
@@ -147,7 +140,7 @@ class FakeDeps(G.Deps):
         raise AssertionError(cmd)
 
     def _dev_run(self, cmd):
-        if self.crash_on_run is not None \
+        if self.crash_on_run is not None\
                 and self.n >= self.crash_on_run:
             raise self.crash_on_exc
         self.n += 1
@@ -278,7 +271,6 @@ class TestPreconditions(Base):
 
 class TestServiceSlot(Base):
     def changes(self):
-        """The calls that change the service (the probe is not one)."""
         return [c for c in self.sc.commands()
                 if not c.startswith("is-active")]
 
@@ -319,7 +311,7 @@ class TestServiceSlot(Base):
 
     def test_a_failed_stop_still_restores_the_service(self):
         deps = self.deps()
-        deps.systemctl = lambda *a: 124 if a[0] == "stop" else \
+        deps.systemctl = lambda *a: 124 if a[0] == "stop" else\
             G.Deps.systemctl(deps, *a)
         g, code, _ = self.run_g([case("c1")], deps)
         self.assertEqual(code, 1)
@@ -365,7 +357,7 @@ class TestIsolation(Base):
         for s in spawned:
             env = s["env"]
             self.assertNotIn("OPENROUTER_API_KEY", env)
-            # no address would fall back to the owner's runtime-dir bus
+                                                                       
             self.assertEqual(env["DBUS_SESSION_BUS_ADDRESS"],
                              "unix:path=/nonexistent")
             self.assertTrue(env["HOME"].startswith(str(self.gdir)),
@@ -377,7 +369,7 @@ class TestIsolation(Base):
         self.assertIn(str(RSH), term["argv"])
         self.assertTrue(term["env"]["GAUNTLET_ROOT"].startswith(
             str(self.gdir)))
-        # the shell logs where the driver's rsh_log check reads
+                                                               
         self.assertTrue(term["env"]["GAUNTLET_LOG"].endswith("/rsh.log"))
         self.assertNotIn("workspace", term["env"]["GAUNTLET_LOG"])
         br = next(s for s in spawned if s["app"] == "browser")
@@ -406,15 +398,15 @@ class TestIsolation(Base):
         self.assertEqual(env["HOME"], str(self.tmp / "h"))
 
     def test_sandbox_browser_runs_without_extensions(self):
-        # the owner's policy force-installs an extension that opens a
-        # welcome tab and steals focus in every fresh profile (live run)
+                                                                     
+                                                                        
         box = self.deps().desktop.sandbox(self.tmp / "sb")
         argv = box.command("browser", None, 9333)
         self.assertIn("--disable-extensions", argv)
 
     def test_run_puts_the_owner_back_on_their_workspace(self):
         deps = self.deps()
-        with mock.patch.object(G, "_active_workspace", return_value=7), \
+        with mock.patch.object(G, "_active_workspace", return_value=7),\
                 mock.patch.object(G, "_restore_workspace") as back:
             self.run_g([case("c1")], deps, profiles=("openrouter",))
         back.assert_called_with(7)
@@ -446,7 +438,7 @@ class TestChecksAndEvidence(Base):
         self.assertTrue(a_title["passed"])
         self.assertTrue(a_title["success"])
         self.assertFalse(a_file["passed"])
-        self.assertFalse(a_file["success"])      # the judge said success
+        self.assertFalse(a_file["success"])                              
         for a in (a_title, a_file):
             ev = json.loads(pathlib.Path(a["evidence"]).read_text())
             self.assertEqual(ev["passed"], a["passed"])
@@ -490,7 +482,7 @@ class TestChecksAndEvidence(Base):
         self.assertFalse(SB.evaluate({"type": "window_workspace",
                                       "app": "terminal", "workspace": 2},
                                      box)[0])
-        # the workspace id itself names the same slot
+                                                     
         self.assertTrue(SB.evaluate({"type": "window_workspace",
                                      "app": "terminal",
                                      "workspace": SB.SANDBOX_WS[0]},
@@ -527,7 +519,7 @@ class TestSkillAccounting(Base):
         self.assertEqual(g.summary()["openrouter"]["skill_wins"], 1)
         self.assertEqual(g.attempts[0]["skills_saved"],
                          ["learned-openrouter"])
-        # a learn turn ran between the two attempts
+                                                   
         self.assertEqual([a["n"] for a in g.attempts], [1, "learn", 2])
         learn_cmd = [c for c in deps.cmds if c["cmd"] == "dev_run"][1]
         text = pathlib.Path(learn_cmd["path"]).read_text()
@@ -561,7 +553,7 @@ class TestSkillAccounting(Base):
         g, _ = self.one({"ok": False, "steps": 6},
                         {"ok": True, "steps": 3, "reused": True})
         t = g.summary()["openrouter"]
-        self.assertEqual(t["tuning"], [0, 1])      # run 2 does not count
+        self.assertEqual(t["tuning"], [0, 1])                            
 
     def test_one_arms_saved_skill_is_gone_before_the_next_arm(self):
         g, _, deps = self.run_g([case("c1", **self.LEARN)],
@@ -573,7 +565,7 @@ class TestSkillAccounting(Base):
 
     def test_skill_outcome_is_pure(self):
         c = {"learnable": True, "minimal_steps": 2}
-        r = lambda ok, st: {"success": ok, "steps": st}   # noqa: E731
+        r = lambda ok, st: {"success": ok, "steps": st}               
         self.assertTrue(G.skill_outcome(c, r(True, 5), r(True, 4),
                                         True)["win"])
         self.assertFalse(G.skill_outcome(c, r(True, 5), r(True, 4),
@@ -585,10 +577,10 @@ class TestSkillAccounting(Base):
 
 class TestCapAndReport(Base):
     def test_with_the_cap_nearly_spent_both_arms_stop_at_the_same_case(self):
-        script = lambda goal, arm, n: {"usd": 0.3}      # noqa: E731
+        script = lambda goal, arm, n: {"usd": 0.3}                  
         deps = self.deps(script=script)
         cases = [case("c1"), case("c2"), case("c3")]
-        # two arms reserve 0.50 a case: 1.0 covers case 1, then 0.40 left
+                                                                         
         g, code, _ = self.run_g(cases, deps, cap=1.0)
         self.assertEqual(code, 0)
         per_arm = {arm: [a["case"] for a in g.attempts if a["arm"] == arm]
@@ -597,14 +589,14 @@ class TestCapAndReport(Base):
         self.assertEqual(per_arm["hybrid"], per_arm["openrouter"])
         self.assertIn("spend cap", g.stopped)
         self.assertIn("c2", g.stopped)
-        # a later invocation still counts what this one spent
+                                                             
         self.assertAlmostEqual(
             gmode.Spend(self.gdir / "spend.jsonl", 1.0).total(), 0.604,
             places=3)
 
     def test_a_cap_trip_inside_a_case_leaves_that_case_unscored(self):
-        # hybrid overshoots on c1, so openrouter's c1 run is refused
-        script = lambda goal, arm, n: {                  # noqa: E731
+                                                                    
+        script = lambda goal, arm, n: {                              
             "usd": 0.9 if arm == "hybrid" else 0.1}
         g, code, _ = self.run_g([case("c1"), case("c2")],
                                 self.deps(script=script), cap=1.0)
@@ -625,9 +617,9 @@ class TestCapAndReport(Base):
                  case("held", held_out=True)]
         g, code, deps = self.run_g(cases, self.deps(script=script))
         ranked = g.ranked_failures()
-        self.assertEqual(ranked[0][1].__len__(), 4)   # 2 cases x 2 arms
+        self.assertEqual(ranked[0][1].__len__(), 4)                     
         flat = {a["case"] for _c, items in ranked for a in items}
-        self.assertEqual(flat, {"tune-bad-1", "tune-bad-2"})   # no held-out
+        self.assertEqual(flat, {"tune-bad-1", "tune-bad-2"})                
         sm = g.summary()
         self.assertEqual(sm["hybrid"]["tuning"], [1, 3])
         self.assertEqual(sm["hybrid"]["held_out"], [0, 1])
@@ -635,11 +627,11 @@ class TestCapAndReport(Base):
         text = (g.rundir / "report.md").read_text()
         self.assertIn("| hybrid |", text)
         self.assertIn("| openrouter |", text)
-        self.assertIn("openrouter $", text)           # spend by provider
+        self.assertIn("openrouter $", text)                              
         self.assertIn(f"wispd dev review --data-dir {g.data} {g.run_id}",
                       text)
         self.assertIn(f"wispd dev import-labels {g.data}", text)
-        self.assertNotIn("XDG_DATA_HOME=", text)   # no env, no daemon IPC
+        self.assertNotIn("XDG_DATA_HOME=", text)                          
 
     def test_the_merged_run_store_reports_with_named_arms(self):
         g, code, deps = self.run_g([case("c1"), case("c2")])
@@ -733,8 +725,8 @@ class TestRestrictedShell(unittest.TestCase):
         self.assertEqual(rows, [["ok", "ls"], ["refused", "curl x"]])
 
     def test_the_log_goes_to_gauntlet_log_when_set(self):
-        # the sandbox's root is the workspace; the driver reads the log
-        # one level up, so an rsh_log check saw 0 lines (found live)
+                                                                       
+                                                                    
         elsewhere = self.root.parent / (self.root.name + "-log")
         self.addCleanup(lambda: elsewhere.unlink(missing_ok=True))
         env = {"PATH": "/usr/bin:/bin", "GAUNTLET_ROOT": str(self.root),
@@ -750,14 +742,14 @@ class TestRestrictedShell(unittest.TestCase):
         self.assertIn("a.txt", r.stdout)
         self.assertIn("refused", r.stdout)
         log = (self.root / "rsh.log").read_text().splitlines()
-        self.assertEqual(len(log), 3)             # nothing after exit
+        self.assertEqual(len(log), 3)                                 
 
     def test_cd_stays_inside_and_changes_the_working_directory(self):
         (self.root / "sub").mkdir()
         (self.root / "sub" / "b.txt").write_text("b")
         r = self.rsh(None, stdin="cd sub\nls\ncd ..\ncd ..\nexit\n")
         self.assertIn("b.txt", r.stdout)
-        self.assertIn("refused", r.stdout)        # cd .. out of the root
+        self.assertIn("refused", r.stdout)                               
 
 
 LIVE = "LIVE_SIG"
@@ -771,7 +763,6 @@ ISO_STATE = {"HYPRLAND_INSTANCE_SIGNATURE": "ISO_SIG",
 
 
 class TestIsolatedSession(Base):
-    """`--session isolated` (U3): the run drives only the instance."""
 
     def setUp(self):
         super().setUp()
@@ -836,7 +827,7 @@ class TestIsolatedSession(Base):
         deps = self.deps(canary=(False, "the LIVE cursor moved"))
         self.assertEqual(self.main(deps), 2)
         self.assertEqual(self.canaries, [1])
-        self.assertEqual(deps.cmds, [])             # no case, no daemon
+        self.assertEqual(deps.cmds, [])                                 
         self.assertIsNone(deps.daemon_env)
         self.assertEqual(self.sc.commands(), [])
         self.assertTrue(any("canary failed" in l for l in self.out))
@@ -909,7 +900,6 @@ class TestIsolatedSession(Base):
 
 
 class TestSeedSilent(unittest.TestCase):
-    """KTD11: a gauntlet's throwaway config is silent by construction."""
 
     def test_seeded_config_disables_voice(self):
         import tomllib
@@ -921,7 +911,7 @@ class TestSeedSilent(unittest.TestCase):
         from wisp import speech
         cfg = tomllib.loads(G.seed_config())
         self.assertFalse(speech.voice_enabled(cfg))
-        with mock.patch("subprocess.Popen") as popen, \
+        with mock.patch("subprocess.Popen") as popen,\
                 mock.patch("subprocess.run") as run:
             speech.speak("hello", cfg)
         popen.assert_not_called()
@@ -929,10 +919,6 @@ class TestSeedSilent(unittest.TestCase):
 
 
 class TestTurnConfigSilent(Base):
-    """KTD11 at the shared boundary: the configuration a gauntlet turn
-    runs with (the seeded config.toml plus the arm profile, as the daemon
-    builds it in devrun.run_config) has voice off, whatever --dir or the
-    profile says, and no speech binary launches."""
 
     def prepare(self, rel_dir, profile_text):
         import tomllib
@@ -970,7 +956,7 @@ class TestTurnConfigSilent(Base):
         self.assertEqual(cfg["agents"]["act_max_usd"], "0.25")
         from wisp import speech
         self.assertFalse(speech.voice_enabled(cfg))
-        with mock.patch("subprocess.Popen") as popen, \
+        with mock.patch("subprocess.Popen") as popen,\
                 mock.patch("subprocess.run") as run:
             self.assertIsNone(speech.speak("hello", cfg))
         popen.assert_not_called()
@@ -988,9 +974,6 @@ class TestTurnConfigSilent(Base):
 
 
 class TestOwnerBatteryFitsCap(Base):
-    """The owner-run live battery in docs/research/2026-11-08-gauntlet-
-    hermetic.md must start within its $1.00 cap: the first case's reserve
-    fits for one arm, and does not for both arms (the reason it names one)."""
 
     def need(self, *names):
         g = G.Gauntlet(G.load_cases(G.DEFAULT_CASES), self.profiles(*names),

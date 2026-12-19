@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Gauntlet --repeats: per-case pass rate and spread, the report table,
-and scripts/gauntlet/remote.sh's argument and secret handling. Offline:
-remote.sh runs against a fake `ssh` that records argv and stdin."""
 import importlib.util
 import json
 import os
@@ -114,7 +111,7 @@ class RemoteScript(unittest.TestCase):
         self.bin.mkdir()
         self.log = self.tmp / "log"
         self.log.mkdir()
-        # a fake ssh: record argv and stdin of every call
+                                                         
         self.write("ssh", f"""#!/bin/bash
 n=$(ls {self.log} | wc -l)
 printf '%s\\n' "$@" > {self.log}/$n.argv
@@ -192,8 +189,8 @@ exit 0
         return out
 
     def test_a_missing_host_checkout_is_cloned_first(self):
-        # a freshly set up host has no checkout yet; the sync step clones
-        # it (blobless, so the history download stays small)
+                                                                         
+                                                            
         self.run_remote("--", "--repeats", "1")
         sync = self._scripts()[0]
         self.assertIn('[ -d "$HOME/wisp-gauntlet/.git" ] || git clone -q '
@@ -211,7 +208,7 @@ exit 0
         self.write("omaseal", "#!/bin/bash\nexit 1\n")
         r = self.run_remote("--", "--repeats", "1")
         self.assertEqual(r.returncode, 2)
-        self.assertEqual(self.calls(), [])        # nothing reached the host
+        self.assertEqual(self.calls(), [])                                  
 
     def test_refuses_empty_key(self):
         self.write("omaseal", "#!/bin/bash\necho\n")

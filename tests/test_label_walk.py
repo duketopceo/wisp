@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""U3 (close-the-gap): `wispd label walk` and the gate-window listing.
-
-The walk lists unlabelled real turns since `[eval] since`, shows request,
-result and steps, and takes one key per turn. Labels go through the same
-path as `wispd label set --turn`, so `wispd eval` counts them. Judge or
-verifier output is never shown and never written as a label.
-"""
 import json
 import pathlib
 import sys
@@ -16,8 +9,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from wisp import learn, session, trajectories  # noqa: E402
-from cli_env import CliEnv  # noqa: E402
+from wisp import learn, session, trajectories              
+from cli_env import CliEnv              
 
 SINCE = "2026-11-03"
 
@@ -102,7 +95,7 @@ class TestSteps(unittest.TestCase):
                          ["launch"])
 
     def test_a_record_without_a_pack_is_never_claimed(self):
-        # same request seconds apart: another turn could own this record
+                                                                        
         rows = [{"ts": "2026-11-04T10:00:01+00:00", "task": "open kdenlive",
                  "steps": [{"tool": "near", "arg": "", "result": "y"}]}]
         self.assertEqual(self.steps(rows, "t-b"), [])
@@ -159,7 +152,6 @@ class TestReply(unittest.TestCase):
 
 
 class TestWalkCli(unittest.TestCase):
-    """The runbook's commands, against a temp data dir and no daemon."""
 
     def setUp(self):
         self.env = CliEnv()

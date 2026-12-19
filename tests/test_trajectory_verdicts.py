@@ -1,11 +1,3 @@
-"""U6 — verdicts into trajectories.
-
-Trajectory step records carry the verify ladder's verdict fields
-(`verdict`, `verify_source`, `corroborated`, `turn_dir`, `pack`);
-`action_stats` buckets landed/missed/solo/refused/unverifiable/
-suppressed/not_recorded instead of crediting dispatch; `learn` owns the
-corroboration weighting the consumers share.
-"""
 import json
 import pathlib
 import sys
@@ -16,7 +8,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import action_stats, learn, trajectories as T  # noqa: E402
+from wisp import action_stats, learn, trajectories as T              
 
 
 def _step(tool="click", result="CLICKED(10,20)", **kw):
@@ -26,8 +18,6 @@ def _step(tool="click", result="CLICKED(10,20)", **kw):
 
 
 class TestStepBuckets(unittest.TestCase):
-    """learn.step_bucket / terminal_evidence — the shared evidence
-    policy (the old step_weight wrapper folded into it)."""
 
     def test_verdict_buckets(self):
         self.assertEqual(learn.step_bucket(
@@ -39,16 +29,16 @@ class TestStepBuckets(unittest.TestCase):
             self.assertEqual(learn.step_bucket(_step(verdict=v)), v)
 
     def test_single_source_splits_off(self):
-        # R2a symmetric: a lone rung's landed AND missed both flag solo
+                                                                       
         self.assertEqual(learn.step_bucket(
             _step(verdict="landed", corroborated=False)), "landed_solo")
         self.assertEqual(learn.step_bucket(
             _step(verdict="missed", corroborated=False)), "missed_solo")
-        # verdict without a corroboration flag reads as unprovenanced —
-        # conservatively single-source, never full-weight
+                                                                       
+                                                         
         self.assertEqual(
             learn.step_bucket(_step(verdict="landed")), "landed_solo")
-        # in-memory act steps carry the flag inside the verify dict
+                                                                   
         self.assertEqual(learn.step_bucket(_step(
             verdict="landed",
             verify={"verdict": "landed", "corroborated": True,
@@ -61,9 +51,8 @@ class TestStepBuckets(unittest.TestCase):
             learn.step_bucket(_step(verdict="bogus")), "legacy")
 
     def test_weights(self):
-        # the bucket -> weight mapping lives in terminal_evidence:
-        # corroborated outcomes weigh 1.0, a solo rung SOLO_WEIGHT,
-        # no-signal buckets and legacy weigh nothing
+                                                                  
+                                                                   
         _, w = learn.terminal_evidence(
             [_step(verdict="landed", corroborated=True)])
         self.assertEqual(w, 1.0)
@@ -83,9 +72,8 @@ class TestStepBuckets(unittest.TestCase):
                  _step(tool="type_text", verdict="not_recorded",
                        turn_dir=None),
                  _step(verdict="missed", corroborated=True)]
-        # the last OUTCOME-bearing step wins — the not_recorded tail
-        # after a landed click doesn't erase it, and the final missed
-        # does
+                                                                    
+                                                                     
         b, w = learn.terminal_evidence(steps)
         self.assertEqual((b, w), ("missed", 1.0))
         b, w = learn.terminal_evidence(steps[:2])
@@ -100,7 +88,6 @@ class TestStepBuckets(unittest.TestCase):
 
 
 class TestTrajectoryFields(unittest.TestCase):
-    """record() persists the U6 verdict fields; old rows still parse."""
 
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
@@ -126,12 +113,12 @@ class TestTrajectoryFields(unittest.TestCase):
         self.assertEqual(steps[0]["verdict"], "landed")
         self.assertEqual(steps[0]["verify_source"], "pixel+control")
         self.assertIs(steps[0]["corroborated"], True)
-        # F15: only the evidence dir NAME persists — never the path
+                                                                   
         self.assertEqual(steps[0]["turn_dir"], "turn-00001")
-        # the non-cua tool keeps its explicit not_recorded + null dir
+                                                                     
         self.assertEqual(steps[1]["verdict"], "not_recorded")
         self.assertIsNone(steps[1]["turn_dir"])
-        # read-only steps carry none of the new keys
+                                                    
         self.assertNotIn("verdict", steps[2])
         self.assertNotIn("turn_dir", steps[2])
 
@@ -146,7 +133,7 @@ class TestTrajectoryFields(unittest.TestCase):
         self.assertEqual(s["verdict"], "missed")
         self.assertEqual(s["verify_source"], "pixel")
         self.assertIs(s["corroborated"], False)
-        self.assertEqual(s["pack"], "t2")          # F15: basename only
+        self.assertEqual(s["pack"], "t2")                              
         self.assertEqual(r["pack"], "t2")
 
     def test_pack_kwarg_stamps_steps_lacking_one(self):
@@ -158,7 +145,7 @@ class TestTrajectoryFields(unittest.TestCase):
         ], "ACTED", pack="/packs/t3")
         steps = self._rows()[0]["steps"]
         self.assertEqual(steps[0]["pack"], "t3")
-        # a step's own pack ref wins over the record-level stamp
+                                                                
         self.assertEqual(steps[1]["pack"], "other")
 
     def test_old_records_parse_unchanged(self):
@@ -176,7 +163,7 @@ class TestTrajectoryFields(unittest.TestCase):
         self.assertEqual(learn.terminal_evidence([s]), (None, 0.0))
 
     def test_old_style_record_call_still_works(self):
-        # pre-U6 call shape: no verdict fields anywhere
+                                                       
         T.record("t", "app", [{"tool": "x", "arg": "a",
                                "result": "ok"}], "ACTED")
         s = self._rows()[0]["steps"][0]
@@ -184,7 +171,6 @@ class TestTrajectoryFields(unittest.TestCase):
 
 
 class TestActionStats(unittest.TestCase):
-    """landed != missed != not_recorded; legacy is its own bucket."""
 
     def _traj(self, app, *steps):
         return {"app": app, "task": "t", "steps": list(steps),
@@ -201,7 +187,7 @@ class TestActionStats(unittest.TestCase):
             _step(verdict="unverifiable"),
             _step(verdict="suppressed"),
             _step(tool="type_text", verdict="not_recorded"),
-            _step(tool="launch"),  # legacy dispatch-only row
+            _step(tool="launch"),                            
         )]
         b = action_stats.stats(records=recs)["filmcraft"]
         self.assertEqual(b["click"]["landed"], 1)
@@ -235,13 +221,13 @@ class TestActionStats(unittest.TestCase):
         )]
         blk = action_stats.block_for("filmcraft", records=recs)
         self.assertIn("filmcraft", blk)
-        self.assertIn("click 3/4", blk)     # solo counted in display
-        self.assertIn("1 solo", blk)        # but flagged single-source
+        self.assertIn("click 3/4", blk)                              
+        self.assertIn("1 solo", blk)                                   
         self.assertIn("unverified: type_text×2", blk)
 
     def test_block_for_legacy_fallback(self):
         recs = [self._traj("godot", _step(result="ok"))
-                for _ in range(4)] \
+                for _ in range(4)]\
             + [self._traj("godot", _step(result="FAIL"))]
         blk = action_stats.block_for("godot", records=recs)
         self.assertIn("click 4/5", blk)
@@ -255,7 +241,6 @@ class TestActionStats(unittest.TestCase):
 
 
 class TestLearnConsumers(unittest.TestCase):
-    """trajectories.similar/context_for apply the verdict policy."""
 
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
@@ -279,8 +264,8 @@ class TestLearnConsumers(unittest.TestCase):
                          records=[rec])
         self.assertTrue(hits[0]["failed"])
         self.assertTrue(hits[0]["verified_miss"])
-        self.assertFalse(hits[0]["outcome_failed"])  # ACTED — verdict
-        # alone flipped it; dispatch success is not the outcome
+        self.assertFalse(hits[0]["outcome_failed"])                   
+                                                               
 
     def test_single_source_miss_is_suspect_not_failed(self):
         rec = self._rec([
@@ -291,8 +276,8 @@ class TestLearnConsumers(unittest.TestCase):
         self.assertTrue(hits[0]["suspect_miss"])
 
     def test_not_recorded_tail_is_neither(self):
-        # a run of uninstrumented mutations is not a success and not a
-        # failure — the outcome string still governs
+                                                                      
+                                                    
         rec = self._rec([
             _step(verdict="not_recorded", turn_dir=None)],
             outcome="ACTED (1 step)")

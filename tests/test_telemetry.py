@@ -1,4 +1,3 @@
-"""Telemetry digest, focus context, action stats."""
 import json
 import tempfile
 import unittest
@@ -32,7 +31,7 @@ class TelemetryTest(unittest.TestCase):
             self.assertEqual(out["outcomes"]["fail"], 1)
 
     def test_stalled_counts_as_a_failure(self):
-        # the act loop stalls on empty replies instead of claiming done
+                                                                       
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "dec.jsonl"
             _write(f, [self._dec("act", "STALLED (the model gave no "
@@ -77,9 +76,9 @@ class ContextTest(unittest.TestCase):
     def test_snapshot_focus_fields(self):
         with mock.patch("wisp.platform.active_window",
                         return_value={"class": "Godot",
-                                      "title": "MyGame - editor"}), \
+                                      "title": "MyGame - editor"}),\
              mock.patch("wisp.context._last_dayflow",
-                        return_value="editing player scene"), \
+                        return_value="editing player scene"),\
              mock.patch("wisp.context.app_skills",
                         return_value=["godot-help"]):
             blk = context.snapshot({"act": {"context": "full"}})

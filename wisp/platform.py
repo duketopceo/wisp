@@ -1,8 +1,3 @@
-"""Platform seam — every OS-specific shell-out routes through here.
-Commands are argv lists. Linux (Hyprland/Omarchy) is the primary desktop;
-macOS and Windows adapters provide telemetry-probe and action seams
-(mirrors rs/wispd/src/platform.rs) with `WISP_OS` override for testing.
-"""
 from __future__ import annotations
 
 import json
@@ -18,7 +13,6 @@ HOME = Path.home()
 
 
 def current() -> str:
-    """'linux' | 'macos' | 'windows' (WISP_OS wins — test/dev hook)."""
     o = os.environ.get("WISP_OS", "")
     if o in ("macos", "darwin"):
         return "macos"
@@ -35,18 +29,12 @@ def _which(b: str) -> bool:
 
 
 def resolve_exe(argv0):
-    """Bare command name -> PATHEXT-resolved path on Windows, where
-    CreateProcess finds only .exe and .cmd/.bat tools are invisible.
-    Pass-through elsewhere or when argv0 is already a path."""
     if os.name == "nt" and argv0 and os.sep not in str(argv0):
         return shutil.which(str(argv0)) or argv0
     return argv0
 
 
 def desktop() -> str:
-    """Linux compositor: 'hyprland'|'gnome'|'kde'|'x11'|'unknown';
-    empty on macOS/Windows. `WISP_DESKTOP` env override mirrors the Rust
-    core (tests, forced fallbacks)."""
     if current() != "linux":
         return ""
     d = os.environ.get("WISP_DESKTOP", "")
@@ -65,10 +53,7 @@ def desktop() -> str:
     return "unknown"
 
 
-# ── runtime dirs ────────────────────────────────────────────────────
-
 def dirs() -> tuple[Path, Path, Path]:
-    """(config, data, runtime)."""
     os_ = current()
     if os_ == "macos":
         app = HOME / "Library" / "Application Support" / "wisp"
@@ -80,11 +65,10 @@ def dirs() -> tuple[Path, Path, Path]:
         loc = Path(os.environ.get(
             "LOCALAPPDATA", str(HOME / "AppData" / "Local"))) / "wisp"
         return app, loc, loc / "run"
-    # XDG_CONFIG_HOME moves the config dir (the gauntlet driver points it
-    # at a throwaway directory so its daemon never reads the owner's
-    # config or .env); a relative value is ignored, as the spec says
+                                                                         
+                                                                    
     xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "")
-    cfg_base = Path(xdg_cfg) if xdg_cfg and os.path.isabs(xdg_cfg) \
+    cfg_base = Path(xdg_cfg) if xdg_cfg and os.path.isabs(xdg_cfg)\
         else HOME / ".config"
     return (cfg_base / "wisp",
             HOME / ".local" / "share" / "wisp",
@@ -92,15 +76,8 @@ def dirs() -> tuple[Path, Path, Path]:
             / "wisp")
 
 
-# ── commands (argv) ─────────────────────────────────────────────────
-
 def record_cmd(out: Path, seconds: float | None,
                device: str = "") -> list | None:
-    """Mic capture → WAV at `out`. seconds=None → open-ended toggle
-    capture (caller stops with SIGINT); with a value it self-terminates
-    after that many seconds. None →
-    caller reports 'no recorder found'. `device` names a mic ([audio]
-    device, B8b); "" records from the system default."""
     os_ = current()
     if os_ == "macos":
         if _which("sox"):
@@ -133,8 +110,8 @@ def record_cmd(out: Path, seconds: float | None,
         cmd = ["pw-record", "--rate", "16000", "--channels", "1",
                "--format", "s16"]
         if device:
-            # a missing mic must fail, not quietly record the default one:
-            # the failover in voice_polish.spawn_recorder owns that step
+                                                                          
+                                                                        
             cmd += ["--target", device,
                     "-P", "{ node.dont-fallback=true }"]
         if seconds:
@@ -150,7 +127,6 @@ def record_cmd(out: Path, seconds: float | None,
 
 
 def stream_cmd() -> list | None:
-    """Mic as raw 16 kHz mono s16 PCM on stdout (the wake word, B33)."""
     if _which("pw-record"):
         return ["pw-record", "--rate", "16000", "--channels", "1",
                 "--format", "s16", "-"]
@@ -161,18 +137,6 @@ def stream_cmd() -> list | None:
 
 
 def sampler_cmd(seconds: float | None) -> list | None:
-    """Live mic level: unsigned-8 PCM, 8 kHz mono, raw, on stdout.
-    seconds=None → unbounded (toggle mode; caller kills the proc).
-    None → level stays 0.
-
-    The rate is 8 kHz, not 200 Hz: ALSA rejects a rate under 2000 (and
-    silently multiplies 200/400 into 200 kHz/384 kHz), so a "200 Hz"
-    request produced a 200000-byte stream the sampler read as 1000
-    windows per 100 ms — every window straddling real audio, so the
-    published level stayed pinned near 1.0 and silence endpointing
-    (wisp/endpoint.py) could never fire. 8 kHz is a native rate the
-    driver reproduces exactly. `-t raw` drops the 44-byte WAV header,
-    which would otherwise land inside the first level window."""
     if _which("arecord"):
         cmd = ["arecord", "-D", "default", "-t", "raw", "-f", "U8",
                "-r", "8000", "-c", "1"]
@@ -214,12 +178,11 @@ def screenshot_cmd(out: Path, output: str | None = None) -> list | None:
                 return [b, "-b", "-n", "-o", str(out)]
             cmd = [b, str(out)]
             if b == "grim":
-                # the normalize pass decodes and re-encodes this file, so
-                # grim's own compression is wasted work: level 1
+                                                                         
+                                                                
                 cmd = [b, "-l", "1", str(out)]
-                # grim captures every output; `-o` limits to one —
-                # needed for headless/virtual outputs and panels whose
-                # screencopy stalls when powered off (lid closed).
+                                                                  
+                                                                      
                 if output:
                     cmd = [b, "-l", "1", "-o", output, str(out)]
             return cmd
@@ -227,9 +190,6 @@ def screenshot_cmd(out: Path, output: str | None = None) -> list | None:
 
 
 def window_screenshot_cmd(out: Path, geometry: tuple | None) -> list | None:
-    """Capture only the focused window's rectangle (x, y, w, h), the
-    retry for a blank full-screen frame. grim and maim can crop; the
-    other tools cannot, so there is no window retry for them."""
     if not geometry or len(geometry) != 4:
         return None
     x, y, w, h = (int(v) for v in geometry)
@@ -245,16 +205,10 @@ def window_screenshot_cmd(out: Path, geometry: tuple | None) -> list | None:
 
 
 class Geometry(tuple):
-    """A window rectangle (x, y, w, h) that also knows its monitor: a
-    plain 4-tuple everywhere else, `.monitor` is the 1-based `:screenN`
-    number of the monitor holding the window's center, or None."""
     monitor = None
 
 
 def monitor_of(w: dict, mons) -> int | None:
-    """1-based number (position in `monitors()`) of the monitor holding
-    the center of compositor window `w`; the compositor's own monitor id
-    when the center is in no monitor's rect; None when unknown."""
     if not isinstance(mons, list):
         return None
     mons = [m for m in mons if isinstance(m, dict)]
@@ -283,8 +237,6 @@ def _focused_monitor(w: dict) -> int | None:
 
 
 def active_geometry() -> tuple | None:
-    """Focused window rectangle (x, y, w, h) in layout pixels, or None.
-    The result's `.monitor` is the focused window's monitor number."""
     try:
         w = hypr.query("activewindow")
     except hypr.HyprError:
@@ -301,15 +253,12 @@ def active_geometry() -> tuple | None:
 
 
 def type_text_cmd(isolated: bool = False) -> list | None:
-    """The typer's argv, never the text: the caller writes the text to
-    its stdin, because argv is readable by other local accounts while the
-    typer runs (a dictated message or a typed password would show)."""
     order = {"hyprland": ["wtype", "ydotool"],
              "x11": ["xdotool"],
              }.get(desktop(), ["ydotool", "wtype", "xdotool"])
     if isolated:
-        # wtype speaks the compositor's virtual-keyboard protocol on the
-        # instance socket; ydotool/xdotool would reach the live seat
+                                                                        
+                                                                    
         from . import vpointer
         if not _which("wtype"):
             vpointer.refuse("typing without wtype (no uinput fallback)")
@@ -337,9 +286,6 @@ def tts_binary() -> str | None:
 
 
 def audio_player() -> list | None:
-    """argv prefix of a program that plays a WAV file given as its last
-    argument: pw-play (PipeWire), else paplay, else aplay. None when
-    none is installed."""
     os_ = current()
     if os_ == "macos":
         return ["afplay"] if _which("afplay") else None
@@ -351,15 +297,10 @@ def audio_player() -> list | None:
     return None
 
 
-ESPEAK_WPM = 175   # espeak's own default speaking rate
+ESPEAK_WPM = 175                                       
 
 
 def tts_argv(speed: float = 1.0, voice: str = "") -> list | None:
-    """Builtin TTS argv: the program and its flags, never the message.
-    The text goes to the program's stdin (`--stdin`), because argv is
-    visible to other local accounts while the program runs.
-    `speed` is a multiplier on espeak's default rate; 1.0 adds no flag.
-    `voice` (an espeak voice such as `es` or `pt-br`) adds `-v`."""
     os_ = current()
     if os_ == "macos":
         if not _which("say"):
@@ -396,11 +337,7 @@ def notify_cmd(title: str, body: str) -> list | None:
     return ["notify-send", title, body]
 
 
-# ── window management ───────────────────────────────────────────────
-
 def _env(extra: dict | None = None) -> dict:
-    """Env for spawned cmds — discovers the Hyprland instance dir
-    when HIS isn't exported (systemd-launched daemon case)."""
     e = dict(os.environ)
     if ("HYPRLAND_INSTANCE_SIGNATURE" not in e
             and e.get("WISP_ISOLATED_SESSION") != "1"):
@@ -414,20 +351,15 @@ def _env(extra: dict | None = None) -> dict:
 
 
 def wm_ok(p: subprocess.CompletedProcess) -> bool:
-    """Did a wm command work? Linux: 'ok' in stdout (Hyprland eval
-    convention) or clean exit for legacy dispatch."""
     out = p.stdout if isinstance(p.stdout, str) else ""
     return "ok" in out or p.returncode == 0
 
 
 def uses_hypr() -> bool:
-    """Window ops on this host go through the Hyprland socket."""
     return desktop() in ("hyprland", "unknown")
 
 
 def _try(cmds: list, timeout: int = 8) -> bool:
-    """Run each command until one succeeds. A `hypr.LuaCmd` goes over the
-    Hyprland socket (no fork); anything else is an argv list."""
     for c in cmds:
         if isinstance(c, hypr.LuaCmd):
             if hypr.run_lua(c):
@@ -457,7 +389,7 @@ def focus_cmds(cls: str) -> list[list]:
         return []
     if dt == "x11":
         return [["wmctrl", "-a", cls]] if _which("wmctrl") else []
-    return []  # gnome wayland: no wm api
+    return []                            
 
 
 def close_cmds(cls: str) -> list[list]:
@@ -470,7 +402,7 @@ def close_cmds(cls: str) -> list[list]:
                     if _which("xdotool") else [])
         return ([["wmctrl", "-c", cls]]
                 if _which("wmctrl") else [])
-    return []  # gnome wayland
+    return []                 
 
 
 def workspace_cmds(n: int) -> list[list]:
@@ -482,19 +414,18 @@ def workspace_cmds(n: int) -> list[list]:
                   "setCurrentDesktop", str(n)]]
                 if _which("qdbus") else [])
     if dt == "x11":
-        return ([["wmctrl", "-s", str(n - 1)]]  # 0-based
+        return ([["wmctrl", "-s", str(n - 1)]]           
                 if _which("wmctrl") else [])
-    return []  # gnome wayland: no api
+    return []                         
 
 
 def launch_exec_cmds(cmdline: str) -> list[list]:
     if desktop() in ("hyprland", "unknown"):
         return [hypr.LuaCmd(hypr.exec_cmd(cmdline))]
-    return [["setsid", "sh", "-c", cmdline]]  # detached spawn
+    return [["setsid", "sh", "-c", cmdline]]                  
 
 
 def monitors() -> list[dict]:
-    """[{x,y,width,height,scale}] logical rects for point mapping."""
     dt = desktop()
     if dt in ("hyprland", "unknown"):
         try:
@@ -502,7 +433,7 @@ def monitors() -> list[dict]:
         except hypr.HyprError:
             return []
     if dt in ("kde", "x11"):
-        # xrandr `NAME connected ... WxH+X+Y` (scale assumed 1)
+                                                               
         if not _which("xrandr"):
             return []
         try:
@@ -529,12 +460,10 @@ def monitors() -> list[dict]:
             return mons
         except Exception:
             return []
-    return []  # gnome wayland: no cheap CLI
+    return []                               
 
 
 def supports_hotkey_install() -> bool:
-    """Only Hyprland writes a bind in `wispd install` — GNOME/KDE use
-    the XDG GlobalShortcuts portal (tray app, U10)."""
     return desktop() == "hyprland"
 
 
@@ -546,8 +475,6 @@ def missing_deps_hint() -> str:
 
 
 def active_window() -> dict:
-    """Focused window as {"class","title","monitor"} (monitor: the
-    1-based `:screenN` number or None); {} when unsupported/empty."""
     os_ = current()
     if os_ == "macos":
         sc = ('tell application "System Events"\n'
@@ -607,7 +534,7 @@ def active_window() -> dict:
 
 
 _CUA_NEG_TTL = 2.0
-_cua_neg: dict = {}  # socket path -> monotonic time of last failed probe
+_cua_neg: dict = {}                                                      
 
 
 def _cua_probe_reset() -> None:
@@ -615,11 +542,9 @@ def _cua_probe_reset() -> None:
 
 
 def _cua_probe(path: str, timeout: float = 0.2) -> bool:
-    """True when something accepts a connection on the daemon socket.
-    A leftover socket file with no daemon refuses (ECONNREFUSED)."""
     import socket
     if not hasattr(socket, "AF_UNIX"):
-        return os.path.exists(path)  # no unix sockets: presence only
+        return os.path.exists(path)                                  
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         s.settimeout(timeout)
@@ -632,13 +557,6 @@ def _cua_probe(path: str, timeout: float = 0.2) -> bool:
 
 
 def _cua_live() -> bool:
-    """cua-driver reachable: binary on PATH AND the daemon answers on
-    its socket (a bounded connect — a stale socket file left by a dead
-    daemon is not live; TLY-430). Only failures are cached (2 s) so a
-    dead daemon is never reported live and the probe stays cheap; a
-    live answer is re-checked each call (a local connect, ~100 us).
-    Wayland backend is enabled server-side via
-    CUA_DRIVER_RS_ENABLE_WAYLAND."""
     if not _which("cua-driver"):
         return False
     import time
@@ -657,9 +575,6 @@ def _cua_live() -> bool:
 
 def pointer_backend(cfg: dict | None = None,
                     exclude: tuple = ()) -> str | None:
-    """Pointer injector name ('cua'|'hyprcursor'|'ydotool'|'wlrctl') or
-    None (guide mode). Thin shim over `wisp.pointer.Registry` (W8); the
-    selection rules live there. Kept for the Rust parity tests."""
     from . import pointer
     b = pointer.Registry(cfg).select(exclude=exclude)
     return b.name if b else None
@@ -667,13 +582,11 @@ def pointer_backend(cfg: dict | None = None,
 
 def pointer_cmds(x: int, y: int, backend: str,
                  click: bool = True) -> list:
-    """Argv list moving the pointer to logical (x,y) and optionally
-    clicking. Logical = Hyprland compositor coords."""
     if backend == "cua":
         import json as _json
         from . import cua as _c
-        # raw `call` argv bypasses the Cua client — carry the session
-        # label explicitly so these dispatches record under "wisp" too
+                                                                     
+                                                                      
         if click:
             return [["cua-driver", "call", "click",
                      _json.dumps({"x": x, "y": y,

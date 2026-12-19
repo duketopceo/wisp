@@ -1,22 +1,3 @@
-"""Wisp theme tokens: the Omarchy theme -> Wisp token adapter.
-
-DESIGN-v2 sections 5.1 and 5.2 are the spec. `load()` reads the active
-Omarchy theme (`colors.toml`, plus `shell.toml` when present) and derives
-the Wisp token set: brand ink/paper surfaces (canvas, ink, raised,
-keyline) in the theme's light/dark mode, accent colors straight from the
-theme, `ember` (the
-creature color) derived from the theme's accent, and contrast-corrected
-`inkMuted`, state colors and `emberHalo`.
-
-This module is the reference implementation. `shell-plugin/lib/tokens.js`
-ports the same pure functions for live theme switches inside the shell,
-and both are tested against tests/fixtures/themes/*/expected.json, so any
-change here must be mirrored there.
-
-The two Tokyo Night palettes (DARK, LIGHT) are only the fallback used when
-no Omarchy theme exists (generic Linux). `emit()` still writes the
-legacy theme.json the current QML surfaces read.
-"""
 import json
 import math
 import pathlib
@@ -45,14 +26,12 @@ LIGHT = {
 
 THEMES = {"dark": DARK, "light": LIGHT}
 
-# Token names, in DESIGN-v2 5.1 table order plus the 5.2 ember variants.
+                                                                        
 TOKENS = ("canvas", "raised", "keyline", "keylineStrong", "ink", "inkMuted",
           "accent", "ember", "emberCore", "emberWick", "emberHalo",
           "needsYou", "fail", "ok", "selection")
 
-# Contrast floors (DESIGN-v2 section 7 / plan R15): text 4.5, state-carrying
-# non-text 3.0. The state colors (needsYou, fail, ok) also color text (status
-# lines, labels), so they take the text floor. Each row is (foreground token, background token, minimum).
+                                                                            
 CHECKS = (
     ("ink", "canvas", 4.5),
     ("inkMuted", "canvas", 4.5),
@@ -63,10 +42,7 @@ CHECKS = (
     ("ok", "canvas", 4.5),
 )
 
-# Omarchy Color.qml defaults, used when colors.toml omits a base key.
-# Brand surfaces (owner decision 2026-11-16): Wisp's own ink/paper replace
-# the Omarchy canvas/ink on every GUI surface; accent and ember still come
-# from the theme. Mirrored in shell-plugin/lib/tokens.js (BRAND).
+                                                                     
 BRAND_INK = "#15110e"
 BRAND_PAPER = "#f2ece0"
 BRAND = {"dark": {"canvas": BRAND_INK, "ink": BRAND_PAPER},
@@ -74,18 +50,16 @@ BRAND = {"dark": {"canvas": BRAND_INK, "ink": BRAND_PAPER},
 
 _COLOR_DEFAULTS = {"foreground": "#cacccc", "background": "#101315",
                    "accent": "#cacccc", "urgent": "#a55555"}
-_NORMAL_BORDER_ALPHA = 0.4     # Style.normalBorderAlpha default
+_NORMAL_BORDER_ALPHA = 0.4                                      
 _RAISED_ALPHA = 0.06
 _SELECTION_ALPHA = 0.35
 _EMBER_CHROMA_FLOOR = 0.05
-_EMBER_URGENT_DE = 10.0        # CIE76 deltaE
+_EMBER_URGENT_DE = 10.0                      
 _EMBER_L = {"dark": (0.70, 0.85), "light": (0.45, 0.60)}
-_MIX_STEP = 0.05               # inkMuted mix-toward-ink step
-_L_STEP = 0.01                 # state-color OKLCH lightness step
-_STATE_FLOOR = 4.5             # state colors also carry text (WCAG 1.4.3)
+_MIX_STEP = 0.05                                             
+_L_STEP = 0.01                                                   
+_STATE_FLOOR = 4.5                                                        
 
-
-# --- color math (sRGB <-> OKLab, WCAG contrast) --------------------------
 
 def _rgb(hexs: str) -> tuple:
     h = hexs.lstrip("#")
@@ -129,19 +103,16 @@ def _from_oklab(L: float, a: float, b: float) -> str:
 
 
 def oklch(hexs: str) -> tuple:
-    """(L 0..1, C, h degrees 0..360)."""
     L, a, b = oklab(hexs)
     return L, math.hypot(a, b), math.degrees(math.atan2(b, a)) % 360
 
 
 def with_lightness(hexs: str, L: float) -> str:
-    """Same OKLab hue and chroma at lightness L (sRGB-clipped)."""
     _, a, b = oklab(hexs)
     return _from_oklab(max(0.0, min(1.0, L)), a, b)
 
 
 def cielab(hexs: str) -> tuple:
-    """CIE L*a*b* (D65)."""
     r, g, b = (_lin(c) for c in _rgb(hexs))
     xyz = ((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047,
            (0.2126729 * r + 0.7151522 * g + 0.0721750 * b),
@@ -152,7 +123,6 @@ def cielab(hexs: str) -> tuple:
 
 
 def delta_e(x: str, y: str) -> float:
-    """CIE76 deltaE (Euclidean distance in CIE L*a*b*)."""
     return math.dist(cielab(x), cielab(y))
 
 
@@ -167,23 +137,18 @@ def contrast(x: str, y: str) -> float:
 
 
 def mix(x: str, y: str, t: float) -> str:
-    """Linear sRGB-space blend: t=0 is x, t=1 is y (8-bit rounded)."""
     return _hex(tuple(p + (q - p) * t for p, q in zip(_rgb(x), _rgb(y))))
 
 
 def over(fg: str, alpha: float, bg: str) -> str:
-    """fg at `alpha` composited over opaque bg, as Qt/CSS would draw it."""
     return mix(bg, fg, alpha)
 
-
-# --- parsing --------------------------------------------------------------
 
 _KV = re.compile(r"""^\s*([A-Za-z0-9_-]+)\s*=\s*["']?(#?[^"'#\s]+)""")
 _HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 def parse_colors(text: str) -> dict:
-    """colors.toml -> {key: '#rrggbb' | 'light'/'dark'}. Keys lowercased."""
     out = {}
     for line in text.splitlines():
         m = _KV.match(line)
@@ -198,7 +163,6 @@ def parse_colors(text: str) -> dict:
 
 
 def parse_shell(text: str) -> dict:
-    """shell.toml -> flat {'section.key': 'raw string'} (Color.parseShell)."""
     out, section = {}, ""
     for line in text.splitlines():
         line = line.strip()
@@ -216,9 +180,6 @@ def parse_shell(text: str) -> dict:
 
 
 def _shell_hex(shell, key: str, seen=()):
-    """Resolve a shell.toml color: hex, or a reference to another key
-    (e.g. popups.border = "hyprland.active-border"); gradients use their
-    first color stop, like Color.flatColor()."""
     v = (shell or {}).get(key)
     if not v or key in seen:
         return None
@@ -231,10 +192,7 @@ def _shell_hex(shell, key: str, seen=()):
     return None
 
 
-# --- derivation -----------------------------------------------------------
-
 def _base(colors: dict) -> dict:
-    """Mirror Omarchy Color.loadColors(): named keys, then colorN aliases."""
     c = colors
     fg = c.get("foreground") or c.get("color7") or _COLOR_DEFAULTS["foreground"]
     return {
@@ -250,7 +208,6 @@ def _base(colors: dict) -> dict:
 
 
 def ember_for(colors: dict, mode: str) -> str:
-    """DESIGN-v2 5.2: the theme's own fire, never an error color."""
     b = _base(colors)
     cand = b["accent"]
     if oklch(cand)[1] < _EMBER_CHROMA_FLOOR:
@@ -269,8 +226,6 @@ def ember_for(colors: dict, mode: str) -> str:
 
 
 def _mix_until(color: str, toward: str, bg: str, floor: float) -> str:
-    """Mix `color` toward `toward` in _MIX_STEP steps until it hits `floor`
-    contrast on `bg` (or becomes `toward`)."""
     steps = int(round(1 / _MIX_STEP))
     for i in range(steps + 1):
         c = mix(color, toward, i / steps)
@@ -280,9 +235,6 @@ def _mix_until(color: str, toward: str, bg: str, floor: float) -> str:
 
 
 def _lift_until(color: str, bg: str, floor: float) -> str:
-    """Move `color`'s OKLCH lightness away from `bg` in _L_STEP steps until
-    it hits `floor` contrast, keeping hue and chroma (state colors keep
-    their identity: yellow stays yellow, only darker or lighter)."""
     if contrast(color, bg) >= floor:
         return color
     L = oklch(color)[0]
@@ -297,10 +249,9 @@ def _lift_until(color: str, bg: str, floor: float) -> str:
 
 
 def derive(colors: dict, shell=None, source: str = "omarchy") -> dict:
-    """colors.toml (+ shell.toml) values -> {source, mode, tokens}."""
     b = _base(colors)
-    # Mode still follows the theme (explicit `mode`, else the luminance of
-    # its own background); the surfaces themselves are the brand pair.
+                                                                          
+                                                                      
     theme_bg = _shell_hex(shell, "popups.background") or b["background"]
     mode = colors.get("mode") or (
         "light" if luminance(theme_bg) > 0.18 else "dark")
@@ -347,8 +298,6 @@ def _fallback_colors(name: str) -> dict:
 
 
 def load(theme_dir=None, cfg=None) -> dict:
-    """Tokens for the active Omarchy theme, or the fallback palette
-    (`[ui] theme`, dark by default) when no colors.toml exists."""
     d = pathlib.Path(theme_dir) if theme_dir else OMARCHY_THEME
     try:
         colors = parse_colors((d / "colors.toml").read_text())
@@ -364,7 +313,6 @@ def load(theme_dir=None, cfg=None) -> dict:
 
 
 def check(result: dict) -> list:
-    """Contrast rows for CHECKS: [{pair, fg, bg, ratio, min, ok}]."""
     t = result["tokens"]
     rows = []
     for fg, bg, floor in CHECKS:
@@ -379,7 +327,6 @@ def _css_name(token: str) -> str:
 
 
 def css(result: dict) -> str:
-    """theme.css for local HTML pages: one custom property per token."""
     lines = [f"/* Wisp tokens ({result['source']}, {result['mode']}); "
              "generated by `wispd theme --css`, do not edit. */",
              ":root {", f"  color-scheme: {result['mode']};"]
@@ -397,8 +344,6 @@ def write_css(result: dict, path=None) -> pathlib.Path:
     return path
 
 
-# --- legacy theme.json (read by the current QML surfaces until U3) --------
-
 def current(cfg: dict) -> str:
     name = (cfg or {}).get("ui", {}).get("theme", "dark")
     return name if name in THEMES else "dark"
@@ -409,7 +354,6 @@ def tokens(cfg: dict) -> dict:
 
 
 def emit(cfg: dict) -> str:
-    """Write theme.json atomically. Returns the resolved theme name."""
     name = current(cfg)
     FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = FILE.with_suffix(".tmp")

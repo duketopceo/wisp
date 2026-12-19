@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Turn-replay harness tests (backend U14).
-
-Each turn runs the real `wisp.pipeline.run_listen` in a child process
-(temp HOME / XDG dirs, fake model servers on 127.0.0.1 ephemeral
-ports) and asserts on the observed state events, trace and timings.
-No real model server, no paid call, no non-loopback connection.
-"""
 import copy
 import http.client
 import json
@@ -20,8 +13,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import fakes, runner  # noqa: E402
-from wisp import errors_codes  # noqa: E402
+from harness import fakes, runner              
+from wisp import errors_codes              
 
 FIXTURES = ROOT / "tests" / "fixtures" / "turns"
 FIXTURE_NAMES = ["ask", "ask_chip", "act", "router_act", "router_act_default", "choose", "retired_endpoint_down", "retired_endpoint_slow", "brain_down", "brain_fallback",
@@ -138,13 +131,13 @@ class GuardTest(unittest.TestCase):
         finally:
             guard.uninstall()
         self.assertTrue(any("192.0.2.1" in v for v in guard.violations))
-        # uninstalled: the real socket class is back
+                                                    
         self.assertNotIn("Guard", socket.socket.connect.__qualname__)
 
     def test_turn_that_dials_out_is_blocked_and_reported(self):
         fx = runner.load_fixture(FIXTURES / "ask.json")
         fx = copy.deepcopy(fx)
-        # point the brain at a TEST-NET address: the guard must stop it
+                                                                       
         fx["brain_base_url_override"] = "http://192.0.2.1:9/v1"
         res = runner.run_turn(fx)
         self.assertTrue(res.violations, "guard recorded no violation")
@@ -152,8 +145,6 @@ class GuardTest(unittest.TestCase):
 
 
 class BusSingleWriterTest(unittest.TestCase):
-    """U2: during a replayed turn the StateBus is the only writer of
-    state.json and subscribers see every write once, in order."""
 
     def _bus(self, name):
         res = runner.run_turn(FIXTURES / f"{name}.json")
@@ -163,7 +154,7 @@ class BusSingleWriterTest(unittest.TestCase):
     def test_ask_turn_every_write_goes_through_the_bus(self):
         res, bus = self._bus("ask")
         self.assertTrue(bus["file_replaces"], "no state.json writes seen")
-        # every os.replace onto state.json happened inside a bus write
+                                                                      
         self.assertEqual(bus["file_replaces"], bus["bus_writes"])
         self.assertEqual(bus["outside_writes"], 0)
         self.assertEqual(bus["dropped"], 0)
@@ -172,7 +163,7 @@ class BusSingleWriterTest(unittest.TestCase):
         res, bus = self._bus("ask")
         seqs = bus["event_seqs"]
         self.assertEqual(seqs, list(range(seqs[0], seqs[0] + len(seqs))))
-        # first turn write follows the boot write; one event per write
+                                                                      
         self.assertEqual(seqs[0], bus["boot_writes"] + 1)
         self.assertEqual(len(seqs), bus["bus_writes"])
         self.assertEqual(seqs[-1], res.final["seq"])
@@ -224,7 +215,7 @@ class TurnReplayTest(unittest.TestCase):
         self.assertEqual(res.final["transcript"], "what time is it")
         self.assertEqual(res.final["answer"], "It is half past three.")
         self.assertEqual(res.violations, [])
-        # one call per fake
+                           
         self.assertEqual(len(res.calls["whisper"]), 1)
         self.assertEqual(len(res.calls["jev"]), 0)
         self.assertEqual(len(res.chat_calls()), 1)
@@ -235,9 +226,8 @@ class TurnReplayTest(unittest.TestCase):
         res = runner.run_turn(fx)
         self.assertEqual(res.exit_code, 0, res.stderr)
         ft = res.spans["first_token_ms"]
-        # lower slack: the fake's time.sleep(0.3) can end a few ms early
-        # (Windows waitable-timer granularity) — the bound is about
-        # tracking the scripted latency, not scheduling precision
+                                                                        
+                                                                   
         self.assertTrue(300 - 30 <= ft <= 300 + 150 * runner.JITTER, ft)
 
     def test_every_fixture_meets_its_expectations(self):
@@ -256,7 +246,7 @@ class TurnReplayTest(unittest.TestCase):
         self.assertTrue(res.final["result"].startswith("ACTED (2 steps)"))
 
     def test_saved_retired_router_keeps_fast_paths_and_act(self):
-        # a stored "jev" and an unknown value both normalise to act
+                                                                   
         for stored in ("jev", "heuristic"):
             for name in ("ask", "retired_endpoint_down",
                          "router_act_default"):
@@ -284,7 +274,7 @@ class TurnReplayTest(unittest.TestCase):
         self.assertEqual(res.launch_calls, [])
 
     def test_stale_choice_is_rejected_not_applied(self):
-        # U9: a pick that was never offered is refused, without guessing.
+                                                                         
         res = runner.run_turn(FIXTURES / "stale_choice.json")
         self.assertEqual(res.exit_code, 0, res.stderr)
         self.assertNotIn("ghostapp", res.launch_calls)
@@ -350,16 +340,16 @@ class TurnReplayTest(unittest.TestCase):
         self.assertEqual(res.exit_code, 0, res.stderr)
         self.assertEqual(res.statuses[-1], "done")
         self.assertEqual(res.final["answer"], "Fallback brain here.")
-        self.assertEqual(len(res.chat_calls("brain")), 1)   # primary tried
-        self.assertEqual(len(res.chat_calls("brain2")), 1)  # fallback used
+        self.assertEqual(len(res.chat_calls("brain")), 1)                  
+        self.assertEqual(len(res.chat_calls("brain2")), 1)                 
         self.assertEqual(res.trace_events("brain_call")[0]["fallback_from"],
                          "openai_compat")
         fb = res.trace_events("brain_fallback")
         self.assertEqual(fb[0]["to"], "fallback_fake")
 
     def test_cancel_mid_stream_stops_the_stream_promptly(self):
-        # U9: interrupt during the answer stream closes the brain socket,
-        # publishes no further deltas and ends idle/cancelled
+                                                                         
+                                                             
         res = runner.run_turn(FIXTURES / "cancel_mid_stream.json")
         self.assertEqual(res.exit_code, 0, res.stderr)
         self.assertTrue(res.interrupt_fired)
@@ -405,20 +395,19 @@ class TurnReplayTest(unittest.TestCase):
         fx = copy.deepcopy(runner.load_fixture(FIXTURES / "act.json"))
         for r in fx["endpoints"]["brain"]["responses"]:
             r["latency_ms"] = 200
-        # the stop lands 50 ms after step one's tool is done, inside the
-        # 200 ms brain wait for step two — keyed on the finished step, not
-        # wall clock, so it can neither fire early nor land mid-tool
+                                                                        
+                                                                          
         fx["interrupt_after_step_done_ms"] = 50
         res = runner.run_turn(fx)
         self.assertTrue(res.interrupt_fired)
         self.assertTrue(res.final["result"].startswith("INTERRUPTED"))
-        # step two never ran: its brain reply was cancelled, so no third
-        # brain call follows (an uncancelled run makes three)
+                                                                        
+                                                             
         self.assertEqual(len(res.chat_calls()), 2)
 
     def test_cancel_mid_act_ends_within_150ms_of_stop(self):
-        # W9: the stop lands while a (hanging) fake cua click is in
-        # flight; the guard/cancel path kills it and the turn ends.
+                                                                   
+                                                                   
         res = runner.run_turn(FIXTURES / "cancel_mid_act.json")
         self.assertTrue(res.interrupt_fired)
         self.assertTrue(res.final["result"].startswith("INTERRUPTED"),

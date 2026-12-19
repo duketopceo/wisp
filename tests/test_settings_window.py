@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""`wispd settings` (overhaul U4): raise a running settings window over
-Quickshell IPC, otherwise start one detached with the category in the
-environment; refuse with pointers when there is no display. No process is
-started: run, spawn, which and focus are fakes."""
 import contextlib
 import io
 import os
@@ -128,7 +124,7 @@ class TestOpenWindow(unittest.TestCase):
 
 def run_cli(argv, env):
     out, err = io.StringIO(), io.StringIO()
-    with mock.patch.dict(os.environ, env, clear=True), \
+    with mock.patch.dict(os.environ, env, clear=True),\
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = cli.main(list(argv), host=None)
     return code, out.getvalue(), err.getvalue()
@@ -150,7 +146,7 @@ class TestCommand(unittest.TestCase):
                  ({"action": "raised", "category": "", "focused": False},
                   "already open on another workspace")]
         for res, text in cases:
-            with self.subTest(res=res), \
+            with self.subTest(res=res),\
                     mock.patch.object(sw, "open_window", return_value=res):
                 code, out, _err = run_cli(["settings"], WAYLAND)
                 self.assertEqual(code, 0)
@@ -162,12 +158,12 @@ class TestCommand(unittest.TestCase):
             with self.subTest(name):
                 self.assertIn(name, S.SIDEBAR)
                 self.assertEqual(Fakes(ipc_rc=0).open(name)["category"], name)
-        # the tasks page and the agents category are different entries
+                                                                      
         self.assertNotIn("agents", S.PAGES)
         self.assertNotIn("tasks", S.CATEGORIES)
         self.assertEqual(len(set(S.SIDEBAR)), len(S.SIDEBAR))
-        # the CLI accepts a page name and hands it to the window (no
-        # display or quickshell is needed for that)
+                                                                    
+                                                   
         res = {"action": "started", "category": "health", "focused": False}
         with mock.patch.object(sw, "open_window", return_value=res) as ow:
             code, _out, _err = run_cli(["settings", "--category", "health"],
@@ -199,7 +195,7 @@ class TestShellConfig(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue((s / name).exists(), name)
                 self.assertEqual((s / name).resolve(), target.resolve())
-        # one-surface U3: the qs.Commons shim is the window's own directory
+                                                                           
         self.assertTrue((s / "Commons" / "qmldir").is_file())
         self.assertFalse((s / "Commons").is_symlink())
 
@@ -208,17 +204,17 @@ class TestShellConfig(unittest.TestCase):
         self.assertIn('Quickshell.env("WISP_SETTINGS_CATEGORY")', src)
         self.assertIn('target: "settings"', src)
         self.assertIn("function open(category: string)", src)
-        # the CLI focuses the window by this title
+                                                  
         self.assertIn(f'title: "{sw.WINDOW_TITLE}"', src)
-        # KTD2: the stream follows the page, on for a Status or management
-        # page and off on a config category
+                                                                          
+                                           
         self.assertIn("readonly property bool streamOn: S.isPage(host.category)", src)
         self.assertIn("streamEnabled: win.streamOn", src)
         self.assertIn("onStreamOnChanged: heard = false", src)
-        # no category, or an unknown one, opens Home
+                                                    
         self.assertIn('S.startPage(Quickshell.env("WISP_SETTINGS_CATEGORY") || "")', src)
-        # the connector list asks the gateway: read once, on the first visit
-        # to the Connectors page, never at window open
+                                                                            
+                                                      
         start = re.search(r"Component\.onCompleted:\s*\{.*?\n  \}", src, re.S)
         self.assertIsNotNone(start)
         self.assertNotIn("loadConnectors", start.group(0))

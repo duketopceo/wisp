@@ -1,6 +1,3 @@
-"""U9: per-app teaching guides - matching by window class and AT-SPI app
-name, the token cap, section-boundary truncation, the frontmatter
-whitelist, and the guide text quoted as data in the planner prompt."""
 import pathlib
 import sys
 import tempfile
@@ -10,8 +7,8 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from skill_lint import frontmatter_problems  # noqa: E402
-from wisp import skills, walkthrough_run as wr  # noqa: E402
+from skill_lint import frontmatter_problems              
+from wisp import skills, walkthrough_run as wr              
 
 SEED = ROOT / "wisp" / "skills_seed" / "apps"
 
@@ -139,7 +136,7 @@ class Cap(unittest.TestCase):
         self.assertLessEqual(len(out), 300)
         kept = out.count("### Part")
         self.assertEqual(kept, 2)
-        self.assertTrue(out.endswith("x" * 90))           # whole sections
+        self.assertTrue(out.endswith("x" * 90))                           
         self.assertNotIn("### Part 2", out)
 
     def test_one_oversize_section_is_cut_at_its_last_whole_line(self):
@@ -207,7 +204,7 @@ class QuotedAsData(unittest.TestCase):
         self.assertEqual(p.count("<app_guide>"), 1)
         self.assertIn("&lt;/app_guide>", p)
         self.assertTrue(p.rstrip().endswith("</app_guide>"))
-        # the task and the reply format come before the data, untouched
+                                                                       
         self.assertLess(p.index("do it"), p.index("<app_guide>"))
 
     def test_odd_casing_and_spacing_of_the_tag_is_neutralised(self):
@@ -252,7 +249,7 @@ class RunUsesTheAppName(unittest.TestCase):
                       window=lambda: {"class": "", "title": ""},
                       sleep=lambda s: None, clock=lambda: 0.0,
                       check=lambda: None, tree=tree)
-        with mock.patch("wisp.brain.chat", chat), \
+        with mock.patch("wisp.brain.chat", chat),\
                 mock.patch("wisp.brain.supports_vision",
                            return_value=False):
             wr.run("g", {}, state, env=env, demonstrate=True)

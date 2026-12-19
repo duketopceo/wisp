@@ -1,11 +1,5 @@
-// ScribbleLayer: hold the talk key, drag on the screen to circle the thing,
-// and say "what is this". While `active` (the service is listening) it takes
-// the pointer, draws each drag as a loud pen stroke, and hands the finished
-// strokes up (`scribbled`) for the daemon to composite into the screenshot
-// the model sees. The moment `active` goes false the strokes are gone and
-// the layer takes no input, so no persistent surface sits over user content.
-// A drag shorter than a click is ignored, so a stray press draws nothing.
-// The host window masks input to this item only while `active`.
+
+
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../lib/scribble.js" as S
@@ -15,18 +9,18 @@ Item {
 
   property var service: null
   property bool active: false
-  // finished strokes in layer pixels, [[{x, y}, ...], ...]; fixtures set it
+  
   property var strokes: []
-  // the drag in progress
+  
   property var live: []
-  // the daemon may hold strokes from this layer; a clear is owed
+  
   property bool sent: false
 
   readonly property var tk: service ? service.tokens : ({})
   readonly property color inkColor: tk.ember !== undefined ? tk.ember : "transparent"
   readonly property color edgeColor: tk.ink !== undefined ? tk.ink : "transparent"
 
-  // strokes (finished and in progress) as the pen sees them
+  
   readonly property var all: live.length > 1 ? strokes.concat([live]) : strokes
 
   signal scribbled(var payload)
@@ -38,20 +32,19 @@ Item {
     root.scribbled(p);
   }
 
-  // a fixture builds the layer with strokes already set: only a change
-  // after creation is a new listening turn
+  
   property bool ready: false
   Component.onCompleted: ready = true
 
   onActiveChanged: {
     if (!ready) return;
     if (active) {
-      // a fresh listening turn starts clean; clear what an earlier turn sent
+      
       strokes = [];
       live = [];
       if (sent) report();
     } else {
-      // gone this frame; the daemon already has what it will use
+      
       strokes = [];
       live = [];
     }
@@ -73,7 +66,7 @@ Item {
       c.lineJoin = "round";
       var all = root.all;
       for (var pass = 0; pass < 2; pass++) {
-        // the edge first, the stroke on it: reads on light and dark screens
+        
         c.strokeStyle = pass === 0 ? root.edgeColor : root.inkColor;
         c.lineWidth = pass === 0 ? 8 : 4;
         for (var i = 0; i < all.length; i++) {

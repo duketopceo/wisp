@@ -1,4 +1,3 @@
-"""U4: the private OpenCode home and the ACP launch line (KTD1, KTD4)."""
 import json
 import pathlib
 import tempfile
@@ -33,7 +32,7 @@ class OcHomeTests(unittest.TestCase):
         self.assertIn("PROGRESS:", wisp["system"])
         self.assertNotIn("{today}", wisp["system"])
         self.assertNotIn("tools", wisp)
-        self.assertNotIn("model", wisp)  # the model is set per session (KTD5)
+        self.assertNotIn("model", wisp)                                       
 
     def test_permissions_ask_by_default_and_deny_env_files(self):
         _, conf = self.written()
@@ -55,7 +54,7 @@ class OcHomeTests(unittest.TestCase):
         ori = self.runtime / "ori" / "current" / "ori"
         self.assertEqual(argv, [str(ori), "opencode", "acp"])
         self.assertNotIn("--model", argv)
-        self.assertNotIn("--standalone", argv)  # breaks ACP framing (spike)
+        self.assertNotIn("--standalone", argv)                              
 
     def test_launch_env_is_private_scrubbed_and_quiet(self):
         base = {"PATH": "/usr/bin", "HOME": "/home/u", "OPENROUTER_API_KEY": "sk-or-v1-x",

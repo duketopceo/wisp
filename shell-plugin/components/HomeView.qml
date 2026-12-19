@@ -1,8 +1,5 @@
-// Home page of the settings window (one-surface U3, from the retired
-// console): the live status word from the status table, a one-line
-// description, the last turn, and the talk, restart and stop controls.
-// Window-free; actions leave as signals and the shell runs them through
-// WispService.runAction.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -47,7 +44,7 @@ Column {
   }
   Line {
     objectName: "blurb"
-    // a status with no description falls back to its status word
+    
     text: root.blurb !== root.blurbKey ? root.blurb : root.service.statusWord
   }
 

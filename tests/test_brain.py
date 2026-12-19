@@ -1,4 +1,3 @@
-"""U6 brain providers — parsing, capability gating, wire shapes."""
 import io
 import json
 import os
@@ -48,7 +47,7 @@ class ChatTest(unittest.TestCase):
     def _capture(self):
         captured = {}
         def fake(req, timeout=60):
-            if isinstance(req, str):  # probe GET — succeeds silently
+            if isinstance(req, str):                                 
                 return _fake_resp({"tags": [], "models": []})
             captured["url"] = req.full_url
             captured["headers"] = dict(req.header_items())
@@ -70,7 +69,7 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(out["content"], "ok")
         self.assertEqual(captured["url"],
                          "http://gpu:8000/v1/chat/completions")
-        self.assertNotIn("Authorization", captured["headers"])  # keyless
+        self.assertNotIn("Authorization", captured["headers"])           
 
     def test_ollama_native_wire(self):
         cfg = {"brain": {"default": "ollama:llama3.2-vision"},
@@ -112,7 +111,7 @@ class RuntimeProbeTest(unittest.TestCase):
         cfg = {"brain": {"agent_runtime": "codex"}}
         with mock.patch("shutil.which", return_value=None):
             out = agents._runtime_cmd(cfg, "")
-        self.assertIsNone(out)  # spawn() turns this into SKIP(...)
+        self.assertIsNone(out)                                     
 
     def test_opencode_template(self):
         cfg = {"brain": {"agent_runtime": "opencode"}}
@@ -121,7 +120,7 @@ class RuntimeProbeTest(unittest.TestCase):
         self.assertEqual(cmd[:2], ["ori", "opencode"])
         self.assertIn("--model", cmd)
         self.assertIn("run", cmd)
-        self.assertNotIn("do thing", cmd)   # the prompt is stdin
+        self.assertNotIn("do thing", cmd)                        
 
     def test_codex_template(self):
         cfg = {"brain": {"agent_runtime": "codex"}}
@@ -182,7 +181,7 @@ class TestChatStream(unittest.TestCase):
         self.assertEqual(got, ["Hel", "Hello ", "Hello world"])
 
     def test_ollama_streams_ndjson_deltas(self):
-        # U7: ollama streams /api/chat so first-token is measurable
+                                                                   
         from wisp import brain
         cfg = {"brain": {"default": "ollama:m"}}
         body = (json.dumps({"message": {"content": "one-"}}) + "\n"
@@ -236,8 +235,6 @@ class LocalPresets(unittest.TestCase):
 
 
 class SpendTest(unittest.TestCase):
-    """7ec4236's per-call usage tracking and daily cap, ported to the
-    W14 ledger (one writer: ledger.note; legacy spend.jsonl is read)."""
 
     def setUp(self):
         import tempfile
@@ -247,7 +244,7 @@ class SpendTest(unittest.TestCase):
         self.addCleanup(self._td.cleanup)
         self.dir = pathlib.Path(self._td.name)
         ledger.reset_session()
-        # brain now refuses a keyed provider with no key (key_missing)
+                                                                      
         k = mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"})
         k.start()
         self.addCleanup(k.stop)
@@ -320,7 +317,7 @@ class SpendTest(unittest.TestCase):
         self._write_legacy(1.5)
         self.assertFalse(brain.budget_ok({"brain": {"daily_cap_usd": 1}}))
         self.assertTrue(brain.budget_ok({"brain": {"daily_cap_usd": 10}}))
-        # [budget] daily_usd wins when both are set
+                                                   
         self.assertTrue(brain.budget_ok(
             {"brain": {"daily_cap_usd": 1},
              "budget": {"daily_usd": "10"}}))

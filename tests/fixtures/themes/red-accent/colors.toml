@@ -1,5 +1,3 @@
-# Synthetic red-accent fixture: tokyo-night with accent = red, to
-# exercise the ember-vs-urgent rotation (DESIGN-v2 5.2 step 3).
 mode = "dark"
 
 accent = "#f7768e"

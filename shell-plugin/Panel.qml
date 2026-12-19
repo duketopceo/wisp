@@ -7,17 +7,7 @@ import "components"
 import "lib/onboard.js" as Onboard
 import "lib/whatsnew.js" as WhatsNew
 
-// Popup panel for io.github.duketopceo.wisp, opened from the bar mark.
-// Four tabs: Now (the turn in flight), Agents (tasks), Memory (skills and
-// recent decisions) and Quick (a health summary and the quick settings); a
-// fifth, Dev (local only), is appended when `[dev] panel = true`. Until
-// setup is finished a first-run card sits on the Now tab (wispd onboard).
-// The card body is the window-free components/PanelBody.qml; this file is
-// the host and its file and process plumbing. State comes only from the
-// plugin's WispService (hostWidget.service). The only files read here are
-// skills.json and decisions.jsonl, watched, never polled; there are no
-// timers. "Open settings" starts `wispd settings` detached. Every string
-// comes from the copy table.
+
 Panel {
   id: wisp
   moduleName: "io.github.duketopceo.wisp"
@@ -33,19 +23,19 @@ Panel {
   readonly property var service: hostWidget && hostWidget.service ? hostWidget.service : null
   readonly property string dataDir: Quickshell.env("HOME") + "/.local/share/wisp"
   readonly property var baseTabs: ["now", "agents", "memory", "quick"]
-  // Dev is index 4, after Quick (index 3), and only with the flag or a
-  // dev session on
+  
+  
   readonly property bool devPanelOn: service !== null && service.devTab
   readonly property var tabKeys: service && service.devTab ? baseTabs.concat(["devtab"]) : baseTabs
   property int tab: 0
 
   property var skills: []
   property var decisions: []
-  // `wispd onboard --status` data, and the steps skipped this session
-  // (a skip is never written anywhere)
+  
+  
   property var onboard: null
   property var skippedSteps: []
-  // `wispd whatsnew --json`: the card for a version just installed, once
+  
   property var whatsnew: null
 
   onOpenedChanged: {
@@ -60,8 +50,7 @@ Panel {
     if (tab === 4 && service) service.loadDev()
   }
 
-  // the flag arrives with the config read: back to Now if it went off, read
-  // the Dev data if its tab is already the open one
+  
   Connections {
     target: wisp.service
     function onDevTabChanged() {
@@ -70,7 +59,7 @@ Panel {
     }
   }
 
-  // a wrong rating asks for its note: show it on the Now tab
+  
   Connections {
     target: wisp.service
     function onRatePromptTurnChanged() {
@@ -90,7 +79,7 @@ Panel {
     whatsnewProc.running = true
   }
 
-  // closing the panel (or the button) marks the version seen: shown once
+  
   function dismissWhatsnew() {
     if (!whatsnew || !service) return
     whatsnew = null
@@ -98,9 +87,7 @@ Panel {
     whatsnewSeenProc.running = true
   }
 
-  // the settings window, started detached (never through runAction) so it
-  // outlives the Panel; the Panel closes behind it. `category` names a page
-  // (the health summary opens Health), "" opens the default page.
+  
   function openSettings(category) {
     if (!service) return
     var argv = [service.wispd, "settings"]
@@ -172,7 +159,7 @@ Panel {
     command: []
   }
 
-  // one card action at a time; the status is re-read when it ends
+  
   Process {
     id: onboardRunProc
     command: []
@@ -188,22 +175,19 @@ Panel {
     contentWidth: panel.fittedContentWidth(Style.space(480))
     contentHeight: panel.fittedContentHeight(content.item ? content.item.implicitHeight : 0)
 
-    // The catcher keeps keyboard focus (Escape closes, Tab steps tabs) and
-    // hands each key to the page first, so PageUp, PageDown, Home and End
-    // scroll it; keys the page ignores come back here
+    
     PanelKeyCatcher {
       anchors.fill: parent
       Keys.forwardTo: content.item ? [content.item.page] : []
       onCloseRequested: wisp.close()
-      // Tab and Shift+Tab step through the tabs
+      
       onTabRequested: function (direction) {
         var n = wisp.tabKeys.length
         wisp.tab = (wisp.tab + direction + n) % n
       }
     }
 
-    // the card body (components/PanelBody.qml): header, tabs and the
-    // scrolling page; it fills the card the host sized from its height
+    
     Loader {
       id: content
       anchors.fill: parent

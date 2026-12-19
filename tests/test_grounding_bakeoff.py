@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""U8: the grounding bake-off scorer, split, spend cap and the letterbox
-round trip. Fake providers only; urlopen is patched to fail the test if
-anything reaches for the network."""
 import importlib.util
 import pathlib
 import sys
@@ -12,10 +9,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import grounding  # noqa: E402
+from wisp import grounding              
 
 try:
-    from PIL import Image  # noqa: F401
+    from PIL import Image              
 except ImportError:
     Image = None
 
@@ -25,7 +22,7 @@ _spec = importlib.util.spec_from_file_location(
     "grounding_bakeoff", ROOT / "scripts" / "grounding_bakeoff.py")
 bo = importlib.util.module_from_spec(_spec)
 if Image is not None:
-    sys.modules["grounding_bakeoff"] = bo   # dataclasses look it up
+    sys.modules["grounding_bakeoff"] = bo                           
     _spec.loader.exec_module(bo)
 
 FIXTURES = ROOT / "tests" / "fixtures" / "images"
@@ -64,7 +61,7 @@ class Split(unittest.TestCase):
         shapes = {(bo.make_case(i).width, bo.make_case(i).height)
                   for i in range(len(bo.CANVASES))}
         self.assertEqual(shapes, set(bo.CANVASES))
-        self.assertTrue(any(h > w for w, h in shapes))      # portrait
+        self.assertTrue(any(h > w for w, h in shapes))                
         png = bo.render(bo.make_case(4))
         self.assertEqual(grounding.Shot.from_bytes(png).width, 1080)
 
@@ -130,7 +127,7 @@ class Scoring(unittest.TestCase):
                       bo.build_prompt(c, box, "labels"))
 
     def test_live_refuses_without_a_key(self):
-        with mock.patch.dict("os.environ", {"OPENROUTER_API_KEY": ""}), \
+        with mock.patch.dict("os.environ", {"OPENROUTER_API_KEY": ""}),\
                 mock.patch("sys.stderr"):
             self.assertEqual(bo.main(["--live", "--models", "m/x"]), 2)
 
@@ -141,7 +138,6 @@ class Scoring(unittest.TestCase):
 
 @needs_pil
 class LetterboxRoundTrip(unittest.TestCase):
-    """src -> sent (p * scale + pad) -> Letterbox.to_shot -> src."""
 
     def _round(self, w, h):
         from PIL import Image as I
@@ -155,7 +151,7 @@ class LetterboxRoundTrip(unittest.TestCase):
             py = sy * box.scale_y + box.pad_y
             got = box.to_shot(px, py)
             self.assertIsNotNone(got, (w, h, fx, fy))
-            # one sent pixel is 1/scale source pixels; allow that plus 1
+                                                                        
             self.assertLessEqual(abs(got[0] - sx), 1 / box.scale_x + 1)
             self.assertLessEqual(abs(got[1] - sy), 1 / box.scale_y + 1)
         return box
@@ -185,8 +181,8 @@ class LetterboxRoundTrip(unittest.TestCase):
         self.assertIsNone(box.to_shot(1.0, 100.0))
 
     def test_oracle_through_the_whole_path_scores_a_hit(self):
-        # the fake answers in sent-image coordinates, so a hit on every
-        # canvas (portrait and letterboxed included) proves the round trip
+                                                                       
+                                                                          
         res = bo.run([bo.make_case(i) for i in range(len(bo.CANVASES))],
                      [bo.FakeProvider("oracle", 10)], modes=("direct",))
         self.assertEqual(res["rows"][0]["accuracy"], 1.0)
@@ -202,7 +198,7 @@ class Conventions(unittest.TestCase):
             self.assertEqual(res["rows"][0]["accuracy"], 1.0, conv)
 
     def test_a_normalized_reply_scored_as_pixels_would_miss(self):
-        # the old harness bug: 0-1000 answers read as pixels
+                                                            
         c = bo.make_case(0)
         box = grounding.Shot.from_bytes(bo.render(c)).letterboxed()
         reply = bo.FakeProvider("o", 10, convention="norm1000").ask(

@@ -1,5 +1,5 @@
-//! [POINT:x,y:label] extraction + screenshot→logical coord mapping —
-//! parity with wisp/points.py (canonical grammar documented there).
+
+
 use serde_json::{json, Value};
 
 const MAX_POINTS: usize = 32;
@@ -14,8 +14,7 @@ fn add(points: &mut Vec<Value>, x: i64, y: i64, label: &str) {
             .collect::<String>()}));
 }
 
-/// Extract `[POINT:x,y:label]` / `[POINTS:[{x,y,label}]]` tags.
-/// Returns (clean_text, points in screenshot-pixel coords).
+
 pub fn extract(text: &str) -> (String, Vec<Value>) {
     let mut points = Vec::new();
     let mut clean = String::with_capacity(text.len());
@@ -23,7 +22,7 @@ pub fn extract(text: &str) -> (String, Vec<Value>) {
     while let Some(i) = rest.find("[POINT") {
         let (before, tag) = rest.split_at(i);
         clean.push_str(before);
-        // not a tag unless the next char is ':', ' ', ']' or 'S'
+        
         match tag.as_bytes().get(6) {
             Some(b) if b": ]S".contains(b) => {}
             Some(_) => {
@@ -40,10 +39,8 @@ pub fn extract(text: &str) -> (String, Vec<Value>) {
         if tag.starts_with("[POINTS") {
             match tag.find("]]") {
                 Some(e) => {
-                    // inner JSON array spans from the '[' after the
-                    // prefix colon to the ']' at e
-                    // find ':' after the "[POINTS" prefix, then the
-                    // '[' that starts the JSON array
+                    
+                    
                     if let Some(a) = tag[1..e + 1].find(':')
                         .map(|o| o + 1)
                         .and_then(|c| tag[c..e + 1].find('[')
@@ -66,13 +63,13 @@ pub fn extract(text: &str) -> (String, Vec<Value>) {
                     rest = &tag[e + 2..];
                 }
                 None => {
-                    clean.push_str(tag);  // unclosed — leave visible
+                    clean.push_str(tag);  
                     rest = "";
                 }
             }
             continue;
         }
-        // "[POINT:x,y:label]"
+        
         match tag.find(']') {
             Some(e) => {
                 let body = tag[6..e]
@@ -89,7 +86,7 @@ pub fn extract(text: &str) -> (String, Vec<Value>) {
                 rest = &tag[e + 1..];
             }
             None => {
-                clean.push_str(tag);  // unclosed — leave visible
+                clean.push_str(tag);  
                 rest = "";
             }
         }
@@ -98,15 +95,12 @@ pub fn extract(text: &str) -> (String, Vec<Value>) {
     (clean.trim().to_string(), points)
 }
 
-/// Monitor rects {x,y,width,height,scale} via the platform adapter
-/// (hyprctl on Linux, system_profiler on macOS).
+
 pub fn monitors() -> Vec<Value> {
     crate::platform::monitors()
 }
 
-/// Screenshot pixels → Hyprland logical coords. grim composites each
-/// output at (logical_pos * scale); later outputs overwrite earlier on
-/// overlap, so containment is checked last-to-first.
+
 pub fn to_logical(points: &[Value], mons: &[Value]) -> Vec<Value> {
     points.iter().map(|p| {
         let x = p["x"].as_i64().unwrap_or(0) as f64;
@@ -120,7 +114,7 @@ pub fn to_logical(points: &[Value], mons: &[Value]) -> Vec<Value> {
             let (w, h) = (m["width"].as_f64().unwrap_or(0.0),
                           m["height"].as_f64().unwrap_or(0.0));
             if x >= ox && x < ox + w && y >= oy && y < oy + h {
-                // floor(v+0.5) — same rounding rule as Python
+                
                 return json!({
                     "x": (mx + ((x - ox) / s + 0.5).floor()) as i64,
                     "y": (my + ((y - oy) / s + 0.5).floor()) as i64,

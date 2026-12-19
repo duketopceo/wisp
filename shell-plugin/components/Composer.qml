@@ -1,8 +1,5 @@
-// Composer: the one-line typed question a double tap of Control opens next
-// to the companion. The host sets `open` when the daemon's `composer` stream
-// event arrives. It takes the keyboard while open; Enter sends the text as an
-// ordinary `ask` (service.askAbout), the same turn path and conversation as a
-// spoken question, then closes. Esc or an empty Enter closes without sending.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -13,7 +10,7 @@ Rectangle {
   readonly property real ts: service ? service.textScale : 1
   property bool open: false
   property alias text: field.text
-  // emitted with the trimmed text just before it is sent
+  
   signal submitted(string text)
   signal dismissed()
 
@@ -27,7 +24,7 @@ Rectangle {
   border.width: M.size.keyline
   border.color: field.activeFocus ? tk.accent : tk.keyline
 
-  // a fresh open never inherits the last question's text
+  
   onOpenChanged: {
     if (open) { field.text = ""; field.forceActiveFocus() }
   }
@@ -56,7 +53,7 @@ Rectangle {
     root.dismissed();
   }
 
-  // state settles before the signal: the host may unload this window
+  
   function finish() {
     var t = field.text.replace(/^\s+|\s+$/g, "");
     if (t === "") { root.close(); return; }

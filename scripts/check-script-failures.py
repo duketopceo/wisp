@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""check-script-failures: no `|| true` masking in scripts/release/*.sh.
-
-Agent error from the mac-dmg run: `create-dmg ... || true` made the DMG
-build look successful while producing nothing, and the release would
-silently fail later. Rule: `|| true` is banned in release shell scripts
-(fail loudly instead). Run by `lint:lessons`.
-"""
 import pathlib
 import re
 import sys
@@ -13,7 +6,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 RELEASE = ROOT / "scripts" / "release"
 
-# `|| true` as a statement, not a prefix of a longer word (`|| trueish`).
+                                                                         
 MASK = re.compile(r"\|\|\s*true(?![A-Za-z0-9_])")
 
 

@@ -1,7 +1,3 @@
-"""The browser lane's native messaging transport: the frame protocol, the
-0600 Unix socket and its peer check, the relay Chrome starts, the host
-installer and the extension manifest snapshot. Nothing here needs a
-browser or the network; clients are plain sockets and pipes."""
 import base64
 import hashlib
 import io
@@ -31,14 +27,11 @@ EXPECTED_ABC = "lkhibglpipabmpokebebeanofnkocccd"
 
 
 def extension_id_from_key(key_b64):
-    """The id Chrome assigns an extension whose manifest has this `key`."""
     digest = hashlib.sha256(base64.b64decode(key_b64)).hexdigest()[:32]
     return "".join(chr(ord("a") + int(c, 16)) for c in digest)
 
 
 def eventually(fn, tries=500):
-    """Poll a condition that another thread makes true. Bounded by tries,
-    so a failure is a failed assert, never a hang."""
     for _ in range(tries):
         if fn():
             return True
@@ -47,7 +40,6 @@ def eventually(fn, tries=500):
 
 
 def chunked(data: bytes, size: int):
-    """A read(n) that hands back at most `size` bytes at a time."""
     buf = io.BytesIO(data)
     return lambda n: buf.read(min(n, size))
 
@@ -78,7 +70,7 @@ class Frames(unittest.TestCase):
         big = {"t": "cmd", "x": "a" * browser_nm.MAX_TO_BROWSER}
         with self.assertRaises(browser_nm.FrameError):
             browser_nm.encode_frame(big)
-        # the same message is fine in the other direction
+                                                         
         browser_nm.encode_frame(big, browser_nm.MAX_FROM_BROWSER)
 
     def test_a_length_over_the_limit_is_refused_before_reading_it(self):
@@ -103,8 +95,6 @@ class Frames(unittest.TestCase):
 
 
 class FakeBrowser:
-    """The extension's side of the socket: sends hello, then answers
-    commands from a tiny page model, like the real service worker."""
 
     def __init__(self, path, hang_on=""):
         self.sock = socket.socket(socket.AF_UNIX)
@@ -171,7 +161,7 @@ class FakeBrowser:
         return {"ok": True, "results": out}
 
     def close(self):
-        # shutdown first: close() alone does not wake the reader thread
+                                                                       
         try:
             self.sock.shutdown(socket.SHUT_RDWR)
         except OSError:
@@ -197,8 +187,6 @@ class ServerCase(unittest.TestCase):
         self.out = self.tmp / "out"
 
     def browser(self, answer=True, **kw):
-        """A paired FakeBrowser. With answer=False nothing reads its
-        socket, so a test may read it directly."""
         b = FakeBrowser(self.path, **kw)
         self.addCleanup(b.close)
         self.assertEqual(b.hello(), {"t": "hello_ok",
@@ -226,8 +214,8 @@ class Socket(ServerCase):
         lane.start_native(p, uid_of=lambda conn: os.getuid() + 1)
         c = FakeBrowser(p)
         self.addCleanup(c.close)
-        # the refusal can land before or after the hello: either way the
-        # peer sees a closed socket and never an answer
+                                                                        
+                                                       
         with self.assertRaises((EOFError, OSError)):
             c.send({"t": "hello", "v": browser_nm.PROTOCOL})
             c.recv()
@@ -288,7 +276,7 @@ class Socket(ServerCase):
         p = d / "b.sock"
         s = socket.socket(socket.AF_UNIX)
         s.bind(str(p))
-        s.close()                    # a socket file nobody listens on
+        s.close()                                                     
         lane = browser.Lane(0)
         self.addCleanup(lane.close)
         lane.start_native(p)
@@ -312,7 +300,7 @@ class Socket(ServerCase):
         self.addCleanup(lane.close)
         with self.assertRaises(OSError):
             lane.start_native(self.path)
-        self.browser()                    # the first server still answers
+        self.browser()                                                    
 
 
 class Commands(ServerCase):
@@ -387,7 +375,6 @@ class Commands(ServerCase):
 
 
 class Pipe:
-    """A pair of file objects over os.pipe, for the relay's stdio."""
 
     def __init__(self):
         r, w = os.pipe()
@@ -417,7 +404,7 @@ class Relay(ServerCase):
         to_relay.w.write(browser_nm.encode_frame({"t": "ping"}))
         self.assertEqual(browser_nm.read_frame(from_relay.r.read),
                          {"t": "pong"})
-        to_relay.w.close()           # Chrome closed the port
+        to_relay.w.close()                                   
         self.assertTrue(done.wait(10))
         self.assertTrue(eventually(lambda: not self.lane.paired))
 
@@ -522,7 +509,7 @@ class Installer(unittest.TestCase):
             "com.other.host.json")
         bystander.write_text("{}")
         removed = browser_nm.uninstall_host(self.data)
-        self.assertEqual(len(removed), 3)         # two manifests + launcher
+        self.assertEqual(len(removed), 3)                                   
         self.assertTrue(bystander.exists())
         for m in r["manifests"]:
             self.assertFalse(pathlib.Path(m["path"]).exists())
@@ -582,20 +569,17 @@ class ExtensionIdentity(unittest.TestCase):
         self.assertIsNotNone(key, "wxt.config.ts pins no key")
         self.assertEqual(extension_id_from_key(key.group(1)),
                          browser_nm.DEV_EXTENSION_ID)
-        # and the committed manifest snapshot carries that same key
+                                                                   
         self.assertEqual(ManifestSnapshot.SNAP["key"], key.group(1))
 
     def test_the_id_algorithm_matches_an_independent_computation(self):
-        # base64 of b"abc"; the expected id came from
-        # `printf abc | sha256sum | cut -c1-32 | tr '0-9a-f' 'a-p'`
+                                                     
+                                                                   
         self.assertEqual(extension_id_from_key("YWJj"),
                          EXPECTED_ABC)
 
 
 class ManifestSnapshot(unittest.TestCase):
-    """The shipped manifest's permissions are pinned twice on purpose: the
-    snapshot file (compared with the real build in the extension's tests)
-    and the allowlists below, which an edit to the snapshot cannot move."""
 
     SNAP = json.loads((EXT / "tests" / "manifest.snapshot.json").read_text())
     ALLOWED = {"tabs", "tabGroups", "scripting", "nativeMessaging",

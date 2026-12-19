@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""The screenshot pipeline encodes once: the normalize pass writes the
-model's JPEG beside the PNG, and model_image uses that JPEG instead of
-decoding the PNG a second time. A JPEG older than its PNG (the PNG was
-changed after normalize) is never used."""
 import base64
 import os
 import pathlib
@@ -14,8 +10,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import points  # noqa: E402
-from wisp.tools import system  # noqa: E402
+from wisp import points              
+from wisp.tools import system              
 
 JPEG = b"\xff\xd8\xff\xe0fake-jpeg"
 
@@ -37,13 +33,13 @@ class Sidecar(unittest.TestCase):
     def test_a_fresh_sidecar_is_used_without_a_second_encode(self):
         self.jpg.write_bytes(JPEG)
         with mock.patch.object(system.shutil, "which",
-                               return_value="/usr/bin/magick"), \
+                               return_value="/usr/bin/magick"),\
                 mock.patch.object(system._cancel, "run") as run:
             url = system.model_image(self.png)
         run.assert_not_called()
         self.assertTrue(url.startswith("data:image/jpeg;base64,"))
         self.assertEqual(base64.b64decode(url.split(",", 1)[1]), JPEG)
-        self.assertFalse(self.jpg.exists())     # consumed once
+        self.assertFalse(self.jpg.exists())                    
 
     def test_a_sidecar_older_than_its_png_is_ignored(self):
         self.jpg.write_bytes(JPEG)
@@ -54,7 +50,7 @@ class Sidecar(unittest.TestCase):
             pathlib.Path(argv[-1]).write_bytes(b"\xff\xd8re-encoded")
             return mock.Mock(returncode=0)
         with mock.patch.object(system.shutil, "which",
-                               return_value="/usr/bin/magick"), \
+                               return_value="/usr/bin/magick"),\
                 mock.patch.object(system._cancel, "run",
                                   side_effect=run) as r:
             url = system.model_image(self.png)
@@ -65,10 +61,10 @@ class Sidecar(unittest.TestCase):
     def test_a_truncated_png_header_does_not_crash_normalize(self):
         self.png.write_bytes(b"\x89PNG\r\n\x1a\nshort")
         with mock.patch.object(system.shutil, "which",
-                               return_value="/usr/bin/magick"), \
-                mock.patch.object(points, "monitors", return_value=[]), \
+                               return_value="/usr/bin/magick"),\
+                mock.patch.object(points, "monitors", return_value=[]),\
                 mock.patch.object(points, "logical_bbox",
-                                  return_value=(0, 0, 1728, 1117)), \
+                                  return_value=(0, 0, 1728, 1117)),\
                 mock.patch.object(system._cancel, "run",
                                   return_value=mock.Mock(returncode=0)):
             self.assertEqual(system._normalize_shot(self.png), (0, 0))
@@ -80,13 +76,13 @@ class Sidecar(unittest.TestCase):
             argv.append(a)
             return mock.Mock(returncode=0)
         with mock.patch.object(system.shutil, "which",
-                               return_value="/usr/bin/magick"), \
-                mock.patch.object(points, "monitors", return_value=[]), \
+                               return_value="/usr/bin/magick"),\
+                mock.patch.object(points, "monitors", return_value=[]),\
                 mock.patch.object(points, "logical_bbox",
-                                  return_value=(0, 0, 1728, 1117)), \
+                                  return_value=(0, 0, 1728, 1117)),\
                 mock.patch.object(system._cancel, "run", side_effect=run):
             self.assertEqual(system._normalize_shot(self.png), (0, 0))
-        self.assertEqual(len(argv), 1)          # one magick process
+        self.assertEqual(len(argv), 1)                              
         a = argv[0]
         self.assertIn("-write", a)
         self.assertEqual(a[a.index("-write") + 1], str(self.png))
@@ -96,8 +92,6 @@ class Sidecar(unittest.TestCase):
 
 
 class NormalizeFontAndLuma(unittest.TestCase):
-    """The grid font is a fallback for a failed draw, and the blank
-    check's luma comes from the same magick pass only when asked."""
 
     def setUp(self):
         self.d = pathlib.Path(tempfile.mkdtemp())
@@ -123,11 +117,11 @@ class NormalizeFontAndLuma(unittest.TestCase):
             return mock.Mock(returncode=rcs.pop(0) if rcs else 0)
         fc = mock.Mock(returncode=0 if font else 1, stdout=font or "")
         with mock.patch.object(system.shutil, "which",
-                               return_value="/usr/bin/magick"), \
-                mock.patch.object(points, "monitors", return_value=[]), \
+                               return_value="/usr/bin/magick"),\
+                mock.patch.object(points, "monitors", return_value=[]),\
                 mock.patch.object(points, "logical_bbox",
-                                  return_value=(0, 0, 1728, 1117)), \
-                mock.patch.object(system._cancel, "run", side_effect=run), \
+                                  return_value=(0, 0, 1728, 1117)),\
+                mock.patch.object(system._cancel, "run", side_effect=run),\
                 mock.patch.object(system.subprocess, "run",
                                   return_value=fc) as fcm:
             got = system._normalize_shot(self.png, **kw)
@@ -148,7 +142,7 @@ class NormalizeFontAndLuma(unittest.TestCase):
         a = argv[1]
         self.assertEqual(a[a.index("-font") + 1], str(self.font))
         self.assertLess(a.index("-font"), a.index("-draw"))
-        _, later, fcm = self.normalize([0])          # same process
+        _, later, fcm = self.normalize([0])                        
         self.assertIn("-font", later[0])
         fcm.assert_not_called()
 
@@ -156,8 +150,8 @@ class NormalizeFontAndLuma(unittest.TestCase):
         got, argv, _ = self.normalize([1, 1])
         self.assertIsNone(got)
         self.assertEqual(len(argv), 2)
-        self.assertEqual(system._GRID_FONT, "")      # fallback cleared
-        _, later, fcm = self.normalize([0])          # same process
+        self.assertEqual(system._GRID_FONT, "")                        
+        _, later, fcm = self.normalize([0])                        
         self.assertNotIn("-font", later[0])
         fcm.assert_not_called()
 
@@ -176,10 +170,10 @@ class NormalizeFontAndLuma(unittest.TestCase):
         g1 = [x for x in a1[0] if str(x).startswith("gray:")]
         g2 = [x for x in a2[0] if str(x).startswith("gray:")]
         self.assertEqual(len(g1), 1)
-        self.assertNotEqual(g1, g2)                  # concurrent-safe names
+        self.assertNotEqual(g1, g2)                                         
         a = a1[0]
-        self.assertLess(a.index(g1[0]), a.index("-draw"))   # before grid
-        self.assertEqual(list(self.d.glob("*.gray")), [])   # cleaned up
+        self.assertLess(a.index(g1[0]), a.index("-draw"))                
+        self.assertEqual(list(self.d.glob("*.gray")), [])               
 
 
 if __name__ == "__main__":

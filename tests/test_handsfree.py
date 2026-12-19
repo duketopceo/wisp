@@ -1,15 +1,12 @@
-"""B33: hands-free by double-tap is off by default and leaves hold-to-talk
-exactly as it was."""
 import pathlib
 import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import handsfree  # noqa: E402
+from wisp import handsfree              
 
 
 def feed(t, events):
-    """events: (phase, time). Returns the phases the daemon would see."""
     return [t.decide(p, at) for p, at in events]
 
 
@@ -24,16 +21,16 @@ class Taps(unittest.TestCase):
         t = handsfree.Tracker()
         self.assertEqual(feed(t, [("start", 0.0), ("stop", 2.0)]),
                          ["start", "stop"])
-        # a second hold later is a hold, not a double tap
+                                                         
         self.assertEqual(feed(t, [("start", 9.0), ("stop", 11.0)]),
                          ["start", "stop"])
         self.assertFalse(t.latched)
 
     def test_double_tap_latches_and_the_next_tap_stops(self):
         t = handsfree.Tracker()
-        got = feed(t, [("start", 0.0), ("stop", 0.1),     # tap one
-                       ("start", 0.3), ("stop", 0.4),     # tap two
-                       ("start", 5.0), ("stop", 5.1)])    # tap to finish
+        got = feed(t, [("start", 0.0), ("stop", 0.1),              
+                       ("start", 0.3), ("stop", 0.4),              
+                       ("start", 5.0), ("stop", 5.1)])                   
         self.assertEqual(got, ["start", "stop", "start", None, "stop", None])
         self.assertFalse(t.latched)
 
@@ -53,8 +50,8 @@ class Taps(unittest.TestCase):
         t = handsfree.Tracker()
         feed(t, [("start", 0.0), ("stop", 0.1), ("start", 0.3), ("stop", 0.4),
                  ("start", 5.0), ("stop", 5.1)])
-        # a quick press right after must not look like the second half of a
-        # double tap
+                                                                           
+                    
         self.assertEqual(feed(t, [("start", 5.2), ("stop", 5.3)]),
                          ["start", "stop"])
         self.assertFalse(t.latched)

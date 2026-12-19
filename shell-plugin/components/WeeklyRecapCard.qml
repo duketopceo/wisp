@@ -1,5 +1,5 @@
-// Private weekly recap (B31): local numbers only. The service owns reading,
-// weekly dedupe and the off switch; this component has no I/O or timers.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 

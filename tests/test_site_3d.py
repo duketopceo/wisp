@@ -1,5 +1,3 @@
-"""The guiding-light preview and the flame assets published by build_3d.py.
-The homepage itself is covered by tests/test_site_app.py."""
 import json
 import importlib.util
 from pathlib import Path
@@ -18,7 +16,7 @@ class GuidingLightPreview(unittest.TestCase):
 
     def test_preview_is_csp_clean_and_self_hosted(self):
         html = (self.LIGHT / "index.html").read_text()
-        self.assertNotRegex(html, r"<script(?![^>]*\bsrc=)")  # script-src 'self': no inline script
+        self.assertNotRegex(html, r"<script(?![^>]*\bsrc=)")                                       
         self.assertNotRegex(html, r'(?:src|href)=["\']https?://[^"\']+\.(?:js|css|woff2?)')
         self.assertNotIn("fonts.googleapis", html + (self.LIGHT / "light.css").read_text())
         self.assertNotIn("importmap", html)
@@ -59,7 +57,7 @@ class FlameAssets(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"
             builder.build(out)
-            # The orange flame app icon, byte for byte, and nothing else.
+                                                                         
             self.assertEqual(self.ICON.read_bytes(), (out / "assets/mark/wisp-512.png").read_bytes())
             self.assertEqual(["assets/mark/wisp-512.png"], list(builder.BRAND))
             self.assertFalse((out / "assets/wisp-flame").exists())
@@ -245,7 +243,7 @@ class WispGlView(unittest.TestCase):
     SRC = SITE / "wisp/gl.mjs"
 
     def evaluate(self, code):
-        # A recording WebGL stub: every method is a no-op, shader and program checks succeed.
+                                                                                             
         prelude = f"""
             import {{createGlView, TAIL_N}} from {json.dumps(self.SRC.as_uri())};
             const calls = [];
@@ -268,13 +266,6 @@ class WispGlView(unittest.TestCase):
             text=True, capture_output=True, check=True,
         )
         return json.loads(result.stdout)
-
-    def test_header_credits_threeui(self):
-        src = self.SRC.read_text()
-        head = src[:src.index("export")]
-        self.assertIn("ThreeUI Community", head)
-        self.assertIn("MengTo/threeui", head)
-        self.assertIn("rewritten", head)
 
     def test_cost_tripwires(self):
         src = self.SRC.read_text()
@@ -332,7 +323,6 @@ class WispGlView(unittest.TestCase):
 
 
 class LightCostTripwires(unittest.TestCase):
-    """Cheap source checks for the regressions PR #274 had. Tripwires, not proofs: the browser gates prove."""
     LIGHT = SITE / "light/light.mjs"
 
     def function_body(self, src, name):

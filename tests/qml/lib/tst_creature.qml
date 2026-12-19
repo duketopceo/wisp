@@ -3,7 +3,7 @@ import QtTest
 import "../../../shell-plugin/lib/creature.js" as C
 import "../../../shell-plugin/lib/motion.js" as Motion
 
-// Creature state model (Ember U7): 13 states, transients, timing, caps.
+
 TestCase {
   name: "creature"
 
@@ -74,7 +74,7 @@ TestCase {
     compare(C.clockStep("listening", 120), 1 / 60)
     compare(C.clockStep("listening", 30), 1 / 30)
     compare(C.clockStep("listening", 0), 1 / 60)
-    // the uniform clock moves at most 10 times a second at idle
+    
     var seen = {}
     for (var f = 0; f < 120; f++) seen[C.quantize(f / 120, "idle", 120).toFixed(3)] = 1
     compare(Object.keys(seen).length, 10)
@@ -111,7 +111,7 @@ TestCase {
     }
     verify(hi - lo <= 0.41)
     compare(C.speakingEnvelope(0.3, "off"), 0.5)
-    // reduced: one slow pulse, no faster than 0.5 Hz
+    
     var flips = 0, prev = C.speakingEnvelope(0, "reduced")
     for (var j = 1; j < 1000; j++) {
       var cur = C.speakingEnvelope(j / 1000, "reduced")

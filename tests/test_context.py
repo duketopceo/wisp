@@ -1,10 +1,9 @@
-"""Focus/windows/password-manager context injection."""
 import sys
 import unittest
 from unittest import mock
 
 sys.path.insert(0, ".")
-from wisp import context  # noqa: E402
+from wisp import context              
 
 
 def _client(cls, title, wsid, wsname=""):
@@ -71,7 +70,7 @@ class WindowsInSnapshot(unittest.TestCase):
     def test_full_mode_includes_windows(self):
         cfg = {"act": {"context": "full"}, "agent": {}}
         with mock.patch("wisp.platform.active_window",
-                        return_value={"class": "godot", "title": "t"}), \
+                        return_value={"class": "godot", "title": "t"}),\
              mock.patch("wisp.tools.desktop.clients",
                         return_value=[_client("godot", "proj", 4)]):
             out = context.snapshot(cfg)

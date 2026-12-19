@@ -1,4 +1,3 @@
-"""Run the real `wispd daemon run` in a throwaway HOME/XDG tree (B29)."""
 import os
 import pathlib
 import shutil

@@ -1,6 +1,5 @@
-// Snapshot composition for ScrollPage (U3): one settings category as the
-// settings window will lay it out, a section header and a SettingRow per
-// schema field, scrolled to `scrollY`.
+
+
 import QtQuick
 import "../../../shell-plugin/components"
 import "../../../shell-plugin/lib/settings.js" as S

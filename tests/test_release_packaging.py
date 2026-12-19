@@ -1,4 +1,3 @@
-"""Release payload tests: real source files, no network or desktop session."""
 import hashlib
 import io
 import json
@@ -25,7 +24,7 @@ class ReleasePackagingTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.work = pathlib.Path(self.temp.name)
         self.binary = self.work / "wispd-rs"
-        # A synthetic ELF header tests staging, never execution of a fake daemon.
+                                                                                 
         header = bytearray(64)
         header[:6] = b"\x7fELF\x02\x01"
         struct.pack_into("<H", header, 18, 62)
@@ -97,7 +96,7 @@ class ReleasePackagingTest(unittest.TestCase):
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(one.read_bytes(), two.read_bytes())
-        # Same content, deliberately reversed input order.
+                                                          
         other = one.with_name("wisp-plugin-v1.2.3.tar.gz")
         other.write_bytes(b"plugin asset")
         sums = one.parent / "SHA256SUMS"
@@ -140,7 +139,7 @@ class ReleasePackagingTest(unittest.TestCase):
         )
         assets = [self.work / name for name in names]
         for path in assets:
-            # Inert byte fixtures: checksum generation does not verify attestations.
+                                                                                    
             path.write_bytes(f"fixture for {path.name}\n".encode())
         result, output = self.checksums(assets)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -344,8 +343,8 @@ class ReleasePackagingTest(unittest.TestCase):
         self.assertGreater(report["files_verified"], 100)
 
     def test_release_without_the_retired_console_verifies(self):
-        # The console app is gone: a tarball built from a tree
-        # with no such directory carries no member under it and still verifies.
+                                                              
+                                                                               
         source = self.source_copy()
         shutil.rmtree(source / "shells" / "debug", ignore_errors=True)
         result, archive = self.bundle(source=source)
@@ -393,7 +392,6 @@ class ReleasePackagingTest(unittest.TestCase):
             self.assertTrue(all(m.mtime == int(EPOCH) for m in tf.getmembers()))
 
     def rewrite_archive(self, archive, changes):
-        """Preserve a valid inventory when testing the offline CLI guard."""
         with tarfile.open(archive) as tf:
             members = {m.name: (tf.extractfile(m).read(), m.mode)
                        for m in tf.getmembers()}
@@ -417,7 +415,7 @@ class ReleasePackagingTest(unittest.TestCase):
         result, archive = self.bundle()
         self.assertEqual(result.returncode, 0, result.stderr)
         altered = self.rewrite_archive(archive, {"wispd": b"print('changed')\n"})
-        # Remove the deliberately refreshed inventory hash to simulate corruption.
+                                                                                  
         with tarfile.open(altered) as tf:
             rows = {m.name: (tf.extractfile(m).read(), m.mode)
                     for m in tf.getmembers()}

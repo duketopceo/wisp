@@ -1,10 +1,3 @@
-"""Capture stage: microphone, transcription, screen and window context.
-
-First of the four turn stages (capture, route, execute, speak). Public
-names are re-exported from wisp.pipeline; anything a test or another
-module patches as `pipeline.<name>` is looked up through `_pl()` at call
-time so the patch still takes effect (see docs/PIPELINE_STAGES.md).
-"""
 import base64
 from contextlib import suppress
 from contextvars import ContextVar
@@ -27,18 +20,15 @@ from . import errors_codes as _errors
 
 
 def _pl():
-    """wisp.pipeline, resolved late (patch targets live there)."""
     from . import pipeline
     return pipeline
 
 
 def hypr_env() -> dict:
-    """Session env for spawned tools when run from a (systemd) daemon —
-    fills in HIS and the Wayland socket wtype/grim need."""
     env = dict(os.environ)
     uid = os.getuid() if hasattr(os, "getuid") else 1000
     rd = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{uid}")
-    iso = env.get("WISP_ISOLATED_SESSION") == "1"   # never guess the live one
+    iso = env.get("WISP_ISOLATED_SESSION") == "1"                             
     if not iso and not env.get("HYPRLAND_INSTANCE_SIGNATURE"):
         hypr = pathlib.Path(rd) / "hypr"
         if hypr.is_dir():
@@ -51,8 +41,6 @@ def hypr_env() -> dict:
 
 
 def record(seconds: int, state=None) -> pathlib.Path:
-    """Bounded capture for standalone `wispd listen` (no daemon to
-    toggle-stop). The daemon uses record_start/record_stop instead."""
     rec = _pl().record_start(state)
     try:
         rec["proc"].wait(timeout=seconds)
@@ -66,10 +54,6 @@ def record(seconds: int, state=None) -> pathlib.Path:
 
 def record_start(state=None, on_silence=None, silence_s: float = 0.0
                  ) -> dict:
-    """Toggle capture: spawn the recorder unbounded + the level sampler.
-    Returns a handle for record_stop(). With `on_silence` and
-    `silence_s > 0`, the sampler calls `on_silence(sampler_stop_event)`
-    once when speech was heard and then `silence_s` of quiet follows."""
     out = config.CFG_DIR / "utterance.wav"
     config.RUN_DIR.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
@@ -99,11 +83,11 @@ def record_start(state=None, on_silence=None, silence_s: float = 0.0
         def _spawn(argv):
             proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL, env=env)
-            # Retain ownership even if device settling/retry raises.
+                                                                    
             rec["proc"] = proc
             return proc
 
-        # [audio] device gone: retry the default mic once (B8b).
+                                                                
         proc, failed_over = voice_polish.spawn_recorder(
             lambda d: platform.record_cmd(out, None, d), _spawn, device=device,
             before_retry=lambda: out.unlink(missing_ok=True))
@@ -111,7 +95,7 @@ def record_start(state=None, on_silence=None, silence_s: float = 0.0
         if failed_over:
             _note_mic_failover(state, device)
         from . import stt_stream
-        stt_stream.begin(out, proc)   # streams finished chunks while held
+        stt_stream.begin(out, proc)                                       
         from . import warm
         warm.begin(cfg_now)
         rec["t0"] = time.monotonic()
@@ -122,7 +106,6 @@ def record_start(state=None, on_silence=None, silence_s: float = 0.0
 
 
 def _note_mic_failover(state, device: str) -> None:
-    """One toast; the turn goes on with the default mic."""
     from . import voice_polish
     try:
         _pl().notify(voice_polish.HINT_MIC, "info", key="mic-failover",
@@ -133,7 +116,6 @@ def _note_mic_failover(state, device: str) -> None:
 
 def record_stop(rec: dict, state=None, *, discard: bool = False
                 ) -> pathlib.Path | None:
-    """Stop capture; discard cancelled/bounced audio without validating it."""
     if discard and rec.get("capture_discarded"):
         return rec.get("out")
     proc = rec["proc"]
@@ -158,7 +140,6 @@ _SAMPLER_JOIN_S = 0.25
 
 
 def _record_abort(rec: dict, state=None) -> None:
-    """Rollback without replacing the startup/stop exception."""
     proc = rec.get("proc")
     if proc is not None:
         with suppress(Exception):
@@ -169,7 +150,6 @@ def _record_abort(rec: dict, state=None) -> None:
 
 
 def _record_discard(rec: dict, state=None) -> None:
-    """Release audio and the unconsumed stream; never transcribe a tail."""
     rec["capture_discarded"] = True
     _record_cleanup(rec, state)
     from . import stt_stream, warm
@@ -193,7 +173,6 @@ def _record_finish(rec: dict, state=None, settled: bool = False
 
 
 def _record_cleanup(rec: dict, state=None) -> None:
-    """Release capture-owned audio state even if another release fails."""
     if rec.get("audio_cleaned"):
         return
     rec["audio_cleaned"] = True
@@ -204,9 +183,8 @@ def _record_cleanup(rec: dict, state=None) -> None:
         voice_polish.restore_speaker(rec.pop("ducked_vol", None))
     except Exception:
         pass
-    # the level sampler may publish one more window after the recorder
-    # stops; wait for it to exit (event-driven) instead of a fixed
-    # 300 ms sleep, then zero the level. Bounded in case it is stuck.
+                                                                      
+                                                                  
     sampler = rec.get("sampler")
     with suppress(Exception):
         if sampler is not None:
@@ -218,9 +196,6 @@ def _record_cleanup(rec: dict, state=None) -> None:
             config.LEVEL_FILE.write_text("0.0")
 
 
-# One 100 ms level window. The sampler streams 8 kHz U8 mono
-# (platform.sampler_cmd), so 100 ms is 800 bytes; publishing at 10 Hz is
-# what the overlay's level indicator and the silence endpoint both assume.
 _SAMPLER_HZ = 8000
 _LEVEL_WINDOW = _SAMPLER_HZ // 10
 
@@ -228,7 +203,6 @@ _LEVEL_WINDOW = _SAMPLER_HZ // 10
 def _amplitude_sampler(seconds: int | None, state=None,
                        stop_ev=None, on_silence=None,
                        silence_s: float = 0.0) -> None:
-    """Breathing darkness: sample mic RMS, publish level for the overlay."""
     from . import platform
     arec = platform.sampler_cmd(seconds)
     if not arec:
@@ -250,8 +224,8 @@ def _amplitude_sampler(seconds: int | None, state=None,
             arec,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env=_pl().hypr_env())
-        # one 100 ms window (20 samples at 200 Hz) per read: the level
-        # arrives at an even 10 Hz instead of a burst once a second
+                                                                      
+                                                                   
         while True:
             if stop_ev is not None and stop_ev.is_set():
                 break
@@ -261,13 +235,13 @@ def _amplitude_sampler(seconds: int | None, state=None,
             if not w:
                 break
             if len(w) < _LEVEL_WINDOW:
-                continue  # short tail at EOF — next read ends the loop
+                continue                                               
             rms = sum(abs(b - 128) for b in w) / (len(w) * 128)
             level = min(1.0, rms * 6)
             publish(level)
             if endpoint is not None and endpoint.feed(
                     level, time.monotonic()):
-                # off this thread: stopping the capture joins the sampler
+                                                                         
                 threading.Thread(target=on_silence, args=(stop_ev,),
                                  daemon=True).start()
     except Exception:
@@ -285,8 +259,6 @@ def _amplitude_sampler(seconds: int | None, state=None,
 
 
 def _wordink_fallback_note(err) -> None:
-    """One trace-free log line (no token, no path) when WordInk could not
-    transcribe and the hosted STT takes over."""
     import sys
     print(f"stt: wordink unavailable ({err}); using hosted speech to text",
           file=sys.stderr)
@@ -371,7 +343,7 @@ def transcribe(wav: pathlib.Path, cfg: dict) -> str:
         streamer.abort()
         streamer = None
     from . import warm
-    warm.claim()            # key-up: the warm-up finishes on its own
+    warm.claim()                                                     
     try:
         text = None
         if streamer is not None and provider == "openai":
@@ -396,9 +368,6 @@ def transcribe(wav: pathlib.Path, cfg: dict) -> str:
 
 
 def _cap_prompt(prompt: str, limit: int = 896) -> str:
-    """Groq rejects /audio/transcriptions prompts over 896 chars —
-    trim at the last term boundary so vocab terms aren't clipped
-    mid-word."""
     if len(prompt) <= limit:
         return prompt
     return prompt[:limit].rsplit(",", 1)[0]
@@ -406,8 +375,6 @@ def _cap_prompt(prompt: str, limit: int = 896) -> str:
 
 def _transcribe_openai(wav: pathlib.Path, stt: dict,
                        cfg: dict | None = None) -> str:
-    """OpenAI-compatible /audio/transcriptions — Groq, OpenAI, vLLM,
-    Together, DeepInfra. Key comes from .env/env via stt.key_env."""
     from . import vocab
     stt = {**config.STT_DEFAULTS, **stt}
     from . import lang as _lang
@@ -416,10 +383,10 @@ def _transcribe_openai(wav: pathlib.Path, stt: dict,
     audio = wav.read_bytes()
     prompt = _cap_prompt(vocab.build(cfg or {"stt": stt}))
     pinned = _lang.base(_lang.configured(cfg or {"stt": stt}))
-    # a pinned language is sent as is; on auto the model reports what it
-    # heard (verbose_json), so the answer and the voice can follow it
+                                                                        
+                                                                     
     extra = [("temperature", "0")]
-    extra += [("language", pinned)] if pinned \
+    extra += [("language", pinned)] if pinned\
         else [("response_format", "verbose_json")]
 
     def post(fields):
@@ -459,7 +426,7 @@ def _transcribe_openai(wav: pathlib.Path, stt: dict,
         if pinned:
             raise _lang.Refused(_lang.provider_refusal(
                 _lang.configured(cfg or {"stt": stt}))) from e
-        got = post([])        # a provider without verbose_json: no detection
+        got = post([])                                                       
     return _lang.Transcript(" ".join(got.get("text", "").split()),
                             "" if pinned else got.get("language", ""))
 
@@ -469,33 +436,20 @@ def active_window() -> dict:
     return platform.active_window()
 
 
-# Set only while `_vetted_b64` captures: the normalize pass then also
-# counts the frame's luma for the blank check, and the frame gets its own
-# file, because a press-time capture can still be running when the
-# inline one starts. Other captures (grounding, the answer route) never
-# vet, so they skip that work and keep the shared screen.png.
 _VETTING: ContextVar = ContextVar("wisp_capture_vetting", default=False)
 
 
 def capture_screen(window: bool = False,
                    output: str | None = None) -> pathlib.Path | None:
-    """Platform screenshot → RUN_DIR/screen.png. None on fail.
-    `window=True` crops to the focused window (the blank-frame retry);
-    `output` names one monitor to capture (grim -o)."""
     return capture_screen_meta(window, output)[0]
 
 
 def capture_screen_meta(window: bool = False, output: str | None = None
                         ) -> tuple[pathlib.Path | None, tuple | None]:
-    """`capture_screen` plus the shot's logical origin: (path, origin).
-    `origin` is (x, y) when the image was normalized to logical size
-    (image px + origin == compositor-global logical px) and None for a
-    raw capture (no `magick`) whose pixels are grim's
-    canvas, not logical."""
     from . import platform
     from . import cua_safety
     if cua_safety.capture_blocked():
-        return None, None   # sensitive window focused: no shot (R13)
+        return None, None                                            
     out = config.RUN_DIR / (f"screen-{uuid.uuid4().hex}.png"
                             if _VETTING.get() else "screen.png")
     if window:
@@ -509,10 +463,8 @@ def capture_screen_meta(window: bool = False, output: str | None = None
         r = _cancel.run(cmd, capture_output=True,
                         timeout=10, env=_pl().hypr_env())
         if r.returncode == 0 and out.exists():
-            # same normalize as the screenshot tool: logical-size image
-            # + coord grid, so model x,y maps 1:1 and HiDPI pixels don't
-            # double-map — also ~4x smaller on the wire (raw 3456x2160
-            # PNG was the biggest single payload in the first act call)
+                                                                       
+                                                                        
             origin = None
             try:
                 from .tools.system import _normalize_shot
@@ -524,7 +476,7 @@ def capture_screen_meta(window: bool = False, output: str | None = None
                 pass
             from . import redact
             if redact.apply(out, config.load_config()):
-                out.unlink(missing_ok=True)   # a hidden window rides along
+                out.unlink(missing_ok=True)                                
                 return None, None
             return out, origin
         return None, None
@@ -533,7 +485,6 @@ def capture_screen_meta(window: bool = False, output: str | None = None
 
 
 def _png_b64(png: pathlib.Path | None) -> str | None:
-    """Shot file → data URL (JPEG when magick transcodes, else PNG)."""
     if not png:
         return None
     try:
@@ -544,10 +495,6 @@ def _png_b64(png: pathlib.Path | None) -> str | None:
 
 
 def _qa_needs_no_screen(text: str) -> bool:
-    """Question-shaped utterance with no screen referent → the shot is
-    dead payload. Referent tokens (this/that/screen/open/it...) or a
-    non-question verb keep the image; over ~120 chars keeps it too
-    (long asks are rarely pure trivia)."""
     t = " ".join((text or "").lower().split())
     if not t or len(t) > 120:
         return False
@@ -564,9 +511,6 @@ def _qa_needs_no_screen(text: str) -> bool:
 
 
 def turn_screenshot(cfg: dict, speculative=None) -> str | None:
-    """The turn's screenshot (base64): the press-time speculative capture
-    when it is ready and fresh, else one inline capture. None when
-    screenshots are off."""
     if cfg.get("agent", {}).get("screenshots", "true") != "true":
         return None
     if speculative is not None:
@@ -577,9 +521,6 @@ def turn_screenshot(cfg: dict, speculative=None) -> str | None:
 
 
 def _vetted_b64():
-    """A screenshot as a data URL, checked for a blank frame (B28): the
-    frame itself, or a `blank.Blind` when it came out black or empty and
-    the window retry did not help, or None when nothing was captured."""
     pl = _pl()
     shots = []
 
@@ -595,7 +536,7 @@ def _vetted_b64():
         _VETTING.reset(token)
     for shot in shots:
         if shot and shot != got:
-            # a discarded frame's model JPEG is never consumed
+                                                              
             from .tools.system import _model_jpeg
             pathlib.Path(_model_jpeg(shot)).unlink(missing_ok=True)
     if isinstance(got, _blank.Blind) or got is None:
@@ -615,7 +556,6 @@ _SPEC_WAIT_S = 1.0
 
 def _spec_take(speculative, name: str, wait: float = _SPEC_WAIT_S,
                ttl: float = 600):
-    """Non-blocking take when the press-time gatherer is already done."""
     if speculative is None:
         return None
     if speculative.take(name, wait=0, consume=False, ttl=ttl) is not None:
@@ -645,8 +585,6 @@ def _parallel_map(jobs: dict, timeout: float = 2.0) -> dict:
 
 
 def speculative_context(cfg: dict):
-    """Press-time speculation (W4): screenshot and window map, gathered
-    concurrently. Not started — the daemon calls `.start()`."""
     from . import context as _context
     g = {"windows": _context.windows_map,
          "window_text": _context.window_text_gatherer(cfg)}
@@ -658,15 +596,12 @@ def speculative_context(cfg: dict):
     delays = {}
     from . import chips as _chips
     if "screenshot" in g and _chips.armed(cfg):
-        # a tap (B21) is released before this and takes no screenshot
+                                                                     
         delays["screenshot"] = _chips.TAP_MAX_S
     return _context.Speculative(g, delays=delays)
 
 
 def screen_b64(cfg: dict, answers: dict) -> str | None:
-    """Attach a screenshot on the answer route — the act loop already
-    gets the trigger-time capture via initial_image. Skipped when
-    screenshots are disabled in config."""
     if cfg.get("agent", {}).get("screenshots", "true") != "true":
         return None
     if answers.get("route", {}).get("choice") != "answer":
@@ -681,15 +616,13 @@ def screen_b64(cfg: dict, answers: dict) -> str | None:
 
 
 def capture_stage(ctx) -> bool:
-    """Record (unless the daemon already did) and transcribe. False when
-    nothing was heard: the turn is already finished in that case."""
     from . import trace as _trace
     pl, state, sp, token, cfg = _pl(), ctx.state, ctx.sp, ctx.token, ctx.cfg
     if ctx.typed:
-        # a typed question (B13): nothing to record or transcribe
+                                                                 
         ctx.text = ctx.typed
         for name in ("press", "record", "release", "stt"):
-            sp.record(name, sp.now())   # zero-length: the latency table
+            sp.record(name, sp.now())                                   
         state.transition("deciding", transcript=ctx.text, result="",
                          answer="", choices=[], points=[], error="",
                          error_code="", error_detail="")
@@ -741,15 +674,13 @@ def capture_stage(ctx) -> bool:
     why = garbage.looks_like_garbage(
         text, vocab.build(cfg), garbage.wav_seconds(wav))
     if why:
-        # prompt echo or a looping model: never route it as a request
+                                                                     
         _trace.emit(ctx.turn, "stt_garbage", "stt", {"reason": why})
         return _refuse_language(ctx, garbage.REPLY)
     return True
 
 
 def _say_and_wait(ctx, line: str) -> None:
-    """Speak one sentence now and let it finish (bounded), so the answer
-    that follows does not talk over it."""
     from . import speech
     try:
         proc = speech.speak(line, ctx.cfg)
@@ -760,8 +691,6 @@ def _say_and_wait(ctx, line: str) -> None:
 
 
 def _refuse_language(ctx, reason: str) -> bool:
-    """The speech setup cannot do the language: say why out loud and end
-    the turn, never hang."""
     from . import speech
     pl = _pl()
     ctx.state.transition("done", result=reason)
@@ -771,9 +700,6 @@ def _refuse_language(ctx, reason: str) -> bool:
 
 
 def context_stage(ctx) -> bool:
-    """Everything the router and the brain are told about this moment:
-    harness catalog, focused window, trigger screenshot, goal, recent
-    conversation, memory and a refinement correction if there is one."""
     from . import trace as _trace
     pl, state, sp, cfg, text = _pl(), ctx.state, ctx.sp, ctx.cfg, ctx.text
     turn, speculative = ctx.turn, ctx.speculative
@@ -789,18 +715,16 @@ def context_stage(ctx) -> bool:
     context = harness.get("context", "")
     if win.get("title"):
         context += f"\nActive window: {win['class']} — {win['title']}"
-    # screen-first: capture once at trigger; act loop + answer share
-    # it. Clicky does the same — the model sees the app instead of
-    # asking which one.
+                                                                    
+                                                                  
     ctx.shot_b64 = None
     ctx.blind = None
     qa_skip = False
     from . import scribble as _scribble
-    marks = _scribble.take()          # consumed by this turn, used or not
+    marks = _scribble.take()                                              
     if cfg.get("agent", {}).get("screenshots", "true") == "true":
-        # pure Q&A doesn't need the screen — dropping the image saves
-        # ~700KB of payload + the transcode on "what time is it" turns.
-        # Conservative: any referent token keeps the shot.
+                                                                     
+                                                                       
         from . import selfknow as _selfknow
         qa_skip = (_qa_needs_no_screen(text)
                    or _selfknow.intent(text) is not None) and marks is None
@@ -824,7 +748,7 @@ def context_stage(ctx) -> bool:
         _trace.emit(turn, "screen_blind", "act",
                     {"why": ctx.blind.reason, "text_chars": len(read)})
         if not read:
-            # nothing to read: end honestly, no model call about content
+                                                                        
             return _refuse_language(ctx, _blank.LINE_BLIND)
         _say_and_wait(ctx, _blank.LINE_READING)
         context += "\n" + _blank.context_note(ctx.blind.reason, read)
@@ -845,8 +769,8 @@ def context_stage(ctx) -> bool:
             "doc": lambda: docread.context_for(text, win, cfg),
             "tutor": lambda: omarchy_tutor.context_for(text),
         })
-    # goal memory — continuations ("it's open, just hit cmd-t") join
-    # the open goal instead of starting a fresh act
+                                                                    
+                                                   
     with sp.timed("goal"):
         goal, joined = _goals.join_or_new(text, win.get("class", ""), cfg)
     context += "\n" + _goals.context_text()
@@ -874,8 +798,8 @@ def context_stage(ctx) -> bool:
     ctx.corr, ctx.detail, ctx.context = corr, detail, context
     ctx.doc_text = side.get("doc") or ""
     try:
-        # the window's own text (U3): a quoted block after the document
-        # block, answer route only; the screenshot stays attached
+                                                                       
+                                                                 
         from . import context as _context
         found = _spec_take(speculative, "window_text", ttl=600)
         block = "" if qa_skip else _context.window_text_block(found)
@@ -885,7 +809,7 @@ def context_stage(ctx) -> bool:
             _trace.emit(turn, "window_text", "act",
                         {"source": found.source, "chars": len(block)})
     except Exception:
-        pass                         # a text read never fails a turn
+        pass                                                         
     try:
         from . import selection as _selection
         prim = _spec_take(speculative, "selection", ttl=600)
@@ -896,7 +820,7 @@ def context_stage(ctx) -> bool:
                         {"sources": list(found.sources),
                          "chars": found.chars})
     except Exception:
-        ctx.selection_text = ctx.clip_image = ""   # never fails a turn
+        ctx.selection_text = ctx.clip_image = ""                       
     ctx.tutor_text = side.get("tutor") or ""
     if ctx.tutor_text:
         ctx.context += "\n" + ctx.tutor_text

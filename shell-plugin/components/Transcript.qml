@@ -1,5 +1,5 @@
-// Heard transcript: mic icon plus the text in inkMuted. Never italic.
-// Live and final look the same; the daemon decides when it changes.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 

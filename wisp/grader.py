@@ -1,17 +1,3 @@
-"""End-of-task grader: one model call AFTER a task finished.
-
-This is where the jev-style judge lives now. It never runs between steps
-of a job and never decides what the next step is. `act._record_traj` hands
-the finished run to the background writer; with `[grader] enabled = "true"`
-that same off-thread job asks one model to grade the run and log a short
-lesson to `grades.jsonl`. Nothing waits for it, and a failure writes
-nothing.
-
-Text only: the goal, the step list (quoted, untrusted) and the outcome
-string. The model comes from `[grader] model` (a `name:model` spec), else
-`[agent] model`. A grade is advice for the owner's review and learning
-reports; it never changes a label or a route.
-"""
 import json
 import re
 import time
@@ -70,7 +56,7 @@ def parse(text: str) -> dict | None:
         obj = json.loads(m.group(0))
     except ValueError:
         return None
-    grade = str(obj.get("grade", "")).strip().lower() \
+    grade = str(obj.get("grade", "")).strip().lower()\
         if isinstance(obj, dict) else ""
     if grade not in OUTCOMES:
         return None
@@ -79,8 +65,6 @@ def parse(text: str) -> dict | None:
 
 def grade(task: str, steps: list, outcome: str, cfg: dict, chat=None,
           path=None) -> dict | None:
-    """Grade one finished task and append the result. Returns the record,
-    or None when off, unconfigured, failed or unparseable. Never raises."""
     if not enabled(cfg):
         return None
     spec = model_spec(cfg)

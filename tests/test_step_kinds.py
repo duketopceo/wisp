@@ -1,5 +1,3 @@
-"""U2: step kinds, the tolerant fallback, the planner contract, and the
-round trip through pause, save and replay dumps."""
 import json
 import pathlib
 import sys
@@ -8,8 +6,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import step_kinds as sk, walkthrough as wt  # noqa: E402
-from wisp import walkthrough_run as wr  # noqa: E402
+from wisp import step_kinds as sk, walkthrough as wt              
+from wisp import walkthrough_run as wr              
 
 
 def one(**fields):

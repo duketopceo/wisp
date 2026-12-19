@@ -1,4 +1,3 @@
-"""B9: every visible sensitive window is painted black in a screenshot."""
 import pathlib
 import sys
 import tempfile
@@ -6,11 +5,11 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import cua_safety, redact, verify  # noqa: E402
+from wisp import cua_safety, redact, verify              
 
 try:
     from PIL import Image
-except ImportError:           # pragma: no cover
+except ImportError:                             
     Image = None
 
 MON = [{"name": "A", "x": 0, "y": 0, "width": 400, "height": 200,
@@ -45,9 +44,9 @@ class Blanking(unittest.TestCase):
         p = self.shot()
         why = redact.apply(p, CFG, clients=[FOCUSED, BANK], monitors=MON)
         self.assertEqual(why, "")
-        self.assertEqual(self.px(p, 300, 50), (0, 0, 0))      # inside bank
-        self.assertEqual(self.px(p, 100, 100), (255, 255, 255))  # focused
-        self.assertEqual(self.px(p, 300, 150), (255, 255, 255))  # below it
+        self.assertEqual(self.px(p, 300, 50), (0, 0, 0))                   
+        self.assertEqual(self.px(p, 100, 100), (255, 255, 255))           
+        self.assertEqual(self.px(p, 300, 150), (255, 255, 255))            
 
     def test_a_denied_app_class_is_blanked_without_any_title_rule(self):
         p = self.shot()
@@ -57,7 +56,7 @@ class Blanking(unittest.TestCase):
         self.assertEqual(self.px(p, 10, 50), (255, 255, 255))
 
     def test_focused_only_handling_is_unchanged(self):
-        # nothing sensitive besides what capture_blocked already covers
+                                                                       
         p = self.shot()
         before = p.read_bytes()
         self.assertEqual(
@@ -72,7 +71,7 @@ class Blanking(unittest.TestCase):
         self.assertEqual(self.px(p, 300, 50), (255, 255, 255))
 
     def test_hidpi_shots_scale_the_region(self):
-        p = self.shot(size=(800, 400))            # 2x the logical size
+        p = self.shot(size=(800, 400))                                 
         redact.apply(p, CFG, clients=[BANK], monitors=MON)
         self.assertEqual(self.px(p, 600, 100), (0, 0, 0))
         self.assertEqual(self.px(p, 100, 100), (255, 255, 255))
@@ -80,9 +79,9 @@ class Blanking(unittest.TestCase):
     def test_a_monitor_offset_is_respected(self):
         mons = [{**MON[0], "x": 100}]
         p = self.shot()
-        bank = win("chrome", "bank", (300, 0), (100, 100))   # logical x=300
+        bank = win("chrome", "bank", (300, 0), (100, 100))                  
         redact.apply(p, CFG, clients=[bank], monitors=mons)
-        self.assertEqual(self.px(p, 250, 50), (0, 0, 0))     # 300-100+...
+        self.assertEqual(self.px(p, 250, 50), (0, 0, 0))                  
         self.assertEqual(self.px(p, 50, 50), (255, 255, 255))
 
     def test_a_window_outside_the_captured_area_needs_no_blanking(self):
@@ -110,7 +109,7 @@ class Blanking(unittest.TestCase):
 
 class Refusal(unittest.TestCase):
     def test_a_shot_that_cannot_be_blanked_is_refused(self):
-        with mock.patch.object(redact, "blank", return_value=False), \
+        with mock.patch.object(redact, "blank", return_value=False),\
                 mock.patch.object(redact, "_size", return_value=(400, 200)):
             why = redact.apply("x.png", CFG, clients=[BANK], monitors=MON)
         self.assertIn("could not be blanked", why)
@@ -129,13 +128,13 @@ class Refusal(unittest.TestCase):
         def fake_run(cmd, **kw):
             (run / "screen.png").write_bytes(b"png")
             return mock.Mock(returncode=0)
-        with mock.patch.object(stage_capture.config, "RUN_DIR", run), \
+        with mock.patch.object(stage_capture.config, "RUN_DIR", run),\
                 mock.patch.object(cua_safety, "capture_blocked",
-                                  return_value=""), \
+                                  return_value=""),\
                 mock.patch("wisp.platform.screenshot_cmd",
-                           return_value=["grim"]), \
-                mock.patch.object(stage_capture._cancel, "run", fake_run), \
-                mock.patch("wisp.tools.system._normalize_shot"), \
+                           return_value=["grim"]),\
+                mock.patch.object(stage_capture._cancel, "run", fake_run),\
+                mock.patch("wisp.tools.system._normalize_shot"),\
                 mock.patch.object(redact, "apply",
                                   return_value="hidden window"):
             out = stage_capture.capture_screen()

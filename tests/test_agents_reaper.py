@@ -1,5 +1,3 @@
-"""Agent reaper (W3): closes dead tasks, enforces timeouts, never
-signals a recycled pid, escalates a stuck SIGTERM."""
 import json
 import os
 import pathlib
@@ -15,8 +13,8 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from agent_util import reap_tick  # noqa: E402
-from wisp import agents  # noqa: E402
+from agent_util import reap_tick              
+from wisp import agents              
 
 
 def iso(sec_ago=0):
@@ -77,7 +75,7 @@ class ReaperTest(ReaperCase):
         self.assertEqual(self.statuses(), {"t1": "exited"})
         self.assertEqual([(e["name"], e["status"]) for e in ev],
                          [("t1", "exited")])
-        # idempotent: a closed task is not reported again
+                                                         
         self.assertEqual(self.tick(), [])
 
     def test_live_task_untouched(self):
@@ -88,18 +86,15 @@ class ReaperTest(ReaperCase):
         self.assertIsNone(p.poll())
 
     def test_recycled_pid_never_signalled_and_task_closed(self):
-        """Record says pid X with start-time S; X is alive but belongs to
-        someone else (start-time differs). It must be closed as lost and
-        the stranger left alone, even when the timeout has long passed."""
         stranger = self.spawn_real()
         self.write(self.rec(pid=stranger.pid, pstart="999999999",
                             ts=iso(99999)))
-        with mock.patch.object(agents.os, "killpg", create=True) as kg, \
+        with mock.patch.object(agents.os, "killpg", create=True) as kg,\
                 mock.patch.object(agents.os, "kill") as k:
             ev = self.tick()
         kg.assert_not_called()
         for c in k.call_args_list:
-            self.assertEqual(c.args[1], 0)  # liveness probes only
+            self.assertEqual(c.args[1], 0)                        
         self.assertIsNone(stranger.poll())
         self.assertEqual(self.statuses(), {"t1": "exited"})
         self.assertEqual(ev[0]["status"], "exited")
@@ -121,16 +116,16 @@ class ReaperTest(ReaperCase):
                              start_new_session=True,
                              stdout=subprocess.PIPE)
         self.procs.append(p)
-        p.stdout.readline()  # handler installed
+        p.stdout.readline()                     
         self.write(self.rec(pid=p.pid, pstart=agents._pstart(p.pid),
                             ts=iso(500)))
         cfg = {"agent": {"task_timeout_s": "60"}}
         self.tick(cfg, kill_grace_s=30)
         time.sleep(0.2)
-        self.assertIsNone(p.poll())          # SIGTERM ignored
-        self.tick(cfg, kill_grace_s=30)      # inside grace: still alive
+        self.assertIsNone(p.poll())                           
+        self.tick(cfg, kill_grace_s=30)                                 
         self.assertIsNone(p.poll())
-        self.tick(cfg, kill_grace_s=0)       # grace over: SIGKILL
+        self.tick(cfg, kill_grace_s=0)                            
         p.wait(timeout=5)
         self.assertEqual(p.returncode, -signal.SIGKILL)
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Toolbelt + agent-manager tests — all subprocesses mocked."""
 import http.server
 import json
 import os
@@ -13,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import agents, hypr, pipeline, tools  # noqa: E402
+from wisp import agents, hypr, pipeline, tools              
 
 
 class TestRegistry(unittest.TestCase):
@@ -21,9 +20,8 @@ class TestRegistry(unittest.TestCase):
         desc = tools.describe()
         for name in tools.REGISTRY:
             if name in tools.LOOP_ONLY:
-                # loop-internal tools (ask_user) are advertised to the
-                # model in tool_schemas but must not be route targets —
-                # Jev can't dispatch them, only the act loop can
+                                                                      
+                                                                       
                 self.assertNotIn(name, desc)
                 continue
             self.assertIn(name, desc)
@@ -120,7 +118,7 @@ class TestTabTool(unittest.TestCase):
     def test_no_match_skips_without_activating(self):
         out = tools.run("tab", "nonexistent thing", {})
         self.assertTrue(out.startswith("SKIP (no open tab matches "), out)
-        # inactive tab titles never reach the model
+                                                   
         self.assertNotIn("Gmail", out)
         self.assertEqual(_CdpHandler.activated, [])
 
@@ -137,9 +135,6 @@ class TestTabTool(unittest.TestCase):
 
 class TestToolExec(unittest.TestCase):
     def _hypr_up(self):
-        """Pin a Hyprland host with a live socket: launch execs through
-        Hyprland, and CI runners have none. _find_window is stubbed off
-        — launch tests exercise the exec path, not live clients."""
         for p in (mock.patch.dict(os.environ, {"WISP_OS": "linux",
                                                "WISP_DESKTOP": "hyprland"}),
                   mock.patch.object(hypr, "available", return_value=True),
@@ -150,15 +145,13 @@ class TestToolExec(unittest.TestCase):
 
     def test_workspace_parses_number(self):
         with mock.patch.dict(os.environ, {"WISP_OS": "linux",
-                                          "WISP_DESKTOP": "hyprland"}), \
-             mock.patch.object(hypr, "available", return_value=True), \
+                                          "WISP_DESKTOP": "hyprland"}),\
+             mock.patch.object(hypr, "available", return_value=True),\
              mock.patch.object(hypr, "run_lua", return_value=True) as ev:
             self.assertEqual(tools.run("workspace", "3", {}), "WORKSPACE 3")
         ev.assert_called_once_with(hypr.focus_workspace(3))
 
     def _move(self, arg, monitors, win, after=None):
-        """Run move_window on a Hyprland host whose activewindow is `win`
-        and whose window, re-read after the move, sits on `after`."""
         state = {"moved": False}
 
         def query(what):
@@ -175,9 +168,9 @@ class TestToolExec(unittest.TestCase):
             state["moved"] = True
             return True
         with mock.patch.dict(os.environ, {"WISP_OS": "linux",
-                                          "WISP_DESKTOP": "hyprland"}), \
-             mock.patch.object(hypr, "available", return_value=True), \
-             mock.patch.object(hypr, "query", side_effect=query), \
+                                          "WISP_DESKTOP": "hyprland"}),\
+             mock.patch.object(hypr, "available", return_value=True),\
+             mock.patch.object(hypr, "query", side_effect=query),\
              mock.patch.object(hypr, "run_lua", side_effect=run_lua) as ev:
             out = tools.run("move_window", arg, {})
         return out, ev
@@ -216,8 +209,6 @@ class TestToolExec(unittest.TestCase):
         ev.assert_not_called()
 
     def _focus(self, arg, clients, active_after=None):
-        """Run focus on a Hyprland host with `clients`; the active window
-        after the dispatch is `active_after` (an address)."""
         state = {"active": next((c["address"] for c in clients
                                  if c.get("focusHistoryID") == 0), None)}
 
@@ -233,9 +224,9 @@ class TestToolExec(unittest.TestCase):
             state["active"] = active_after
             return True
         with mock.patch.dict(os.environ, {"WISP_OS": "linux",
-                                          "WISP_DESKTOP": "hyprland"}), \
-             mock.patch.object(hypr, "available", return_value=True), \
-             mock.patch.object(hypr, "query", side_effect=query), \
+                                          "WISP_DESKTOP": "hyprland"}),\
+             mock.patch.object(hypr, "available", return_value=True),\
+             mock.patch.object(hypr, "query", side_effect=query),\
              mock.patch.object(hypr, "run_lua", side_effect=run_lua) as ev:
             out = tools.run("focus", arg, {})
         return out, ev
@@ -249,8 +240,8 @@ class TestToolExec(unittest.TestCase):
          "focusHistoryID": 0}]
 
     def test_focus_picks_the_most_recently_used_matching_window(self):
-        # two browser windows: "focus the browser" means the one used last,
-        # not whichever Hyprland lists first (windows-focus-browser 0/3)
+                                                                           
+                                                                        
         out, ev = self._focus("chromium", self.TWO_BROWSERS,
                               active_after="0xnew")
         self.assertEqual(out, "FOCUSED chromium -> chromium")
@@ -270,10 +261,10 @@ class TestToolExec(unittest.TestCase):
         self.assertIn("SKIP", tools.run("workspace", "abc", {}))
 
     def test_workspace_parses_natural_language(self):
-        # soak fix: "workspace 4" / "ws4" must extract the digit
+                                                                
         with mock.patch.dict(os.environ, {"WISP_OS": "linux",
-                                          "WISP_DESKTOP": "hyprland"}), \
-             mock.patch.object(hypr, "available", return_value=True), \
+                                          "WISP_DESKTOP": "hyprland"}),\
+             mock.patch.object(hypr, "available", return_value=True),\
              mock.patch.object(hypr, "run_lua", return_value=True):
             for arg in ("workspace 4", "ws4", "go to 4"):
                 self.assertEqual(tools.run("workspace", arg, {}),
@@ -281,13 +272,13 @@ class TestToolExec(unittest.TestCase):
 
     def test_browser_prefers_browseros_when_live(self):
         self._hypr_up()
-        # soak fix: 'browser' means the signed-in BrowserOS when its
-        # MCP server is up — chromium is the fallback, not the default
+                                                                    
+                                                                      
         cfg = {"apps": {"browser": "chromium"}, "agent": {}}
         with mock.patch.object(tools.desktop.shutil, "which",
-                               return_value="/x/browseros"), \
+                               return_value="/x/browseros"),\
              mock.patch.object(tools.desktop, "_browseros_live",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch.object(tools.desktop, "_exec_detached") as ex:
             out = tools.desktop.launch("browser", cfg)
         self.assertIn("browseros", out)
@@ -297,9 +288,9 @@ class TestToolExec(unittest.TestCase):
         self._hypr_up()
         cfg = {"apps": {"browser": "chromium"}, "agent": {}}
         with mock.patch.object(tools.desktop.shutil, "which",
-                               return_value="/x/browseros"), \
+                               return_value="/x/browseros"),\
              mock.patch.object(tools.desktop, "_browseros_live",
-                               return_value=False), \
+                               return_value=False),\
              mock.patch.object(tools.desktop, "_exec_detached") as ex:
             out = tools.desktop.launch("browser", cfg)
         self.assertIn("chromium", out)
@@ -310,9 +301,9 @@ class TestToolExec(unittest.TestCase):
         cfg = {"apps": {"browser": "chromium"},
                "agent": {"browseros_first": "false"}}
         with mock.patch.object(tools.desktop.shutil, "which",
-                               return_value="/x/browseros"), \
+                               return_value="/x/browseros"),\
              mock.patch.object(tools.desktop, "_browseros_live",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch.object(tools.desktop, "_exec_detached") as ex:
             out = tools.desktop.launch("browser", cfg)
         self.assertIn("chromium", out)
@@ -322,10 +313,10 @@ class TestToolExec(unittest.TestCase):
         self._hypr_up()
         cfg = {"apps": {}, "agent": {}}
         with mock.patch.object(tools.desktop.shutil, "which",
-                               return_value="/usr/bin/xdg-open"), \
+                               return_value="/usr/bin/xdg-open"),\
              mock.patch.object(tools.desktop, "_browseros_live",
-                               return_value=False), \
-             mock.patch("wisp.inventory.defaults", return_value={}), \
+                               return_value=False),\
+             mock.patch("wisp.inventory.defaults", return_value={}),\
              mock.patch.object(tools.desktop, "_exec_detached") as ex:
             out = tools.desktop.launch("gmail.com", cfg)
         self.assertIn("OPENED https://gmail.com", out)
@@ -334,11 +325,11 @@ class TestToolExec(unittest.TestCase):
     def _site_launch(self, cfg, live=False, role="firefox"):
         self._hypr_up()
         with mock.patch.object(tools.desktop.shutil, "which",
-                               return_value="/usr/bin/x"), \
+                               return_value="/usr/bin/x"),\
              mock.patch.object(tools.desktop, "_browseros_live",
-                               return_value=live), \
+                               return_value=live),\
              mock.patch("wisp.inventory.defaults",
-                        return_value={"browser": role}), \
+                        return_value={"browser": role}),\
              mock.patch.object(tools.desktop, "_exec_detached") as ex:
             out = tools.desktop.launch("stripe.com", cfg)
         return out, ex
@@ -362,17 +353,15 @@ class TestToolExec(unittest.TestCase):
 
     def _mail_launch(self, cfg, role_app="browseros", win=None,
                      role="mail"):
-        """launch(role) with the owner's mimeapps shape: the role
-        resolves to role_app; the browser role resolves to browseros."""
         defaults = {"mail": role_app, "calendar": role_app,
                     "browser": "browseros"}
         with mock.patch("wisp.inventory.defaults",
-                        return_value=defaults), \
+                        return_value=defaults),\
              mock.patch.object(tools.desktop, "_find_window",
-                               return_value=win), \
+                               return_value=win),\
              mock.patch.object(tools.desktop.shutil, "which",
-                               return_value="/x/bin"), \
-             mock.patch("wisp.platform._try", return_value=True), \
+                               return_value="/x/bin"),\
+             mock.patch("wisp.platform._try", return_value=True),\
              mock.patch.object(tools.desktop, "_exec_detached") as ex:
             out = tools.desktop.launch(role, cfg)
         return out, ex
@@ -390,12 +379,12 @@ class TestToolExec(unittest.TestCase):
         self._hypr_up()
         cfg = {"apps": {"browseros": "browseros"}, "agent": {}}
         defaults = {"mail": "browseros", "browser": "browseros"}
-        with mock.patch("wisp.inventory.defaults", return_value=defaults), \
+        with mock.patch("wisp.inventory.defaults", return_value=defaults),\
              mock.patch.object(tools.desktop, "_find_window",
-                               return_value=None), \
+                               return_value=None),\
              mock.patch.object(tools.desktop.shutil, "which",
-                               return_value="/x/bin"), \
-             mock.patch("wisp.platform._try", return_value=True), \
+                               return_value="/x/bin"),\
+             mock.patch("wisp.platform._try", return_value=True),\
              mock.patch.object(tools.desktop, "_exec_detached",
                                return_value=False):
             out = tools.desktop.launch("mail", cfg)
@@ -464,9 +453,9 @@ class TestToolExec(unittest.TestCase):
         self._hypr_up()
         cfg = {"apps": {"browseros": "browseros"}, "agent": {}}
         with mock.patch.object(tools.desktop, "_try_switch_open_tab",
-                               return_value="SWITCHED tab 'Developers – Stripe' -> dashboard.stripe.com") as sw, \
+                               return_value="SWITCHED tab 'Developers – Stripe' -> dashboard.stripe.com") as sw,\
              mock.patch.object(tools.desktop, "_web_browser",
-                               return_value="browseros"), \
+                               return_value="browseros"),\
              mock.patch.object(tools.desktop, "_exec_detached") as ex:
             out = tools.desktop.launch("my Stripe", cfg)
         self.assertTrue(out.startswith("SWITCHED tab "), out)
@@ -478,12 +467,12 @@ class TestToolExec(unittest.TestCase):
         self._hypr_up()
         cfg = {"apps": {"browseros": "browseros"}, "agent": {}}
         with mock.patch.object(tools.desktop, "_try_switch_open_tab",
-                               return_value=None), \
+                               return_value=None),\
              mock.patch.object(tools.desktop.shutil, "which",
-                               return_value="/x/browseros"), \
+                               return_value="/x/browseros"),\
              mock.patch.object(tools.desktop, "_browseros_live",
-                               return_value=True), \
-             mock.patch("wisp.inventory.defaults", return_value={}), \
+                               return_value=True),\
+             mock.patch("wisp.inventory.defaults", return_value={}),\
              mock.patch.object(tools.desktop, "_exec_detached") as ex:
             out = tools.desktop.launch("my Linear", cfg)
         self.assertEqual(out, "OPENED https://linear.app -> browseros")
@@ -493,7 +482,7 @@ class TestToolExec(unittest.TestCase):
         self._hypr_up()
         cfg = {"apps": {}, "agent": {}}
         with mock.patch.object(tools.desktop.shutil, "which",
-                               return_value="/usr/bin/xdg-open"), \
+                               return_value="/usr/bin/xdg-open"),\
              mock.patch.object(tools.desktop, "_exec_detached") as ex:
             out = tools.desktop.launch("thunderbird", cfg)
         self.assertIn("SKIP (unknown app 'thunderbird')", out)
@@ -504,9 +493,9 @@ class TestToolExec(unittest.TestCase):
         cfg = {"apps": {"foot": "foot"}, "agent": {}}
         win = {"address": "0xabc", "class": "foot", "title": "zsh"}
         with mock.patch.object(tools.desktop, "_find_window",
-                               return_value=win), \
+                               return_value=win),\
              mock.patch("wisp.platform._try",
-                        return_value=True) as tr, \
+                        return_value=True) as tr,\
              mock.patch.object(tools.desktop, "_exec_detached") as ex:
             out = tools.desktop.launch("foot", cfg)
         self.assertIn("FOCUSED foot", out)
@@ -565,10 +554,8 @@ class TestRouteDispatch(unittest.TestCase):
         self.assertIn("allow_shell", out)
 
     def test_shell_tool_goes_through_act_loop(self):
-        # Jev can't produce free-text args — verbatim transcript as a
-        # shell command is the "sh -c <your sentence>" bug. Shell via
-        # the tool route defers to the act loop, which composes a real
-        # argv (and applies the denylist on the composed command).
+                                                                     
+                                                                     
         with mock.patch("wisp.act.run_act_loop",
                         return_value="ACTED x") as a:
             out = pipeline.execute(
@@ -606,11 +593,11 @@ class TestAgents(unittest.TestCase):
             tf = pathlib.Path(td) / "tasks.jsonl"
             ld = pathlib.Path(td) / "logs"
             proc = mock.Mock(pid=4242)
-            # the one-shot path (codex/claude/devin); opencode runs over ACP
+                                                                            
             with mock.patch.object(agents.shutil, "which",
-                                   return_value="/usr/bin/codex"), \
+                                   return_value="/usr/bin/codex"),\
                  mock.patch.object(agents.subprocess, "Popen",
-                                   return_value=proc), \
+                                   return_value=proc),\
                  mock.patch.object(agents, "_proc_stat",
                                    return_value=("S", "99")):
                 out = agents.spawn("fix the tests in wisp",
@@ -622,7 +609,7 @@ class TestAgents(unittest.TestCase):
             self.assertIn("codex exec", rec["cmd"])
 
     def test_spawn_missing_ori(self):
-        # a missing configured runtime is an explicit error naming it
+                                                                     
         with mock.patch.object(agents.shutil, "which", return_value=None):
             out = agents.spawn("task", {})
         self.assertIn("not on PATH", out)
@@ -635,9 +622,9 @@ class TestAgents(unittest.TestCase):
                                       "pid": 1}) + "\n")
             proc = mock.Mock(pid=99)
             with mock.patch.object(agents.shutil, "which",
-                                   return_value="/usr/bin/ori"), \
+                                   return_value="/usr/bin/ori"),\
                  mock.patch.object(agents.subprocess, "Popen",
-                                   return_value=proc), \
+                                   return_value=proc),\
                  mock.patch.object(agents, "_proc_stat",
                                    return_value=("S", "99")):
                 agents.spawn("fix-x", {}, tasks_file=tf,
@@ -665,7 +652,6 @@ if __name__ == "__main__":
 
 
 class WebConfigTemplateTest(unittest.TestCase):
-    """The shipped template's [web] block must not swallow [stt] keys."""
 
     def test_template_keeps_stt_prompt_in_stt(self):
         import tempfile
@@ -692,7 +678,6 @@ class WebConfigTemplateTest(unittest.TestCase):
 
 
 class MultiProfileBrowserTests(unittest.TestCase):
-    """Multi-profile browser detection (Personal vs Work) for tab() and launch()."""
 
     def test_active_browser_profile_from_window_title(self):
         with mock.patch("wisp.platform.active_window",
@@ -723,12 +708,12 @@ class MultiProfileBrowserTests(unittest.TestCase):
         ]
         activated = []
         with mock.patch.object(tools.desktop, "_cdp_pages",
-                               return_value=(9100, pages)), \
+                               return_value=(9100, pages)),\
              mock.patch.object(
                  tools.desktop, "_cdp_get",
                  side_effect=lambda port, path: activated.append((port, path)) or "Target activated"
-             ), \
-             mock.patch.object(tools.desktop, "_focus_browser", return_value=None), \
+             ),\
+             mock.patch.object(tools.desktop, "_focus_browser", return_value=None),\
              mock.patch("wisp.platform.active_window",
                         return_value={"class": "BrowserOS", "title": "YouTube — Personal"}):
             out_work = tools.desktop.tab("email for work")
@@ -740,13 +725,13 @@ class MultiProfileBrowserTests(unittest.TestCase):
 
     def test_launch_strips_profile_qualifier_and_checks_open_tabs(self):
         seen_queries = []
-        with mock.patch.object(tools.desktop, "_wm_down", return_value=None), \
+        with mock.patch.object(tools.desktop, "_wm_down", return_value=None),\
             mock.patch.object(
                  tools.desktop, "_try_switch_open_tab",
                  side_effect=lambda q, **kw: (seen_queries.append(q),
                                         "SWITCHED tab 'Stripe — Work' -> dashboard.stripe.com"
                                         if "work" in q.lower() else None)[1]
-             ), \
+             ),\
              mock.patch.object(tools.desktop, "_web_browser",
                                return_value="browseros"):
             out = tools.desktop.launch("go to my Stripe for work", {"agent": {}})

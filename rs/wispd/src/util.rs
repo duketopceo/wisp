@@ -1,11 +1,10 @@
-//! Small shared helpers.
+
 
 use std::io;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
-/// Run a command with a wall-clock timeout; kills the child on expiry
-/// (parity with subprocess.run(timeout=N)).
+
 pub fn run_timeout(cmd: &mut Command, secs: u64) -> io::Result<Option<Output>> {
     let mut child = cmd
         .stdout(std::process::Stdio::piped())
@@ -25,8 +24,7 @@ pub fn run_timeout(cmd: &mut Command, secs: u64) -> io::Result<Option<Output>> {
     }
 }
 
-/// Filesystem/tool-name-safe slug — shared by agents and skills so
-/// naming can't drift (parity with wisp/util.py::slug).
+
 pub fn slug(text: &str, max_len: usize, default: &str) -> String {
     let mut s = String::with_capacity(max_len);
     let mut dash = false;

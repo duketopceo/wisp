@@ -1,32 +1,3 @@
-"""`observe` — the U5 model-facing frame capture.
-
-One call captures one frame for the model to look at:
-
-- the focused app's control channel `ui.screenshot` when the app ships
-  a channel (U3) — the app writes the PNG itself into our evidence
-  dir;
-- else a cua `zoom` on the focused window — a window-cropped JPEG in
-  the run's own "wisp" session. Snapshot-first: a
-  get_window_state{include_screenshot} primes the session's screenshot
-  context (and carries the window dims the crop needs) before zoom
-  cuts the region; screenshot_context_missing gets one re-prime retry.
-
-Privacy (R9/KTD6): verify.visible_deny runs BEFORE any capture — the
-same visible deny-surface gate the verify path applies. A deny-listed
-surface on a visible workspace, or an unreadable window list, returns
-SUPPRESSED: no frame, no rec/ dir, no pack entry. A denied surface is
-never captured for the model.
-
-Pack linkage (U4): a captured frame lands in a `turn-9NNNN/` dir
-minted under the turn's rec/ root, with a driver-shaped action.json +
-evidence.json carrying kind:"observe" provenance — packs.write then
-indexes it in manifest["frames"] like any recorded evidence. The
-9NNNN range sits far above the driver's sequential mint (turn-00001
-upward), so an observe dir can never collide with an action dir the
-driver numbers later, and sorted order keeps observe dirs last in the
-frame index. Without a turn context the frame falls back to shots/
-like the screenshot tool — inspectable, just not pack-linked.
-"""
 import base64
 import json
 import os
@@ -42,36 +13,27 @@ from . import trace as _trace
 
 SHOTS_DIR = config.DATA_DIR / "shots"
 
-# turn-9NNNN — far above the driver's sequential mint (turn-00001
-# up): an observe dir can't collide with an action dir the driver
-# numbers later, and the pack's sorted frame index keeps observes last.
+                                                                 
 OBSERVE_BASE = 90000
-OBSERVE_MAX = 32              # observe dirs per turn — a bound, not a knob
-IMG_CAP = 8 * 1024 * 1024     # an untrusted reply's image can't be huge
+OBSERVE_MAX = 32                                                           
+IMG_CAP = 8 * 1024 * 1024                                               
 
 _LIST_TIMEOUT_S = 3.0
 _STATE_TIMEOUT_S = 8.0
 _ZOOM_TIMEOUT_S = 5.0
 
-# 'x1,y1,x2,y2' — a window-local crop region for the zoom lane; any
-# other non-empty arg is a panel name for the channel lane
+                                                                   
 _REGION_RE = re.compile(
     r"^\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*$")
 
-# payload keys an inline image can hide under, and path keys a
-# file-referenced frame rides on — channel + driver reply shapes are
-# untrusted input, scan rather than assert
+                                                              
 _B64_KEYS = ("image", "screenshot", "jpeg", "png", "data",
              "image_data", "bytes", "b64", "base64", "content")
 _PATH_KEYS = ("file", "path", "file_path", "screenshot_file_path",
               "screenshot_path", "out", "output")
 
 
-# ------------------------------------------------------------- entry
-
 def observe(arg: str, cfg: dict | None = None) -> str:
-    """The toolbelt executor (REGISTRY): one call, one result line.
-    Never raises — a broken observe reads SKIP, not a crashed loop."""
     try:
         return capture(arg, cfg, rec_dir=_rec_dir())["result"]
     except Exception as e:
@@ -81,18 +43,10 @@ def observe(arg: str, cfg: dict | None = None) -> str:
 def capture(arg: str, cfg: dict | None = None, *, rec_dir=None,
             win=None, active=None, clients=None, monitors=None,
             cua_client=None) -> dict:
-    """One observe call -> {"result", "path", "turn_dir", "source",
-    "suppressed"}.
-
-    Compositor/driver seams are injectable for tests: `win` is a
-    pre-resolved focused window (control.focused_window shape),
-    `active`/`clients`/`monitors` are the raw compositor payloads,
-    `cua_client` swaps the driver boundary for a fake `call()`."""
     cfg = cfg or {}
     arg = (arg or "").strip()
-    # R9: the verify path's deny gate BEFORE any capture attempt —
-    # fail-safe on an unreadable window list, refuse a visible
-    # deny-listed surface. Neither produces a frame nor a pack entry.
+                                                                  
+                                                              
     off, readable = verify.visible_deny(cfg, clients=clients,
                                         monitors=monitors)
     if not readable:
@@ -109,21 +63,19 @@ def capture(arg: str, cfg: dict | None = None, *, rec_dir=None,
     if m:
         panel, region = "", [int(v) for v in m.groups()]
 
-    # the dst dir mints lazily — only a lane that can actually produce
-    # a frame leaves a turn-9NNNN behind
+                                                                      
     dst_dir, base = None, None
 
-    # lane 1: the focused app's own control channel (U3)
+                                                        
     ch = control.channel(cfg, win)
     if ch is not None:
-        win = ch[1]          # channel() may have resolved it for us
+        win = ch[1]                                                 
         dst_dir, base = _dst(rec_dir)
         frame = _via_channel(ch[0], panel, dst_dir, base)
         if frame is not None:
             return _frame_ok(frame, dst_dir, "control", arg)
 
-    # lane 2: cua zoom on the focused window — the recording session's
-    # snapshot context is what zoom crops
+                                                                      
     c = cua_client if cua_client is not None else _cua_client()
     if c is not None and win is not None:
         if dst_dir is None:
@@ -139,13 +91,7 @@ def capture(arg: str, cfg: dict | None = None, *, rec_dir=None,
             "turn_dir": None, "source": None, "suppressed": False}
 
 
-# ------------------------------------------------------------- lanes
-
 def _via_channel(ep, panel: str, dst_dir, base: str):
-    """`ui.screenshot` on the app's channel: the app writes the PNG
-    itself to the given path; an inline-image reply is written by us.
-    Channel errors abstain (the zoom lane gets its try) — ControlError
-    is closed-vocabulary, never an exception type that escapes."""
     try:
         client = control.ControlClient(ep.host, ep.port)
     except (ValueError, OSError):
@@ -159,10 +105,8 @@ def _via_channel(ep, panel: str, dst_dir, base: str):
     except control.ControlError:
         return None
     p = dst_dir / f"{base}.png"
-    # the app wrote into our evidence dir but its bytes stay untrusted:
-    # a regular, in-cap file with image magic only — anything else is
-    # deleted outright so a hostile channel can't leave non-image
-    # content where the pack will pick it up (F3/F4)
+                                                                       
+                                                                     
     if _valid_frame_file(p):
         try:
             os.chmod(p, 0o600)
@@ -178,14 +122,11 @@ def _via_channel(ep, panel: str, dst_dir, base: str):
 
 
 def _valid_frame_file(p: pathlib.Path) -> bool:
-    """A channel-written frame: an existing regular file (never a
-    symlink — the channel could point it anywhere), non-empty, at most
-    IMG_CAP bytes, and real image magic."""
     try:
         st = p.lstat()
     except OSError:
         return False
-    if not stat.S_ISREG(st.st_mode):   # lstat: symlinks fail here too
+    if not stat.S_ISREG(st.st_mode):                                  
         return False
     if st.st_size <= 0 or st.st_size > IMG_CAP:
         return False
@@ -197,10 +138,6 @@ def _valid_frame_file(p: pathlib.Path) -> bool:
 
 
 def _via_zoom(c, win, region, dst_dir, base: str):
-    """cua zoom on the focused window. `list_windows` picks the window
-    (pid, then title/class, then identical frame geometry — never a
-    blind first entry), `get_window_state` primes the session snapshot
-    and yields the dims the region needs, `zoom` cuts the crop."""
     ent = _pick_window(c, win)
     if ent is None:
         return None
@@ -231,7 +168,7 @@ def _via_zoom(c, win, region, dst_dir, base: str):
                      session=record.SESSION)
     except Exception as e:
         if "screenshot_context_missing" in str(e).lower():
-            _snapshot(c, pid, wid)      # re-prime, then one retry
+            _snapshot(c, pid, wid)                                
             try:
                 res = c.call("zoom", args, timeout=_ZOOM_TIMEOUT_S,
                              session=record.SESSION)
@@ -242,11 +179,6 @@ def _via_zoom(c, win, region, dst_dir, base: str):
 
 
 def _snapshot(c, pid, wid) -> dict:
-    """get_window_state{include_screenshot:true,
-    include_accessibility_tree:false} — primes the session's screenshot
-    context (what zoom crops) without paying for the AT-SPI walk; the
-    reply also carries the dims the region needs. Best-effort: {} when
-    it fails — an earlier snapshot may still serve zoom."""
     args = {"window_id": int(wid),
             "include_accessibility_tree": False,
             "include_screenshot": True}
@@ -261,10 +193,6 @@ def _snapshot(c, pid, wid) -> dict:
 
 
 def _pick_window(c, win) -> dict | None:
-    """The list_windows entry for the focused window — pid match, then
-    class/title, then identical frame geometry. A blind first-window
-    pick would crop the wrong surface, and no focused window means
-    there is nothing to match — don't even probe the driver."""
     if not isinstance(win, dict) or not win:
         return None
     try:
@@ -281,7 +209,7 @@ def _pick_window(c, win) -> dict | None:
         for w in wins:
             if _int(w.get("pid")) == pid:
                 return w
-    want = control._norm((win or {}).get("class") or "") \
+    want = control._norm((win or {}).get("class") or "")\
         or control._norm((win or {}).get("title") or "")
     if want:
         for w in wins:
@@ -298,12 +226,8 @@ def _pick_window(c, win) -> dict | None:
     return None
 
 
-# ------------------------------------------------------------- frame
-
 def _frame_ok(frame, dst_dir, source: str, arg: str) -> dict:
-    """Success envelope; the driver-shaped metadata pair is written
-    when the frame landed in a minted turn dir (pack linkage)."""
-    is_turn = dst_dir is not None \
+    is_turn = dst_dir is not None\
         and bool(record._TURN_RE.match(dst_dir.name))
     if is_turn:
         keep = pathlib.Path(frame).name
@@ -331,9 +255,6 @@ def _denied(why: str) -> dict:
 
 
 def _write_meta(d, source: str, arg: str) -> None:
-    """Driver-shaped action.json + evidence.json so the dir indexes
-    and reads like recorded evidence: action_truth names the observe
-    route, evidence carries the kind:"observe" provenance."""
     now = time.time()
     try:
         (d / "action.json").write_text(json.dumps({
@@ -359,12 +280,7 @@ def _write_meta(d, source: str, arg: str) -> None:
         pass
 
 
-# ------------------------------------------------------------- files
-
 def _dst(rec_dir):
-    """(dir, base): a minted turn-9NNNN under the turn's rec/ root
-    when a turn context exists; shots/ + a timestamped base for a
-    context-less capture."""
     if rec_dir is not None:
         d = _turn_dir(rec_dir)
         if d is not None:
@@ -376,14 +292,13 @@ def _dst(rec_dir):
 
 
 def _turn_dir(rec_dir) -> pathlib.Path | None:
-    """Mint the next free turn-9NNNN dir under rec/<turn>/."""
     root = pathlib.Path(rec_dir)
     for i in range(OBSERVE_BASE, OBSERVE_BASE + OBSERVE_MAX):
         d = root / f"turn-{i:05d}"
         try:
             d.mkdir(mode=0o700, parents=True)
         except FileExistsError:
-            continue            # a racing lane minted it first
+            continue                                           
         except OSError:
             return None
         try:
@@ -395,9 +310,6 @@ def _turn_dir(rec_dir) -> pathlib.Path | None:
 
 
 def _drop_if_empty(d) -> None:
-    """A minted turn dir that never produced a validated frame must not
-    promote to a pack — remove it outright (even when a hostile channel
-    left junk files), then drop the rec/<turn>/ parent when empty."""
     try:
         if d is not None and record._TURN_RE.match(d.name):
             shutil.rmtree(d, ignore_errors=True)
@@ -414,7 +326,7 @@ def _img_ext(data: bytes) -> str:
         return ".png"
     if data[:2] == b"\xff\xd8":
         return ".jpg"
-    return ".png"     # unknown bytes still get a frame-shaped name
+    return ".png"                                                  
 
 
 def _write_frame(dst_dir, base: str, data: bytes):
@@ -433,10 +345,6 @@ def _write_frame(dst_dir, base: str, data: bytes):
 
 
 def _rec_dir():
-    """The in-flight act turn's rec/<turn>/ root, or None without a
-    turn context (a Jev-routed call, a CLI one-shot). Recorder.begin
-    mints REC_DIR/trace.current() — deriving the same path lets an
-    observe frame land beside the recorded actions."""
     try:
         turn = str(_trace.current() or "")
     except Exception:
@@ -453,25 +361,15 @@ def _cua_client():
         return None
 
 
-# --------------------------------------------------------- reply data
-
 _IMG_MAGIC = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff",
               b"GIF8", b"BM", b"RIFF")
 
 
 def _looks_image(data: bytes) -> bool:
-    """Untrusted-reply payload must actually BE an image — a hostile
-    or broken channel naming ~/.ssh/id_rsa must not smuggle file
-    bytes into the model conversation (or the pack)."""
     return data.startswith(_IMG_MAGIC)
 
 
 def _image_bytes(res, root=None) -> bytes | None:
-    """A base64/inline or file-referenced image out of an untrusted
-    reply dict — capped at IMG_CAP bytes, image magic required. A
-    file-referenced image is only honored when `root` is given AND the
-    resolved real path sits inside it: a reply key must never become
-    a read of an arbitrary host path (F4)."""
     if not isinstance(res, dict):
         return None
     for k in _B64_KEYS:
@@ -483,7 +381,7 @@ def _image_bytes(res, root=None) -> bytes | None:
         elif isinstance(v, str) and v:
             if v.startswith("data:"):
                 v = v.split(",", 1)[-1]
-            if len(v) > IMG_CAP * 2:   # b64 ~1.4x the bytes — over cap
+            if len(v) > IMG_CAP * 2:                                   
                 continue
             try:
                 data = base64.b64decode(v, validate=True)
@@ -506,7 +404,7 @@ def _image_bytes(res, root=None) -> bytes | None:
         except (OSError, RuntimeError):
             continue
         if not rp.is_relative_to(root_r):
-            continue            # outside the evidence dir: refuse
+            continue                                              
         if not _valid_frame_file(rp):
             continue
         try:
@@ -519,9 +417,6 @@ def _image_bytes(res, root=None) -> bytes | None:
 
 
 def _state_dims(res) -> tuple | None:
-    """(w,h) of the snapshot image a get_window_state reply carried —
-    screenshot dims first (that's the pixel space zoom crops), then
-    the window's own bounds."""
     if not isinstance(res, dict):
         return None
     for k in ("screenshot", "image", "capture", "shot"):
@@ -547,7 +442,6 @@ def _wh(d) -> tuple | None:
 
 
 def _win_frame(w: dict) -> tuple | None:
-    """(x,y,w,h) out of a list_windows entry's frame/bounds dict."""
     f = w.get("frame") or w.get("bounds") or {}
     if not isinstance(f, dict):
         return None

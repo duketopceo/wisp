@@ -1,18 +1,3 @@
-"""Answer about the whole document (B9): read the focused window's file.
-
-When the question is about a document ("what does page 30 say", "summarize
-this paper") and the focused window is showing a file whose path can be
-found, the file's text goes to the answer model as excerpts: the pages the
-question names or matches, bounded to a few thousand characters. Nothing
-here uploads the file; it is read locally, with a size bound, and only
-from folders that are not protected (keys, config, keyrings, browser
-profiles, system dirs).
-
-Path: an open file of the window's process (`/proc/<pid>/fd`), else a file
-name in the window title found under the usual document folders.
-Text: PDF through `pdftotext` (OCR through `pdftoppm` + `tesseract` when a
-page has no text layer), DOCX and XLSX straight from their XML, plain text.
-"""
 import os
 import pathlib
 import re
@@ -46,7 +31,6 @@ def _home():
 
 
 def protected(path) -> bool:
-    """True for a path in a folder Wisp must never read from."""
     try:
         p = pathlib.Path(path).resolve()
     except (OSError, RuntimeError):
@@ -63,7 +47,6 @@ def protected(path) -> bool:
 
 
 def wants_doc(question: str, window: dict) -> bool:
-    """Is the user asking about the document in front of them?"""
     q = " " + (question or "").lower() + " "
     if any(re.search(rf"\b{w}s?\b", q) for w in _WORDS):
         return True
@@ -71,10 +54,7 @@ def wants_doc(question: str, window: dict) -> bool:
     return any(v in cls for v in VIEWERS) and len(q.split()) > 2
 
 
-# -- finding the file ------------------------------------------------------
-
 def _open_files(pid, listing=None) -> list:
-    """Document files the window's process has open."""
     out = []
     try:
         names = listing if listing is not None else [
@@ -136,10 +116,9 @@ def _active_pid():
 
 
 def find_path(window: dict, fd_listing=None, roots=None):
-    """The file the focused window is showing, or None."""
     w = window or {}
     pid = w.get("pid") if "pid" in w else _active_pid()
-    cands = _open_files(pid, fd_listing) \
+    cands = _open_files(pid, fd_listing)\
         + _by_title(str(w.get("title") or ""), roots)
     for c in cands:
         if not protected(c):
@@ -150,8 +129,6 @@ def find_path(window: dict, fd_listing=None, roots=None):
                 continue
     return None
 
-
-# -- reading it ------------------------------------------------------------
 
 def _run(cmd, timeout=30, **kw):
     return subprocess.run(cmd, capture_output=True, timeout=timeout, **kw)
@@ -192,7 +169,7 @@ def _pdf_pages(path, want=()) -> list:
     if pages and not pages[-1].strip():
         pages.pop()
     pages = [p.strip() for p in pages[:MAX_PAGES]]
-    if not any(pages):                        # scanned: no text layer
+    if not any(pages):                                                
         n_pages = len(pages) or max([*want, OCR_PAGES])
         pages = pages or [""] * n_pages
         for n in sorted({*want, 1, 2, 3})[:OCR_PAGES]:
@@ -239,7 +216,7 @@ def _xlsx_pages(path) -> list:
                     if not v:
                         continue
                     val = v.group(1)
-                    if 't="s"' in attrs and val.isdigit() \
+                    if 't="s"' in attrs and val.isdigit()\
                             and int(val) < len(shared):
                         val = shared[int(val)]
                     rows.append(f"{ref}: {val}")
@@ -250,7 +227,6 @@ def _xlsx_pages(path) -> list:
 
 
 def extract(path, want=()) -> list:
-    """The file's text as a list of pages (1-based in speech)."""
     p = pathlib.Path(path)
     ext = p.suffix.lower()
     try:
@@ -270,16 +246,12 @@ def extract(path, want=()) -> list:
         return []
 
 
-# -- choosing what to send ---------------------------------------------------
-
 def _terms(text: str) -> set:
     return {w for w in re.findall(r"[a-z0-9]+", (text or "").lower())
             if len(w) >= 4 and w not in _WORDS}
 
 
 def relevant(pages: list, question: str, budget: int = BLOCK_CHARS) -> str:
-    """Excerpts: the pages the question names ("page 30"), then the best
-    keyword matches, then the first pages; in page order, bounded."""
     if not pages:
         return ""
     named = [int(n) for n in _PAGE.findall(question or "")
@@ -309,7 +281,6 @@ def relevant(pages: list, question: str, budget: int = BLOCK_CHARS) -> str:
 
 def context_for(question: str, window: dict, cfg: dict | None = None,
                 **seams) -> str:
-    """The system-message text to add for this question, or ""."""
     d = (cfg or {}).get("docs") or {}
     if str(d.get("enabled", "true")).lower() == "false":
         return ""
@@ -322,8 +293,8 @@ def context_for(question: str, window: dict, cfg: dict | None = None,
     body = relevant(extract(path, want), question)
     if not body:
         return ""
-    # A whole document body, so the cap has to match what the reader budgeted: `clean()`'s 4000 default would cut
-    # every excerpt 2000 characters short of `BLOCK_CHARS` and do it silently.
+                                                                                                                 
+                                                                              
     body, _ = framing.clean(body, BLOCK_CHARS + 400)
     return framing.data_block(
         "document",

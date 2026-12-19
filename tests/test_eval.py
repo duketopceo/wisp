@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""U2: `wispd eval` — outcome eval over hand labels keyed by turn kind."""
 import json
 import pathlib
 import sys
@@ -9,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import learn  # noqa: E402
+from wisp import learn              
 
 
 class EvalBase(unittest.TestCase):
@@ -173,10 +172,10 @@ class TestEvalCli(EvalBase):
         from contextlib import redirect_stdout
         from wisp import cli
         buf = io.StringIO()
-        with mock.patch.object(learn, "LABELS_FILE", self.labs), \
-                mock.patch("wisp.config.DECISIONS", self.decs), \
+        with mock.patch.object(learn, "LABELS_FILE", self.labs),\
+                mock.patch("wisp.config.DECISIONS", self.decs),\
                 mock.patch("wisp.config.load_config",
-                           return_value={"eval": {"gate_rate": "0.5"}}), \
+                           return_value={"eval": {"gate_rate": "0.5"}}),\
                 redirect_stdout(buf):
             code = cli.main(list(argv), host=None)
         return code, buf.getvalue()

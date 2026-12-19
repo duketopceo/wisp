@@ -1,4 +1,3 @@
-"""B8: voice speed 0.5 to 1.5x and the spoken "talk slower" commands."""
 import json
 import pathlib
 import sys
@@ -7,15 +6,14 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import (config, cua_safety, platform, speech,  # noqa: E402
+from wisp import (config, cua_safety, platform, speech,              
                   stage_execute, stage_route, voice_settings)
 
 WORDS = "the quick brown fox jumps over the lazy dog again and again today"
 
 
 def seconds(argv, text=WORDS):
-    """How long espeak would take: words / (words per minute)."""
-    wpm = int(argv[argv.index("-s") + 1]) if "-s" in argv else \
+    wpm = int(argv[argv.index("-s") + 1]) if "-s" in argv else\
         platform.ESPEAK_WPM
     return len(text.split()) / wpm * 60
 
@@ -78,11 +76,10 @@ class Speed(unittest.TestCase):
                 return 0
 
         c = cfg("1.25", cmd="say {rate} {text}")
-        # Groq is the default voice provider; resolving its key shells out
-        # to omaseal through the (mocked) Popen below. This test is about
-        # the local command's rate, so keep the Groq path out of it.
+                                                                          
+                                                                         
         from wisp import tts_groq
-        with mock.patch.object(tts_groq, "usable", return_value=False), \
+        with mock.patch.object(tts_groq, "usable", return_value=False),\
                 mock.patch.object(speech.subprocess, "Popen",
                                   side_effect=lambda argv, **kw:
                                   seen.append(argv) or P()):
@@ -135,7 +132,7 @@ class Apply(unittest.TestCase):
         out = voice_settings.apply("slower", c, turn="t1")
         self.assertEqual(out, "ACTED (0 steps): okay, talking slower.")
         self.assertEqual(self.saved, [("voice", "speed", "0.75")])
-        self.assertEqual(c["voice"]["speed"], "0.75")     # live cfg too
+        self.assertEqual(c["voice"]["speed"], "0.75")                   
         rec = json.loads(self.audit.read_text().splitlines()[0])
         self.assertEqual((rec["tool"], rec["setting"], rec["value"],
                           rec["turn"]), ("config", "voice.speed", "0.75",

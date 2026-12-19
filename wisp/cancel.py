@@ -1,24 +1,3 @@
-"""Cancellable turns and prompt ids (backend U9).
-
-A `CancelToken` is created per turn. Everything a turn starts that can
-block registers with it:
-
-- subprocesses (whisper-cli, tool shells, the TTS child) by pid — cancel
-  SIGTERMs the process group, then SIGKILLs a straggler;
-- HTTP calls by socket — cancel shuts the connection down so a blocked
-  read returns at once and the late reply is never read;
-- loops (act steps, the brain stream reader) poll `token.cancelled`.
-
-`bind(token)` makes it the *current* token so deep helpers (`run`,
-`urlopen`) need no extra parameter; a turn runs one at a time. With no
-current token both helpers are exactly `subprocess.run` /
-`urllib.request.urlopen`.
-
-`PromptBroker` is the single-slot pending-prompt registry behind the
-`choice` command: every offered prompt has an id, a pick for another id
-is `stale_prompt`, a pick that was not offered is `not_offered`, and a
-1-based `index` selects the nth offered option.
-"""
 import contextlib
 import http.client
 import os
@@ -39,7 +18,6 @@ _CURRENT = None
 
 
 class Cancelled(errors_codes.WispError):
-    """The user stopped the turn. Never retried, never falls back."""
 
     def __init__(self, detail: str = "turn cancelled"):
         super().__init__("cancelled", detail)
@@ -47,8 +25,8 @@ class Cancelled(errors_codes.WispError):
 
 def _signal_proc(proc, sig) -> None:
     try:
-        # a child we started in its own session leads its group: take
-        # the whole tree (sh -c "a | b") with it
+                                                                     
+                                                
         if os.getpgid(proc.pid) == proc.pid != os.getpgrp():
             os.killpg(proc.pid, sig)
         else:
@@ -59,7 +37,6 @@ def _signal_proc(proc, sig) -> None:
 
 
 def _kill(proc) -> None:
-    """SIGTERM now; SIGKILL and reap in the background if it lingers."""
     _signal_proc(proc, signal.SIGTERM)
 
     def reap():
@@ -96,7 +73,7 @@ class CancelToken:
     def cancelled(self) -> bool:
         return self._ev.is_set()
 
-    def is_set(self) -> bool:  # Event-compatible, for `interrupted=`
+    def is_set(self) -> bool:                                        
         return self._ev.is_set()
 
     def check(self) -> None:
@@ -104,7 +81,6 @@ class CancelToken:
             raise Cancelled()
 
     def wait(self, timeout: float | None = None) -> bool:
-        """Block until cancelled (True) or the timeout passes (False)."""
         return self._ev.wait(timeout)
 
     def register_pid(self, proc) -> None:
@@ -171,15 +147,10 @@ def bind(token):
         _CURRENT = prev
 
 
-# -- subprocesses --------------------------------------------------------
-
 def run(argv, *, input=None, capture_output=False, timeout=None,
         check=False, **kw):
-    """`subprocess.run` that the current turn can kill. Raises
-    `Cancelled` if the turn was cancelled while the child ran."""
-    # shell=True string form must stay a string — list("echo hi")
-    # char-splits to ['e',…] and execs `e` (rc=127). Sequence argv
-    # only: copy + resolve the executable name.
+                                                                 
+                                                                  
     if not isinstance(argv, (str, bytes)):
         argv = list(argv)
         if argv:
@@ -215,8 +186,6 @@ def run(argv, *, input=None, capture_output=False, timeout=None,
         cp.check_returncode()
     return cp
 
-
-# -- HTTP ----------------------------------------------------------------
 
 class _Tracked(http.client.HTTPConnection):
     token = None
@@ -259,9 +228,6 @@ class _HTTPS(urllib.request.HTTPSHandler):
 
 
 def urlopen(req, *a, **kw):
-    """`urllib.request.urlopen` whose connection the current turn can
-    close. Cancel shuts the socket down (a blocked read returns at once,
-    a late reply is never read) and the call raises `Cancelled`."""
     tok = _CURRENT
     if tok is None or urllib.request.urlopen is not _ORIG_URLOPEN:
         return urllib.request.urlopen(req, *a, **kw)
@@ -269,9 +235,6 @@ def urlopen(req, *a, **kw):
 
 
 def urlopen_with(tok, req, *a, handlers=(), **kw):
-    """`urlopen` against an explicit token instead of the current turn's:
-    for a worker thread that outlives the turn's `bind` and owns its own
-    token. Cancelling `tok` shuts the connection down."""
     tok.check()
     opener = urllib.request.build_opener(_HTTP(tok), _HTTPS(tok), *handlers)
     try:
@@ -282,8 +245,6 @@ def urlopen_with(tok, req, *a, handlers=(), **kw):
         raise
 
 
-# -- prompts -------------------------------------------------------------
-
 def new_prompt_id() -> str:
     return "p" + secrets.token_hex(4)
 
@@ -292,12 +253,9 @@ _UNSET = object()
 
 
 class PromptBroker:
-    """One pending prompt at a time (a turn offers one, waits, moves on).
-    The turn calls `waiter(token)(timeout, prompt_id=, options=)`; the
-    daemon's `choice` handler calls `offer(...)` from another thread."""
 
     def __init__(self, clock=time.monotonic):
-        # `clock` is injectable so tests drive the deadline without sleeping
+                                                                            
         self._clock = clock
         self._cv = threading.Condition()
         self._pending = None
@@ -309,8 +267,6 @@ class PromptBroker:
             return self._pending["id"] if self._pending else ""
 
     def pending(self) -> dict | None:
-        """The live prompt {"id", "options"} or None — a voice-answer
-        path needs the offered options to map an utterance onto."""
         with self._cv:
             if self._pending is None:
                 return None
@@ -322,10 +278,8 @@ class PromptBroker:
             pid = prompt_id or new_prompt_id()
             with self._cv:
                 if self._pending is not None:
-                    # single slot: a second concurrent waiter would
-                    # overwrite the parked prompt and the two turns
-                    # would cross-deliver each other's picks — refuse
-                    # instead of corrupting both
+                                                                   
+                                                                   
                     return None
                 self._pending = {"id": pid,
                                  "options": None if options is None
@@ -360,15 +314,12 @@ class PromptBroker:
                     return no("bad_index")
                 pick = opts[index - 1]
             elif not pick:
-                pick = ""           # dismiss: same as no answer
+                pick = ""                                       
             elif opts is not None and pick not in opts:
                 return no("not_offered")
             if pick == "always" and not prompt_id:
-                # the wildcard grant (confirm.ALWAYS -> the session's
-                # ("*","*") key) must come from a client that read the
-                # live card's id — any same-UID process can send a bare
-                # "always" pick, but it can't mint a session-wide grant
-                # without seeing the published prompt id first
+                                                                     
+                                                                      
                 return no("prompt_id_required")
             self._pick = pick
             self._cv.notify_all()

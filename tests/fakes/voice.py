@@ -1,6 +1,3 @@
-"""A scripted speech provider for the U13 harness and seam tests. It
-makes no network call: latency is a fake clock that advances by the
-scripted amount, so reports are deterministic."""
 from wisp.voice_provider import Capabilities
 
 

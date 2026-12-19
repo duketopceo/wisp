@@ -4,10 +4,7 @@ import "../../../shell-plugin/lib/settings.js" as S
 import "../../../shell-plugin/components"
 import "../harness"
 
-// Settings window controls (overhaul U3) against the harness
-// FixtureService: toggle, select, number field, row states and reset,
-// focus order and ring, reflow at 720 px and text scale 1.25, and the
-// ScrollPage scroll paths.
+
 Item {
   id: root
   width: 900
@@ -125,7 +122,7 @@ Item {
     keyClick(Qt.Key_Return)
     compare(numberSpy.count, 1)
     compare(numberSpy.signalArguments[0][0], "20")
-    // leaving the field after Enter does not send it again
+    
     input.focus = false
     compare(numberSpy.count, 1)
   }
@@ -256,7 +253,7 @@ Item {
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i]
       verify(r.width <= 720)
-      var kids = [r.children[0], r.children[1]]  // text column, control box
+      var kids = [r.children[0], r.children[1]]  
       for (var j = 0; j < kids.length; j++) {
         var k = kids[j]
         verify(k.x >= 0, r.key + " child " + j + " x")
@@ -265,7 +262,7 @@ Item {
       }
       verify(r.control.width <= r.width)
     }
-    // a narrow row stacks its control under the text, still inside it
+    
     stack.width = 360
     verify(selectRow.stacked)
     verify(selectRow.control.width <= 360)
@@ -322,7 +319,7 @@ Item {
     compare(numberSpy.count, 1)
     compare(numberSpy.signalArguments[0][0], "12")
     compare(input.text, "12")
-    // the host saves the default; leaving the field sends nothing more
+    
     numberRow.value = "12"
     input.focus = false
     compare(numberSpy.count, 1)
@@ -346,7 +343,7 @@ Item {
     compare(search.text, "")
     compare(searchSpy.count, 2)
     compare(searchSpy.signalArguments[1][0], "")
-    // a second Escape on an empty field is left for the window to handle
+    
     keyClick(Qt.Key_Escape)
     compare(searchSpy.count, 2)
   }

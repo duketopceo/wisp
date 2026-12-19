@@ -1,34 +1,4 @@
 #!/usr/bin/env python3
-"""Live click probe: how far does wisp's grounding land from a KNOWN target?
-
-Opens scripts/probe/targets.html fullscreen in a throwaway browser profile
-on each monitor, asks `grounding.ground_target` for each numbered button by
-name, clicks where it says, and reads the window title back through
-Hyprland. Because the button positions are known, the miss distance is
-the model's grounding error alone; the coordinate math is proven offline by
-tests/test_click_harness.py.
-
-    orch python scripts/click_probe.py --live --config hybrid \\
-        --ground-brain ollama:qwen2.5vl:3b-q8_0 --monitors eDP-1,DP-3
-
-`--session isolated` drives the headless instance from
-scripts/isolated_session.py instead of the owner's monitors: pages open
-in the instance, clicks go through the virtual pointer (never uinput) and
-hit titles are read from the instance's client list. The input canary
-runs before the first target (a failure exits 2). The probe's monitors
-are the instance's two outputs.
-
-Run it under `orch` so any spend bills the eval key. Without --live it
-only prints the plan. Each run appends one JSON row per target to --out
-and prints a per-monitor, per-config, per-model summary. Spend (the usage
-ledger's delta) is added to --spend-file when given, and the run stops
-before a target once --max-usd is reached or the file's total hits
---cap-usd.
-
-Exit codes: 0 probe ran and at least one target was hit (or plan only),
-1 probe ran with zero hits, 2 usage or environment error (no Hyprland,
-no browser, unknown monitor, spend cap reached).
-"""
 from __future__ import annotations
 
 import argparse
@@ -52,18 +22,17 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 PAGE = ROOT / "scripts" / "probe" / "targets.html"
-PROBE_WS = 93        # an empty workspace the page is parked on
+PROBE_WS = 93                                                  
 
 _spec = importlib.util.spec_from_file_location(
     "isolated_session_mod", ROOT / "scripts" / "isolated_session.py")
-isolated = sys.modules.get("isolated_session_mod") \
+isolated = sys.modules.get("isolated_session_mod")\
     or importlib.util.module_from_spec(_spec)
 if "isolated_session_mod" not in sys.modules:
     sys.modules["isolated_session_mod"] = isolated
     _spec.loader.exec_module(isolated)
 
-# (number, fraction of window width, fraction of window height): must
-# match BUTTONS in targets.html (a test pins this).
+                                                                     
 TARGETS = [(1, 0.2, 0.2), (2, 0.5, 0.2), (3, 0.8, 0.2),
            (4, 0.2, 0.5), (5, 0.5, 0.5), (6, 0.8, 0.5),
            (7, 0.2, 0.8), (8, 0.5, 0.8), (9, 0.8, 0.8)]
@@ -73,7 +42,9 @@ EXIT_OK, EXIT_NO_HITS, EXIT_USAGE = 0, 1, 2
 
 
 class ProbeError(Exception):
-    """Environment problem: exit 2."""
+
+
+    pass
 
 
 def target_name(n: int) -> str:
@@ -81,20 +52,17 @@ def target_name(n: int) -> str:
 
 
 def logical_rect(mon: dict) -> tuple:
-    """A monitor's (x, y, w, h) in compositor-global logical px."""
     s = float(mon.get("scale", 1) or 1)
     return (mon.get("x", 0), mon.get("y", 0),
             mon.get("width", 0) / s, mon.get("height", 0) / s)
 
 
 def expected_point(mon: dict, fx: float, fy: float) -> tuple:
-    """Where a fullscreen page puts a button at fractions (fx, fy)."""
     x, y, w, h = logical_rect(mon)
     return round(x + fx * w), round(y + fy * h)
 
 
 def parse_title(title: str):
-    """'hit:N:seq' -> (N, seq), else None."""
     m = _TITLE.search(title or "")
     return (int(m.group(1)), int(m.group(2))) if m else None
 
@@ -102,9 +70,6 @@ def parse_title(title: str):
 def score_row(*, monitor: str, config: str, model: str, number: int,
               expected, got, title_before: str, title_after: str,
               error: str = "", ms: int = 0) -> dict:
-    """One probe result. `got` is the grounded logical point or None.
-    hit = the clicked window title reports THIS button after the click;
-    wrong = it reports another button; miss = the title did not change."""
     row = {"monitor": monitor, "config": config, "model": model,
            "target": number, "expected": list(expected),
            "got": list(got) if got is not None else None,
@@ -125,8 +90,6 @@ def score_row(*, monitor: str, config: str, model: str, number: int,
 
 
 def summarize(rows: list) -> list:
-    """Per (monitor, config, model): targets, grounded, hits, hit rate,
-    and the median/max miss distance over grounded targets."""
     groups: dict = {}
     for r in rows:
         groups.setdefault((r["monitor"], r["config"], r["model"]),
@@ -147,23 +110,20 @@ def summarize(rows: list) -> list:
 
 @dataclasses.dataclass
 class Rig:
-    """Everything that touches the desktop, injectable for tests."""
-    monitors: collections.abc.Callable          # () -> [monitor dict]
-    open_page: collections.abc.Callable         # (monitor) -> handle
-    window_rect: collections.abc.Callable       # (handle) -> (x, y, w, h) logical or None
-    ground: collections.abc.Callable            # (name) -> (x, y); GroundRefused -> None
-    click: collections.abc.Callable             # (x, y) -> bool
-    title: collections.abc.Callable             # (handle) -> window title
-    close: collections.abc.Callable             # (handle) -> None
-    spend: collections.abc.Callable = lambda: 0.0   # () -> cumulative usd
+    monitors: collections.abc.Callable                                
+    open_page: collections.abc.Callable                              
+    window_rect: collections.abc.Callable                                                 
+    ground: collections.abc.Callable                                                     
+    click: collections.abc.Callable                             
+    title: collections.abc.Callable                                       
+    close: collections.abc.Callable                               
+    spend: collections.abc.Callable = lambda: 0.0                         
     sleep: collections.abc.Callable = time.sleep
     settle_s: float = 0.6
 
 
 def run_probe(rig: Rig, monitor_names: list, *, config: str, model: str,
               max_usd: float = 0.0, numbers=None, now=time.monotonic) -> list:
-    """Probe every named monitor; returns the rows. `max_usd` (> 0) stops
-    the run before a target once the ledger delta reaches it."""
     mons = {m.get("name"): m for m in rig.monitors()}
     missing = [n for n in monitor_names if n not in mons]
     if missing:
@@ -191,7 +151,7 @@ def run_probe(rig: Rig, monitor_names: list, *, config: str, model: str,
                 got, err = None, ""
                 try:
                     got = rig.ground(target_name(number))
-                except Exception as e:      # a probe row, not a crash
+                except Exception as e:                                
                     err = f"{type(e).__name__}: {e}"[:160]
                 if got is not None:
                     rig.click(*got)
@@ -206,10 +166,7 @@ def run_probe(rig: Rig, monitor_names: list, *, config: str, model: str,
     return rows
 
 
-# ------------------------------------------------------------- spend file
-
 def spend_total(path) -> float:
-    """Sum of `usd` over a JSONL spend file; 0 when absent."""
     total = 0.0
     try:
         for line in pathlib.Path(path).read_text().splitlines():
@@ -231,8 +188,6 @@ def record_spend(path, usd: float, config: str, model: str) -> None:
     with p.open("a") as f:
         f.write(json.dumps(row) + "\n")
 
-
-# ------------------------------------------------------------------- CLI
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
@@ -289,8 +244,6 @@ def _numbers(text: str):
 
 
 def isolate_config(cfg: dict) -> dict:
-    """The run copy for an isolated session (KTD6): the safety key on,
-    no real-pointer delivery, and driving (not guiding) enabled."""
     out = {k: (dict(v) if isinstance(v, dict) else v)
            for k, v in (cfg or {}).items()}
     out.setdefault("dev", {})["isolated_session"] = "true"
@@ -301,7 +254,6 @@ def isolate_config(cfg: dict) -> dict:
 
 
 def apply_overrides(cfg: dict, ground_brain: str, profile: dict) -> dict:
-    """A config copy with profile overrides and the grounding brain."""
     out = {k: (dict(v) if isinstance(v, dict) else v)
            for k, v in (cfg or {}).items()}
     for section, keys in (profile or {}).items():
@@ -315,17 +267,15 @@ def apply_overrides(cfg: dict, ground_brain: str, profile: dict) -> dict:
 def _model_label(cfg: dict, ground_brain: str) -> str:
     if ground_brain:
         return ground_brain
-    # grounding runs on [ground] vlm_brain (often set by --profile), and
-    # only falls back to the act brain when that is blank
+                                                                        
+                                                         
     spec = str((cfg.get("ground", {}) or {}).get("vlm_brain") or "").strip()
     if spec:
         return spec
     return str((cfg.get("brain", {}) or {}).get("default") or "default")
 
 
-def live_rig(cfg: dict) -> Rig:                     # pragma: no cover
-    """The real desktop rig: Hyprland for windows and the cursor, the
-    wisp pointer for clicks, a throwaway browser profile for the page."""
+def live_rig(cfg: dict) -> Rig:                                       
     from wisp import grounding, hypr, ledger, platform, pointer, vpointer
     browser = next((b for b in ("chromium", "google-chrome-stable",
                                 "brave", "chrome") if shutil.which(b)), None)
@@ -339,8 +289,8 @@ def live_rig(cfg: dict) -> Rig:                     # pragma: no cover
     def open_page(mon):
         x, y, w, h = logical_rect(mon)
         if iso:
-            # park the instance's own cursor on the target output so the
-            # new window opens there (virtual pointer, never hyprctl)
+                                                                        
+                                                                     
             ptr.move(int(x + w / 2), int(y + h / 2))
         else:
             hypr.run_lua(hypr.cursor_move(int(x + w / 2), int(y + h / 2)))
@@ -352,17 +302,16 @@ def live_rig(cfg: dict) -> Rig:                     # pragma: no cover
                  "--disable-extensions", "--start-fullscreen",
                  f"--app={PAGE.as_uri()}"]
         if iso:
-            # the process env already points at the instance (the
-            # caller ran under isolated.applied_env); never an X display
+                                                                 
+                                                                        
             env.pop("DISPLAY", None)
             flags.append("--ozone-platform=wayland")
         argv = [browser, *flags]
         proc = subprocess.Popen(
             argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             env=env)
-        # Workspace 1 may run the scrolling layout, where a fullscreen
-        # window can sit off-screen behind a neighbour. Park the page on
-        # an empty dwindle workspace and look at that instead.
+                                                                      
+                                                                        
         h = {"proc": proc, "profile": prof, "prev": None}
         try:
             h["prev"] = (hypr.query("activeworkspace") or {}).get("id")
@@ -493,7 +442,7 @@ def _main(args, rig_factory, canary, iso) -> int:
         record_spend(args.spend_file, spent, args.config_label, model)
     print(json.dumps({"summary": summarize(rows), "spent_usd": round(spent, 6),
                       "rows": str(out)}, indent=2))
-    return EXIT_OK if any(r["outcome"] == "hit" for r in rows) \
+    return EXIT_OK if any(r["outcome"] == "hit" for r in rows)\
         else EXIT_NO_HITS
 
 

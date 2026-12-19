@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Assemble the homepage (site-app/), /light/, /plain/ and the reviewed
-bootstrap for Workers. The homepage build needs `npm ci` at the repo root."""
 import argparse
 from pathlib import Path
 import shutil
@@ -34,7 +32,7 @@ def build(out):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='')
     parser.add_argument("--out", default=str(ROOT / "build/published"))
     args = parser.parse_args()
     try:

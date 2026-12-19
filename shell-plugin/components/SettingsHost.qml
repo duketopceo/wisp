@@ -1,14 +1,5 @@
-// Settings window body: a search field and the sidebar, and the page for
-// the chosen entry: a config category (SettingsPage), a management or
-// Status page (ManagePage, one-surface U3), or the search. The sidebar
-// runs Home, Activity, Memory, Tasks; the config categories; then the
-// Status group (lib/settings.js SIDEBAR). Window-free so the snapshot
-// harness can render it; shells/settings/shell.qml hosts it in a
-// FloatingWindow and binds the data properties below to WispService and
-// its file reads. Up/Down in the sidebar move the entry and focus lands on
-// a management page's heading; a search replaces the page and dims the
-// sidebar; Ctrl+F focuses the search, Esc clears it and the chosen entry
-// is back.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/settings.js" as S
@@ -19,7 +10,7 @@ Item {
   property var service: null
   property string category: S.SIDEBAR[0]
   property string query: ""
-  // data for the page, set by the shell (see SettingsPage)
+  
   property var values: ({})
   property var saveStates: ({})
   property var errors: ({})
@@ -31,7 +22,7 @@ Item {
   property string connectorError: ""
   property string connectorRunning: ""
   property var connectorErrors: ({})
-  // management and Status pages (see ManagePage)
+  
   property bool heard: false
   property string pageError: ""
   property var turns: []
@@ -64,8 +55,7 @@ Item {
   readonly property bool searching: S.trim(query) !== ""
   readonly property bool onPage: S.isPage(category) && !searching
 
-  // choosing an entry leaves the search; a page change moves keyboard
-  // focus to a management page's heading unless the sidebar holds it
+  
   function select(name) {
     if (S.SIDEBAR.indexOf(name) < 0) return
     clearSearch()
@@ -81,7 +71,7 @@ Item {
   }
 
   onQueryChanged: if (searchBox.text !== query) searchBox.text = query
-  // keep the chosen entry in the sidebar's view (the row of its delegate)
+  
   onCategoryChanged: Qt.callLater(function () {
     var e = entries.itemAt(S.SIDEBAR.indexOf(category))
     if (e) sideScroll.reveal(e.row)
@@ -91,8 +81,8 @@ Item {
     sequences: [StandardKey.Find]
     onActivated: root.focusSearch()
   }
-  // Esc outside any text field; inside one the field handles it (the
-  // search field clears itself, a row's field reverts its draft)
+  
+  
   readonly property Item focusItem: Window.activeFocusItem
   Shortcut {
     sequence: "Esc"
@@ -126,8 +116,7 @@ Item {
       onSearch: (text) => root.query = text
     }
 
-    // the sidebar scrolls when the window is shorter than its entries
-    // (the 520 px minimum) and keeps the current entry in view
+    
     Flickable {
       id: sideScroll
       objectName: "sidebarScroll"
@@ -173,8 +162,8 @@ Item {
             id: entry
             property alias row: item
             required property string modelData
-            // a group caption above the first config category and the
-            // first Status page
+            
+            
             readonly property string group: modelData === S.CATEGORIES[0] ? "settings"
               : modelData === S.STATUS_PAGES[0] ? "status" : ""
             width: list.width

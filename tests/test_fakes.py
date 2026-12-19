@@ -1,6 +1,3 @@
-"""Self-tests for the W5 fakes (tests/fakes): cua-driver, Hyprland,
-notify-send, systemctl --user and the leak guard. Offline, loopback and
-temp dirs only; no real cua-driver/Hyprland/systemctl is ever spawned."""
 import json
 import os
 import pathlib
@@ -15,12 +12,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import fakes  # noqa: E402
-import shorttmp  # noqa: E402
+import fakes              
+import shorttmp              
 
 
 class Sandbox:
-    """Temp root + HOME/run dirs + a BinDir, torn down on exit."""
 
     def __init__(self):
         self.td = shorttmp.TemporaryDirectory(prefix="wf-")
@@ -35,7 +31,7 @@ class Sandbox:
         e = {"PATH": str(self.bins.path), "HOME": str(self.home),
              "USERPROFILE": str(self.home), "XDG_RUNTIME_DIR": str(self.run)}
         if os.name == "nt":
-            # shim children need Winsock + PATHEXT like any spawned env
+                                                                       
             for k in ("SystemRoot", "WINDIR", "COMSPEC", "APPDATA",
                       "LOCALAPPDATA", "TEMP", "TMP", "HOMEDRIVE",
                       "HOMEPATH", "PATHEXT"):
@@ -259,8 +255,6 @@ M = "org.freedesktop.Notifications."
 
 
 class GdbusNotifyTest(unittest.TestCase):
-    """The notification SERVER as wisp's W18 uses it: gdbus call Notify /
-    CloseNotification / GetCapabilities and gdbus monitor for signals."""
 
     def setUp(self):
         self.sb = Sandbox()
@@ -319,7 +313,7 @@ class GdbusNotifyTest(unittest.TestCase):
     def test_monitor_prints_action_invoked(self):
         self.n.script(auto_invoke={"action": "yes", "delay_ms": 50})
         self.notify("A", "b", actions="['yes', 'Allow']")
-        gdbus = shutil.which("gdbus", path=self.sb.env()["PATH"]) \
+        gdbus = shutil.which("gdbus", path=self.sb.env()["PATH"])\
             or "gdbus"
         p = subprocess.Popen([gdbus, "monitor", "--session", "--dest",
                               "org.freedesktop.Notifications"],
@@ -335,7 +329,7 @@ class GdbusNotifyTest(unittest.TestCase):
         self.notify("A", "b", actions="['yes', 'Allow']")
         self.n.invoke(1, "yes")
         self.n.close(1, reason=2)
-        gdbus = shutil.which("gdbus", path=self.sb.env()["PATH"]) \
+        gdbus = shutil.which("gdbus", path=self.sb.env()["PATH"])\
             or "gdbus"
         p = subprocess.Popen([gdbus, "monitor", "--session"],
                              stdout=subprocess.PIPE, text=True,

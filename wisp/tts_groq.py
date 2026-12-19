@@ -1,22 +1,3 @@
-"""Groq Orpheus talk-back (U6).
-
-One WAV per chunk of at most 200 characters from Groq's
-`/audio/speech`; SentenceSpeaker (speech.py) owns sentence order, point
-timing and playback, and uses this module for the network half:
-
-- `chunks(text)`: split on clause breaks, then words, to <= 200 chars;
-- `Fetcher`: one speaker's HTTP client. It owns a CancelToken, so
-  `close()` shuts every open socket even after the turn's own token is
-  gone (the worker thread outlives the turn's `cancel.bind`);
-- backoffs and the last error class, process-wide: a 429 waits out
-  `retry-after`, a terms error waits an hour and then re-probes by
-  itself. `last_error()` is the record the doctor row reads;
-- the first failure of each class sends one notice (U7), remembered in
-  `voice_groq_notified.json` so a restart does not repeat it.
-
-Every request is gated by the paid/cap check before it goes out and
-writes one `usage.jsonl` row priced per character.
-"""
 import http.client
 import json
 import os
@@ -35,14 +16,14 @@ DEFAULT_VOICE = "hannah"
 VOICES = ("autumn", "diana", "hannah", "austin", "daniel", "troy")
 DEFAULT_BASE = "https://api.groq.com/openai/v1"
 GROQ_KEY_REF = "omaseal://groq/default,GROQ_API_KEY"
-MAX_CHARS = 200            # Orpheus rejects longer input
-TERMS_BACKOFF_S = 3600     # re-probe an hour after a terms error
-RATE_DEFAULT_S = 60        # a 429 without retry-after
+MAX_CHARS = 200                                          
+TERMS_BACKOFF_S = 3600                                           
+RATE_DEFAULT_S = 60                                   
 RATE_MAX_S = 86400
-TIMEOUT_S = 30             # per socket read once the response started
-FIRST_AUDIO_S = 4.0        # a sentence's first chunk: no response by now,
-                           # and the turn goes to espeak
-NET_BACKOFF_S = 60         # after a net or 5xx failure
+TIMEOUT_S = 30                                                        
+FIRST_AUDIO_S = 4.0                                                       
+                                                        
+NET_BACKOFF_S = 60                                     
 MAX_BYTES = 8 * 1024 * 1024
 KEY_TTL_HIT_S = 600
 KEY_TTL_MISS_S = 30
@@ -53,9 +34,6 @@ Audio = namedtuple("Audio", "data ms")
 
 
 class GroqError(Exception):
-    """kind: terms | rate_limit | auth | http | net | bad_audio | config |
-    budget | nokey | backoff. `retry_after` is seconds (rate_limit);
-    `status` the HTTP status of an http error."""
 
     def __init__(self, kind: str, detail: str = "", retry_after: float = 0,
                  status: int = 0):
@@ -66,14 +44,12 @@ class GroqError(Exception):
         self.status = status
 
 
-# -- process state ----------------------------------------------------
-
 _LOCK = threading.Lock()
-_KEYS: dict = {}           # ref -> (value, expires monotonic)
-_UNTIL = 0.0               # no Groq request before this wall time
-_LAST: dict | None = None  # last error record, see last_error()
+_KEYS: dict = {}                                              
+_UNTIL = 0.0                                                      
+_LAST: dict | None = None                                       
 _LOADED = False
-_RESERVED: set = set()     # notice classes being sent or already sent
+_RESERVED: set = set()                                                
 
 
 def _now() -> float:
@@ -81,8 +57,6 @@ def _now() -> float:
 
 
 def reset() -> None:
-    """Forget the key cache, backoff and last error (tests, and a fresh
-    start after the user fixes the cause)."""
     global _UNTIL, _LAST, _LOADED
     with _LOCK:
         _KEYS.clear()
@@ -103,8 +77,6 @@ def _read_state() -> dict | None:
 
 
 def _write_state(rec: dict) -> None:
-    """Persist the record so another process (`wispd doctor`) can read
-    it. Daemon only: library code run from tests never writes it."""
     if not ledger.ACTIVE:
         return
     path = _state_path()
@@ -130,10 +102,6 @@ def _load() -> None:
 
 
 def last_error() -> dict | None:
-    """{"class", "ts", "until", "detail"} of the latest Groq failure
-    (class: terms | rate_limit | auth | http | net | bad_audio); None
-    when there has been none. `until` is the wall time Groq is retried
-    (0 when it is retried at once)."""
     global _LAST
     _load()
     with _LOCK:
@@ -143,13 +111,11 @@ def last_error() -> dict | None:
 
 
 def backoff_until() -> float:
-    """Wall time before which no request is made (0 = none)."""
     _load()
     return _UNTIL
 
 
 def fmt_time(ts: float) -> str:
-    """Wall time as the user's local HH:MM."""
     return time.strftime("%H:%M", time.localtime(ts))
 
 
@@ -158,7 +124,6 @@ def _notified_path():
 
 
 def _notice_text(kind: str, until: float) -> str:
-    """What happened and what to do, for the first failure of a class."""
     tail = " Speaking in espeak until then."
     if kind == "terms":
         return ("Groq voice needs a one-time OK: accept the Orpheus terms "
@@ -176,11 +141,6 @@ def _notice_text(kind: str, until: float) -> str:
 
 
 def _announce(rec: dict, cfg) -> None:
-    """Send the one notice for this error class, the first time it
-    happens on this machine. Daemon only, like the state record. The
-    class is reserved in memory while the notice is sent and remembered
-    on disk only when notify accepted it (sent or held); a quiet or
-    disabled notifier releases it so the notice can show later."""
     if not ledger.ACTIVE:
         return
     kind = rec["class"]
@@ -201,7 +161,7 @@ def _announce(rec: dict, cfg) -> None:
         decision = notify.send(_notice_text(kind, rec["until"]),
                                "attention", cfg=cfg,
                                key=f"voice-groq-{kind}")
-    except Exception:   # noqa: BLE001  a notice never breaks speech
+    except Exception:                                               
         decision = ""
     if decision not in ("sent", "held"):
         with _LOCK:
@@ -221,12 +181,10 @@ def _announce(rec: dict, cfg) -> None:
             tmp.write_text(json.dumps(shown + [kind]))
             os.replace(tmp, path)
         except OSError:
-            pass            # stays reserved in memory: quiet, not noisy
+            pass                                                        
 
 
 def _trip(err: GroqError, cfg=None) -> None:
-    """Record a failure; a rate limit or terms error also starts a
-    process-wide backoff."""
     global _UNTIL, _LAST
     now = _now()
     until = 0.0
@@ -251,14 +209,12 @@ def _trip(err: GroqError, cfg=None) -> None:
     _announce(rec, cfg)
 
 
-# -- settings and key -------------------------------------------------
-
 def _voice_cfg(cfg) -> dict:
     return (cfg or {}).get("voice") or {}
 
 
 def provider(cfg) -> str:
-    return str(_voice_cfg(cfg).get("provider", "groq")).strip().lower() \
+    return str(_voice_cfg(cfg).get("provider", "groq")).strip().lower()\
         or "groq"
 
 
@@ -267,7 +223,7 @@ def model(cfg) -> str:
 
 
 def voice(cfg) -> str:
-    return str(_voice_cfg(cfg).get("tts_voice", "")).strip() \
+    return str(_voice_cfg(cfg).get("tts_voice", "")).strip()\
         or DEFAULT_VOICE
 
 
@@ -277,9 +233,6 @@ def base_url(cfg) -> str:
 
 
 def _key_ref(cfg) -> str:
-    """Where the Groq key lives: the STT key_env when STT talks to Groq
-    (one key for both directions), else the default Groq reference. A
-    key for some other STT host is never sent to Groq."""
     stt = (cfg or {}).get("stt") or {}
     host = urlparse(str(config.stt_settings(cfg)["base_url"])).hostname or ""
     if stt.get("key_env") and host.split(".")[-2:] == ["groq", "com"]:
@@ -288,8 +241,6 @@ def _key_ref(cfg) -> str:
 
 
 def _safe_url(url: str) -> bool:
-    """The key goes only to https, or to this machine (the test harness's
-    fake endpoint is plain http on loopback)."""
     u = urlparse(url)
     return u.scheme == "https" or (
         u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost",
@@ -297,8 +248,6 @@ def _safe_url(url: str) -> bool:
 
 
 def key(cfg) -> str:
-    """The Groq key, "" when none resolves. Cached: resolving shells out
-    to omaseal (3 s worst case), so never once per sentence."""
     ref = _key_ref(cfg)
     now = time.monotonic()
     with _LOCK:
@@ -313,31 +262,23 @@ def key(cfg) -> str:
 
 
 def player_argv(path: str) -> list | None:
-    """argv that plays the WAV at `path`, None when no player exists."""
     pre = platform.audio_player()
     return pre + [path] if pre else None
 
 
 def available(cfg) -> bool:
-    """Groq is the configured voice and could speak: a key resolves and a
-    player is installed. Ignores any backoff."""
-    return provider(cfg) == "groq" and bool(key(cfg)) \
+    return provider(cfg) == "groq" and bool(key(cfg))\
         and player_argv("x") is not None
 
 
 def usable(cfg) -> bool:
-    """available() and not inside a rate-limit or terms backoff."""
     return available(cfg) and _now() >= backoff_until()
 
-
-# -- text and audio ---------------------------------------------------
 
 _CLAUSE = re.compile(r"(?<=[,;:—–])\s+")
 
 
 def _words(part: str, limit: int) -> list:
-    """`part` as pieces of at most `limit` chars, cut at spaces (a word
-    longer than the limit is cut hard)."""
     out, cur = [], ""
     for w in part.split():
         while len(w) > limit:
@@ -357,9 +298,6 @@ def _words(part: str, limit: int) -> list:
 
 
 def chunks(text: str, limit: int = MAX_CHARS) -> list:
-    """`text` as chunks of at most `limit` characters. Text that fits is
-    one chunk; longer text breaks after a comma, semicolon, colon or dash
-    where it can and at a space where it cannot, packing greedily."""
     text = " ".join((text or "").split())
     if len(text) <= limit:
         return [text] if text else []
@@ -380,10 +318,6 @@ def chunks(text: str, limit: int = MAX_CHARS) -> list:
 
 
 def wav_ms(data: bytes) -> int:
-    """Real duration of a WAV in ms from its header. A data size that is
-    0 or runs past the bytes received (a streamed placeholder) is
-    replaced by the bytes actually there. ValueError when it is not a
-    WAV with audio."""
     if len(data) < 44 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
         raise ValueError("not a WAV")
     rate = ch = bits = 0
@@ -407,11 +341,7 @@ def wav_ms(data: bytes) -> int:
     raise ValueError("no data chunk")
 
 
-# -- the request ------------------------------------------------------
-
 def classify(status: int, headers, body: bytes) -> GroqError:
-    """A failed response as a GroqError. Shapes recorded live
-    2026-10-28 (tests/fixtures/groq_tts_terms_400.json)."""
     try:
         err = (json.loads(body.decode("utf-8", "replace")) or {}).get(
             "error") or {}
@@ -447,16 +377,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _open(req, timeout, token):
-    """The one network seam (tests replace it). The response's socket is
-    closed when `token` is cancelled. Redirects are not followed: the
-    Authorization header must not leave the configured host."""
     return cancel.urlopen_with(token, req, timeout=timeout,
                                handlers=(_NoRedirect(),))
 
 
 class Fetcher:
-    """One speaker's Groq client. Owns a CancelToken and every open
-    response, so `close()` aborts a request in flight from any thread."""
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -465,11 +390,6 @@ class Fetcher:
         self._lock = threading.Lock()
 
     def synth(self, text: str, on_headers=None) -> Audio:
-        """WAV for `text` (<= 200 chars). Raises cancel.Cancelled when
-        closed, GroqError otherwise. The backoff and the spend cap are
-        checked before anything is sent. `on_headers()` is called once
-        the response has started (the speaker's first-audio deadline
-        stops applying; the longer read cap takes over)."""
         self.token.check()
         cfg = self.cfg
         if not available(cfg):
@@ -494,8 +414,8 @@ class Fetcher:
         try:
             try:
                 resp = _open(req, TIMEOUT_S, self.token)
-                # a 200 is billed per input character whatever happens to
-                # the body (barge-in, bad audio), so count it now
+                                                                         
+                                                                 
                 ledger.note_chars("groq", model(cfg), len(text))
                 if on_headers is not None:
                     on_headers()
@@ -507,7 +427,7 @@ class Fetcher:
                     raise cancel.Cancelled() from e
                 try:
                     detail = e.read(4096)
-                except Exception:   # noqa: BLE001
+                except Exception:                 
                     detail = b""
                 e.close()
                 err = classify(e.code, e.headers, detail)
@@ -528,7 +448,7 @@ class Fetcher:
                     self._resps.discard(resp)
                 try:
                     resp.close()
-                except Exception:   # noqa: BLE001
+                except Exception:                 
                     pass
         self.token.check()
         try:
@@ -544,9 +464,6 @@ class Fetcher:
 
     @staticmethod
     def _recovered() -> None:
-        """A good synth past every backoff: Groq works again, so the
-        doctor stops showing the old error. The one-time notice record
-        stays."""
         global _LAST
         with _LOCK:
             if _LAST is None or _now() < _UNTIL:
@@ -559,12 +476,11 @@ class Fetcher:
                 pass
 
     def close(self) -> None:
-        """Abort every request in flight and close every response."""
         self.token.cancel()
         with self._lock:
             resps, self._resps = list(self._resps), set()
         for r in resps:
             try:
                 r.close()
-            except Exception:   # noqa: BLE001
+            except Exception:                 
                 pass

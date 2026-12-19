@@ -1,9 +1,3 @@
-"""Spoken voice settings (B8): "talk slower", "talk faster", "normal speed".
-
-A spoken setting goes through the same `config.set_config` the `config`
-IPC verb uses (so the same validation and the same file), and leaves a
-`config` entry in the audit log next to the guarded calls.
-"""
 import re
 
 from . import config, cua_safety, speech
@@ -40,8 +34,6 @@ _CAP_ON = re.compile(
 
 
 def intent(text: str):
-    """"slower" | "faster" | "normal" for a spoken speed request, else
-    None."""
     t = text or ""
     if _SLOWER.match(t):
         return "slower"
@@ -53,7 +45,6 @@ def intent(text: str):
 
 
 def captions_intent(text: str):
-    """"on" | "off" for a spoken captions request, else None."""
     t = text or ""
     if _CAP_OFF.match(t):
         return "off"
@@ -63,8 +54,6 @@ def captions_intent(text: str):
 
 
 def apply_captions(kind: str, cfg: dict, turn: str = "") -> str:
-    """Set [voice] captions through the same validated config path and
-    audit it; returns the line to speak."""
     value = "true" if kind == "on" else "false"
     try:
         config.set_config("voice", "captions", value)
@@ -83,9 +72,6 @@ def _nearest(v: float) -> int:
 
 
 def apply(kind: str, cfg: dict, turn: str = "") -> str:
-    """Change [voice] speed one step (or back to 1.0) and return the line
-    to speak. The live `cfg` is updated so the reply is spoken at the new
-    speed."""
     steps = speech.SPEED_STEPS
     i = _nearest(speech.speed(cfg))
     if kind == "normal":

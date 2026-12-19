@@ -1,10 +1,3 @@
-"""Model and daemon text is shown as plain text, never as markup.
-
-QtQuick Text defaults to AutoText, which renders anything that looks like
-HTML. An answer containing an <img> tag would then fetch an arbitrary host
-the moment it is shown, leaking the client address and timing without a
-click. Every Text in the shell plugin is pinned to Text.PlainText.
-"""
 import pathlib
 import re
 import unittest

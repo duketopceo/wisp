@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Learning-loop tests: correction recording, labels, retry context."""
 import json
 import pathlib
 import sys
@@ -9,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import learn  # noqa: E402
+from wisp import learn              
 
 
 class TestCorrections(unittest.TestCase):
@@ -44,7 +43,7 @@ class CorrectionTest(unittest.TestCase):
     def _ctx(self, text):
         with mock.patch.object(learn, "_last_decision",
                                lambda *a, **k: learn._read_jsonl(
-                                   self.decs)[-1]), \
+                                   self.decs)[-1]),\
              mock.patch.object(learn, "_last_label",
                                lambda *a, **k: (learn._read_jsonl(
                                    self.labs) or [None])[-1]):
@@ -74,7 +73,7 @@ class CorrectionTest(unittest.TestCase):
         self.assertIn("corrected-by-retry", self.labs.read_text())
         out = learn.fails(decisions_file=self.decs,
                           labels_file=self.labs)
-        # T1 has no incorrect label and a non-failure result → not listed
+                                                                         
         self.assertIn("no failures", out)
 
     def test_fails_fixed(self):
@@ -116,8 +115,6 @@ class ThemeTest(unittest.TestCase):
 
 
 class LabelTurnTest(unittest.TestCase):
-    """U1/R9: a label names its turn and never lands on a newer,
-    cancelled or errored line."""
 
     def setUp(self):
         d = pathlib.Path(tempfile.mkdtemp())
@@ -165,7 +162,7 @@ class LabelTurnTest(unittest.TestCase):
         self.assertEqual(got, {})
 
     def test_cancelled_turn_takes_a_cut_short_label(self):
-        # the owner watched it go wrong; refusing their verdict lost it
+                                                                       
         self._decs({"ts": "T2", "turn": "b2",
                     "result": "CANCELLED (user)"},
                    {"ts": "T3", "turn": "c3", "result": "ERROR (x)"})
@@ -177,8 +174,8 @@ class LabelTurnTest(unittest.TestCase):
                          ["cut-short", "cut-short"])
 
     def test_interrupted_turn_takes_a_cut_short_label(self):
-        # INTERRUPTED is a stopped turn too; the bar pill already treats it
-        # that way, so the daemon must agree instead of refusing.
+                                                                           
+                                                                 
         self._decs({"ts": "T4", "turn": "d4",
                     "result": "INTERRUPTED (user)"},
                    {"ts": "T5", "turn": "e5",
@@ -202,7 +199,7 @@ class LabelTurnTest(unittest.TestCase):
         self.assertEqual(rep["total"]["labelled"], 1)
         self.assertEqual(rep["total"]["incorrect"], 0)
         self.assertEqual(rep["total"]["rate"], 1.0)
-        # the cut-short note is still visible in the labelled set
+                                                                 
         self.assertEqual(learn._latest_labels(self.labs)["T2"][0],
                          "cut-short")
 
@@ -210,13 +207,13 @@ class LabelTurnTest(unittest.TestCase):
         self._decs({"ts": "T1", "turn": "a1", "result": "ANSWERED"},
                    {"ts": "T2", "turn": "b2",
                     "result": "CANCELLED (user)"})
-        learn.label_last("correct")          # no turn named
+        learn.label_last("correct")                         
         rows = [json.loads(x) for x in self.labs.read_text().splitlines()]
         self.assertEqual(rows[-1]["ref"], "T1")
 
     def test_unknown_turn_is_not_found(self):
         self._decs({"ts": "T1", "turn": "a1", "result": "ANSWERED"},
-                   {"ts": "T0", "result": "ANSWERED"})  # pre-turn line
+                   {"ts": "T0", "result": "ANSWERED"})                 
         out = learn.label_last("correct", turn="zzz")
         self.assertEqual(learn.label_status(out), "not_found", out)
         self.assertFalse(self.labs.exists())
@@ -252,8 +249,6 @@ class LabelTurnTest(unittest.TestCase):
 
 
 class DecisionWriterTurnTest(unittest.TestCase):
-    """Every decisions.jsonl writer stamps the turn, cancelled and
-    error lines included."""
 
     def _run(self, exc):
         from wisp import pipeline
@@ -262,9 +257,9 @@ class DecisionWriterTurnTest(unittest.TestCase):
         cfg = {"audio": {"seconds": "0"}, "agent": {},
                "brain": {"router": "act"}}
         with mock.patch.object(pipeline, "record",
-                           return_value=pathlib.Path("/x.wav")), \
-             mock.patch.object(pipeline, "transcribe", side_effect=exc), \
-             mock.patch.object(pipeline, "notify"), \
+                           return_value=pathlib.Path("/x.wav")),\
+             mock.patch.object(pipeline, "transcribe", side_effect=exc),\
+             mock.patch.object(pipeline, "notify"),\
              mock.patch.object(pipeline, "log_decision",
                                side_effect=logged.append):
             pipeline.run_listen(cfg, st, wav=pathlib.Path("/x.wav"))

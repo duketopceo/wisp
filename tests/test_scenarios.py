@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Scenario corpus (W6): every turn fixture under tests/fixtures/turns
-runs through the replay harness and meets its own `expect` block.
-
-The corpus is also indexed in docs/SCENARIOS.md; a fixture missing from
-the index (or an index row without a fixture) fails here. Fakes only: no
-network, no live hyprctl or cua-driver.
-"""
 import json
 import pathlib
 import sys
@@ -16,14 +9,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import runner  # noqa: E402
+from harness import runner              
 
 DIR = ROOT / "tests" / "fixtures" / "turns"
 INDEX = ROOT / "docs" / "SCENARIOS.md"
 FIXTURES = sorted(p for p in DIR.glob("*.json"))
 
-# the plan's scenario list (W6) and the fixture tag that covers each.
-# Budget-blocked (W14) landed on master with the ledger, so it is required.
+                                                                     
 REQUIRED = {"answer", "act click via cua", "cancel mid-act", "retired endpoint down",
             "budget blocked", "cua down", "deny-listed app", "rate limit hit", "kill switch",
             "dry-run", "guide mode", "choose/confirm", "notify paths",
@@ -110,7 +102,7 @@ class ExpectationKeysTest(unittest.TestCase):
         bad = runner.check_expectations(r)
         self.assertEqual(len(bad), 1)
         self.assertIn("undeclared request", bad[0])
-        # declaring the count is the explicit opt-in, and no hop is clean
+                                                                         
         self.assertEqual(runner.check_expectations(
             self._res(expect={"jev_calls": 1}, calls=calls)), [])
         self.assertEqual(runner.check_expectations(
@@ -122,7 +114,7 @@ class ExpectationKeysTest(unittest.TestCase):
         r = self._res(expect={"stop_within_ms": 150}, events=ev,
                       interrupt_fired=True, interrupt_t_ms=600)
         self.assertEqual(runner.check_expectations(r), [])
-        r.interrupt_t_ms = 100  # 540ms late — over-bound even w/ CI jitter
+        r.interrupt_t_ms = 100                                             
         self.assertTrue(runner.check_expectations(r))
 
     def test_points_growth_and_gap(self):
@@ -177,12 +169,8 @@ class CorpusRunTest(unittest.TestCase):
         self.assertEqual(
             slow, {}, f"fixture turn exceeded {TURN_CAP_MS * runner.JITTER:.0f}"
             " ms (per-turn latency, excludes child spawn)")
-        # Latency is bounded per turn (the harness's own turn_ms, which
-        # excludes child-process spawn), so it measures the product rather
-        # than how loaded the test machine is. Idle max is ~1.9 s (act
-        # turns: start/stop_recording + session mint); cap is ~2x that.
-        # The whole-corpus bound below is only a hang guard; it scales with
-        # the corpus (~0.7 s a fixture idle, so 1.5 s each is headroom).
+                                                                       
+                                                                          
         self.assertLess(time.monotonic() - t0,
                         max(60.0, 1.5 * len(FIXTURES)) * runner.JITTER)
 

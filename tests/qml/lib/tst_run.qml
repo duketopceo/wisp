@@ -5,10 +5,7 @@ import "../../../shell-plugin/lib/tokens.js" as Tokens
 import "../../../shell-plugin/components"
 import "../harness"
 
-// U8 run-card model (lib/run.js): the card reduces the action stream to
-// intent / step cursor / in-flight step / outcome / mutations / live
-// question. Settled or stale daemons can never leave a ghost "running"
-// card. (The bar pill's own tests are tst_bar_pill.qml.)
+
 TestCase {
   id: tc
   name: "run"
@@ -44,7 +41,7 @@ TestCase {
 
   function test_no_stream_no_run() {
     verify(!R.card([], "acting", "", false, "task", 0).present)
-    // a tail of pure chatter entries is not a run either
+    
     verify(!R.card([ent(1, { kind: "label" }),
                     ent(2, { kind: "suggestion" })],
                    "acting", "", false, "", 0).present)
@@ -82,9 +79,8 @@ TestCase {
     compare(c.mutations, 1)
     compare(c.undoRefs[0], "switch back")
     compare(c.durationS, 3)
-    // the boundary's verdict IS the run's: a failed step inside a run
-    // the daemon still reported done does not fail the card; a failed
-    // boundary does; a dead boundary resolves cancelled
+    
+    
     compare(R.card([boundary({ status: "done" }),
                     ent(2, { status: "failed" })],
                    "done", "", false, "", 0).outcome, "done")
@@ -97,19 +93,19 @@ TestCase {
   }
 
   function test_settled_daemon_kills_open_entries() {
-    // status left acting (daemon restarted, drop) but stream entries
-    // still say in_flight — the card resolves them, never ghosts
+    
+    
     var c = R.card([boundary(), ent(2, { status: "in_flight" })],
                    "idle", "", false, "", 0)
     verify(c.present)
     verify(!c.active)
     compare(c.outcome, "cancelled")
-    // same through the stale heartbeat flag while status stays acting
+    
     c = R.card([boundary(), ent(2, { status: "in_flight" })],
                "acting", "", true, "", 0)
     verify(!c.active)
     compare(c.outcome, "cancelled")
-    // a fresh daemon publishes an empty stream — nothing to show at all
+    
     verify(!R.card([], "idle", "", false, "", 0).present)
   }
 
@@ -123,7 +119,7 @@ TestCase {
     verify(c.present && c.active)
     compare(c.question.text, "which account?")
     compare(c.question.options.length, 2)
-    // no offered picks -> the free-text affordance
+    
     c = R.card([boundary(),
                 ent(2, { kind: "question", status: "awaiting",
                          label: "what should it say?",
@@ -131,7 +127,7 @@ TestCase {
                "awaiting_choice", "p9", false, "", 0)
     verify(c.question !== null)
     compare(c.question.options.length, 0)
-    // a question parked under another prompt id is not the live one
+    
     c = R.card([boundary(),
                 ent(2, { kind: "question", status: "awaiting",
                          promptId: "p8" })],

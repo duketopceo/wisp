@@ -1,5 +1,5 @@
-// Stop control: icon, "stop" and the Esc hint. Visible only while a turn
-// is busy (or alwaysShow, for previews); hover turns it to the fail token.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 

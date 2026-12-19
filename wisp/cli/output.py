@@ -1,44 +1,26 @@
-"""One output module for every wispd command and script in the repo.
-
-Rules (docs/design/TERMINAL.md):
-  * Color is ANSI-16 by default so the terminal's own theme applies. The
-    five Wisp tones are the whole vocabulary: ember, needsYou, fail, ok,
-    muted. Truecolor from the active Omarchy theme tokens is used only when
-    COLORTERM says the terminal has it.
-  * Plain when the stream is not a tty, NO_COLOR is set, TERM=dumb, or
-    --no-color is passed. FORCE_COLOR turns color on.
-  * Status is a word first. The one decoration is the guiding light: a
-    single ● marks the current step and everything else stays quiet. Glyphs
-    (● ○ › · … and the rules) appear only on a UTF-8 tty; ASCII otherwise.
-  * Widths are display widths, never len(), and nothing wraps inside a
-    table cell: the flexible column is cut with an ellipsis.
-"""
 import os
 import re
 import sys
 import unicodedata
 
-# tone name -> theme token (truecolor path)
+                                           
 TONES = {"ok": "ok", "fail": "fail", "warn": "needsYou",
          "muted": "inkMuted", "accent": "ember"}
 
-# tone name -> SGR parameters (ANSI-16 path). Same mapping as the TUI
-# (wisp/tui.py _TONE_ANSI): ember yellow, needsYou bright yellow.
+                                                                     
 ANSI16 = {"ok": "32", "fail": "31", "warn": "93", "muted": "2",
           "accent": "33"}
 
-# tone -> status word. The word is always printed; color and glyph are extra.
+                                                                             
 WORDS = {"ok": "ok", "warn": "warn", "fail": "fail", "muted": "skip"}
 
-# name -> (glyph, ascii fallback). The allow-list: no emoji, no check marks.
+                                                                            
 GLYPHS = {"now": ("\u25cf", "*"), "todo": ("\u25cb", "o"),
           "next": ("\u203a", ">"), "sep": ("\u00b7", ","),
           "ellipsis": ("\u2026", "..."), "rule": ("\u2500", "-")}
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
-
-# -- environment decisions --------------------------------------------------
 
 def use_color(no_color_flag: bool, tty: bool | None = None,
               env=None) -> bool:
@@ -59,7 +41,6 @@ def truecolor(env=None) -> bool:
 
 
 def use_glyphs(tty: bool | None = None, env=None) -> bool:
-    """Glyphs only on a UTF-8 tty that is not TERM=dumb."""
     env = os.environ if env is None else env
     if tty is None:
         tty = sys.stdout.isatty()
@@ -72,7 +53,6 @@ def use_glyphs(tty: bool | None = None, env=None) -> bool:
 
 def term_width(env=None, default: int = 80, lo: int = 40,
                hi: int = 200) -> int:
-    """COLUMNS, then the tty size, then `default`; clamped to lo..hi."""
     env = os.environ if env is None else env
     n = 0
     try:
@@ -81,7 +61,7 @@ def term_width(env=None, default: int = 80, lo: int = 40,
         n = 0
     if n <= 0:
         try:
-            n = os.get_terminal_size(sys.stdout.fileno()).columns \
+            n = os.get_terminal_size(sys.stdout.fileno()).columns\
                 if sys.stdout.isatty() else 0
         except (OSError, ValueError):
             n = 0
@@ -90,15 +70,11 @@ def term_width(env=None, default: int = 80, lo: int = 40,
     return max(lo, min(hi, n))
 
 
-# -- width helpers ----------------------------------------------------------
-
 def strip_ansi(s: str) -> str:
     return _ANSI.sub("", s)
 
 
 def display_width(s: str) -> int:
-    """Columns the text takes: escapes are free, wide characters are 2,
-    combining marks are 0."""
     w = 0
     for ch in strip_ansi(str(s)):
         if unicodedata.combining(ch):
@@ -113,7 +89,6 @@ def pad(s: str, n: int, right: bool = False) -> str:
 
 
 def truncate(s: str, n: int, glyphs: bool = False) -> str:
-    """Cut plain text to `n` display columns with an ellipsis."""
     s = str(s)
     if display_width(s) <= n:
         return s
@@ -136,7 +111,6 @@ def glyph(name: str, on: bool) -> str:
 
 
 def _chunks(word: str, width: int) -> list:
-    """Split one word into pieces of at most `width` display columns."""
     out, cur, w = [], "", 0
     for ch in word:
         cw = display_width(ch)
@@ -149,20 +123,18 @@ def _chunks(word: str, width: int) -> list:
 
 
 def wrap(text: str, width: int, indent: str = "", first: str = "") -> list:
-    """Word-wrap prose to `width` display columns with a hanging indent.
-    A word longer than a line is split so no line exceeds `width`."""
     lines, cur = [], first or indent
     for word in str(text).split():
         room = max(1, width - display_width(indent))
-        pieces = [word] if display_width(cur + word) <= width \
+        pieces = [word] if display_width(cur + word) <= width\
             else _chunks(word, room)
         for piece in pieces:
-            if display_width(cur.strip()) and \
+            if display_width(cur.strip()) and\
                     display_width(cur + piece) > width:
                 lines.append(cur.rstrip())
                 cur = indent
             if display_width(cur + piece) > width and not cur.strip():
-                # first line prefix plus an unsplit word: split to fit it
+                                                                         
                 fit = max(1, width - display_width(cur))
                 head = _chunks(piece, fit)
                 lines.append((cur + head[0]).rstrip())
@@ -176,8 +148,6 @@ def wrap(text: str, width: int, indent: str = "", first: str = "") -> list:
     return lines or [first.rstrip()]
 
 
-# -- color ------------------------------------------------------------------
-
 def hex_rgb(h: str) -> tuple:
     h = h.lstrip("#")
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
@@ -185,8 +155,6 @@ def hex_rgb(h: str) -> tuple:
 
 def paint(text: str, tone: str | None, tokens: dict | None = None,
           bold: bool = False) -> str:
-    """Color `text`. With theme `tokens` -> truecolor; without -> ANSI-16.
-    Unknown tone -> plain text (bold still applies)."""
     if tone not in ANSI16:
         return f"\x1b[1m{text}\x1b[0m" if bold else text
     if tokens:
@@ -212,11 +180,7 @@ def heading(text: str, color: bool = False) -> str:
     return f"\x1b[1m{text}\x1b[0m" if color else text
 
 
-# -- layout -----------------------------------------------------------------
-
 def _fit(widths: list, width: int | None, flex: int | None, gap: int) -> list:
-    """Shrink columns so the row fits `width`. The flex column gives first,
-    then the widest others; no column drops below 6 (or its header)."""
     if width is None:
         return widths
     w = list(widths)
@@ -230,7 +194,7 @@ def _fit(widths: list, width: int | None, flex: int | None, gap: int) -> list:
         cut = min(over, w[i] - floor[i])
         w[i] -= cut
         over -= cut
-    for i in order:  # floors alone cannot fit: squeeze to one column each
+    for i in order:                                                       
         if over <= 0:
             break
         cut = min(over, max(0, w[i] - 1))
@@ -244,10 +208,6 @@ def table(headers, rows, tones=None, color: bool = False,
           width: int | None = None, flex: int | None = None,
           align: str = "", glyphs: bool = False, gap: int = 2,
           env=None) -> str:
-    """Aligned columns. `tones[r][c]` colors one cell (ok|fail|warn|muted|
-    accent) when `color`. Pass `width` to fit a terminal: the `flex` column
-    (default: the widest) is truncated with an ellipsis, so no cell wraps.
-    `align` is one letter per column, l or r (default l)."""
     rows = [[str(c) for c in r] for r in rows]
     cols = len(headers)
     widths = [display_width(h) for h in headers] if header else [0] * cols
@@ -268,7 +228,7 @@ def table(headers, rows, tones=None, color: bool = False,
             plain_pad = pad(c, widths[i], right)
             if color and tone:
                 painted = paint(c, tone, tokens)
-                cell = painted + plain_pad[len(c):] if not right \
+                cell = painted + plain_pad[len(c):] if not right\
                     else plain_pad[:len(plain_pad) - len(c)] + painted
             else:
                 cell = plain_pad
@@ -285,13 +245,11 @@ def table(headers, rows, tones=None, color: bool = False,
 
 def kv(pairs, color: bool = False, width: int | None = None,
        indent: int = 0, glyphs: bool = False, tones=None) -> str:
-    """Two columns for one record: dim keys, aligned values, values cut to
-    fit `width`. `tones` maps key -> tone for the value."""
     pairs = [(str(k), str(v)) for k, v in pairs]
     if not pairs:
         return ""
     kw = max(display_width(k) for k, _ in pairs)
-    if width is not None:  # a long key may not eat the whole line
+    if width is not None:                                         
         kw = min(kw, max(1, (width - indent) // 2))
     lines = []
     for k, v in pairs:
@@ -314,8 +272,6 @@ def section(name: str, count: int | None = None, color: bool = False) -> str:
 
 def summary(title: str, counts, width: int, color: bool = False,
             glyphs: bool = False) -> str:
-    """Title left, counts right on one line. `counts` is [(n, word, tone)];
-    zero counts are skipped; a count of None prints the text as is."""
     sep = f" {glyph('sep', glyphs)} " if glyphs else ", "
     parts = [(w if n is None else f"{n} {w}", t) for n, w, t in counts
              if n is None or n]
@@ -328,15 +284,11 @@ def summary(title: str, counts, width: int, color: bool = False,
 
 
 def mark(tone: str, color: bool = False) -> str:
-    """The status word for a tone, colored when `color`."""
     word = WORDS.get(tone, tone)
     return paint(word, tone) if color else word
 
 
 def step_marker(state: str, glyphs: bool = False, color: bool = False) -> str:
-    """The guiding light. `now` is the one lit step (ember, bold); `todo`
-    is a quiet ring; `done` and `skip` are plain muted words so only the
-    current step draws the eye."""
     if state == "now":
         g = glyph("now", glyphs)
         return paint(g, "accent", bold=True) if color else g
@@ -349,8 +301,6 @@ def step_marker(state: str, glyphs: bool = False, color: bool = False) -> str:
 
 def banner(version: str = "", glyphs: bool = False,
            color: bool = False) -> str:
-    """The wordmark: one lit dot and the name, then a muted line. Shown only
-    on bare `wispd`, `onboard`, install and --version, on a tty."""
     dot = step_marker("now", glyphs, color)
     name = heading("wisp", color)
     tag = "voice agent for Omarchy" + (f"  {version}" if version else "")

@@ -1,5 +1,3 @@
-"""Goal memory: continuations join the open goal; new topics start
-fresh; TTL expiry closes it."""
 import time
 import unittest
 

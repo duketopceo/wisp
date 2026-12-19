@@ -1,17 +1,3 @@
-"""Whole-screen privacy (B9): blank every sensitive window in a screenshot.
-
-The focused-window rule (`cua_safety.capture_blocked`) refuses to take a
-screenshot while a password manager, keyring prompt or sudo terminal has
-focus. A banking or vault window sitting BEHIND the focused one would still
-ride into the model payload, so after the shot is taken every mapped,
-visible window that matches the same deny policy is painted over. If such a
-window is visible and cannot be painted over (no image library, unreadable
-shot), the screenshot is refused instead. Focused-only handling is a strict
-subset: with nothing but the focused window to hide, nothing here changes.
-
-Coordinates: Hyprland client rects are logical; the shot is scaled from the
-logical bounding box of the captured outputs to the image size.
-"""
 import pathlib
 import shutil
 import subprocess
@@ -20,9 +6,6 @@ from . import cua_safety
 
 
 def rects(cfg, clients=None, monitors=None) -> tuple:
-    """([(x, y, w, h) logical, ...], readable) for every visible sensitive
-    window. readable=False when the compositor's window list could not be
-    read."""
     from . import verify
     found, readable = verify.visible_deny_all(cfg, clients, monitors)
     out = []
@@ -63,8 +46,6 @@ def _to_pixels(rect, bbox, img_w, img_h):
 
 
 def blank(path, boxes) -> bool:
-    """Paint each (x0, y0, x1, y1) pixel box black in the image at
-    `path`, in place. False when it could not be done."""
     path = pathlib.Path(path)
     try:
         from PIL import Image, ImageDraw
@@ -115,10 +96,6 @@ def _size(path):
 
 def apply(path, cfg=None, *, output=None, clients=None,
           monitors=None) -> str:
-    """Blank every visible sensitive window in the shot at `path`.
-    Returns "" when the shot is safe to use (nothing to hide, or hidden)
-    and a reason when it must be discarded. Off with `[cua] safety =
-    false`."""
     if not cua_safety.settings(cfg)["safety"]:
         return ""
     found, readable = rects(cfg, clients, monitors)
@@ -133,7 +110,7 @@ def apply(path, cfg=None, *, output=None, clients=None,
         return "a sensitive window is visible and the shot could not be mapped"
     boxes = [b for b in (_to_pixels(r, bbox, *size) for r in found) if b]
     if not boxes:
-        return ""          # every sensitive window is off the captured area
+        return ""                                                           
     if not blank(path, boxes):
         return "a sensitive window is visible and could not be blanked"
     return ""

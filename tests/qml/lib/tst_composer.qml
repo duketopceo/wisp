@@ -3,8 +3,7 @@ import QtTest
 import "../../../shell-plugin/components"
 import "../harness"
 
-// Composer: closed until the host opens it, sends one trimmed question
-// through service.askAbout on Enter, and closes on send, Esc or an empty Enter.
+
 TestCase {
   id: tc
   name: "composer"
@@ -39,7 +38,7 @@ TestCase {
   function test_open_shows_and_enter_sends_trimmed_text() {
     var m = make()
     m.c.open = true
-    // the harness TestCase is not itself visible, so `open` stands for shown
+    
     compare(m.c.open, true)
     m.c.text = "  what is on this page?  "
     keyClick(Qt.Key_Return)

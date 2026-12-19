@@ -1,4 +1,3 @@
-"""B27: share a lesson, skill or helper as one file, and import it safely."""
 import contextlib
 import io
 import json
@@ -12,7 +11,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import agent_home, cli, config, lessons, routines, share, skills  # noqa: E402
+from wisp import agent_home, cli, config, lessons, routines, share, skills              
 
 HOME = os.path.expanduser("~")
 KEY = "sk-test-SENTINEL-share-77"
@@ -34,7 +33,7 @@ class Sandbox(unittest.TestCase):
         self.out = self.d / "out"
         self.out.mkdir()
 
-    # fixtures
+              
     def lesson(self, title="Set up a git remote", step="Open the terminal"):
         dump = {"goal": title, "steps": [
             {"text": step, "label": "terminal",
@@ -130,7 +129,7 @@ class Export(Sandbox):
         joined = " ".join(notes)
         self.assertIn("`tool:`", joined)
         self.assertIn("run.sh", joined)
-        share.check(json.loads(json.dumps(b)))     # and it imports
+        share.check(json.loads(json.dumps(b)))                     
 
     def test_helper_has_no_memory_no_inbox_no_output_no_home_path(self):
         self.helper()
@@ -286,7 +285,7 @@ class Apply(Sandbox):
 
     def test_lesson_imports_and_twice_changes_nothing(self):
         v = share.check(self.v("lesson"))
-        # export from a different store than the one we import into
+                                                                   
         self.lessons = self.d / "lessons2"
         first = self.apply(v)
         self.assertEqual(first["status"], "imported")
@@ -299,7 +298,7 @@ class Apply(Sandbox):
         self.assertEqual(json.loads(f.read_text())["imported"], v["hash"])
 
     def test_a_taken_lesson_name_keeps_the_users_own(self):
-        b = self.v("lesson")                       # saved in self.lessons
+        b = self.v("lesson")                                              
         mine = (self.lessons / (b["name"] + ".json"))
         mine_before = mine.read_text()
         b["payload"]["steps"][0]["text"] = "A different first step"
@@ -336,7 +335,7 @@ class Apply(Sandbox):
         b = json.loads(json.dumps(b))
         other_agents = self.d / "agents2"
         other_store = routines.RoutineStore(self.d / "routines2.json")
-        with mock.patch.object(routines, "install_systemd_units") as units, \
+        with mock.patch.object(routines, "install_systemd_units") as units,\
                 mock.patch("subprocess.run") as run:
             r = share.apply(share.check(b), agents_root=other_agents,
                             store=other_store, manifest=self.manifest)
@@ -369,8 +368,8 @@ class Apply(Sandbox):
 
     def test_nothing_is_executed_on_import(self):
         b = self.v("skill")
-        with mock.patch("subprocess.run") as run, \
-                mock.patch("subprocess.Popen") as popen, \
+        with mock.patch("subprocess.run") as run,\
+                mock.patch("subprocess.Popen") as popen,\
                 mock.patch("os.system") as system:
             self.apply(share.check(b))
         run.assert_not_called()

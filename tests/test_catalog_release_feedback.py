@@ -1,8 +1,3 @@
-"""PR 259: exact installed titles outrank deictic launch heuristics.
-
-Review: https://github.com/duketopceo/wisp/pull/259#discussion_r4421725064
-Fakes only; no desktop, processes or model calls.
-"""
 import pathlib
 import sys
 import unittest

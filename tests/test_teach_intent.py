@@ -1,12 +1,10 @@
-"""Teach mode: a learner's "how do I X" starts a walkthrough, and each
-step carries a short "why" so the user learns the idea, not just clicks."""
 import pathlib
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import (lessons, stage_route, walkthrough as wt,  # noqa: E402
+from wisp import (lessons, stage_route, walkthrough as wt,              
                   walkthrough_run as wr)
 
 

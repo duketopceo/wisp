@@ -1,8 +1,5 @@
-// Homepage (site-app/) against the local Worker: no page errors, no external
-// requests, no horizontal scroll, working copy/theme/FAQ controls, a live
-// Canvas 2D mark that leans toward the pointer and keeps the pop colour across
-// themes, and the SVG still for reduced motion, no JavaScript, no canvas, a
-// failed mark module and data saver.
+
+
 import assert from "node:assert/strict";
 import {mkdir} from "node:fs/promises";
 import {chromium, webkit} from "playwright";
@@ -21,13 +18,13 @@ const ribbonReady = page => page.waitForFunction(() =>
   document.querySelector("#hero-bg").dataset.ready === "true", null, {timeout: 15000});
 const live = page => page.waitForFunction(() =>
   document.querySelector("#hero-mark").dataset.mark === "live", null, {timeout: 15000});
-// Opaque pixels of the live canvas: how many are the pop colour, and their mean x in CSS px.
+
 const inspectCanvas = page => page.locator("#hero-mark canvas").evaluate(canvas => {
   const {width, height} = canvas;
   const data = canvas.getContext("2d").getImageData(0, 0, width, height).data;
   let pop = 0, sx = 0, count = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] === 0) continue; // the glow counts toward the extent, not the mean
+    if (data[i + 3] === 0) continue; 
     const px = (i / 4) % width, py = Math.floor(i / 4 / width);
     minX = Math.min(minX, px); maxX = Math.max(maxX, px); minY = Math.min(minY, py); maxY = Math.max(maxY, py);
     if (data[i + 3] < 250) continue;
@@ -39,7 +36,7 @@ const inspectCanvas = page => page.locator("#hero-mark canvas").evaluate(canvas 
   return {pop, x: count ? sx / count * k : null, extent: {minX: minX * k, maxX: (maxX + 1) * k, minY: minY * k, maxY: (maxY + 1) * k},
     size: {w: canvas.clientWidth, h: canvas.clientHeight}};
 });
-// WCAG contrast of what the browser really computed: body text, muted text and the CTA label.
+
 const contrast = page => page.evaluate(() => {
   const px = css => {
     const c = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
@@ -79,8 +76,7 @@ const returnToTop = page => page.evaluate(() => {
   root.style.scrollBehavior = behavior;
 });
 
-// main.ts keeps the still on hosts reporting <= 2 cores or <= 2 GB, which a small CI
-// runner can: pin a capable host wherever the test expects a live comet.
+
 const hardware = ([cores, memory]) => {
   Object.defineProperty(navigator, "hardwareConcurrency", {value: cores, configurable: true});
   Object.defineProperty(navigator, "deviceMemory", {value: memory, configurable: true});
@@ -89,7 +85,7 @@ const hardware = ([cores, memory]) => {
 for (const name of engines) {
   const browser = await ({chromium, webkit}[name]).launch({
     headless: true,
-    // WISP_CHROMIUM_PATH: a local Chromium where Playwright ships none (e.g. Linux ARM64).
+    
     ...(name === "chromium" ? (process.env.WISP_CHROMIUM_PATH
       ? {executablePath: process.env.WISP_CHROMIUM_PATH} : {channel: "chromium"}) : {}),
   });
@@ -102,13 +98,13 @@ for (const name of engines) {
     page.on("pageerror", error => uncaught.push(error.stack || error.message));
     await page.goto(base, {waitUntil: "networkidle"});
     await ready(page);
-    // The still stays until the canvas has drawn its first frame.
+    
     await live(page);
     const initialTheme = await readTheme(page);
     assert.equal(await page.locator("#hero-mark canvas").count(), 1);
     assert.equal(await page.locator("#hero-mark svg").isVisible(), false, "the still hides once live");
-    // The ribbon field is WebGL: a runner without it (or with only a slow software
-    // renderer) keeps the CSS frame, so either end state is valid, never a broken one.
+    
+    
     await ribbonReady(page);
     const ribbon = await page.locator("#hero-bg").getAttribute("data-hero");
     assert.ok(["webgl", "static"].includes(ribbon), `ribbon state ${ribbon}`);
@@ -126,7 +122,7 @@ for (const name of engines) {
     assert.notEqual(await heroInstall.evaluate(el => getComputedStyle(el).scale), "none",
       "a pressed CTA responds immediately");
     await page.mouse.up();
-    await page.mouse.move(720, 4); // off the CTA, so it is measured at rest
+    await page.mouse.move(720, 4); 
 
     const navRest = await navInstall.evaluate(el => getComputedStyle(el).backgroundImage);
     const heroRest = await heroInstall.evaluate(el => getComputedStyle(el).backgroundImage);
@@ -150,9 +146,7 @@ for (const name of engines) {
       "keyboard focus uses the visible focus treatment");
     assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), "none");
 
-    // The comet leans toward the pointer while it hovers the stage, and stays inside it.
-    // The drift swings about +-55 px over a ~9 s period, so each side is sampled for
-    // one period; the lean (~100 px between the two edges) then shows in the mean.
+    
     await returnToTop(page);
     await page.waitForFunction(() => scrollY === 0);
     const stage = await stageBox(page);
@@ -179,12 +173,12 @@ for (const name of engines) {
     await page.mouse.move(1400, 890);
 
     const firstContrast = await contrast(page);
-    // Theme toggle: flips, and the choice survives a reload.
+    
     const before = initialTheme;
     await page.locator("#theme-toggle").click();
     const after = await readTheme(page);
     assert.equal(after, before === "dark" ? "light" : "dark");
-    // Recolour: the ground flips, the comet keeps the one pop colour.
+    
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), ground[after]);
     assert.ok((await inspectCanvas(page)).pop > 0, "the comet is still the pop colour after a theme change");
     for (const [theme, ratios] of [[before, firstContrast], [after, await contrast(page)]])
@@ -196,7 +190,7 @@ for (const name of engines) {
     await page.mouse.move(1400, 890);
     await page.screenshot({path: `${output}/${name}-desktop-${after}.png`});
 
-    // FAQ is plain <details>.
+    
     const first = page.locator("#faq details").first();
     await first.locator("summary").click();
     assert.equal(await first.evaluate(d => d.open), true);
@@ -240,7 +234,7 @@ for (const name of engines) {
     assert.deepEqual(external, []);
     await context.close();
 
-    // A stage that is never on screen never runs the sim: the still stays.
+    
     {
       const c = await browser.newContext({viewport: {width: 390, height: 844}});
       await c.addInitScript(hardware, [8, 8]);
@@ -249,7 +243,7 @@ for (const name of engines) {
       p.on("pageerror", error => errors.push(error.stack || error.message));
       await p.goto(`${base}#faq`, {waitUntil: "networkidle"});
       await p.waitForFunction(() => scrollY > 1000);
-      await p.reload({waitUntil: "networkidle"}); // restored scroll: the stage is never in view
+      await p.reload({waitUntil: "networkidle"}); 
       await ready(p);
       await p.waitForTimeout(800);
       assert.equal(await p.locator("#hero-mark").getAttribute("data-mark"), "still", "off-screen stage stays still");
@@ -272,7 +266,7 @@ for (const name of engines) {
           return type === "2d" ? null : original.call(this, type, ...args);
         };
       });
-      // The canvas works at mount, then a later draw throws: the still must come back.
+      
       if (mode === "draw-failed") await c.addInitScript(() => {
         const original = CanvasRenderingContext2D.prototype.createRadialGradient;
         let calls = 0;
@@ -291,7 +285,7 @@ for (const name of engines) {
       p.on("pageerror", error => errors.push(error.stack || error.message));
       await p.goto(base, {waitUntil: "networkidle"});
       if (mode !== "no-js") await ready(p);
-      if (mode === "draw-failed") await p.waitForTimeout(1500); // first frame draws, a later one throws
+      if (mode === "draw-failed") await p.waitForTimeout(1500); 
       assert.equal(await p.locator("#hero-mark").getAttribute("data-mark"), "still", mode);
       assert.equal(await p.locator("#hero-mark canvas").count(), 0, mode);
       assert.equal(await p.locator("#hero-mark svg").isVisible(), true, mode);

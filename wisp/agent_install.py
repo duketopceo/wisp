@@ -1,9 +1,3 @@
-"""Pinned runtime installer (KTD8): download, verify, install ori and
-OpenCode into `<data>/agent-runtime/<tool>/<version>/` behind a `current`
-symlink. No sudo; nothing is written under the runtime root until the
-SHA-256 matches the pin and the staged binary reports the pinned version.
-Never runs ori's install.sh, `ori update` or `ori doctor --fix`.
-"""
 import hashlib
 import os
 import pathlib
@@ -21,19 +15,17 @@ FETCH_TIMEOUT_S = 120
 
 
 class Result(NamedTuple):
-    status: str          # installed | already | failed
+    status: str                                        
     reason: str = ""
 
 
 def fetch_url(url: str, dest) -> None:
-    with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_S) as r, \
+    with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_S) as r,\
             open(dest, "wb") as f:
         shutil.copyfileobj(r, f)
 
 
 def version_of(binary) -> str | None:
-    """`<binary> --version` -> semver, None when it can't be read. ori
-    telemetry and update checks stay off."""
     env = agent_pins.ori_env()
     try:
         r = subprocess.run([str(binary), "--version"], capture_output=True,
@@ -41,8 +33,8 @@ def version_of(binary) -> str | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     v = parse_version(r.stdout or r.stderr)
-    # Semver build metadata (ori prints `0.16.1+91f9f29`) is not part of the
-    # version; compare the pin against the core only.
+                                                                            
+                                                     
     return v.split("+", 1)[0] if v else None
 
 
@@ -55,12 +47,10 @@ def _sha256(path) -> str:
 
 
 def _safe_members(tar) -> list | None:
-    """Regular files and dirs with relative, non-escaping names only;
-    None when any member is absolute, has `..`, or is a link/device."""
     out = []
     for m in tar.getmembers():
         parts = pathlib.PurePosixPath(m.name).parts
-        if m.name.startswith("/") or ".." in parts \
+        if m.name.startswith("/") or ".." in parts\
                 or not (m.isreg() or m.isdir()):
             return None
         out.append(m)
@@ -68,7 +58,6 @@ def _safe_members(tar) -> list | None:
 
 
 def _stage_binary(tool, p, blob, stage) -> pathlib.Path | str:
-    """Place the verified download as `stage/<tool>`; str = error."""
     dst = stage / tool
     if not p["archive"]:
         shutil.copyfile(blob, dst)
@@ -116,7 +105,7 @@ def install(tool, arch=None, fetch=None, dest_root=None,
     tooldir = root / tool
     vdir = tooldir / p["version"]
     cur = tooldir / "current" / tool
-    if (vdir / tool).is_file() and cur.resolve() == (vdir / tool).resolve() \
+    if (vdir / tool).is_file() and cur.resolve() == (vdir / tool).resolve()\
             and version_fn(cur) == p["version"]:
         return Result("already")
     with tempfile.TemporaryDirectory(prefix="wisp-agent-") as td:
@@ -137,7 +126,7 @@ def install(tool, arch=None, fetch=None, dest_root=None,
         if got != p["version"]:
             return Result("failed", f"{tool} reports {got or 'no version'}"
                           f", expected {p['version']}")
-        if tool == "opencode" and int(got.split(".")[0]) \
+        if tool == "opencode" and int(got.split(".")[0])\
                 != agent_pins.OPENCODE_MAJOR:
             return Result("failed", f"opencode {got} is not "
                           f"{agent_pins.OPENCODE_MAJOR}.x")

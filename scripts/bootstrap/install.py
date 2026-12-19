@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Inspect this file before running. Stdlib only; no sudo, keys or services.
-
-Payload trust: independently installed GitHub CLI and its Sigstore trust
-roots verify keyless release-workflow attestations before extraction.
-Publisher SHA-256 is integrity only; it never substitutes for authentication.
-"""
 import argparse
 import hashlib
 import json
@@ -30,12 +24,6 @@ VERIFY_FLAGS = ("--bundle", "--repo", "--cert-identity", "--cert-oidc-issuer",
 
 
 class _UI:
-    """Presentation only; no decision in this script reads it. On a terminal:
-    the wordmark, one lit step (a single dot) that moves down the list, and
-    prose wrapped to the window. Piped: the same lines, ASCII, never wrapped
-    or colored. NO_COLOR, TERM=dumb and a non-UTF-8 locale are honored. This
-    block is deliberately self-contained: the bootstrap runs before Wisp is
-    installed and imports nothing from it."""
 
     def __init__(self):
         env = os.environ
@@ -49,7 +37,7 @@ class _UI:
         self.width = 0
         if tty:
             try:
-                cols = int(env.get("COLUMNS") or 0) or \
+                cols = int(env.get("COLUMNS") or 0) or\
                     shutil.get_terminal_size().columns
             except (ValueError, OSError):
                 cols = 80
@@ -63,7 +51,7 @@ class _UI:
         return f"\x1b[1;33m{dot}\x1b[0m" if self.color else dot
 
     def open(self):
-        if self.width:     # the wordmark is for a person at a terminal
+        if self.width:                                                 
             name = "\x1b[1mwisp\x1b[0m" if self.color else "wisp"
             print(f"{self._dot()} {name}\n  {self._dim('installer')}")
 
@@ -73,7 +61,7 @@ class _UI:
     def say(self, text, indent=2):
         pad = " " * indent
         for line in str(text).split("\n"):
-            if not self.width or len(line) + indent <= self.width \
+            if not self.width or len(line) + indent <= self.width\
                     or line.startswith(" "):
                 print(pad + line)
                 continue
@@ -104,7 +92,6 @@ def release_url(asset, tag):
 
 
 def verify_attestation(verifier, archive, bundle, tag, commit, work, trusted_root=None):
-    """Use independently installed verifier/roots, never trust release roots."""
     env = dict(os.environ)
     for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN",
                  "GITHUB_ENTERPRISE_TOKEN"):
@@ -141,16 +128,15 @@ def verify_attestation(verifier, archive, bundle, tag, commit, work, trusted_roo
 
 
 def extract(archive, destination):
-    """Validate the complete member list before extracting regular files."""
     with tarfile.open(archive, mode="r:gz") as tf:
         members, names, total = tf.getmembers(), set(), 0
         if len(members) > 50000:
             raise ValueError("Too many archive members.")
         for m in members:
             parts = m.name.rstrip("/").split("/")
-            if not parts or any(p in ("", ".", "..") for p in parts) \
-                    or "\\" in m.name or any(ord(c) < 32 for c in m.name) \
-                    or not (m.isfile() or m.isdir()) \
+            if not parts or any(p in ("", ".", "..") for p in parts)\
+                    or "\\" in m.name or any(ord(c) < 32 for c in m.name)\
+                    or not (m.isfile() or m.isdir())\
                     or any(p in (".git", ".env", "id_rsa", "id_ed25519")
                            or p.startswith(".env.") for p in parts):
                 raise ValueError("Unsafe archive member.")
@@ -169,7 +155,7 @@ def extract(archive, destination):
         regular = {m.name for m in members if m.isfile()}
         if any(top + "/" + p not in regular for p in required):
             raise ValueError("Incomplete Wisp release archive.")
-        # A fresh private staging tree contains no symlinks.
+                                                            
         for m in members:
             target = destination / m.name
             if m.isdir():
@@ -184,7 +170,7 @@ def extract(archive, destination):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='')
     parser.add_argument("--version", help="exact vMAJOR.MINOR.PATCH[-prerelease] tag")
     parser.add_argument("--dry-run", action="store_true",
                         help="show URLs and actions; no network or writes")
@@ -310,7 +296,7 @@ def main(argv=None):
             command = [sys.executable, str(root / "wispd"), "install"]
             if args.from_plugin:
                 command.extend(["--from-plugin", "--yes"])
-            # Preview is the same real installer and cannot mutate HOME.
+                                                                        
             rc = subprocess.run(command + ["--dry-run"], cwd=root).returncode
             if rc:
                 return rc

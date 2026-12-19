@@ -1,11 +1,3 @@
-"""One preflight for `wispd install`, `wispd update` and `wispd doctor`.
-
-Each row is {id, level, detail, fix}. `block` stops a real install or
-update before anything is written; `degraded` is reported and never
-stops one (an optional capability, or no systemd to run the units);
-`ok` is information. Nothing here reads a key, an `.env` file or any
-user content, and nothing is written or started.
-"""
 import os
 import platform as _plat
 import shutil
@@ -13,7 +5,7 @@ import sys
 
 from . import config, deploy
 
-MIN_FREE = 200 * 1024 * 1024    # install tree, plus one backup of it
+MIN_FREE = 200 * 1024 * 1024                                         
 ARCHES = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64",
           "arm64": "aarch64"}
 OPTIONAL = (("hyprctl", "the push-to-talk bind and pointer"),
@@ -42,8 +34,6 @@ def _row(id_, level, detail, fix=""):
 
 def run(home=None, opt=None, *, system=None, machine=None, py=None, disk_free=None,
         which=shutil.which, systemd=None, record=None) -> list:
-    """The rows for this machine. Every environment probe is a seam so
-    tests run offline and identically anywhere."""
     home = home or config.HOME
     opt = opt or home / ".local" / "opt" / "wisp"
     system = system or _plat.system()
@@ -143,10 +133,6 @@ def format_rows(rows, *, only_problems: bool = False) -> str:
 
 def render(rows, *, width: int = 80, color: bool = False,
            glyphs: bool = False) -> str:
-    """The install/update preflight as a short report: `preflight:`, the
-    problem rows (fail, then warn) one line each with `Try:` on its own
-    line, and every passing check collapsed to one quiet line. A Try text
-    shared by three or more rows is printed once at the end."""
     from .cli import output
     width = min(width, 100)
     word = {"ok": "ok", "degraded": "warn", "block": "fail"}
@@ -163,7 +149,7 @@ def render(rows, *, width: int = 80, color: bool = False,
     idw = min(16, max([len(r["id"]) for r in probs] or [0]))
     ind = " " * (2 + 4 + 1 + idw + 1)
     for r in probs:
-        mark = output.paint(word[r["level"]], tone[r["level"]]) \
+        mark = output.paint(word[r["level"]], tone[r["level"]])\
             if color else word[r["level"]]
         mark += " " * (4 - len(word[r["level"]]))
         head = f"  {mark} {r['id']:<{idw}} "

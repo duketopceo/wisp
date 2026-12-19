@@ -1,11 +1,3 @@
-"""Dev tuning mode session (the switch): on/off, when it started and how
-many runs it has seen. It lives in a daemon-owned file in the data dir,
-never in config.toml, so turning the session off restores the owner's
-settings exactly. The fifth completed run turns it off.
-
-While a session is on, tracing is on (wisp/trace.py asks `is_on()`);
-the owner's own `[debug] trace` value is never touched.
-"""
 import json
 import os
 import threading
@@ -15,7 +7,7 @@ from . import config
 
 MAX_RUNS = 5
 _lock = threading.Lock()
-_cache = (None, None)        # ((mtime_ns, size), parsed) for is_on()
+_cache = (None, None)                                                
 
 
 def path():
@@ -67,8 +59,6 @@ def status() -> dict:
 
 
 def is_on() -> bool:
-    """Cheap and cached on the file's stamp: trace.emit asks this on
-    every event."""
     global _cache
     try:
         st = path().stat()
@@ -83,7 +73,6 @@ def is_on() -> bool:
 
 
 def state_field(s: dict | None = None) -> dict:
-    """The `dev` field published on the state stream."""
     s = s if s is not None else status()
     return {"on": bool(s["on"]), "runs_left": int(s["runs_left"])}
 
@@ -106,8 +95,6 @@ def turn_off() -> dict:
 
 
 def complete_run() -> dict:
-    """Count one finished run; the last one of the session turns it off.
-    No-op when the session is off."""
     with _lock:
         s = _read()
         if not s["on"]:

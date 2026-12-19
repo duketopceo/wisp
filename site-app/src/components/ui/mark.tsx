@@ -1,8 +1,5 @@
-// The Wisp mark as inline SVG: a soft dot with one curved, tapered tail. The
-// hero stage uses the full comet (the canvas in client/mark.ts draws the same
-// shape and replaces it once it is running); the small glyph has a shorter,
-// straighter tail so it holds up at navbar size. Fills come from --pop.
-// public/favicon.svg is the same small glyph with the pop colour written out.
+
+
 export function Mark({ size = "hero", className }: { size?: "hero" | "small"; className?: string }) {
   if (size === "small") {
     return (

@@ -1,6 +1,5 @@
-//! Curated memory — MEMORY.md + USER.md (parity with wisp/memory.py).
-//! Bounded files injected frozen into every brain call; `memory` tool
-//! curates via add|replace|remove, substring-matched bullets.
+
+
 use crate::config;
 use std::path::PathBuf;
 

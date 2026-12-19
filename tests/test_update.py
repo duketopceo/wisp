@@ -1,4 +1,3 @@
-"""B9: `wispd update` verifies, previews, and never installs unasked."""
 import hashlib
 import io
 import json
@@ -12,7 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import config, deploy, preflight, update  # noqa: E402
+from wisp import config, deploy, preflight, update              
 
 ORIG_INSTALLED_VERSION = update.installed_version
 NAME = "wisp-linux-x86_64.tar.gz"
@@ -135,7 +134,6 @@ class Fixture(unittest.TestCase):
     pf_rows = [{"id": "os", "level": "ok", "detail": "Linux", "fix": ""}]
 
     def mirror(self, root):
-        """What `wispd install` does to the opt dir, for a verified tree."""
         for rel in list(update._managed(self.opt)):
             if rel != "deploy.json":
                 (self.opt / rel).unlink()
@@ -251,7 +249,7 @@ class DryRun(Fixture):
         self.assertIn("~ wisp/a.py", text)
         self.assertIn("+ wisp/b.py", text)
         self.assertIn("- wisp/gone.py", text)
-        self.assertNotIn("shells/x.qml", text)        # unchanged
+        self.assertNotIn("shells/x.qml", text)                   
         self.assertEqual(res["changes"]["changed"], ["wisp/a.py", "wispd"])
         self.assertFalse(res["applied"])
         self.assertIn("nothing was written", text)
@@ -281,7 +279,7 @@ class DryRun(Fixture):
         with self.assertRaises(update.UpdateError) as c:
             self.run_it(rel=self.release(digest=False))
         self.assertIn("no SHA-256", str(c.exception))
-        self.assertEqual(self.downloads, 0)       # nothing fetched unverified
+        self.assertEqual(self.downloads, 0)                                   
 
     def test_a_sha256sums_asset_is_used(self):
         res, _ = self.run_it(rel=self.release(digest=False, sums=True),
@@ -303,7 +301,7 @@ class DryRun(Fixture):
         rel = self.release()
         rel["assets"][0]["browser_download_url"] = "https://evil.test/x.tgz"
         seams = self.seams(rel)
-        seams["fetch_file"] = update.fetch_file       # the real guard
+        seams["fetch_file"] = update.fetch_file                       
         with self.assertRaises(update.UpdateError):
             update.run_update(dry_run=True, emit_text=lambda t: None,
                               **seams)
@@ -402,7 +400,7 @@ class Install(Fixture):
             p.write_bytes(data)
         (self.opt / "wisp" / "gone.py").unlink()
         with mock.patch.object(update, "installed_version",
-                               lambda: "v2.0.0"), \
+                               lambda: "v2.0.0"),\
                 mock.patch.object(update, "installed_record",
                                   lambda: {"ref": "v2.0.0"}):
             res, asked, ran = self.go(True, force=True)
@@ -410,8 +408,6 @@ class Install(Fixture):
 
 
 class NeverBackwards(Fixture):
-    """A release that is not newer than the install is refused before the
-    download, unless --force; a dry run still previews it with a warning."""
 
     COMMIT = "336976f" + "0" * 33
 
@@ -439,7 +435,7 @@ class NeverBackwards(Fixture):
     def refused(self, record, **kw):
         with self.assertRaises(update.UpdateError) as c:
             self.go(record, **kw)
-        self.assertEqual(self.downloads, 0)       # stopped before download
+        self.assertEqual(self.downloads, 0)                                
         self.assertIn("Nothing was installed", str(c.exception))
         self.assertIn("--force", str(c.exception))
         return str(c.exception)
@@ -461,7 +457,7 @@ class NeverBackwards(Fixture):
     def test_versions_compare_numerically_and_prereleases_sort_below(self):
         self.refused({"ref": "v10.0.0"})
         res, *_ = self.go({"ref": "v2.0.0-rc1"})
-        self.assertTrue(res["applied"])           # rc1 < 2.0.0
+        self.assertTrue(res["applied"])                        
         self.assertLess(update.parse_version("v1.9.0"),
                         update.parse_version("v1.10.0"))
         self.assertIsNone(update.parse_version("master"))
@@ -478,7 +474,7 @@ class NeverBackwards(Fixture):
         self.assertFalse(update.is_prerelease("v1.0.0"))
 
     def test_an_rc_install_looks_past_githubs_latest(self):
-        # GitHub's "latest" never names a pre-release
+                                                     
         seen = []
         rels = [{"tag_name": "v1.0.0-rc.3"}, {"tag_name": "v0.9.0"},
                 {"tag_name": "v1.0.0-rc.4", "draft": True},
@@ -496,7 +492,7 @@ class NeverBackwards(Fixture):
         self.assertEqual(seen[-1], update.API)
 
     def test_a_master_install_ahead_of_the_tag_is_refused(self):
-        # the install is a commit on master, past v2.0.0: compare says ahead
+                                                                            
         rec = {"ref": "master", "commit": self.COMMIT}
         self.refused(rec, compare={"status": "ahead"})
 
@@ -529,7 +525,7 @@ class NeverBackwards(Fixture):
         self.assertTrue(res["applied"])
         self.assertTrue(res["forced"])
         self.assertEqual(res["ordering"], "older")
-        self.assertEqual(len(asked), 1)           # still asks for the yes
+        self.assertEqual(len(asked), 1)                                   
 
     def test_force_without_a_yes_still_installs_nothing(self):
         res, _, ran, _ = self.go({"ref": "v3.1.0"}, force=True, answer=False)
@@ -558,9 +554,7 @@ class NeverBackwards(Fixture):
         self.assertFalse(p.parse_args([]).force)
 
 
-
 class Transaction(Fixture):
-    """U2: backup, verified apply, rollback. Everything in a temp tree."""
 
     def apply(self, install_fn=None, **kw):
         out = []
@@ -633,7 +627,7 @@ class Transaction(Fixture):
         def half(root):
             (self.opt / "wisp" / "a.py").write_bytes(b"A2")
             (self.opt / "wisp" / "gone.py").unlink()
-            (self.opt / "wisp" / "b.py").write_bytes(b"par")   # half-written
+            (self.opt / "wisp" / "b.py").write_bytes(b"par")                 
             return 3
         with self.assertRaises(update.UpdateError) as c:
             self.apply(half)
@@ -690,7 +684,7 @@ class Transaction(Fixture):
         self.assertEqual((self.opt / "wisp" / "a.py").read_bytes(),
                          b"my edit")
         self.assertEqual((self.opt / "wisp" / "b.py").read_bytes(),
-                         b"my edit too")             # added by the update
+                         b"my edit too")                                  
         self.assertEqual((self.opt / "wisp" / "gone.py").read_bytes(), b"G")
         self.assertFalse(res["rolled_back"])
         self.assertIn("wisp/a.py", self.out)
@@ -712,7 +706,7 @@ class Transaction(Fixture):
         self.assertIsNone(update.unfinished(self.state))
         self.downloads = 0
         self.apply()
-        self.assertEqual(self.downloads, 2)       # archive and public bundle
+        self.assertEqual(self.downloads, 2)                                  
 
     def test_a_failed_verification_is_rolled_back_in_full(self):
         def bad(root):
@@ -730,7 +724,7 @@ class Transaction(Fixture):
     def test_a_failed_restore_stays_unsettled_and_never_touches_kept_files(
             self):
         self.apply()
-        (self.opt / "wisp" / "b.py").write_bytes(b"my edit")   # kept
+        (self.opt / "wisp" / "b.py").write_bytes(b"my edit")         
         def boom(src, dst, **kw):
             raise OSError("disk full")
         with mock.patch.object(update.shutil, "copyfileobj", boom):
@@ -738,7 +732,7 @@ class Transaction(Fixture):
         self.assertFalse(res["rolled_back"])
         self.assertEqual(self.manifest()["phase"], "restore-incomplete")
         self.assertEqual(list(self.opt.rglob(".*.tmp")), [])
-        self.rollback()                         # retry now works
+        self.rollback()                                          
         self.assertEqual((self.opt / "wisp" / "a.py").read_bytes(), b"A1")
         self.assertEqual((self.opt / "wisp" / "b.py").read_bytes(),
                          b"my edit")
@@ -749,7 +743,7 @@ class Transaction(Fixture):
         res = self.apply()
         self.assertEqual(oct((pathlib.Path(res["backup"]) / "files"
                               / "wispd").stat().st_mode & 0o777), "0o600")
-        os.chmod(self.opt / "wispd", 0o600)      # whatever the update left
+        os.chmod(self.opt / "wispd", 0o600)                                
         self.rollback()
         self.assertEqual((self.opt / "wispd").stat().st_mode & 0o777, 0o755)
         self.assertEqual((self.opt / "wisp" / "a.py").stat().st_mode & 0o777,
@@ -801,7 +795,7 @@ class Transaction(Fixture):
         seams = self.seams(self.release())
         seams["service_active"] = lambda: True
         with mock.patch.object(update, "restart_service",
-                               lambda run=None: calls.append(1) or True), \
+                               lambda run=None: calls.append(1) or True),\
                 mock.patch.object(update, "ipc_ok", lambda o, r=None: True):
             res = update.run_update(dry_run=False, restart=True,
                                     emit_text=lambda t: None,
@@ -827,7 +821,7 @@ class Transaction(Fixture):
         seams = self.seams(self.release())
         seams["service_active"] = lambda: True
         with mock.patch.object(update, "restart_service",
-                               lambda run=None: True), \
+                               lambda run=None: True),\
                 mock.patch.object(update, "ipc_ok", lambda o, r=None: False):
             with self.assertRaises(update.UpdateError) as c:
                 update.run_update(dry_run=False, restart=True,
@@ -844,7 +838,7 @@ class Transaction(Fixture):
                           **seams)
         calls = []
         with mock.patch.object(update, "restart_service",
-                               lambda run=None: calls.append(1) or True), \
+                               lambda run=None: calls.append(1) or True),\
                 mock.patch.object(update, "ipc_ok", lambda o, r=None: True):
             res = self.rollback(restart=True)
         self.assertEqual(calls, [1])

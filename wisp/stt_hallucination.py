@@ -1,7 +1,6 @@
-"""Strip known trailing STT hallucinations when the audio tail was quiet."""
 import re
 
-# Unambiguous outros/credits only — not ordinary "thanks" or "thank you".
+                                                                         
 _HALLUCINATION_ENDINGS = (
     r"the end",
     r"thanks for watching",
@@ -37,7 +36,6 @@ def low_tail_energy(tail_stats: dict | None) -> bool:
 
 def strip_trailing_hallucination(text: str,
                                  tail_stats: dict | None = None) -> tuple:
-    """(cleaned_text, meta) — meta is {} when nothing changed."""
     raw = " ".join((text or "").split())
     if not raw or not low_tail_energy(tail_stats):
         return text, {}

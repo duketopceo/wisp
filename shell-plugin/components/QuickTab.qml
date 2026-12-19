@@ -1,10 +1,5 @@
-// Panel Quick tab (one-surface U2): a one-row health summary, then every
-// schema field marked `quick`, grouped by its schema group, through the
-// settings window's rows (SettingRow) and the service's one-at-a-time
-// write path. Offline the fields stay enabled (`wispd config set` writes
-// config.toml with no daemon) under a one-line note; a failed config read
-// shows its error with Retry and locks the fields until a read succeeds.
-// Actions leave as signals; the Panel opens the settings window.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/settings.js" as S
@@ -14,7 +9,7 @@ Column {
   id: root
 
   property var service: null
-  // the health summary opens the settings window on its Health page
+  
   signal openHealth()
 
   readonly property var tk: service ? service.tokens : ({})
@@ -23,10 +18,10 @@ Column {
   readonly property string readError: service ? service.configReadError : ""
   readonly property bool readable: loaded && readError === ""
   readonly property bool offline: service !== null && service.offline
-  // health checks that are down right now
+  
   readonly property int down: service ? H.sections(service.health).errors.length : 0
-  // the summary: the status table's word while the daemon is offline or
-  // stale, else all ok or how many checks are down
+  
+  
   readonly property string summaryText: !service ? ""
     : (offline || service.stale) ? service.wordView.word
     : down === 0 ? service.ui("ui.bar.ok")
@@ -35,7 +30,7 @@ Column {
     : (offline || service.stale) ? service.wordView.tone
     : down === 0 ? "ok" : "fail"
   readonly property var summaryColor: tk[M.toneToken(summaryTone)]
-  // the schema groups that hold quick fields, in schema order
+  
   readonly property var groups: {
     var seen = [], out = []
     for (var i = 0; i < S.FIELDS.length; i++) {
@@ -51,11 +46,11 @@ Column {
       : S.formatValue(def.key, String(def.default))
   }
 
-  // the Panel sets the page width; this default only seeds a first layout
+  
   width: 456
   spacing: M.scale.space.lg
 
-  // health summary: one row, the whole row opens the settings window
+  
   Rectangle {
     id: summary
     objectName: "healthSummary"
@@ -107,7 +102,7 @@ Column {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       activeFocusOnTab: true
-      // the focusable area carries the name, so Tab and a reader agree
+      
       Accessible.role: Accessible.Button
       Accessible.name: root.service ? root.service.ui("ui.settings.health") + " " + root.summaryText : ""
       Accessible.onPressAction: root.openHealth()
@@ -164,7 +159,7 @@ Column {
   }
 
   Repeater {
-    // rows are built only while the tab shows (hidden tabs add no height)
+    
     model: root.readable && root.visible ? root.groups : []
     delegate: Column {
       id: grp

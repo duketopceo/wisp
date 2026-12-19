@@ -1,4 +1,3 @@
-"""U4: a walkthrough step advances only on evidence for its kind."""
 import pathlib
 import sys
 import tempfile
@@ -7,8 +6,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from wisp import walkthrough as wt, walkthrough_run as wr  # noqa: E402
-import frames as fr  # noqa: E402
+from wisp import walkthrough as wt, walkthrough_run as wr              
+import frames as fr              
 
 _TMP = None
 
@@ -25,14 +24,13 @@ def tearDownModule():
 
 
 class Desk:
-    """Scripted pointer, screen and window; one tick per sleep."""
 
     def __init__(self, pointer=None, screen=None, title="Page", dt=0.1):
         self.pointer, self.screen, self.title = pointer, screen, title
         self.dt, self.t, self.tick = dt, 0.0, 0
         self.said, self.points = [], []
         self.state = mock.Mock()
-        self.state.transition.side_effect = \
+        self.state.transition.side_effect =\
             lambda status, **kw: self.points.append(kw.get("points"))
 
     def env(self, pointer=True, frames=True):
@@ -53,7 +51,6 @@ def at(pos):
 
 
 def reacts(after):
-    """Blank until `after`, a menu from then on."""
     return lambda tick: fr.BLANK if tick < after else fr.MENU
 
 
@@ -77,7 +74,7 @@ class Click(unittest.TestCase):
                                                    kind="voice-confirm")])
         self.assertEqual(desk.said, ["Click Share", "Click Copy link"])
         self.assertIn("WALKED (1 steps)", out)
-        self.assertIn("continue", out)       # the voice-confirm step waits
+        self.assertIn("continue", out)                                     
 
     def test_the_title_changing_is_not_a_click(self):
         desk = Desk(at((600, 400)), lambda t: fr.BLANK)
@@ -90,20 +87,20 @@ class Click(unittest.TestCase):
         out = wr.run("g", {}, desk.state, steps=[step("Click Share")],
                      env=env, ask=lambda *a: None)
         self.assertEqual(desk.said, ["Click Share"])
-        self.assertIn("stopping here", out)      # stuck prompt, no answer
+        self.assertIn("stopping here", out)                               
 
     def test_a_click_outside_says_nothing_and_pauses_resumably(self):
         pointer = lambda tick: (100, 100) if tick < 3 else (700, 500)
         desk = Desk(pointer, reacts(12))
         out = run(desk, [step("Click Share"), step("Next")])
-        self.assertEqual(desk.said, ["Click Share"])     # no extra speech
+        self.assertEqual(desk.said, ["Click Share"])                      
         self.assertEqual(out, "WALKED (0 steps): ")
         saved = wr.paused()
         self.assertEqual(saved["goal"], "goal")
         self.assertEqual(saved["current"], "Click Share")
         self.assertEqual([s["text"] for s in saved["steps"]],
                          ["Click Share", "Next"])
-        self.assertEqual(len(desk.points), 1)            # pointer left parked
+        self.assertEqual(len(desk.points), 1)                                 
 
     def test_off_target_pause_resumes_with_continue(self):
         pointer = lambda tick: (100, 100) if tick < 3 else (700, 500)
@@ -111,7 +108,7 @@ class Click(unittest.TestCase):
         desk = Desk(at((100, 100)), reacts(10 ** 6))
         wr.run("goal", {}, desk.state, resume=wr.paused(), ask=lambda *a: None,
                env=desk.env())
-        self.assertEqual(desk.said[1:], ["Next"])    # the done step is not repeated
+        self.assertEqual(desk.said[1:], ["Next"])                                   
 
     def test_no_pointer_source_delivers_the_click_as_voice_confirm(self):
         desk = Desk(None, None)
@@ -129,12 +126,12 @@ class Click(unittest.TestCase):
     def test_a_planned_radius_is_used(self):
         desk = Desk(at((160, 100)), reacts(10))
         out = run(desk, [step("Click Share", radius=80)])
-        self.assertIn("all done", out)               # 60 px away, radius 80
+        self.assertIn("all done", out)                                      
 
     def test_the_default_radius_rejects_a_far_click(self):
         pointer = lambda tick: (100, 100) if tick < 3 else (160, 100)
         out = run(Desk(pointer, reacts(12)), [step("Click Share")])
-        self.assertEqual(out, "WALKED (0 steps): ")  # 60 px > default 30
+        self.assertEqual(out, "WALKED (0 steps): ")                      
 
 
 class Hover(unittest.TestCase):
@@ -170,7 +167,7 @@ class Settle(unittest.TestCase):
         desk = Desk(at((0, 0)), lambda t: fr.BLANK if t % 2 else fr.MENU)
         out = run(desk, [step("Drag it", kind="motion")])
         self.assertEqual(desk.said, ["Drag it"])
-        self.assertIn("stopping here", out)          # 20 s stuck prompt
+        self.assertIn("stopping here", out)                             
 
     def test_area_without_a_frame_source_is_voice_confirm(self):
         out = run(Desk(at((0, 0)), None), [step("Look", kind="area")],

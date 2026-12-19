@@ -1,5 +1,3 @@
-"""U5c: recall.db — write-through indexing, top-k FTS5 search, empty-db
-safety (lexical fallback needs no keys)."""
 import sqlite3
 import tempfile
 import unittest
@@ -9,15 +7,8 @@ from wisp import recall
 
 
 def vec_available() -> bool:
-    """True only when sqlite-vec can actually be *loaded*.
-
-    Importing the module is not enough: some Python builds ship a sqlite3 compiled without
-    loadable-extension support, so `enable_load_extension` is absent and
-    every vector call silently degrades to FTS-only. Callers that assert
-    vector behaviour must probe this rather than trust the import.
-    """
     try:
-        import sqlite_vec  # noqa: F401
+        import sqlite_vec              
     except ImportError:
         return False
     db = None
@@ -89,15 +80,12 @@ class RecallTest(unittest.TestCase):
 
 
 class RecallVecTest(unittest.TestCase):
-    """Vector layer: RRF merge, provider=none parity, failure fallback."""
 
     def setUp(self):
         import unittest.mock as mock
         self.db = pathlib.Path(tempfile.mkdtemp()) / "recall.db"
-        # Probe loadability, not just importability: on a Python whose
-        # sqlite3 lacks loadable extensions the import succeeds while
-        # every vector op degrades to FTS-only, so these assertions would
-        # fail rather than skip.
+                                                                      
+                                                                     
         if not vec_available():
             self.skipTest("sqlite-vec not loadable in this interpreter")
         self.cfg = {"provider": "openai",
@@ -112,27 +100,27 @@ class RecallVecTest(unittest.TestCase):
         self.addCleanup(lambda: setattr(recall, "_vec_failed", False))
 
     def _embed_side(self, texts, cfg):
-        # 2-cluster fake embedding: texts sharing vocab → [1,0], else [0,1]
+                                                                           
         vocab = {"restart", "audio", "daemon", "pipewire", "reboot"}
         return [[1.0, 0.0] if vocab & set(t.lower().split())
                 else [0.0, 1.0] for t in texts]
 
     def test_vec_hit_outranks_on_paraphrase(self):
         import unittest.mock as mock
-        with mock.patch.object(recall, "_embed", self._embed_side), \
+        with mock.patch.object(recall, "_embed", self._embed_side),\
                 mock.patch.object(recall, "_queue_embed",
                                   recall._embed_and_store):
             recall.add("turn", "user: reboot audio daemon",
                        path=self.db)
             recall.add("turn", "user: unrelated groceries list",
                        path=self.db)
-            # paraphrase query — no lexical overlap with the hit
+                                                                
             hits = recall.search("restart pipewire", path=self.db)
         self.assertTrue(hits)
         self.assertIn("audio daemon", hits[0]["body"])
 
     def test_provider_none_identical_to_fts(self):
-        self._p.stop()  # real config → provider=none
+        self._p.stop()                               
         recall.index_turn("kernel module rebuild", "ok", path=self.db)
         recall.index_turn("brew coffee", "ok", path=self.db)
         hits = recall.search("kernel", path=self.db)

@@ -34,7 +34,7 @@ class RegionUrl(unittest.TestCase):
         cfg = {**US, "brain": {"default": "openrouter:google/gemma-4-31b-it"}}
         self.assertEqual(brain.provider(cfg)["base_url"],
                          "https://us.openrouter.ai/api/v1")
-        # explicit global base_url in the config table is still moved
+                                                                     
         cfg["brain.openrouter"]["base_url"] = "https://openrouter.ai/api/v1"
         self.assertEqual(brain.provider(cfg)["base_url"],
                          "https://us.openrouter.ai/api/v1")
@@ -141,12 +141,11 @@ class Denied(unittest.TestCase):
     MSGS = [{"role": "user", "content": "hi"}]
 
     def chat(self, cfg, errs):
-        """Run brain.chat with every urlopen raising the next of errs."""
         it = iter(errs)
 
         def fake(req, timeout=60):
             raise next(it)
-        with mock.patch.object(brain.cancel, "urlopen", fake), \
+        with mock.patch.object(brain.cancel, "urlopen", fake),\
                 mock.patch.object(brain.config, "require_key",
                                   lambda n: "k"):
             return brain.chat(self.MSGS, cfg)
@@ -163,9 +162,8 @@ class Denied(unittest.TestCase):
         msg, hint = copy.ERRORS["region_denied"]
         self.assertIn("us", msg)
         self.assertIn('region = "global"', hint)
-        # the provider body may echo what the user said, so it stays out of
-        # the logged detail; the detail names the region and points at the
-        # `doctor --live` probe, whose fixed prompt makes the body safe
+                                                                           
+                                                                          
         self.assertNotIn("Business plan required", cm.exception.detail)
         self.assertIn("us.openrouter.ai", cm.exception.detail)
         self.assertIn("doctor --live", cm.exception.detail)
@@ -194,8 +192,8 @@ class Denied(unittest.TestCase):
         self.assertNotIn("region", cm.exception.detail.lower())
 
     def test_skipped_fallback_does_not_hide_region_denied(self):
-        # default allow_paid = "false": the openrouter fallback is skipped
-        # without a request, so the only refusal came from the US region
+                                                                          
+                                                                        
         cfg = self.cfg({"fallback": "openrouter:c/d", "allow_paid": "false"})
         errs = [_http_error(US_URL, 403, b"{}")]
         with self.assertRaises(errors_codes.WispError) as cm:
@@ -203,8 +201,8 @@ class Denied(unittest.TestCase):
         self.assertEqual(cm.exception.code, "region_denied")
 
     def test_fallback_without_key_does_not_hide_region_denied(self):
-        # the fallback's key is missing, so it fails before any request
-        # goes out: only the US refusal counts, and it names the fix
+                                                                       
+                                                                    
         cfg = self.cfg({"fallback": "openrouter:c/d", "allow_paid": "true"})
         keys = iter(["k"])
 
@@ -218,7 +216,7 @@ class Denied(unittest.TestCase):
         def fake(req, timeout=60):
             sent.append(req.full_url)
             raise _http_error(US_URL, 403, b"{}")
-        with mock.patch.object(brain.cancel, "urlopen", fake), \
+        with mock.patch.object(brain.cancel, "urlopen", fake),\
                 mock.patch.object(brain.config, "require_key", require_key):
             with self.assertRaises(errors_codes.WispError) as cm:
                 brain.chat(self.MSGS, cfg)
@@ -236,7 +234,7 @@ class Denied(unittest.TestCase):
         def fake(req, timeout=60):
             raise _http_error(US_URL, 403,
                               b'{"error":{"message":"streamed no"}}')
-        with mock.patch.object(brain.cancel, "urlopen", fake), \
+        with mock.patch.object(brain.cancel, "urlopen", fake),\
                 mock.patch.object(brain.config, "require_key",
                                   lambda n: "k"):
             with self.assertRaises(errors_codes.WispError) as cm:

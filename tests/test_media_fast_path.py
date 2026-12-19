@@ -1,5 +1,3 @@
-"""U14 media lane: exact intent -> canonical detail -> real registry -> honest
-talkback. Backend executables, model calls, speech and state I/O are faked."""
 import pathlib
 import sys
 import unittest
@@ -41,8 +39,8 @@ class MediaFastPath(unittest.TestCase):
             answers={}, result="", reply="", app="none")
 
     def route_context(self, ctx):
-        # Fixed, unrelated lesson/settings/routine intents are out of scope.
-        # Keep the actual route_stage -> fast_route -> media_fast_arg chain.
+                                                                            
+                                                                            
         with mock.patch.object(stage_route, "fixed_route",
                                return_value=("act", None)):
             self.assertTrue(pipeline.route_stage(ctx))
@@ -115,7 +113,7 @@ class MediaFastPath(unittest.TestCase):
                 self.route_context(ctx)
                 self.speech.reset_mock()
                 with mock.patch.object(media, "_which",
-                                       return_value="/fake/control"), \
+                                       return_value="/fake/control"),\
                      mock.patch.object(media, "_run",
                                        return_value=(0, "")) as run:
                     ctx.result = pipeline.execute(
@@ -153,7 +151,7 @@ class MediaFastPath(unittest.TestCase):
 
     def test_playerctl_pause_is_not_described_as_a_toggle(self):
         with mock.patch.object(media, "_which", side_effect=lambda name:
-                               "/fake/playerctl" if name == "playerctl" else None), \
+                               "/fake/playerctl" if name == "playerctl" else None),\
              mock.patch.object(media, "_run", return_value=(0, "")) as run:
             result = media.media("pause")
         run.assert_called_once_with(["playerctl", "pause"])
@@ -162,9 +160,9 @@ class MediaFastPath(unittest.TestCase):
 
     def test_omarchy_playback_talkback_preserves_toggle_semantics(self):
         for action in ("play", "pause", "play_pause"):
-            with self.subTest(action=action), \
+            with self.subTest(action=action),\
                  mock.patch.object(media, "_which",
-                                   return_value="/fake/control"), \
+                                   return_value="/fake/control"),\
                  mock.patch.object(media, "_run", return_value=(0, "")):
                 result = media.media(action)
                 payload = stage_speak._spoken_payload(result).lower()
@@ -173,7 +171,7 @@ class MediaFastPath(unittest.TestCase):
                 self.assertNotIn("resumed", payload)
 
     def test_mute_toggle_talkback_does_not_claim_a_known_state(self):
-        with mock.patch.object(media, "_which", return_value="/fake/control"), \
+        with mock.patch.object(media, "_which", return_value="/fake/control"),\
              mock.patch.object(media, "_run", return_value=(0, "")):
             result = media.media("unmute")
         payload = stage_speak._spoken_payload(result)

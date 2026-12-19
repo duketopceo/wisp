@@ -1,5 +1,3 @@
-"""B13: 3D parts cards: glTF/GLB parts, the allow-listed fetch, the note
-object, the typed `ask` turn and the pure-JS projection (node)."""
 import io
 import json
 import os
@@ -13,9 +11,9 @@ from unittest import mock
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
-import jsnode  # noqa: E402
-from wisp import config, model3d, note, stage_capture, stage_ctx  # noqa: E402
-from wisp.tools import modelfetch  # noqa: E402
+import jsnode              
+from wisp import config, model3d, note, stage_capture, stage_ctx              
+from wisp.tools import modelfetch              
 
 URL = "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/car.glb"
 
@@ -50,7 +48,7 @@ class Parts(unittest.TestCase):
         self.assertEqual(got["title"], "toy car")
         self.assertEqual([p["name"] for p in got["parts"]],
                          ["body", "wheel front", "part 3"])
-        xs = [p["box"][0] for p in got["parts"]] + \
+        xs = [p["box"][0] for p in got["parts"]] +\
              [p["box"][3] for p in got["parts"]]
         self.assertAlmostEqual(max(xs) - min(xs), 1.0, places=3)
 
@@ -246,9 +244,6 @@ class TypedTurn(unittest.TestCase):
 
 
 class AskVerb(unittest.TestCase):
-    """The real daemon: `ask` refuses empty text and starts a turn for a
-    question (the turn itself fails without models; the reply is what
-    counts)."""
 
     def test_empty_is_refused_and_a_question_is_accepted(self):
         import socket

@@ -1,12 +1,3 @@
-"""Paper surface: per-conversation `note.md` with HeyClicky `::` markup.
-
-One note file per conversation under `$XDG_STATE_HOME/wisp/notes/<conv>.md`. The agent rewrites the file in
-place; each write parses the `::` grammar, fsyncs, and publishes a
-`note_changed` bus event plus a `note` field on state.json for the panel.
-
-Unknown / malformed markup degrades to letter-text segments — the parser
-never raises on agent output (gap-closure U1).
-"""
 from __future__ import annotations
 
 import os
@@ -15,14 +6,14 @@ import re
 import threading
 from typing import Any
 
-# Plan markers recovered from the HeyClicky paper protocol.
+                                                           
 PLAN_MARKERS = ("now", "pick", "needs")
-# Single-colon object openers (`::tiles`, `::ticket[…]`, …).
+                                                            
 LINE_KINDS = frozenset({"tiles", "ticket", "ask", "question", "image",
                        "model"})
-# Triple-colon fenced blocks.
+                             
 BLOCK_KINDS = frozenset({"letter", "chart", "sketch"})
-# Anything else is letter-text fallback.
+                                        
 KNOWN_KINDS = LINE_KINDS | BLOCK_KINDS
 
 _PLAN_RE = re.compile(
@@ -36,17 +27,16 @@ _CLOSE_BLOCK_RE = re.compile(r"^:::\s*$")
 _CLOSE_LINE_RE = re.compile(r"^::\s*$")
 _ATTR_RE = re.compile(r"([A-Za-z_][\w-]*)\s*=\s*([^,\]]+)")
 _SAFE_CONV = re.compile(r"[^A-Za-z0-9._-]+")
-# `::image[url=https://...,alt=...]` or `::model[...]` line, dropped from the spoken text.
-# with its caption lines and a closing `::`
+                                                                                          
+                                           
 _IMAGE_LINE_RE = re.compile(
     r"^::(?:image|model)\b[^\n]*(?:\n(?!::)[^\n]*)*(?:\n::[ \t]*$)?",
     re.IGNORECASE | re.M)
-# Line-start `::tiles` / `:::letter` only — not `std::vector` / `Foo::bar`.
+                                                                           
 _PAPER_HINT_RE = re.compile(r"^:{2,3}[A-Za-z_]", re.M)
 
 
 def notes_dir(root: pathlib.Path | None = None) -> pathlib.Path:
-    """Directory that holds conversation notes."""
     if root is not None:
         return pathlib.Path(root)
     env = os.environ.get("WISP_NOTES_DIR")
@@ -59,7 +49,6 @@ def notes_dir(root: pathlib.Path | None = None) -> pathlib.Path:
 
 
 def safe_conv_id(conv_id: str | None) -> str:
-    """Filesystem-safe conversation id; empty/`None` → `current`."""
     raw = (conv_id or "").strip() or "current"
     cleaned = _SAFE_CONV.sub("-", raw).strip(".-") or "current"
     return cleaned[:120]
@@ -103,7 +92,6 @@ def _tiles_items(body: str) -> list[str]:
 
 
 def parse(text: str) -> dict:
-    """Parse paper markup into `{objects, plan, raw}`. Never raises."""
     raw = text if isinstance(text, str) else ""
     objects: list[dict] = []
     plan: list[dict] = []
@@ -116,8 +104,6 @@ def parse(text: str) -> dict:
             objects.append(_obj("letter", body))
 
     def take_plan(chunk: str) -> str:
-        """Pull `{now}`/`{pick}`/`{needs}` markers into `plan`; return
-        the leftover text (markers stripped)."""
         parts: list[str] = []
         pos = 0
         for m in _PLAN_RE.finditer(chunk):
@@ -153,10 +139,10 @@ def parse(text: str) -> dict:
             if kind in BLOCK_KINDS and closed:
                 objects.append(_obj(kind, body))
             else:
-                # unknown opener or unclosed fence → letter fallback
+                                                                    
                 fallback = body or take_plan(line).strip()
                 if not closed and buf:
-                    # include the unclosed opener line for visibility
+                                                                     
                     fallback = take_plan(
                         "\n".join([line] + buf)).strip()
                 if fallback:
@@ -171,8 +157,8 @@ def parse(text: str) -> dict:
             i += 1
             buf = []
             while i < n:
-                if _CLOSE_LINE_RE.match(lines[i]) \
-                        or _OPEN_LINE_RE.match(lines[i]) \
+                if _CLOSE_LINE_RE.match(lines[i])\
+                        or _OPEN_LINE_RE.match(lines[i])\
                         or _OPEN_BLOCK_RE.match(lines[i]):
                     if _CLOSE_LINE_RE.match(lines[i]):
                         i += 1
@@ -188,7 +174,7 @@ def parse(text: str) -> dict:
                 else:
                     objects.append(_obj(kind, body, attrs=attrs))
             else:
-                # `::bogus` → letter text (tolerant)
+                                                    
                 label = f"::{kind}"
                 if attrs:
                     label += "[" + ",".join(
@@ -198,7 +184,7 @@ def parse(text: str) -> dict:
                     objects.append(_obj("letter", fallback))
             continue
 
-        # bare prose (may still carry plan markers)
+                                                   
         leftover = take_plan(line)
         prose.append(leftover)
         i += 1
@@ -208,12 +194,6 @@ def parse(text: str) -> dict:
 
 
 def looks_like_paper(text: str) -> bool:
-    """True when `text` carries paper markup worth writing to a note.
-
-    Colon openers must begin a line and an identifier (`::tiles`,
-    `:::letter`); bare `::` inside speech (`std::vector`) is ignored.
-    Plan markers stay unanchored — they appear in prose and block bodies.
-    """
     if not text:
         return False
     return bool(_PAPER_HINT_RE.search(text) or _PLAN_RE.search(text))
@@ -221,8 +201,6 @@ def looks_like_paper(text: str) -> bool:
 
 def render_text(parsed: dict | None, *, include_plan: bool | None = None,
                 closed: bool = False) -> str:
-    """Human-readable rendering for CLI / panel. Plan strip is omitted
-    when `closed` or `include_plan` is false."""
     if not parsed:
         return ""
     show_plan = (not closed) if include_plan is None else include_plan
@@ -255,7 +233,7 @@ def render_text(parsed: dict | None, *, include_plan: bool | None = None,
             src = img.get("source") or attrs.get("url") or ""
             lines.append(f"(image) {alt}" + (f" - {src}" if src else ""))
         elif kind in ("chart", "sketch"):
-            # v1: text fallback (no ClearScript clone)
+                                                      
             label = "chart" if kind == "chart" else "sketch"
             lines.append(f"({label}) {body}".rstrip() if body
                          else f"({label})")
@@ -266,9 +244,6 @@ def render_text(parsed: dict | None, *, include_plan: bool | None = None,
 
 
 def _image_state(obj: dict, cfg=None) -> dict:
-    """What a card needs about an image object, from the allow-list and the
-    local store only (no network): ready with a local file and its source
-    line, loading, or refused with a speakable reason."""
     from .tools import imagefetch
     url = (obj.get("attrs") or {}).get("url", "")
     st = {"url": url, "status": "loading", "local": "", "source": url,
@@ -286,8 +261,6 @@ def _image_state(obj: dict, cfg=None) -> dict:
 
 
 def _model_state(obj: dict, cfg=None) -> dict:
-    """What a 3D card needs, like `_image_state`: ready with the model's
-    named parts and boxes, loading, or refused with a speakable reason."""
     from .tools import modelfetch
     url = (obj.get("attrs") or {}).get("url", "")
     st = {"url": url, "status": "loading", "title": "", "parts": [],
@@ -305,8 +278,6 @@ def _model_state(obj: dict, cfg=None) -> dict:
 
 
 def _decorate(objects: list, cfg=None) -> list:
-    """Copies of `objects` with an `image` or `model` state on each image
-    or model object."""
     out = []
     for o in objects:
         if o.get("kind") == "image":
@@ -326,12 +297,11 @@ def _cfg():
 
 
 def refusals(payload: dict | None) -> list:
-    """Speakable reasons for the image objects that were refused."""
     out = []
     for o in (payload or {}).get("objects") or []:
         img = o.get("image") or o.get("model") or {}
-        if o.get("kind") in ("image", "model") \
-                and img.get("status") == "refused" \
+        if o.get("kind") in ("image", "model")\
+                and img.get("status") == "refused"\
                 and img.get("reason") and img["reason"] not in out:
             out.append(img["reason"])
     return out
@@ -341,9 +311,6 @@ _OPEN_IMAGE_TAIL = re.compile(r"(?:^|\n)::[^\n]*$")
 
 
 def strip_image_lines(text: str, partial: bool = False) -> str:
-    """The text with `::image[...]` lines removed (never spoken or shown).
-    `partial` is a stream still arriving: a last line that has only started
-    with `::` is held back too, so half a URL is never spoken."""
     if not isinstance(text, str) or "::" not in text:
         return text
     out = _IMAGE_LINE_RE.sub("", text)
@@ -369,20 +336,15 @@ def _payload(conv_id: str, path: pathlib.Path, parsed: dict, *,
 
 
 class NotePad:
-    """Rewrite-in-place note for one conversation.
-
-    `set`/`patch` whole-file rewrite (HeyClicky semantics); `close`
-    clears the live plan strip while keeping the file contents.
-    """
 
     def __init__(self, conv_id: str | None = None, *, bus=None,
                  turn_id: str | None = None,
                  root: pathlib.Path | None = None, cfg: dict | None = None,
                  fetch=None, spawn=None, fetch_model=None):
         self._cfg = cfg
-        self._fetch = fetch          # (url, cfg) -> record; test seam
-        self._fetch_model = fetch_model   # same, for ::model cards
-        self._spawn = spawn          # (fn) -> None; default: a thread
+        self._fetch = fetch                                           
+        self._fetch_model = fetch_model                            
+        self._spawn = spawn                                           
         self.conv_id = safe_conv_id(conv_id)
         self.path = note_path(self.conv_id, root=root)
         self._bus = bus
@@ -398,17 +360,13 @@ class NotePad:
             return ""
 
     def set(self, text: str) -> dict:
-        """Rewrite the note file, parse, publish. Returns the payload."""
         return self._write(text if isinstance(text, str) else "",
                            closed=False)
 
     def patch(self, text: str) -> dict:
-        """Alias of `set` — rewrite-in-place is the whole protocol."""
         return self.set(text)
 
     def close(self) -> dict:
-        """Mark the paper closed: plan strip drops from the live view;
-        file contents are left as last written."""
         with self._lock:
             raw = self._parsed.get("raw") or self.read()
             parsed = parse(raw) if raw else self._parsed
@@ -422,8 +380,8 @@ class NotePad:
         parsed = parse(text)
         with self._lock:
             data = text if text.endswith("\n") or text == "" else text + "\n"
-            # Atomic rewrite: temp + 0600 + fsync; failures propagate so
-            # callers never publish a note_changed for a non-durable write.
+                                                                        
+                                                                           
             _atomic_write_text(self.path, data)
             self._parsed = parsed
             self._closed = closed
@@ -434,8 +392,6 @@ class NotePad:
         return payload
 
     def _start_fetches(self, parsed: dict, payload: dict) -> None:
-        """Download each allowed, not yet stored picture off the turn's
-        path, then republish so its card shows the local copy."""
         urls, models = [], []
         for o in payload.get("objects") or []:
             kind = o.get("kind")
@@ -468,15 +424,15 @@ class NotePad:
                         OSError, ValueError):
                     pass
             with self._lock:
-                if self._parsed is not parsed:     # a newer note won
+                if self._parsed is not parsed:                       
                     return
-                # the turn may have closed this paper while we downloaded:
-                # follow the live note, never reopen its plan strip
+                                                                          
+                                                                   
                 live = _note_snap(self._bus)
                 if isinstance(live, dict) and live.get("conv_id") not in (
                         None, self.conv_id):
                     return
-                closed = bool(live.get("closed")) \
+                closed = bool(live.get("closed"))\
                     if isinstance(live, dict) else self._closed
                 payload2 = _payload(self.conv_id, self.path, parsed,
                                     closed=closed, cfg=self._cfg)
@@ -495,27 +451,21 @@ class NotePad:
             bus.emit_event("note_changed", **payload)
         except (OSError, TypeError, AttributeError, ValueError, KeyError):
             pass
-        # Prefer turn-scoped publish so a stale turn cannot overwrite;
-        # fall back to daemon-level when no turn id is bound.
+                                                                      
+                                                             
         try:
             if self._turn_id is not None and hasattr(bus, "publish"):
                 bus.publish(self._turn_id, note=payload)
             elif hasattr(bus, "publish"):
                 bus.publish(None, note=payload)
             elif hasattr(bus, "transition"):
-                # bare State (tests) — merge into snapshot
+                                                          
                 bus.transition(getattr(bus, "status", "idle"), note=payload)
         except (OSError, TypeError, AttributeError, ValueError, KeyError):
             pass
 
 
 def _atomic_write_text(path: pathlib.Path, data: str) -> None:
-    """Write `data` via unique temp file, mode 0o600, fsync file + dir.
-
-    File fsync / replace failures propagate — callers must not treat a
-    failed sync as a durable success. Directory fsync is best-effort on
-    filesystems that cannot open a directory fd.
-    """
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(
@@ -523,7 +473,7 @@ def _atomic_write_text(path: pathlib.Path, data: str) -> None:
     fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            fd = -1  # fdopen owns it
+            fd = -1                  
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
@@ -539,7 +489,7 @@ def _atomic_write_text(path: pathlib.Path, data: str) -> None:
             pass
         raise
     os.replace(tmp, path)
-    # Durability of the directory entry itself.
+                                               
     dir_fd = os.open(str(path.parent), os.O_RDONLY)
     try:
         os.fsync(dir_fd)
@@ -548,7 +498,6 @@ def _atomic_write_text(path: pathlib.Path, data: str) -> None:
 
 
 def _note_snap(bus=None, state=None) -> dict | None:
-    """Live `state.note` payload, or None."""
     for src in (state, bus):
         if src is None:
             continue
@@ -568,12 +517,6 @@ def _note_snap(bus=None, state=None) -> dict | None:
 
 def live_conv_id(bus=None, state=None,
                  conv_id: str | None = None) -> str:
-    """Conversation-stable note id for the live paper.
-
-    Prefer an explicit id, then the open note already on the bus/state,
-    else the resolvable default `current` (what bare `wispd note` reads).
-    Never use a turn id — turns change every PTT press.
-    """
     if conv_id:
         return safe_conv_id(conv_id)
     snap = _note_snap(bus, state)
@@ -586,7 +529,6 @@ def live_conv_id(bus=None, state=None,
 
 def current_note(*, root: pathlib.Path | None = None,
                  conv_id: str | None = None) -> dict | None:
-    """Load + parse a note from disk (no bus publish)."""
     path = note_path(conv_id, root=root)
     if not path.exists():
         return None
@@ -603,12 +545,6 @@ def publish_from_text(text: str, *, bus=None, turn_id: str | None = None,
                       root: pathlib.Path | None = None,
                       state=None, cfg: dict | None = None,
                       fetch=None, spawn=None) -> dict | None:
-    """Write a paper when `text` carries markup; else return None.
-
-    Callers (speak stage, agent note ops) use this to keep the file,
-    `note_changed` event, and state.note field in sync. `turn_id` is
-    only for bus staleness — the file key is conversation-stable.
-    """
     if not looks_like_paper(text):
         return None
     cid = live_conv_id(bus, state, conv_id)
@@ -621,13 +557,12 @@ def close_live(bus=None, *, turn_id: str | None = None,
                conv_id: str | None = None,
                root: pathlib.Path | None = None,
                state=None) -> dict | None:
-    """Clear the live plan strip at turn end. No-op when no note."""
     snap = _note_snap(bus, state)
     if isinstance(snap, dict) and snap.get("closed"):
-        # Already closed — do not republish a duplicate note_changed.
+                                                                     
         return snap
     if not isinstance(snap, dict) and conv_id is None:
-        # No live note and no explicit conv — nothing to close.
+                                                               
         return None
     cid = live_conv_id(bus, state, conv_id or (
         snap.get("conv_id") if isinstance(snap, dict) else None))
@@ -635,7 +570,7 @@ def close_live(bus=None, *, turn_id: str | None = None,
     if not pad.path.exists() and not isinstance(snap, dict):
         return None
     if isinstance(snap, dict) and snap.get("raw") and not pad.path.exists():
-        # state has the note but file vanished — republish closed view
+                                                                      
         parsed = parse(snap.get("raw") or "")
         payload = _payload(cid, pad.path, parsed, closed=True)
         pad._parsed = parsed

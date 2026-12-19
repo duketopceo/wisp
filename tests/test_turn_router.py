@@ -56,7 +56,7 @@ class Fixtures(unittest.TestCase):
                                         chat=chat)
                 self.assertEqual(len(chat.calls), 1, t["text"])
                 self.assertEqual((d.lane, d.route), ("model", "teach"))
-                # the request is quoted data in the user turn only
+                                                                  
                 self.assertIn(t["text"], chat.calls[0][0][1]["content"])
                 self.assertEqual(chat.calls[0][1]["brain"]["default"],
                                  "openrouter:nvidia/nemotron-3.5-lightning")
@@ -99,7 +99,7 @@ class Guards(unittest.TestCase):
         self.assertEqual(turn_router.parse_reply("act and teach"), "")
 
     def test_route_shapes(self):
-        d = lambda r: turn_router.Decision(r, "model")  # noqa: E731
+        d = lambda r: turn_router.Decision(r, "model")              
         self.assertEqual(turn_router.as_route(d("answer"), "x"),
                          ("answer", None))
         self.assertEqual(turn_router.as_route(d("teach"), "x"),
@@ -118,8 +118,8 @@ class Stage(unittest.TestCase):
 
     def test_route_stage_uses_the_model_for_the_residue_only(self):
         chat = Chat("answer")
-        with mock.patch("wisp.brain.chat", chat), \
-                mock.patch("wisp.trace.emit"), \
+        with mock.patch("wisp.brain.chat", chat),\
+                mock.patch("wisp.trace.emit"),\
                 mock.patch("wisp.walkthrough_run.paused", return_value=None):
             c = self.ctx("my screen looks too bright", CFG)
             self.assertTrue(pipeline.route_stage(c))
@@ -127,7 +127,7 @@ class Stage(unittest.TestCase):
             self.assertEqual(len(chat.calls), 1)
             c = self.ctx("click the save button", CFG)
             self.assertTrue(pipeline.route_stage(c))
-            self.assertEqual(len(chat.calls), 1)      # rules decided it
+            self.assertEqual(len(chat.calls), 1)                        
 
 
 class Grader(unittest.TestCase):
@@ -168,9 +168,9 @@ class Grader(unittest.TestCase):
     def test_runs_in_the_background_writer_after_the_task(self):
         from wisp import act
         order = []
-        with mock.patch("wisp.bgwriter.submit", side_effect=lambda f: f()), \
+        with mock.patch("wisp.bgwriter.submit", side_effect=lambda f: f()),\
                 mock.patch("wisp.trajectories.record",
-                           side_effect=lambda *a, **k: order.append("rec")), \
+                           side_effect=lambda *a, **k: order.append("rec")),\
                 mock.patch("wisp.grader.grade",
                            side_effect=lambda *a, **k: order.append("grade")):
             act._record_traj("t", None, [{"tool": "click"}], "ok", {})

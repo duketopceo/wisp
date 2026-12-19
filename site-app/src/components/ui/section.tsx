@@ -1,4 +1,4 @@
-// Adapted from launch-ui (MIT, Copyright (c) 2024 Mikolaj Dobrucki): components/ui/section.tsx.
+
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "@/lib/utils";

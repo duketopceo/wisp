@@ -1,11 +1,3 @@
-"""B29: idle cost is a number CI watches.
-
-`wispd health idle` samples the running daemon (CPU over a short window,
-resident memory) against the `idle_cpu_pct` and `idle_rss_mb` rows of
-wisp/budgets.json. The smoke starts the real daemon in a throwaway tree,
-lets it settle, and requires it to be inside the budget; a spin-loop
-holding the daemon's lock must fail the same check.
-"""
 import json
 import os
 import pathlib
@@ -19,8 +11,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from daemonbox import DaemonBox  # noqa: E402
-from wisp import idle, telemetry  # noqa: E402
+from daemonbox import DaemonBox              
+from wisp import idle, telemetry              
 
 SETTLE_S = 2.0
 
@@ -37,7 +29,7 @@ class Budgets(unittest.TestCase):
         r = telemetry.load_budgets()["resources"]
         self.assertEqual(r["idle_cpu_pct"], 3)
         self.assertEqual(r["idle_rss_mb"], 250)
-        # the older rows say the same thing and must keep agreeing
+                                                                  
         self.assertEqual(r["idle_cpu_pct"], r["wispd_idle_cpu_pct"])
         self.assertEqual(r["idle_rss_mb"], r["wispd_rss_mb"])
         self.assertEqual(r["always_on_polling_loops"], 0)
@@ -47,7 +39,7 @@ class Budgets(unittest.TestCase):
         self.assertEqual(idle.breaches(
             {"cpu_pct": 1.0, "rss_mb": 40.0}, b), [])
         self.assertEqual(idle.breaches(
-            {"cpu_pct": 3.0, "rss_mb": 250.0}, b), [])     # at the line: ok
+            {"cpu_pct": 3.0, "rss_mb": 250.0}, b), [])                      
         over = idle.breaches({"cpu_pct": 60.0, "rss_mb": 300.0}, b)
         self.assertEqual(len(over), 2)
         self.assertIn("CPU", over[0])
@@ -81,7 +73,7 @@ class Sampling(unittest.TestCase):
             stat()
         s = idle.sample(9, 2, proc=d, clock=lambda: next(clock),
                         sleep=sleep, hz=100)
-        self.assertEqual(s["cpu_pct"], 25.0)        # 50 ticks / 2 s / 100 Hz
+        self.assertEqual(s["cpu_pct"], 25.0)                                 
         self.assertEqual(s["rss_mb"], 1.0)
 
     def test_an_unreadable_process_is_none(self):
@@ -130,7 +122,7 @@ class RealDaemonIdle(unittest.TestCase):
         self.addCleanup(lambda: (spin.kill(), spin.wait(), spin.stdout.close()))
         self.assertEqual(spin.stdout.readline().strip(), "held")
         p = wispd(box, "health", "idle", "--seconds", "1", "--json")
-        self.assertEqual(p.returncode, 4, p.stdout + p.stderr)   # unhealthy
+        self.assertEqual(p.returncode, 4, p.stdout + p.stderr)              
         self.assertIn("idle CPU", p.stderr + p.stdout)
 
     def test_no_daemon_is_reported_as_down(self):

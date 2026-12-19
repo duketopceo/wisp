@@ -1,16 +1,3 @@
-"""Scheduled routines manager (H5).
-
-Models HeyClicky's scheduled routines on top of systemd user timers:
-  - `Routine` dataclass and JSON-backed `RoutineStore`
-  - `generate_systemd_units(routine)` producing valid systemd user `.service`
-    and `.timer` unit text with `Persistent=true` so missed runs coalesce to
-    a single catch-up run instead of piling up
-  - `require_first_opt_ingate` requiring explicit user opt-in on the first
-    recurring routine
-  - `record_routine_outcome(routine_id, ok)` marking `unread=True` on quiet
-    completion (never speaking aloud unprompted) and auto-pausing the routine
-    after 3 consecutive failures while telling the user once.
-"""
 from __future__ import annotations
 
 import dataclasses
@@ -34,11 +21,6 @@ _BIN_RE = re.compile(r"^[A-Za-z0-9_./+@-]+$")
 
 
 def _unit_value(value: str, field: str, *, escape_percent: bool = False) -> str:
-    """Make `value` safe as a single systemd unit-file value.
-
-    Control characters (CR, LF, NUL, ...) become spaces. A trailing backslash
-    (a systemd line continuation) is rejected, never silently fixed. `%` is
-    escaped to `%%` where systemd would expand specifiers."""
     v = _CTRL_RE.sub(" ", str(value or "")).strip()
     if v.endswith("\\"):
         raise ValueError(f"{field}: trailing backslash is not allowed in a unit value")
@@ -53,7 +35,6 @@ def _slug(text: str) -> str:
 
 @dataclasses.dataclass
 class Routine:
-    """A scheduled agent routine backed by a systemd user timer."""
 
     id: str = ""
     name: str = ""
@@ -98,9 +79,6 @@ class Routine:
 
 
 class SystemdUnits(dict):
-    """Dict of generated systemd unit texts that also supports 2-tuple
-    unpacking (`service_text, timer_text = generate_systemd_units(routine)`)
-    and attribute access (`.service`, `.timer`)."""
 
     @property
     def service(self) -> str:
@@ -134,11 +112,6 @@ def generate_systemd_units(
     routine: Routine | dict,
     wispd_bin: str = "wispd",
 ) -> SystemdUnits:
-    """Generate systemd user `.service` and `.timer` unit text for `routine`.
-
-    Includes `Persistent=true` under `[Timer]` so missed runs while the
-    machine was asleep or off coalesce into one immediate run on wake.
-    """
     r = Routine.from_dict(routine)
     rid = _slug(r.id)
     if not _BIN_RE.match(str(wispd_bin or "")):
@@ -181,7 +154,6 @@ def generate_systemd_units(
 
 
 class RoutineStore:
-    """JSON-backed persistence for scheduled routines and first-run opt-in."""
 
     def __init__(self, path: Path | str | None = None) -> None:
         self._path = Path(path) if path is not None else None
@@ -196,12 +168,12 @@ class RoutineStore:
         except FileNotFoundError:
             return {"opt_in_granted": False, "routines": {}}
         except OSError:
-            # Exists but unreadable: refuse to treat it as empty (the next
-            # write would destroy it).
+                                                                          
+                                      
             raise
         except ValueError:
-            # Corrupt JSON: keep the evidence aside instead of letting the
-            # next save overwrite it with an empty store.
+                                                                          
+                                                         
             aside = self.path.with_name(
                 self.path.name + f".corrupt-{int(datetime.now().timestamp())}")
             try:
@@ -296,8 +268,6 @@ class RoutineStore:
         confirm_fn=None,
         **kwargs,
     ) -> Routine | None:
-        """Create and persist a routine if the first-recurrence opt-in gate
-        passes. Returns None and writes nothing when opt-in is declined."""
         if isinstance(routine_or_name, (Routine, dict)):
             r = Routine.from_dict(routine_or_name)
         else:
@@ -364,20 +334,11 @@ def require_first_opt_ingate(
     store: RoutineStore | None = None,
     routine: Routine | dict | str | None = None,
 ) -> bool:
-    """Gate the creation of the first scheduled routine on explicit user opt-in.
-
-    - If `store` already has `opt_in_granted` (or existing routines) and no
-      explicit `opt_in=False` was passed, returns True without re-prompting.
-    - Otherwise checks `opt_in` (if provided) or calls `confirm_fn(prompt)`.
-    - On approval, persists `opt_in_granted=True` in `store` (when given).
-    - On refusal, writes nothing to `store` and returns False.
-    """
     if callable(opt_in) and confirm_fn is None:
         confirm_fn = opt_in
         opt_in = None
 
-    # Only an explicit opt_in value overrides an existing opt-in; passing a
-    # confirm_fn must not re-prompt someone who already opted in.
+                                                                           
     if store is not None and store.has_opted_in() and opt_in is None:
         return True
 
@@ -414,23 +375,10 @@ def record_routine_outcome(
     path: Path | str | None = None,
     offline: bool = False,
 ) -> dict:
-    """Record a scheduled routine run result.
-
-    - `offline=True` (the run was missed or failed for lack of a network):
-      recorded as `last_status="missed_offline"`; it does not count toward
-      the failure pause and does not reset the count either.
-
-    - On `ok=True`: sets `unread=True` (quiet completion), resets
-      `consecutive_failures=0`, never speaks aloud (`speak=False`).
-    - On `ok=False`: increments `consecutive_failures`; on reaching 3
-      consecutive failures (`MAX_CONSECUTIVE_FAILURES`), auto-pauses the
-      routine (`paused=True`, `enabled=False`) and sets `notify_user_once=True`
-      on the transition so the user is told once.
-    """
     st = store if store is not None else RoutineStore(path=path)
     r = st.get(routine_id)
     if r is None:
-        # Never create a routine (or an implicit opt-in) from an outcome.
+                                                                         
         return {
             "id": routine_id,
             "ok": bool(ok),
@@ -484,19 +432,16 @@ def record_routine_outcome(
 
 
 def online(cfg: dict | None = None) -> bool:
-    """Is there a network to run on? A default route out of an interface
-    that is up, read from /proc and /sys (no probe leaves the machine).
-    With local models enabled the routine can run offline, so True."""
     if config.local_enabled(cfg):
         return True
     try:
         rows = _read_text(_PROC_ROUTE).splitlines()[1:]
     except OSError:
-        return True            # cannot tell: do not block the routine
+        return True                                                   
     for row in rows:
         f = row.split()
         if len(f) > 3 and f[1] == "00000000" and int(f[3], 16) & 1:
-            state = _read_text(_SYS_NET / f[0] / "operstate").strip() \
+            state = _read_text(_SYS_NET / f[0] / "operstate").strip()\
                 if (_SYS_NET / f[0] / "operstate").exists() else "up"
             if state in ("up", "unknown"):
                 return True
@@ -513,8 +458,6 @@ def _read_text(p) -> str:
 
 def wait_until_online(cfg: dict | None = None, *, wait_s: float | None = None,
                       poll_s: float = 2.0, sleep=None, online_fn=None) -> bool:
-    """Wait up to `wait_s` ([agents] routine_wait_s, default 120) for the
-    network, e.g. just after the machine wakes. True when online."""
     import time
     online_fn = online_fn or online
     sleep = sleep or time.sleep
@@ -543,9 +486,6 @@ def run_routine(
     log_dir=None,
     online_fn=None,
 ) -> dict:
-    """Load `routine_id` from `RoutineStore` and spawn it via `agents.spawn`
-    with `routine_id` provenance (U3). Used by both the daemon `agent` handler
-    and the daemon-down CLI fallback."""
     from . import agents
     online_fn = online_fn or online
     st = store if store is not None else RoutineStore(path=path)
@@ -559,7 +499,7 @@ def run_routine(
         return {"ok": False, "error": "routine_paused", "result": msg,
                 "routine_id": r.id}
     if not online_fn(cfg):
-        # a run missed while offline is not a failure of the routine
+                                                                    
         record_routine_outcome(r.id, False, store=st, offline=True)
         msg = (f"SKIP (routine {r.id!r} not run: no network; it will run "
                "on its next schedule)")
@@ -584,8 +524,6 @@ def run_routine(
         "error": "" if ok else out,
     }
 
-
-# ------------------------------------------------ U4: voice-taught routines
 
 _AMBIGUOUS_SCHED_RE = re.compile(
     r"\b(?:sometime|sometimes|whenever|around|maybe|later|soon|"
@@ -614,12 +552,6 @@ _TEACH_RE = re.compile(
 
 
 def parse_schedule(text: str) -> str | None:
-    """Conservative schedule parser (U4, R4).
-
-    Accepts explicit patterns ('every hour', 'hourly', 'every day at 9am',
-    'daily', 'weekly', 'monthly', or '*-*-* HH:MM:SS'). Returns None when the
-    schedule is missing or contains ambiguous qualifiers.
-    """
     raw = (text or "").strip()
     if not raw or _AMBIGUOUS_SCHED_RE.search(raw):
         return None
@@ -657,8 +589,6 @@ def parse_schedule(text: str) -> str | None:
 
 
 def parse_teach_intent(text: str, fallback_task: str = "") -> dict | None:
-    """Parse a voice-taught routine utterance like
-    'Save this as my morning check routine every day at 9am to check PRs'."""
     raw = (text or "").strip()
     if not raw:
         return None
@@ -668,7 +598,7 @@ def parse_teach_intent(text: str, fallback_task: str = "") -> dict | None:
     name = (m.group("name1") or m.group("name2") or "").strip(" '\",.:;-")
     rest = (m.group("rest") or "").strip()
     if not name:
-        # 'save this as a routine called <name> ...'
+                                                    
         m_name = re.match(
             r"^['\"]?([A-Za-z0-9 _-]+?)['\"]?"
             r"(?=\s+(?:every|hourly|daily|weekly|monthly|at|to|that|sometime|"
@@ -682,13 +612,12 @@ def parse_teach_intent(text: str, fallback_task: str = "") -> dict | None:
     if not name:
         return None
 
-    # Extract explicit task clause ('to <task>' / ': <task>' / 'that <task>').
-    # Avoid matching a colon preceded by a digit inside HH:MM time strings.
+                                                                              
     task = ""
     tm = re.search(r"(?:(?<!\d):\s*|\bto\s+|\bthat\s+)(.+)$", rest, re.I)
     if tm:
         cand_task = tm.group(1).strip().rstrip(".")
-        # Strip trailing schedule phrase from task if it sits at the end
+                                                                        
         cand_task = re.sub(
             r"\s+\b(?:every\s+(?:hour|day|morning|evening|night|week|month)"
             r"(?:\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?"
@@ -715,10 +644,6 @@ def install_systemd_units(
     wispd_bin: str = "wispd",
     activate: bool = False,
 ) -> SystemdUnits:
-    """Write the `.service` and `.timer` unit files for `routine` into
-    `unit_dir` (default `~/.config/systemd/user`). With `activate`, also
-    `daemon-reload` and `enable --now` the timer; the result then carries
-    `scheduled` (bool) and, on failure, `schedule_error`."""
     units = generate_systemd_units(routine, wispd_bin=wispd_bin)
     target_dir = (Path(unit_dir)
                   if unit_dir is not None
@@ -739,8 +664,6 @@ def install_systemd_units(
 
 
 def _activate_timer(timer_name: str) -> str:
-    """Reload the user manager and enable+start `timer_name`; returns ''
-    on success or a short reason."""
     import shutil
     import subprocess
     sc = shutil.which("systemctl")
@@ -772,16 +695,6 @@ def teach_routine(
     install_units: bool = True,
     activate_units: bool | None = None,
 ) -> dict:
-    """Create a voice-taught Routine through the T2 confirm broker (U4, R4).
-
-    1. Parses `name`, `task`, and conservative `schedule`.
-    2. If the schedule is missing or ambiguous, raises a clarification card
-       (`ask` or `confirm(kind='question')`); if still ambiguous, returns
-       `status='clarification_needed'` without persisting anything.
-    3. Honors `require_first_opt_ingate` before creating the first routine.
-    4. Presents a T2 confirm card naming `name`, `schedule`, and `task` before
-       persisting to `RoutineStore` and writing the systemd units.
-    """
     st = store if store is not None else RoutineStore(path=path)
     if isinstance(text_or_spec, dict):
         name = str(text_or_spec.get("name") or "").strip()
@@ -811,7 +724,7 @@ def teach_routine(
             "result": "SKIP (routine name missing)",
         }
 
-    # Ambiguous or missing schedule -> ask once via clarification card.
+                                                                       
     if sched is None:
         clarify_q = (
             f"When should routine '{name}' run? "
@@ -839,7 +752,7 @@ def teach_routine(
 
     candidate = Routine(name=name, task=task, schedule=sched)
 
-    # First-run opt-in gate before any routine or timer is installed.
+                                                                     
     needs_opt_in = not st.has_opted_in()
     if needs_opt_in:
         if not callable(confirm):
@@ -863,7 +776,7 @@ def teach_routine(
                 "result": f"SKIPPED (routine {name!r} opt-in declined)",
             }
 
-    # T2 confirmation card showing name + schedule + task text.
+                                                               
     if not callable(confirm):
         return {
             "ok": False,
@@ -892,8 +805,8 @@ def teach_routine(
     if needs_opt_in:
         st.set_opted_in(True)
     saved = st.save(candidate)
-    # Only the real user unit dir is on systemd's search path; a custom
-    # `unit_dir` is written but not enabled unless asked.
+                                                                       
+                                                         
     activate = (unit_dir is None) if activate_units is None else activate_units
     units = (install_systemd_units(saved, unit_dir=unit_dir, activate=activate)
              if install_units else generate_systemd_units(saved))

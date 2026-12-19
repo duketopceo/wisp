@@ -1,12 +1,5 @@
-// Run card (plan U8): the "what is wisp doing right now" surface — the
-// intent echo, a step cursor with the in-flight step, an interrupt that
-// stays reachable while any run entry is non-terminal, and a one-line
-// terminal summary (outcome, steps, duration, mutation count with undo
-// hints) that persists until the next run or a hide click. A live
-// ask_user question renders inside the card: the question, its offered
-// picks verbatim, or a typed answer when none were offered. Everything
-// reads from service.run (lib/run.js), so a dead or restarted daemon
-// can never leave a ghost "running" card.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -27,8 +20,8 @@ Rectangle {
     undoRefs: [], question: null })
   readonly property bool active: run.active === true
   readonly property var question: run.question ? run.question : null
-  // a count and its word ("3 steps", "1m 05s", "step 2/3") never part:
-  // their spaces do not break, so a line wraps only between the parts
+  
+  
   function whole(text) { return String(text).replace(/ /g, "\u00a0") }
   readonly property string summary: {
     if (active || run.outcome === "") return ""
@@ -56,7 +49,7 @@ Rectangle {
     width: root.width - 2 * M.scale.space.md
     spacing: M.scale.space.sm
 
-    // intent echo — the parsed task, not raw ASR
+    
     Row {
       width: parent.width
       spacing: M.scale.space.sm
@@ -81,8 +74,7 @@ Rectangle {
       }
     }
 
-    // step cursor + in-flight step while the run is live — "step 3/8 ·
-    // click Save" — or just the step's name when no tool ran yet
+    
     Text {
       textFormat: Text.PlainText
       objectName: "runStep"
@@ -101,7 +93,7 @@ Rectangle {
       font.pixelSize: M.fontSize("label", root.ts)
     }
 
-    // live ask_user question — same shape as the clarify choices
+    
     Column {
       visible: root.question !== null
       width: parent.width
@@ -139,7 +131,7 @@ Rectangle {
           }
         }
       }
-      // free-text answer when the model offered no picks
+      
       Row {
         visible: root.question !== null && root.question.options.length === 0
         width: parent.width
@@ -188,13 +180,13 @@ Rectangle {
       }
     }
 
-    // terminal summary — persists until the next run or a hide click
+    
     Row {
       visible: !root.active && root.summary !== ""
       width: parent.width
       spacing: M.scale.space.sm
-      // the outcome keeps its words; the undo note gives way first, and
-      // a summary longer than its line wraps between its parts
+      
+      
       Text {
         textFormat: Text.PlainText
         id: summaryText
@@ -237,8 +229,7 @@ Rectangle {
       }
     }
 
-    // interrupt — always reachable while any run entry is non-terminal;
-    // positioners skip it once the run resolves
+    
     StopControl {
       service: root.service
       visible: root.active

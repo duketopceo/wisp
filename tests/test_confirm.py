@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Confirm card backend (W25, Ember U15): prompt ids, timeout, deny result.
-
-The confirm prompt rides the same prompt-id channel as a clarify prompt
-(#66): the daemon publishes `confirm` next to `choices`/`prompt_id`, a
-reply with another id is ignored, and no reply inside `confirm_timeout`
-seconds resolves as deny. The timeout is daemon-side (the waiter's own
-deadline on an injectable clock); the shell adds no timer for it.
-"""
 import pathlib
 import sys
 import tempfile
@@ -17,7 +9,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import act, cancel, confirm, copy as wcopy, state  # noqa: E402
+from wisp import act, cancel, confirm, copy as wcopy, state              
 
 
 class Clock:
@@ -106,7 +98,7 @@ class TestPromptIdMismatch(ConfirmBase):
         self.assertEqual(r, {"ok": False, "error": "stale_prompt"})
         self.assertTrue(th.is_alive())
         self.assertEqual(self.st.snapshot()["confirm"]["prompt_id"], pid)
-        # the right id still answers it
+                                       
         self.assertTrue(self.broker.offer(index=1, prompt_id=pid)["ok"])
         self.wait_done(th)
         self.assertTrue(self.out["ok"])
@@ -181,13 +173,10 @@ class TestConfirmTimeout(ConfirmBase):
         self.token.cancel()
         th.join(3)
         self.assertFalse(th.is_alive())
-        self.assertTrue(self.out.get("cancelled"))  # token.check() raised
+        self.assertTrue(self.out.get("cancelled"))                        
 
 
 class TestConfirmActionStream(ConfirmBase):
-    """U2: the confirm card is a state in the action stream — an
-    `awaiting` entry carrying the offered picks, transitioned on the
-    same answer path the card resolves."""
 
     def last_entry(self, kind="confirm"):
         return [a for a in self.st.snapshot()["actions"]
@@ -212,7 +201,7 @@ class TestConfirmActionStream(ConfirmBase):
         self.wait_done(th)
         self.assertTrue(self.out["ok"])
         done = self.last_entry()
-        self.assertEqual(done["id"], e["id"])  # same entry, not a new row
+        self.assertEqual(done["id"], e["id"])                             
         self.assertEqual(done["status"], "done")
 
     def test_no_transitions_to_cancelled_denied(self):
@@ -241,10 +230,6 @@ class TestConfirmActionStream(ConfirmBase):
 
 
 class TestHandoffAndAlways(ConfirmBase):
-    """U3: kind="handoff" swaps the card to done/cancel (the user takes
-    the step, wisp never runs it) and carries the kind through
-    state.confirm + the stream entry; always=True adds the session
-    grant pick."""
 
     def run_kind(self, prompt="needs you: sign in", kind="confirm",
                  always=False):
@@ -274,7 +259,7 @@ class TestHandoffAndAlways(ConfirmBase):
         self.assertEqual(e["options"], snap["choices"])
         self.broker.offer(index=2, prompt_id=self.broker.pending_id)
         self.wait_done(th)
-        self.assertFalse(self.out["ok"])     # cancel -> the step skipped
+        self.assertFalse(self.out["ok"])                                 
         self.assertEqual(self.ask.last, "no")
 
     def test_handoff_done_is_a_yes(self):
@@ -304,7 +289,7 @@ class TestHandoffAndAlways(ConfirmBase):
 
     def test_rich_marker_and_default_kind(self):
         self.assertTrue(self.ask.rich)
-        th = self.run_kind()                 # no kwargs -> plain confirm
+        th = self.run_kind()                                             
         snap = self.st.snapshot()
         self.assertEqual(snap["confirm"]["kind"], "confirm")
         self.assertEqual(snap["choices"],
@@ -334,8 +319,6 @@ class TestDenyResult(unittest.TestCase):
 
 
 class TestSourceField(ConfirmBase):
-    """U7: `source` names who raised the published prompt (empty for a
-    turn's own card) and rides the snapshot beside prompt_id."""
 
     def test_source_defaults_empty_and_publishes(self):
         self.assertEqual(self.st.snapshot()["source"], "")

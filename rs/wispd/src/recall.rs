@@ -1,9 +1,5 @@
-//! Deep recall — sqlite FTS5 + optional sqlite-vec embeddings at
-//! recall.db (parity with wisp/recall.py). Write-through on turns +
-//! corrections; lexical FTS5 needs no keys. When `[recall] provider`
-//! is set, writes embed async into vec_items and search merges both
-//! ranks with RRF. rusqlite is bundled so recall.db is byte-compatible
-//! with the Python core's.
+
+
 use crate::config;
 use rusqlite::{ffi::sqlite3_auto_extension, Connection};
 use serde_json::{json, Value};
@@ -12,8 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::OnceLock;
 
-const RRF_K: f64 = 60.0; // reciprocal-rank-fusion constant (Python _RRF_K)
-static VEC_FAILED: AtomicBool = AtomicBool::new(false); // sticky on API fail
+const RRF_K: f64 = 60.0; 
+static VEC_FAILED: AtomicBool = AtomicBool::new(false); 
 static VEC_EXT: std::sync::Once = std::sync::Once::new();
 static EMBED_TX: OnceLock<mpsc::Sender<(i64, String, Option<PathBuf>)>> =
     OnceLock::new();
@@ -53,7 +49,7 @@ fn vec_provider() -> Option<()> {
     Some(())
 }
 
-/// OpenAI-compatible /embeddings POST — parity with Python `_embed`.
+
 fn embed(texts: &[String]) -> Result<Vec<Vec<f64>>, String> {
     let cfg = config::load();
     let key = config::env_key(&cfg.recall_key_env)
@@ -78,8 +74,7 @@ fn embed(texts: &[String]) -> Result<Vec<Vec<f64>>, String> {
         .ok_or_else(|| "no data[] in embeddings response".into())
 }
 
-/// Create/maintain vec_items sized to the live model's dims — parity
-/// with Python `_vec_store` (model change drops and recreates).
+
 fn vec_store(c: &Connection, rowid: i64, emb: &[f64]) {
     let dims: Option<String> = c.query_row(
         "SELECT value FROM recall_meta WHERE key='dims'", [],
@@ -114,7 +109,7 @@ fn embed_and_store(rowid: i64, body: &str, path: Option<&Path>) {
                 vec_store(&c, rowid, &v[0]);
             }
         }
-        _ => VEC_FAILED.store(true, Ordering::Relaxed), // API/model fail
+        _ => VEC_FAILED.store(true, Ordering::Relaxed), 
     }
 }
 
@@ -149,7 +144,7 @@ fn add_at(kind: &str, body: &str, path: Option<&Path>) {
             (kind, &body, crate::state::now_iso())).is_ok() {
             rowid = Some(c.last_insert_rowid());
         }
-        // bounded store — parity with _KEEP in wisp/recall.py
+        
         c.execute(
             "DELETE FROM notes WHERE rowid NOT IN \
              (SELECT rowid FROM notes ORDER BY ts DESC LIMIT 5000)",
@@ -160,8 +155,7 @@ fn add_at(kind: &str, body: &str, path: Option<&Path>) {
     }
 }
 
-/// rowids by ANN distance — empty when vec_items absent. Parity with
-/// Python `_vec_hits`.
+
 fn vec_hits(c: &Connection, emb: &[f64], k: usize) -> Vec<i64> {
     let blob = serde_json::to_string(emb).unwrap_or_default();
     let mut st = match c.prepare(
@@ -184,8 +178,7 @@ pub fn index_correction(heard: &str, picked: &str) {
     add("correction", &format!("heard {heard} -> picked {picked}"));
 }
 
-/// Search with an injected embedder — the seam tests use for vector
-/// fixtures without hitting a real API.
+
 fn search_with<E>(query: &str, k: usize, path: Option<&Path>,
                   emb_fn: Option<E>) -> Vec<(String, String, String)>
 where E: Fn(&str) -> Option<Vec<f64>> {
@@ -221,7 +214,7 @@ where E: Fn(&str) -> Option<Vec<f64>> {
             }
         }
     }
-    // fetch any vec-only hits not already loaded from the FTS path
+    
     let mut top: Vec<i64> = scores.keys().cloned().collect();
     top.sort_by(|a, b| scores[b].partial_cmp(&scores[a])
         .unwrap_or(std::cmp::Ordering::Equal));
@@ -250,12 +243,11 @@ pub fn search(query: &str, k: usize) -> Vec<(String, String, String)> {
     search_with(query, k, None, ef)
 }
 
-/// Tool form: 'search <query>' or bare '<query>' — parity with Python's
-/// whitespace-split first-token check (handles tabs/leading space).
+
 pub fn run(arg: &str) -> String {
     let mut it = arg.split_whitespace();
     let rest: Vec<&str> = it.by_ref().collect();
-    // Python: strip the "search" verb only when a query follows it
+    
     let q = if rest.first() == Some(&"search") && rest.len() > 1 {
         rest[1..].join(" ")
     } else {
@@ -276,8 +268,7 @@ pub fn context_for(transcript: &str, k: usize) -> String {
         .collect::<Vec<_>>().join("\n")
 }
 
-/// Index existing session.jsonl + corrections.jsonl once — parity with
-/// wisp/recall.py::backfill. Returns rows indexed.
+
 pub fn backfill() -> usize {
     let mut n = 0;
     let data = config::data_dir();
@@ -339,7 +330,7 @@ mod tests {
         vec_store(&c, 2, &[0.0, 1.0]);
         let hits = vec_hits(&c, &[1.0, 0.0], 2);
         assert_eq!(hits.first(), Some(&1));
-        // dims mismatch recreates the table (parity with Python)
+        
         vec_store(&c, 3, &[1.0, 0.0, 0.0]);
         let dims: String = c.query_row(
             "SELECT value FROM recall_meta WHERE key='dims'", [],
@@ -364,7 +355,7 @@ mod tests {
             vec_store(&c, (i + 1) as i64, e);
         }
         drop(c);
-        // paraphrase query — vec hit should surface row 1
+        
         let hits = search_with("restart pipewire", 5, Some(&path),
             Some(|q: &str| fake_embed(&[q.to_string()]).ok()
                 .and_then(|v| v.into_iter().next())));

@@ -1,7 +1,7 @@
-/* Guiding-light preview. Tokens from wisp DESIGN.md (dark); canvas darkened toward black. */
+
 @font-face{font-family:Newsreader;font-style:normal;font-weight:300 400;font-display:swap;src:url(fonts/newsreader-roman-latin.woff2) format("woff2")}
 @font-face{font-family:Newsreader;font-style:italic;font-weight:300 400;font-display:swap;src:url(fonts/newsreader-ital-latin.woff2) format("woff2")}
-/* wisp DESIGN.md dark tokens; canvas darkened toward black so the light is the only bright thing */
+
 :root{--canvas:#0b0c11;--hairline:#3b4261;--ink:#c0caf5;--muted:#9aa5ce;--faint:#565f89;--guide:#7dcfff;--warn:#e0af68;--pad:clamp(24px,7vw,120px)}
 *{box-sizing:border-box;margin:0}
 html{scroll-behavior:smooth}

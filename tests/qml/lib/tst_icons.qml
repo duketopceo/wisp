@@ -3,10 +3,7 @@ import QtTest
 import "../../../shell-plugin/components"
 import "../../../shell-plugin/lib/icons.js" as Icons
 
-// Every generated icon parses in Qt's PathSvg (svgo emits compact path
-// syntax) and its painted bounds stay on the 16px grid. Checks geometry
-// via Shape.boundingRect, which needs no pixel rendering (offscreen
-// qmltestrunner grabs come back blank on this platform).
+
 TestCase {
   name: "icons"
   when: windowShown

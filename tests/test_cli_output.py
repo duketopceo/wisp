@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""The shared terminal output module (wisp/cli/output.py)."""
 import pathlib
 import re
 import sys
@@ -8,7 +7,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp.cli import output as o  # noqa: E402
+from wisp.cli import output as o              
 
 ROWS = [["hyprctl", "warn", "not found; needed for the push-to-talk bind "
          "and the pointer, install it or run from your desktop terminal"],
@@ -52,7 +51,7 @@ class TestWidth(unittest.TestCase):
         t = o.table(["name", "x"], [["\u754c\u754c", "1"], ["ab", "2"]],
                     header=False)
         cols = {o.display_width(l.split("  ")[0]) for l in t.splitlines()}
-        self.assertEqual(len(cols), 2)    # 4 and 2 wide, padded to one column
+        self.assertEqual(len(cols), 2)                                        
         starts = {o.display_width(l[:l.rindex("  ") + 2])
                   for l in t.splitlines()}
         self.assertEqual(len(starts), 1)
@@ -122,7 +121,7 @@ class TestGate(unittest.TestCase):
 
 class TestColor(unittest.TestCase):
     def test_ansi16_by_default(self):
-        # env={} keeps the host's COLORTERM=truecolor out of the decision.
+                                                                          
         t = o.table(["a"], [["x"]], tones=[["ok"]], color=True, env={})
         self.assertIn("\x1b[32mx\x1b[0m", t)
         self.assertNotIn("38;2", t)

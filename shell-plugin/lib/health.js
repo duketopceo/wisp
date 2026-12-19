@@ -1,9 +1,5 @@
 .pragma library
 
-// Health section model (W22): turns the state `health` rows, the `spend`
-// field and the one-shot `wispd cua status --json` / `wispd spend --json`
-// results into plain rows. No strings for users here except raw names;
-// labels come from the copy table in the component.
 
 var SPECIAL = ["cua", "spend", "stt"]
 
@@ -14,7 +10,7 @@ function row(name, h) {
     since: h.since || "", latencyMs: typeof h.latency_ms === "number" ? h.latency_ms : null }
 }
 
-// {endpoints: [row], stt, cua, spend (rows or null), errors: [row]}
+
 function sections(health) {
   var out = { endpoints: [], stt: null, cua: null, spend: null, errors: [] }
   var names = isObj(health) ? Object.keys(health).sort() : []
@@ -36,8 +32,7 @@ function usd(v) {
   return isFinite(n) ? "$" + n.toFixed(2) : ""
 }
 
-// Spend field -> {today, cap, month, monthCap, blocked, ratio}; empty
-// strings when there is no cap or no data.
+
 function spendView(spend) {
   var s = isObj(spend) ? spend : {}
   var cap = s.cap_usd === null || s.cap_usd === undefined ? NaN : Number(s.cap_usd)
@@ -52,7 +47,7 @@ function spendView(spend) {
   }
 }
 
-// `wispd cua status --json` data -> view; null when never loaded.
+
 function cuaView(c) {
   if (!isObj(c) || !c.state) return null
   return { state: String(c.state), fix: c.fix || "", kill: c.kill === true,
@@ -62,7 +57,7 @@ function cuaView(c) {
 
 function modelRows(models) {
   var out = []
-  // a list handed in as a QML property may be a sequence wrapper, not an Array
+  
   var list = models && typeof models.length === "number" ? models : []
   for (var i = 0; i < list.length; i++) {
     var m = list[i]

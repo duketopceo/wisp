@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# macOS app icon (U5): square master → .icns via iconutil.
-# Apple's current spec is a square, 1024×1024 layered artwork; the system
-# applies the rounded-rectangle mask (HIG: App Icons).
-#
-#   SRC=...   SVG or PNG master (default: the shipped app SVG)
-#   OUT=...   where the .icns lands (default: inside Wisp.app)
 set -euo pipefail
 
 SRC="${SRC:-assets/icons/hicolor/scalable/apps/wisp.svg}"
@@ -20,7 +14,6 @@ mkdir -p "$WORK" "$(dirname "$OUT")"
 
 case "$SRC" in
   *.svg)
-    # sips cannot read SVG; render with whichever rasteriser exists.
     if command -v rsvg-convert >/dev/null; then
       rsvg-convert -w 1024 -h 1024 "$SRC" -o "$MASTER"
     elif python3 -c "import cairosvg" 2>/dev/null; then
@@ -38,7 +31,6 @@ case "$SRC" in
     ;;
 esac
 
-# The master is always normalised to a 1024 square, the current spec.
 sips -z 1024 1024 "$MASTER" --out "$MASTER" >/dev/null
 
 iconset="$WORK/wisp.iconset"

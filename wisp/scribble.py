@@ -1,17 +1,3 @@
-"""Scribble to ask (B7): circle the thing, then say "what is this".
-
-While the talk key is held the overlay lets the user drag on the screen;
-the strokes reach the daemon through `wispd scribble set` (a small file in
-the runtime dir, never part of the IPC state). When the turn takes its
-screenshot the strokes are drawn into the picture the model sees and the
-model is told they are the user's own marks. They are consumed by that
-one turn: read once, deleted, ignored when stale.
-
-Coordinates are screen pixels as the overlay sees them (`w` x `h`); the
-drawing scales them to the screenshot, which is the logical-size image.
-Pure Pillow, and it degrades to "no scribble" when Pillow is missing or
-the shot is unreadable.
-"""
 import base64
 import io
 import json
@@ -25,7 +11,7 @@ MAX_STROKES = 12
 MAX_POINTS = 240
 MAX_AGE_S = 60.0
 MAX_DIM = 16384
-STROKE_RGB = (255, 45, 120)      # the user's marks: loud on any screen
+STROKE_RGB = (255, 45, 120)                                            
 HALO_RGB = (255, 255, 255)
 
 
@@ -42,7 +28,6 @@ def _num(v):
 
 
 def normalize(doc) -> dict | None:
-    """Validated {strokes, w, h}, or None when nothing drawable is left."""
     if not isinstance(doc, dict):
         return None
     w, h = _num(doc.get("w")), _num(doc.get("h"))
@@ -63,8 +48,6 @@ def normalize(doc) -> dict | None:
 
 
 def save(doc, now=None) -> dict:
-    """Store the strokes for the next turn (replacing any earlier ones).
-    An empty or invalid doc clears. Returns {strokes, points}."""
     good = normalize(doc)
     if good is None:
         clear()
@@ -89,8 +72,6 @@ def clear() -> None:
 
 
 def take(now=None) -> dict | None:
-    """The stored strokes, once: the file is deleted either way, and a
-    doc older than MAX_AGE_S (a turn that never used it) is ignored."""
     p = path()
     try:
         raw = json.loads(p.read_text())
@@ -108,7 +89,6 @@ def take(now=None) -> dict | None:
 
 
 def bbox(doc: dict, img_w: int, img_h: int) -> tuple:
-    """(x0, y0, x1, y1) of the strokes in screenshot pixels."""
     sx, sy = img_w / doc["w"], img_h / doc["h"]
     xs = [p[0] * sx for s in doc["strokes"] for p in s]
     ys = [p[1] * sy for s in doc["strokes"] for p in s]
@@ -124,9 +104,6 @@ def hint(box: tuple, n: int) -> str:
 
 
 def apply(shot_b64: str | None, doc: dict | None):
-    """(shot with the strokes drawn in, hint text). The shot is returned
-    untouched with an empty hint when there is nothing to draw or the shot
-    cannot be read. Same encoding in as out (data URL or raw base64)."""
     if not shot_b64 or not doc:
         return shot_b64, ""
     from . import ink

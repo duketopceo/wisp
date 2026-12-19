@@ -1,27 +1,3 @@
-"""Turn runner for the replay harness (backend U14).
-
-``run_turn(fixture)`` starts the fake model servers on loopback
-ephemeral ports, then runs the REAL ``wisp.pipeline.run_listen`` for one
-turn in a child process whose HOME and XDG dirs are a temp tree, with a
-fixture WAV standing in for the recorder. It returns the observed state
-events, trace events and timing spans. Nothing is written to the real
-state/config dirs and the live wispd daemon is never contacted.
-
-Why a child process rather than in-process: ``wisp.config``/``session``/
-``trace`` bind their paths at import time, so isolating them reliably
-means setting the environment before the first import. The child also
-installs the loopback-only ``NetworkGuard`` below.
-
-Events come from a ``StateBus`` subscription in the child (U2): every
-write once, in ``seq`` order, with the diff applied onto the subscribe
-snapshot. The child also audits that nothing but the bus wrote
-``state.json`` (``TurnResult.bus``). The runner never writes state.
-
-Shell note: the child's HOME is an empty temp dir and PATH is only the
-fake bin dir, but ``wisp.safe_shell`` resolves its programs from
-/usr/bin and /bin directly (never PATH). So a safe ``ls ~`` or
-``touch ~/note.txt`` really runs, by design, inside the temp HOME.
-"""
 import ipaddress
 import json
 import os
@@ -38,24 +14,22 @@ ROOT = HERE.parent.parent
 FIXTURE_DIR = ROOT / "tests" / "fixtures" / "turns"
 
 sys.path.insert(0, str(HERE.parent))
-import shorttmp  # noqa: E402
-from harness import fakes  # noqa: E402
-from fakes import FakeSet  # noqa: E402  (W5: cua/hypr/notify/systemctl)
+import shorttmp              
+from harness import fakes              
+from fakes import FakeSet                                               
 
-# Shared CI runners (esp. macOS) add 10-150ms of scheduler jitter per
-# wall-clock measurement; scale latency bounds there while keeping the
-# tight spec bound locally.
-JITTER = 2.0 if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS") \
+                                                                     
+JITTER = 2.0 if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")\
     else 1.0
 
 
 class NetworkViolation(OSError):
-    """Raised when code under test tries to leave loopback."""
+
+
+    pass
 
 
 class NetworkGuard:
-    """Fail-closed socket guard: only loopback TCP/UDP and AF_UNIX are
-    allowed. Every refused attempt is recorded in ``violations``."""
 
     def __init__(self):
         self.violations: list = []
@@ -89,7 +63,7 @@ class NetworkGuard:
                        "getaddrinfo": orig_gai,
                        "gethostbyname": orig_ghbn}
 
-        af_unix = getattr(socket, "AF_UNIX", None)  # absent on Windows
+        af_unix = getattr(socket, "AF_UNIX", None)                     
 
         def connect(sock, address):
             if af_unix is None or sock.family != af_unix:
@@ -124,11 +98,7 @@ class NetworkGuard:
         self._saved = {}
 
 
-# -- fixtures ------------------------------------------------------
-
 def resolve_fixture_path(path) -> pathlib.Path:
-    """Absolute path of a fixture: as given (relative to the CWD), else a
-    short name under tests/fixtures/turns (``.json`` optional)."""
     p = pathlib.Path(path)
     for cand in (p, p.with_suffix(p.suffix + ".json") if not p.suffix
                  else p):
@@ -142,10 +112,6 @@ def resolve_fixture_path(path) -> pathlib.Path:
 
 
 def load_fixtures(path) -> list:
-    """All fixtures in a ``.json`` file (one) or ``.jsonl`` (one per
-    non-blank line). Every fixture records its resolved directory in
-    ``_dir``; relative ``audio`` is resolved against it at run time, so
-    the CWD never matters."""
     p = resolve_fixture_path(path)
     text = p.read_text()
     rows = ([json.loads(ln) for ln in text.splitlines() if ln.strip()]
@@ -160,8 +126,6 @@ def load_fixture(path) -> dict:
 
 
 def resolve_audio(fx: dict) -> pathlib.Path:
-    """Fixture WAV as an absolute path (fixture-relative unless already
-    absolute). Raises FileNotFoundError up front, not in the child."""
     base = pathlib.Path(fx.get("_dir", FIXTURE_DIR)).resolve()
     wav = pathlib.Path(fx["audio"])
     wav = wav if wav.is_absolute() else base / wav
@@ -184,32 +148,31 @@ class TurnResult:
     fixture: str = ""
     exit_code: int = 0
     stderr: str = ""
-    events: list = field(default_factory=list)   # state transitions
-    trace: list = field(default_factory=list)    # wisp trace events
-    bus: dict = field(default_factory=dict)      # StateBus writer audit (U2)
-    final: dict = field(default_factory=dict)    # last snapshot
-    calls: dict = field(default_factory=dict)    # fake name -> [call]
-    spans: dict = field(default_factory=dict)    # ms timings
+    events: list = field(default_factory=list)                      
+    trace: list = field(default_factory=list)                       
+    bus: dict = field(default_factory=dict)                                  
+    final: dict = field(default_factory=dict)                   
+    calls: dict = field(default_factory=dict)                         
+    spans: dict = field(default_factory=dict)                
     violations: list = field(default_factory=list)
     launch_calls: list = field(default_factory=list)
     media_calls: list = field(default_factory=list)
     notifications: list = field(default_factory=list)
-    fake_calls: dict = field(default_factory=dict)  # cua/hypr/notify/...
+    fake_calls: dict = field(default_factory=dict)                       
     interrupt_fired: bool = False
     interrupt_t_ms: int = 0
-    peer_closed: dict = field(default_factory=dict)  # fake -> bool
+    peer_closed: dict = field(default_factory=dict)                
     tempdir: str = ""
     endpoint_urls: dict = field(default_factory=dict)
     expect: dict = field(default_factory=dict)
-    files: dict = field(default_factory=dict)    # rel path -> text (collect)
-    second_start: dict = field(default_factory=dict)  # B29: rc/stderr/pid
+    files: dict = field(default_factory=dict)                                
+    second_start: dict = field(default_factory=dict)                      
 
     @property
     def statuses(self) -> list:
         return dedupe([e["status"] for e in self.events])
 
     def chat_calls(self, name: str = "brain") -> list:
-        """Completion requests only (reachability probes excluded)."""
         return [c for c in self.calls.get(name, [])
                 if c["path"].rstrip("/").endswith("/chat/completions")]
 
@@ -218,8 +181,6 @@ class TurnResult:
                 for e in self.trace if e.get("step") == step]
 
     def timeline(self) -> list:
-        """(t_ms, label) rows merging state events, fake-server calls
-        and trace spans, sorted by time — for replay_turn.py."""
         rows = []
         for e in self.events:
             rows.append((e["t_ms"], f"state  {e['status']}"
@@ -233,7 +194,6 @@ class TurnResult:
 
 
 def stop_ms(res: "TurnResult"):
-    """Interrupt fired -> first terminal state event (P9), or None."""
     if not res.interrupt_fired:
         return None
     after = [e["t_ms"] for e in res.events
@@ -243,8 +203,6 @@ def stop_ms(res: "TurnResult"):
 
 
 def check_expectations(res: TurnResult) -> list:
-    """Compare a result with the fixture's ``expect`` block; returns a
-    list of human-readable mismatches (empty = pass)."""
     ex, bad = res.expect, []
 
     def want(key, got):
@@ -252,7 +210,7 @@ def check_expectations(res: TurnResult) -> list:
             bad.append(f"{key}: expected {ex[key]!r}, got {got!r}")
 
     want("statuses", res.statuses)
-    if "error_detail_contains" in ex and ex["error_detail_contains"] \
+    if "error_detail_contains" in ex and ex["error_detail_contains"]\
             not in str(res.final.get("error_detail", "")):
         bad.append(f"error_detail_contains {ex['error_detail_contains']!r}"
                    f" not in {res.final.get('error_detail')!r}")
@@ -291,8 +249,8 @@ def check_expectations(res: TurnResult) -> list:
     if "jev_calls" in ex:
         want("jev_calls", len(res.calls.get("jev", [])))
     elif res.calls.get("jev"):
-        # the Jev router is retired: a turn that reaches the endpoint
-        # without declaring it is a stray hop, not an expectation
+                                                                     
+                                                                 
         bad.append(f"jev_calls: {len(res.calls['jev'])} undeclared request(s) "
                    "to the Jev fake (declare expect.jev_calls for a fixture "
                    "that exercises Jev, including grounding)")
@@ -313,8 +271,8 @@ def check_expectations(res: TurnResult) -> list:
                        f"{ex['stop_within_ms']} ({bound:g} w/ jitter), "
                        f"got {ms}")
     if "points_growth" in ex or "points_gap_ms_min" in ex:
-        # point counts while speaking (empty lists skipped): the list
-        # grows with the sentences, never jumping ahead of them
+                                                                     
+                                                               
         seen = [(len(e["points"]), e["t_ms"]) for e in res.events
                 if e["status"] == "speaking" and e.get("points")]
         want("points_growth", dedupe([n for n, _ in seen]))
@@ -328,7 +286,7 @@ def check_expectations(res: TurnResult) -> list:
                            f"{ex['points_gap_ms_min']} between the first "
                            f"1-point and 2-point events, got {gap}")
     if "drawings_growth" in ex or "drawings_gap_ms_min" in ex:
-        # drawing counts while speaking (empty lists skipped), like points
+                                                                          
         seen = [(len(e["drawings"]), e["t_ms"]) for e in res.events
                 if e["status"] == "speaking" and e.get("drawings")]
         want("drawings_growth", dedupe([n for n, _ in seen]))
@@ -342,7 +300,7 @@ def check_expectations(res: TurnResult) -> list:
                            f"{ex['drawings_gap_ms_min']} between the first "
                            f"1-drawing and 2-drawing events, got {gap}")
     if ex.get("tag_free"):
-        # no tag in any published answer, and everything clears at done
+                                                                       
         for e in res.events:
             if "[" in str(e.get("answer", "")):
                 bad.append(f"tag_free: tag in answer {e['answer']!r}")
@@ -361,8 +319,8 @@ def check_expectations(res: TurnResult) -> list:
                 bad.append(f"{key}: no brain request #{i} "
                            f"({len(reqs)} made)")
             else:
-                # the body is JSON-serialized, so match the escaped form
-                # of the substring too (quotes, newlines)
+                                                                        
+                                                         
                 hit = sub in reqs[i] or json.dumps(
                     sub, ensure_ascii=False)[1:-1] in reqs[i]
                 if hit != present:
@@ -384,8 +342,6 @@ def check_expectations(res: TurnResult) -> list:
     return bad
 
 
-# -- running -------------------------------------------------------
-
 def _build_fakes(fx: dict) -> dict:
     eps = fx.get("endpoints", {})
     live = {}
@@ -398,9 +354,6 @@ def _build_fakes(fx: dict) -> dict:
 
 
 def child_env(tmp: pathlib.Path, fs: FakeSet, extra: dict | None = None) -> dict:
-    """The turn child's environment. PATH is ONLY the fake bin dir, so a
-    real binary (cua-driver, hyprctl, notify-send, systemctl, ...) can
-    never be reached: whatever is not faked is "command not found"."""
     env = {
         "PATH": "",
         "HOME": str(tmp / "home"),
@@ -419,8 +372,8 @@ def child_env(tmp: pathlib.Path, fs: FakeSet, extra: dict | None = None) -> dict
         "PYTHONUTF8": "1",
     }
     if os.name == "nt":
-        # Winsock init and home resolution die without these
-        # (WinError 10106); PATH still stays fake-bin-only.
+                                                            
+                                                           
         for k in ("SystemRoot", "WINDIR", "COMSPEC", "APPDATA",
                   "LOCALAPPDATA", "TEMP", "TMP", "HOMEDRIVE", "HOMEPATH",
                   "PATHEXT"):
@@ -534,8 +487,6 @@ def run_turn(fixture, timeout: float = 60.0,
 
 
 def _collect(tmp: pathlib.Path) -> dict:
-    """Every file the turn left under the temp HOME / XDG tree (text, rel
-    path keys), for tests that audit what a turn wrote to disk."""
     out = {}
     for sub in ("home", "config", "data", "state", "run"):
         base = tmp / sub
@@ -547,13 +498,6 @@ def _collect(tmp: pathlib.Path) -> dict:
 
 
 def _spans(res: TurnResult) -> dict:
-    """Timing spans derived from observed events (ms).
-
-    first_token_ms: brain chat request arriving at the fake -> first
-    state event carrying streamed answer text. U1 adds a first-class
-    ``first_token`` trace span; this one is measured from outside so it
-    is independent of it.
-    """
     spans = {}
     brain = res.chat_calls()
     if brain:

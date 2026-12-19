@@ -1,4 +1,3 @@
-"""ACP client core (wisp/acp.py) against the scripted fake agent."""
 import pathlib
 import sys
 import tempfile
@@ -8,9 +7,9 @@ import unittest
 
 sys.path.insert(0, ".")
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from fakes import acp_agent  # noqa: E402
-from fakes.bins import BinDir  # noqa: E402
-from wisp import acp  # noqa: E402
+from fakes import acp_agent              
+from fakes.bins import BinDir              
+from wisp import acp              
 
 
 def _wait(pred, timeout=5.0):

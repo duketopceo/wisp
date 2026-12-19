@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""U6: lean cursor buddy. shell-plugin/lib/buddy.js (pure, run under node)
-plus the static shape of components/Buddy.qml: one short state label per
-daemon status, reduced motion that never animates movement, and a buddy
-that never takes keyboard focus."""
 import json
 import pathlib
 import re

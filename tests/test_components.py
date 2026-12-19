@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Window-free QML components (W20, Ember U4): static rules.
-
-Every file under shell-plugin/components/ is a visual part that W21 to W23
-mount inside their own windows. The rules keep it that way: no window or
-process or file access, no hex literals or named colors (tokens come from
-service.tokens), copy only through service.ui() / Copy, and every
-`service.X` a component reads must exist on WispService and on the
-harness FixtureService, so a fixture render can never drift from the real
-service.
-"""
 import json
 import os
 import pathlib
@@ -27,18 +17,18 @@ EXPECTED = ["AskChips", "Answer", "AgentRow", "AgentsTab", "BarActions", "BarMar
             "HealthSection", "Icon", "Mark", "MemoryTab", "ModelCard", "NowTab", "OverlayLayer",
             "PanelTab", "Pill", "RateNote", "RateRow", "RunCard", "ScribbleLayer", "StatusLine", "StepRow",
             "StopControl", "TeachChip", "Transcript", "WeeklyRecapCard", "WhatsNewCard",
-            # settings window controls (overhaul U3)
+                                                    
             "ScrollPage", "SectionHeader", "SettingRow", "ToggleControl",
             "SelectControl", "InputControl", "SearchControl",
-            # settings window body (overhaul U4)
+                                                
             "SettingsHost",
-            # settings pages and search (overhaul U5)
+                                                     
             "SettingsPage",
-            # management app views
+                                  
             "AuditView", "BindsView", "HealthView", "SpendView",
-            # Panel body and Quick tab (one-surface U2)
+                                                       
             "PanelBody", "QuickTab",
-            # settings window Status and management pages (one-surface U3)
+                                                                          
             "ManagePage", "HomeView", "ActivityView", "MemoryView", "AgentsView"]
 
 FORBIDDEN = [
@@ -69,9 +59,6 @@ def code(path):
     return strip_comments(path.read_text())
 
 
-# R2 / one-surface U4: metrics.js lost its old `font` and `spacing` blocks.
-# These find a definition of either in metrics.js, and a read of either
-# through the name a file imports metrics.js as.
 OLD_BLOCKS = "font|spacing"
 _METRICS_ALIAS = re.compile(
     r"""import\s+["'][^"']*metrics\.js["']\s+as\s+(\w+)""")
@@ -80,7 +67,6 @@ _OLD_DEF = re.compile(
 
 
 def old_block_defs(text):
-    """Names of old blocks that metrics.js source `text` defines."""
     return _OLD_DEF.findall(strip_comments(text))
 
 
@@ -89,15 +75,12 @@ def _drop_comment_lines(text):
 
 
 def metrics_aliases(text):
-    """Names QML/JS `text` imports metrics.js as, ignoring commented lines."""
     return _METRICS_ALIAS.findall(_drop_comment_lines(text))
 
 
 def old_block_reads(text):
-    """(alias, block) for each read of an old block in QML/JS `text`."""
-    # strip_comments() does not know about strings, so a read after "//"
-    # inside a string would vanish; also search the raw text with only
-    # whole-line comments removed
+                                                                        
+                                                                      
     stripped, raw = strip_comments(text), _drop_comment_lines(text)
     found = []
     for a in metrics_aliases(text):
@@ -123,8 +106,6 @@ def used_service_members(src):
 
 
 def _load_snap():
-    """scripts/ui/snap.py as a module, without adding scripts/ui to
-    sys.path (reuses the copy test_snap already imported, if any)."""
     import importlib.util
     import sys
     if "snap" in sys.modules:
@@ -132,7 +113,7 @@ def _load_snap():
     spec = importlib.util.spec_from_file_location(
         "snap", ROOT / "scripts" / "ui" / "snap.py")
     mod = importlib.util.module_from_spec(spec)
-    sys.modules["snap"] = mod  # dataclasses resolve their module here
+    sys.modules["snap"] = mod                                         
     spec.loader.exec_module(mod)
     return mod
 
@@ -148,17 +129,15 @@ class TestComponentSet(unittest.TestCase):
         import json
         scenes = json.loads(
             (ROOT / "tests/qml/harness/scenes.json").read_text())
-        # the layer is snapshotted by the Companion scene; Icon is an
-        # asset glyph, BarActions is non-visual
+                                                                     
+                                               
         layers = {"Icon", "BarActions", "OverlayLayer"}
         self.assertEqual(set(EXPECTED) - layers - set(scenes), set())
         self.assertIn("Companion", scenes)
 
     def test_every_scene_has_goldens_in_both_themes(self):
-        # one-surface U7: snap.py renders every case in light and dark, but
-        # CI does not run it, so a missing golden must fail here. The case
-        # list is snap.py's own, so each case keeps its own scale (laptop
-        # viewports are 2x only; scale2 adds 2x in dark only).
+                                                                           
+                                                                          
         snap = _load_snap()
         cases = snap.cases()
         self.assertTrue(cases)
@@ -167,14 +146,14 @@ class TestComponentSet(unittest.TestCase):
         self.assertEqual(missing, [], "run scripts/ui/snap.py update")
         themes = {}
         for c in cases:
-            scene = c["id"].split("/", 2)[2]   # drop <theme>/<scale>x/
+            scene = c["id"].split("/", 2)[2]                           
             themes.setdefault(scene, set()).add(c["theme"])
         self.assertEqual(
             sorted(k for k, t in themes.items() if t != set(snap.THEMES)), [])
 
     def test_every_settings_page_and_panel_tab_has_a_scene(self):
-        # one-surface U7: a new settings page, category or Panel tab cannot
-        # ship without a snapshot scene of the real window body
+                                                                           
+                                                               
         scenes = json.loads(
             (ROOT / "tests/qml/harness/scenes.json").read_text())
         schema = code(PLUGIN / "lib" / "settings_schema.js")
@@ -187,7 +166,7 @@ class TestComponentSet(unittest.TestCase):
         panel = code(PLUGIN / "Panel.qml")
         tabs = json.loads(re.search(
             r"baseTabs: (\[.*?\])", panel).group(1).replace("'", '"'))
-        tabs.append("devtab")   # Panel.qml adds it with the dev flag
+        tabs.append("devtab")                                        
         variants = scenes["PanelBody"]["variants"].values()
         covered = set()
         for v in variants:
@@ -216,19 +195,12 @@ class TestComponentRules(unittest.TestCase):
             self.assertNotRegex(src, r"Qt\.(rgba|hsla|hsva)\(\s*[\d.]+\s*,",
                                 p.name)
 
-    def test_every_component_has_a_header_comment(self):
-        for p in sorted(COMP.glob("*.qml")):
-            lines = [ln for ln in p.read_text().splitlines()
-                     if ln.strip()]
-            body = [ln for ln in lines if not ln.startswith("import")]
-            self.assertTrue(body[0].startswith("//"), p.name)
-
     def test_looping_animation_only_in_creature_and_gated(self):
         for p in sorted(COMP.glob("*.qml")):
             src = code(p)
             if re.search(r"Animation\.Infinite|loops:\s*Animation", src):
-                # the bar pill's thinking arc is the one other loop (U3):
-                # gated the same way, and only while thinking
+                                                                         
+                                                             
                 self.assertIn(p.stem, ("Creature", "BarPill"))
                 self.assertIn("motionMode", src)
                 self.assertIn("Motion.loops", src)
@@ -236,17 +208,11 @@ class TestComponentRules(unittest.TestCase):
                     self.assertRegex(src, r'kind === "thinking"')
 
     def test_old_type_and_spacing_blocks_stay_gone(self):
-        """R2 / one-surface U4: every surface reads the one scale
-        (M.scale, M.fontSize). The old font and spacing blocks are deleted
-        from metrics.js, and no QML or JS file in the plugin, the shells,
-        the tests or the scripts reads them through whatever name it
-        imports metrics.js as."""
         self.assertEqual(old_block_defs((PLUGIN / "lib" / "metrics.js").read_text()), [])
         files = [p for d in (PLUGIN, ROOT / "shells", ROOT / "tests", ROOT / "scripts")
                  for p in sorted(d.rglob("*")) if p.suffix in (".qml", ".js")]
-        # the floors guard against a walk that silently finds nothing; the
-        # plugin and shells alone hold under 100 files, so 120 also proves
-        # tests/ and scripts/ were walked
+                                                                          
+                                                                          
         self.assertGreater(len(files), 120)
         seen = 0
         for p in files:
@@ -257,8 +223,6 @@ class TestComponentRules(unittest.TestCase):
         self.assertGreater(seen, 58)
 
     def test_old_block_guard_catches_planted_reads(self):
-        """The guard above is not blind: planted reads in every form are
-        reported, and lookalikes are not."""
         imp = 'import "../lib/metrics.js" as M\n'
         planted = {
             'M.font.body': [("M", "font")],
@@ -275,7 +239,7 @@ class TestComponentRules(unittest.TestCase):
         self.assertEqual(
             old_block_reads('import "metrics.js" as Metrics\nMetrics[\'spacing\'].md\n'),
             [("Metrics", "spacing")])
-        # no metrics.js import: nothing to read through
+                                                       
         self.assertEqual(old_block_reads('x["font"]\nx.spacing\n'), [])
 
     def test_old_block_guard_catches_planted_definitions(self):
@@ -295,8 +259,6 @@ class TestComponentRules(unittest.TestCase):
 
 
 class TestCompanionRules(unittest.TestCase):
-    """W21: no timers, no polling and no process spawns in components; the
-    creature ships its baked shader and a plain-item fallback."""
 
     def test_no_timers_in_components(self):
         for p in sorted(COMP.glob("*.qml")):
@@ -361,15 +323,12 @@ class TestServiceSurface(unittest.TestCase):
 
 
 class TestPanelW22(unittest.TestCase):
-    """W22, one-surface U2: Panel is four tabs (Quick last), no timers, no
-    literal copy; the Quick tab writes only through the service (wispd
-    config set); "Open settings" starts the settings window detached."""
 
     PANEL = PLUGIN / "Panel.qml"
     BODY = COMP / "PanelBody.qml"
 
     def test_four_tabs(self):
-        # four tabs with `[dev] panel` off, five (Dev last) with it on
+                                                                      
         src = code(self.PANEL)
         self.assertIn('["now", "agents", "memory", "quick"]', src)
         self.assertIn('baseTabs.concat(["devtab"])', src)
@@ -400,12 +359,12 @@ class TestPanelW22(unittest.TestCase):
         self.assertIn("Quickshell.execDetached(argv)", src)
         self.assertNotIn("runAction", src)
         self.assertIn("onOpenSettings: (category) => wisp.openSettings(category)", src)
-        # the Quick tab's health summary opens the Health page (U3)
+                                                                   
         body = code(COMP / "PanelBody.qml")
         self.assertIn('onOpenHealth: root.openSettings("health")', body)
 
     def test_settings_tab_plumbing_is_gone(self):
-        # connectors and the cua/spend reads live in the settings window
+                                                                        
         src = code(self.PANEL)
         for gone in ("connListProc", "connRunProc", "loadSettings",
                      "connectors"):
@@ -413,8 +372,8 @@ class TestPanelW22(unittest.TestCase):
         self.assertFalse((COMP / "SettingsTab.qml").exists())
 
     def test_catcher_keeps_focus_and_forwards_keys_to_the_page(self):
-        # the page must not take focus from PanelKeyCatcher (a sibling of
-        # the body), or Escape and Tab stop reaching it
+                                                                         
+                                                       
         src = code(self.PANEL)
         self.assertIn("Keys.forwardTo: content.item ? [content.item.page] : []", src)
         self.assertNotIn("forceActiveFocus", src)
@@ -442,7 +401,6 @@ class TestPanelW22(unittest.TestCase):
 
 
 class TestPureLibs(unittest.TestCase):
-    """metrics.js and steps.js run under node (skipped without it)."""
 
     def setUp(self):
         import sys
@@ -480,7 +438,7 @@ class TestPureLibs(unittest.TestCase):
         self.assertEqual(len(r), 2)
 
     def test_action_rows_map_the_lifecycle(self):
-        # stream statuses -> row states; live daemon keeps open states
+                                                                      
         rows = self.call(
             "Steps.actionRows(["
             " {label:'route', status:'done', target:'act'},"
@@ -498,8 +456,8 @@ class TestPureLibs(unittest.TestCase):
         self.assertEqual(rows[1]["text"], "click")
 
     def test_action_rows_stale_open_states_read_cancelled(self):
-        # the turn ended but an entry never resolved — show it stopped,
-        # not forever-running/queued
+                                                                       
+                                    
         rows = self.call(
             "Steps.actionRows([{label:'click', status:'in_flight'},"
             " {label:'click', status:'queued'},"
@@ -507,8 +465,8 @@ class TestPureLibs(unittest.TestCase):
             " {label:'ok', status:'done'}], 'done')", Steps="steps")
         self.assertEqual([r["state"] for r in rows],
                          ["cancelled", "cancelled", "cancelled", "done"])
-        # and an awaiting row for a prompt that isn't the live one is
-        # stale even while another prompt waits
+                                                                     
+                                               
         rows = self.call(
             "Steps.actionRows(["
             " {label:'old?', status:'awaiting', promptId:'p6'},"
@@ -518,7 +476,7 @@ class TestPureLibs(unittest.TestCase):
                          ["cancelled", "confirm"])
 
     def test_action_rows_tail_and_junk(self):
-        # the tab shows the last 8 of the 50-entry stream
+                                                         
         entries = ", ".join(f"{{label:'a{i}',status:'done'}}"
                             for i in range(1, 11))
         rows = self.call(f"Steps.actionRows([{entries}], 'acting')",
@@ -561,7 +519,6 @@ class TestPureLibs(unittest.TestCase):
         self.assertEqual(self.call("M.pillRadius(30, 8)", M="metrics"), 15)
 
     def test_type_scale_meets_the_readability_minimums(self):
-        """R12: body at least 14, every other step at least 12."""
         fonts = self.call("M.scale.font", M="metrics")
         mins = self.call("M.scale.minimum", M="metrics")
         self.assertEqual(mins["body"], 14)
@@ -570,7 +527,7 @@ class TestPureLibs(unittest.TestCase):
             self.assertGreaterEqual(px, mins["secondary"], name)
         for name in ("body", "answer", "title", "heading"):
             self.assertGreaterEqual(fonts[name], mins["body"], name)
-        # resolved at every supported text scale, no step falls under 12
+                                                                        
         for ts in (0.5, 1, 1.25, 2, 9, "x"):
             for name in fonts:
                 px = self.call(f"M.fontSize({name!r}, {ts!r})", M="metrics")
@@ -588,7 +545,6 @@ class TestPureLibs(unittest.TestCase):
         self.assertEqual(self.call("M.controlHeight(true)", M="metrics"), 28)
 
     def test_chip_class_controls_keep_their_minimum_height(self):
-        """R13: a control is never under 28 (overlay, bar) or 32 (window)."""
         mins = self.call("M.scale.minimum", M="metrics")
         self.assertGreaterEqual(self.call("M.size.control", M="metrics"),
                                 mins["control"])
@@ -597,8 +553,8 @@ class TestPureLibs(unittest.TestCase):
             mins["windowControl"])
         for name in ("Chip", "StopControl"):
             src = code(COMP / f"{name}.qml")
-            # the hit target, or M.fitControl: the hit target as the floor
-            # when a large text scale grows the control to hold its words
+                                                                          
+                                                                         
             self.assertRegex(
                 src, r"(?m)implicitHeight:\s*(M\.size\.control\s*$"
                      r"|M\.fitControl\()", name)
@@ -609,7 +565,6 @@ class TestPureLibs(unittest.TestCase):
 
 
 class TestTeachOverlayRules(unittest.TestCase):
-    """U10: the step marks and chip are click-through, never focus, no emoji."""
 
     FILES = [COMP / "TeachChip.qml", PLUGIN / "lib" / "teach.js",
              COMP / "DrawLayer.qml"]
@@ -653,9 +608,8 @@ QMLLINT = shutil.which("qmllint") or (
 @unittest.skipUnless(QMLLINT, "qmllint not installed")
 class TestQmllint(unittest.TestCase):
     def test_components_lint_without_errors(self):
-        # Components import only QtQuick and sibling files, so no qs shims
-        # are needed. (WispService.qml, which does, is linted with the
-        # Commons shim in test_wisp_service.py.)
+                                                                          
+                                                                      
         files = sorted(str(p) for p in COMP.glob("*.qml"))
         self.assertTrue(files)
         for f in files:

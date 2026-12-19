@@ -1,14 +1,3 @@
-"""Fake Wayland compositor socket for the virtual-pointer client.
-
-Speaks just enough of the wire protocol: wl_display.get_registry/sync,
-wl_registry.bind, zwlr_virtual_pointer_manager_v1.create_virtual_pointer
-and the virtual pointer's own requests. Every request is recorded as
-``(object_name, request_name, args)`` in ``self.requests``.
-
-``globals_`` lets a test hide an interface (a compositor without the
-virtual-pointer manager); ``error_on`` makes the first matching request
-answer with a wl_display.error.
-"""
 import os
 import socket
 import struct
@@ -70,7 +59,7 @@ class FakeWayland:
     def names(self):
         return [(o, r) for o, r, _a in self.requests]
 
-    # -- server --------------------------------------------------------
+                                                                        
     def _accept(self):
         while not self._stop.is_set():
             try:
@@ -111,18 +100,18 @@ class FakeWayland:
 
     def _handle(self, c, objs, obj, op, body):
         name = objs.get(obj, f"obj{obj}")
-        if name == "wl_display" and op == 1:             # get_registry
+        if name == "wl_display" and op == 1:                           
             (rid,) = struct.unpack("=I", body)
             objs[rid] = "wl_registry"
             self.requests.append((name, "get_registry", (rid,)))
             for i, (iface, ver) in enumerate(self.globals_, start=1):
                 c.sendall(_msg(rid, 0, struct.pack("=I", i)
                                + _str(iface) + struct.pack("=I", ver)))
-        elif name == "wl_display" and op == 0:           # sync
+        elif name == "wl_display" and op == 0:                 
             (cb,) = struct.unpack("=I", body)
             self.requests.append((name, "sync", (cb,)))
             c.sendall(_msg(cb, 0, struct.pack("=I", 0)))
-        elif name == "wl_registry" and op == 0:          # bind
+        elif name == "wl_registry" and op == 0:                
             gname, ln = struct.unpack_from("=II", body)
             iface = body[8:8 + ln - 1].decode()
             off = 8 + ((ln + 3) & ~3)

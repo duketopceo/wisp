@@ -1,5 +1,3 @@
-"""B21: ask chips on a quick tap: per-app asks, first-week window, no
-screenshot for a tap, state field, and the chip's text runs as a normal turn."""
 import datetime as dt
 import importlib.machinery
 import importlib.util
@@ -15,7 +13,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import chips, config, context, skills, stage_capture, state  # noqa: E402
+from wisp import chips, config, context, skills, stage_capture, state              
 
 SEED = ROOT / "wisp" / "skills_seed"
 UTC = dt.timezone.utc
@@ -82,8 +80,8 @@ class Window(Fx):
 
     def test_first_week_only_counted_from_the_first_tap(self):
         t0 = dt.datetime(2026, 10, 1, 9, tzinfo=UTC)
-        self.assertTrue(chips.in_window(self.CFG, t0))            # no tap yet
-        self.assertFalse((self.tmp / "chips.json").exists())      # peek only
+        self.assertTrue(chips.in_window(self.CFG, t0))                        
+        self.assertFalse((self.tmp / "chips.json").exists())                 
         self.assertIsNotNone(chips.build(self.CFG, "kitty", now=t0,
                                          skills_dir=SEED))
         self.assertTrue((self.tmp / "chips.json").exists())
@@ -115,7 +113,7 @@ class NoScreenshotOnATap(Fx):
         calls = []
         pl = mock.Mock()
         pl.capture_screen.side_effect = lambda: calls.append(1)
-        with mock.patch.object(stage_capture, "_pl", lambda: pl), \
+        with mock.patch.object(stage_capture, "_pl", lambda: pl),\
                 mock.patch.object(context, "windows_map", lambda: ""):
             spec = stage_capture.speculative_context(cfg).start()
             time.sleep(hold)

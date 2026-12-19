@@ -1,9 +1,3 @@
-"""The act prompt tells the model to submit typed text and check the result.
-
-The 2026-11-02 gauntlet reruns found the biggest failure class was the
-model typing into a terminal or address bar and never pressing Enter, or
-reporting success without looking (docs/research/2026-11-02-gauntlet-reruns.md).
-"""
 import unittest
 
 from wisp import act

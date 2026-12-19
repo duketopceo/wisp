@@ -1,8 +1,4 @@
-// Fields Wisp reads but never fills: passwords, one-time codes, cards.
-// The same rule lives in wisp/cua_safety.py; tests/fixtures/
-// sensitive_fields.json is the shared authority, and a test in each
-// language reads it. The page functions get these patterns as arguments,
-// because a function injected into a page cannot import anything.
+
 
 export interface Field {
   type?: string;

@@ -1,17 +1,3 @@
-"""Key-down warm-up: pay the cold costs while the key is held.
-
-At key-down a daemon thread (a) resolves the hosts the turn will call
-(speech to text, the answer brain, hosted voice), so the first request does
-not wait on DNS, and (b) wakes the audio output with a short silent clip, so
-the first syllable does not pay device spin-up (a sleeping USB or Bluetooth
-sink). Nothing is sent to any host and nothing is spent.
-
-Exactly one warm-up runs per press (`begin` replaces an unclaimed one). The
-key-up path `claim`s it; a cancelled press `discard`s it, which stops the
-thread and the silent clip and waits for both. Any failure is swallowed:
-the turn then takes the cold path, with the same result. `[voice] warm =
-"false"` turns it off.
-"""
 from __future__ import annotations
 
 import os
@@ -22,19 +8,18 @@ import threading
 from contextlib import suppress
 from urllib.parse import urlparse
 
-SILENCE_S = 0.25        # long enough to open the sink, too short to hear
-JOIN_S = 1.0            # most `discard` waits for the thread
+SILENCE_S = 0.25                                                         
+JOIN_S = 1.0                                                 
 _CURRENT: "Warm | None" = None
 _LOCK = threading.Lock()
 
 
 def enabled(cfg: dict) -> bool:
-    return str((cfg or {}).get("voice", {}).get("warm", "true")).lower() \
+    return str((cfg or {}).get("voice", {}).get("warm", "true")).lower()\
         != "false"
 
 
 def hosts(cfg: dict) -> list:
-    """Hostnames this turn is likely to call, de-duplicated, in order."""
     from . import brain, config, tts_groq, turn_router
     urls = []
     with suppress(Exception):
@@ -90,7 +75,7 @@ class Warm:
                     self.resolved.append(h)
             if not self._stop.is_set():
                 self._wake_audio()
-        except Exception:    # noqa: BLE001 - warming must never raise
+        except Exception:                                             
             pass
 
     def _wake_audio(self) -> None:
@@ -140,7 +125,6 @@ class Warm:
             self._thread.join(timeout)
 
     def close(self) -> None:
-        """Stop the thread and the silent clip, wait for both."""
         self._stop.set()
         self._release()
         self.join()
@@ -148,7 +132,6 @@ class Warm:
 
 
 def begin(cfg: dict, **kw) -> "Warm | None":
-    """Key-down: start the one warm-up for this press."""
     global _CURRENT
     if not enabled(cfg):
         return None
@@ -163,7 +146,6 @@ def begin(cfg: dict, **kw) -> "Warm | None":
 
 
 def claim() -> "Warm | None":
-    """Key-up: take the press's warm-up (it finishes on its own)."""
     global _CURRENT
     with _LOCK:
         w, _CURRENT = _CURRENT, None
@@ -173,7 +155,6 @@ def claim() -> "Warm | None":
 
 
 def discard() -> None:
-    """A cancelled press: release the warm-up's thread and audio."""
     w = claim()
     if w is not None:
         w.claimed = False

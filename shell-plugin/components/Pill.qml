@@ -1,7 +1,5 @@
-// Listening pill: one row with the riding creature, status word and the
-// transcript tail with a mic icon; while a choice is pending it adds
-// chips, the first three keyed 1 2 3 and the rest click or voice only.
-// Keyline is ember at 0.35 + level * 0.4 while listening.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/companion.js" as Companion
@@ -15,9 +13,9 @@ Rectangle {
 
   readonly property var tk: service ? service.tokens : ({})
   readonly property bool listening: service.status === "listening"
-  // a confirm card owns its own allow/deny chips (Bubble), so no chips here
+  
   readonly property var picks: service.confirm ? [] : service.choices.slice(0, 5)
-  // the host shows the pill for these statuses (Companion.pillVisible)
+  
   property real refreshHz: 60
   readonly property bool wanted: Companion.pillVisible(service.status)
 

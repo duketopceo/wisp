@@ -1,6 +1,5 @@
-// Bar mark: one glyph per status (assets/icons bar-*) in a status token,
-// with a 2px ember underline strip only while a turn is busy. Used by the
-// bar widget and the status line.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 

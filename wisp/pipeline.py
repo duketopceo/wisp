@@ -1,41 +1,23 @@
-"""Voice pipeline: record -> transcribe -> local route -> act.
-
-Runs inside the daemon on a worker thread; every stage transitions State
-so widgets see listening/deciding/awaiting_choice/done in real time.
-
-The turn is four stages around the StateBus (W30), one module each:
-
-    stage_capture   mic, transcribe, screen and window context
-    stage_route     local fast paths and conversational act dispatch
-    stage_execute   dispatch to tools, the act loop, agents, dictation
-    stage_speak     stream + speak the answer, close the turn
-
-This module keeps the orchestrator (run_listen, _listen_turn: cancel,
-error and cleanup paths) and re-exports every public name the stages
-define, so `pipeline.<name>` still resolves for callers and tests. The
-stages look patchable names up through this module at call time, so
-`mock.patch.object(pipeline, "ask_chat")` and friends keep working.
-"""
-import base64  # noqa: F401  (patch targets: pipeline.<module>)
-import json  # noqa: F401
-import os  # noqa: F401
+import base64                                                  
+import json              
+import os              
 import pathlib
-import re  # noqa: F401
-import shutil  # noqa: F401
-import signal  # noqa: F401
+import re              
+import shutil              
+import signal              
 import subprocess
 import sys
 import threading
-import time  # noqa: F401
-import urllib.error  # noqa: F401
-import urllib.request  # noqa: F401
-from datetime import datetime, timezone  # noqa: F401
+import time              
+import urllib.error              
+import urllib.request              
+from datetime import datetime, timezone              
 
 from . import cancel as _cancel
 from . import copy as _copy
-from . import config, speech  # noqa: F401
+from . import config, speech              
 from . import errors_codes as _errors
-from .stage_capture import (  # noqa: F401
+from .stage_capture import (              
     _LEVEL_WINDOW, _SAMPLER_HZ, _SAMPLER_JOIN_S, _SPEC_WAIT_S,
     _amplitude_sampler,
     _cap_prompt, _png_b64, _record_finish, _transcribe_openai,
@@ -43,18 +25,16 @@ from .stage_capture import (  # noqa: F401
     hypr_env, record, record_start, record_stop, screen_b64,
     speculative_context, transcribe, turn_screenshot)
 from .stage_ctx import TurnCtx
-from .stage_execute import (  # noqa: F401
+from .stage_execute import (              
     _DICTATE_PREFIX, dictation_text, execute, execute_stage)
-from .stage_route import (  # noqa: F401
+from .stage_route import (              
     fast_route, route_stage)
-from .stage_speak import (  # noqa: F401
+from .stage_speak import (              
     _end_speaking, _publish_delta, answer_text, ask_chat, log_decision,
     speak_stage)
 
 
 def notify(msg: str, level: str = "info", **kw) -> None:
-    """Toast via wisp.notify (replace-id per turn, dedupe, quiet hours,
-    never blocks). kw: cfg, turn, code, key, actions, spoken, stale."""
     from . import notify as _notify
     try:
         _notify.send(msg, level=level, **kw)
@@ -63,8 +43,6 @@ def notify(msg: str, level: str = "info", **kw) -> None:
 
 
 def _toast_ctx(state, turn, cfg) -> dict:
-    """Common notify kwargs: this turn's id (replace-id) and whether a
-    newer turn has begun (stale turns never toast)."""
     stale = False
     try:
         bus = getattr(state, "_bus", None)
@@ -80,13 +58,11 @@ def _open_log_action():
         subprocess.Popen(["xdg-open", str(config.DECISIONS)],
                          env=hypr_env(), stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
-    # TODO(W17): label from wisp/copy.py
+                                        
     return ("open_log", "Open log", _open)
 
 
 def _publish_error(state, exc: BaseException) -> None:
-    """End a turn in `error` with a closed-set code: `error` is the
-    human-safe string, `error_detail` the raw text (local only)."""
     from . import errors_codes as _ec
     err = _ec.classify(exc, "internal")
     state.transition("error", error=err.public, error_code=err.code,
@@ -101,28 +77,6 @@ def run_listen(cfg: dict, state, wait_for_choice=None,
                interrupted=None, spans=None, turn_id=None,
                cancel=None, speculative=None,
                typed: str = "") -> int:
-    """One push-to-talk cycle inside the daemon.
-
-    `cancel` is the turn's CancelToken (U9; the daemon's `interrupt`
-    sets it). With only `interrupted` (a callable), a watcher bridges it
-    to a token within ~20 ms. Either way a cancelled turn closes its
-    sockets, kills its children and ends `idle` with
-    `error_code = cancelled`.
-
-    `wav` set → toggle mode: the daemon already captured audio between
-    two presses, so skip recording. `wait_for_choice(timeout)` -> picked
-    label or None; injected by the daemon so ambiguous turns resolve via
-    IPC/widget clicks. With no chooser wired, low-confidence turns cancel
-    rather than guess. `spans` (trace.Spans) carries the press/release
-    timestamps from the daemon; absent, spans start at this call.
-    `state` may be a StateBus: the turn is then `turn_id` (adopted from
-    the daemon's first press) or a fresh one, and every write goes
-    through the bus tagged with it. `speculative` (context.Speculative,
-    started at press) supplies the screenshot and window map; the turn
-    discards whatever it did not consume when it ends. `typed` is a
-    question that arrived as text (a click on a 3D card part): the turn
-    skips capture and speech-to-text and starts from it.
-    """
     from . import bgwriter
     bgwriter.configure(cfg)
     token = cancel or _cancel.CancelToken()
@@ -176,8 +130,8 @@ def _listen_turn(cfg, state, wait_for_choice, wav, interrupted, spans,
         execute_stage(ctx)
         return speak_stage(ctx)
     except _cancel.Cancelled:
-        # stop works at every stage: sockets are closed and children
-        # killed by the token; kill any speech and settle on idle
+                                                                    
+                                                                 
         if ctx.speaker is not None:
             ctx.speaker.stop()
         speech.stop()

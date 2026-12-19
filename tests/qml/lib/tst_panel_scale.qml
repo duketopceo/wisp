@@ -5,9 +5,7 @@ import "../../../shell-plugin/lib/metrics.js" as M
 import "../../../shell-plugin/components"
 import "../harness"
 
-// One type scale on the Panel (one-surface U4): Panel text follows the host
-// text scale, and the Panel's controls keep their hit target at text scale
-// 1 and grow to hold their words at text scale 2.
+
 TestCase {
   id: tc
   name: "panel_scale"
@@ -100,21 +98,19 @@ TestCase {
     verify(s !== null);
     compare(s.text, card.summary);
     verify(s.text !== "");
-    // the undo note gives way first: the outcome may elide only once the
-    // note has no room left (font widths differ between machines, so the
-    // rule is tested, not one font's fit)
+    
+    
     var u = find(card, "runUndo");
     verify(u !== null && u.text !== "");
     verify(!s.truncated || u.width === 0,
       "outcome elided (" + s.text + ") while the undo note keeps " + u.width + " px");
-    // narrow enough that both must give way: the outcome keeps the row
+    
     card.width = 220;
     compare(u.width, 0);
     verify(s.width > 0);
   }
 
-  // at text scale 2 the summary and the step line reflow rather than elide,
-  // and a count never parts from its word ("4 steps", "step 3/4")
+  
   function wholeParts(t, count) {
     var parts = t.text.split(" · ").slice(0, count);
     for (var i = 0; i < parts.length; i++)
@@ -140,7 +136,7 @@ TestCase {
     verify(s !== null && s.text !== "");
     verify(!s.truncated);
     verify(s.contentWidth <= s.width + 0.5, "step line runs to " + s.contentWidth + " in " + s.width);
-    // the count holds; the step's own name may wrap
+    
     wholeParts(s, 1);
   }
 

@@ -1,17 +1,5 @@
-// Bar pill: the Wisp element beside the bar mark (U3). Idle and offline
-// show nothing here (the mark alone carries them, so the bar keeps its rest
-// footprint); every other state is a pill of glyph plus word: a 5-bar mic
-// waveform for listening, a turning arc for thinking, the buddy's triangle
-// for speaking, a pointer for acting with the step count when known, an
-// alert in a yellow border for needs you, an x in a red border plus one
-// muted word of cause for error (it stays until the next turn starts), and
-// after a finished turn a check, "done" and two thumb buttons for the
-// service's 8 s rating window (hovering pauses it). While a dev session is
-// on, a small yellow "dev" badge sits at the end of the pill, idle included
-// (then it is the whole pill), so the mode is never on by accident. Spend, voice and the
-// mouse map live in the hover card, not here. The word always repeats the
-// state; color is never the only signal. No Timer: the window is the
-// service's; the arc turns only while thinking and only in full motion.
+
+
 import QtQuick
 import QtQuick.Shapes
 import "../lib/bar.js" as B
@@ -40,9 +28,8 @@ Item {
     run: service ? service.run : null
   })
   readonly property real glyphSize: M.scale.icon - 2
-  // the bar's own height (BarWidget passes it). The pill grows with text
-  // scale up to that height, and its words shrink to fit once it is
-  // reached, so a large text size never spills out of the bar.
+  
+  
   property real barHeight: M.controlHeight(true)
   readonly property int restHeight: M.controlHeight(true) - M.scale.space.sm
   readonly property int labelPx: M.fontSize("label", ts)
@@ -51,7 +38,7 @@ Item {
   readonly property int textPx: Math.min(labelPx,
     Math.floor((pillHeight - M.scale.space.xs) / M.lineHeight))
   readonly property int captionPx: Math.min(M.fontSize("caption", ts), textPx)
-  // a tap rates the turn it was made on; a newer turn starts the pill fresh
+  
   property string tapped: ""
   property string tappedFor: ""
   readonly property bool rated: tapped !== "" && service !== null && tappedFor === service.turnId
@@ -65,14 +52,13 @@ Item {
     NumberAnimation { duration: 140 }
   }
 
-  // hovering the pill holds the rating window open
+  
   HoverHandler {
     id: hover
     enabled: root.info.visible
   }
-  // a Binding (not a handler write) so the flag drops when the pill hides
-  // or is destroyed under the pointer; a stuck true would pause the
-  // rating window forever
+  
+  
   Binding {
     target: root.service
     property: "pillHover"
@@ -98,7 +84,7 @@ Item {
       anchors.centerIn: parent
       spacing: M.scale.space.sm
 
-      // glyph slot: one of waveform / arc / triangle / icon
+      
       Item {
         visible: root.info.glyph !== ""
         width: root.glyphSize
@@ -129,7 +115,7 @@ Item {
           id: arc
           visible: root.info.glyph === "arc"
           anchors.fill: parent
-          // turns only while thinking, only in full motion; static otherwise
+          
           RotationAnimator on rotation {
             from: 0
             to: 360
@@ -198,7 +184,7 @@ Item {
         font.weight: Font.DemiBold
       }
 
-      // acting: "2/4" when the run knows its steps
+      
       Text {
         textFormat: Text.PlainText
         objectName: "step"
@@ -210,7 +196,7 @@ Item {
         font.pixelSize: root.textPx
       }
 
-      // error: one muted word of cause
+      
       Text {
         textFormat: Text.PlainText
         objectName: "cause"
@@ -222,7 +208,7 @@ Item {
         font.pixelSize: root.textPx
       }
 
-      // done window: rate this turn through the service's label path
+      
       Row {
         visible: root.info.thumbs && !root.rated
         anchors.verticalCenter: parent.verticalCenter
@@ -231,7 +217,7 @@ Item {
         Rectangle {
           id: thumbUp
           objectName: "thumbUp"
-          // a fixed hit target: text scale never moves it
+          
           width: root.restHeight
           height: width
           radius: M.radius.chip
@@ -281,7 +267,7 @@ Item {
           }
         }
       }
-      // dev session: the mode badge, in the yellow token (a mode, not an error)
+      
       Rectangle {
         id: devBadge
         objectName: "devBadge"

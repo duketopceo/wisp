@@ -1,4 +1,3 @@
-"""Personal-info denylist scan: fail on a planted token, never print it."""
 import os
 import pathlib
 import subprocess
@@ -107,8 +106,8 @@ class PersonalInfoScanTest(unittest.TestCase):
         self.assertNotIn("clean", blob)
 
     def test_casefold_expansion_does_not_print_token(self):
-        # U+0130 casefolds to two code points. Folded indexes would
-        # slice past the prefix and print the token.
+                                                                   
+                                                    
         mark = "\u0130" * len(TOKEN)
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
@@ -131,8 +130,8 @@ class PersonalInfoScanTest(unittest.TestCase):
         self.assertNotIn(TOKEN.lower(), blob)
 
     def test_casefold_expansion_token_is_redacted(self):
-        # Straße casefolds to strasse. A plain IGNORECASE regex misses that,
-        # so the path would print the token in clear.
+                                                                            
+                                                     
         token = "Stra\u00dfe"
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)

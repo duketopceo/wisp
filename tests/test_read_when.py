@@ -1,8 +1,3 @@
-"""The reference-on-demand table (§4e of the Clicky transfer): a
-skill's frontmatter `read:` phrases name the situations that should
-make the model reach for a reference file; the index shows the trigger,
-`skill_view name:refs/x.md` reads the file, and the path stays inside
-the skill dir."""
 
 import pathlib
 import tempfile

@@ -11,8 +11,7 @@ export interface ActResult {
   error?: string;
 }
 
-// Runs inside the page. Refuses a stale epoch and any password,
-// one-time-code or card field, whatever the caller asked.
+
 export function pageAct(
   epoch: number,
   index: number,

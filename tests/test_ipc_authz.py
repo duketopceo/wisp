@@ -1,4 +1,3 @@
-"""U1: IPC read/mutate command split + marked-peer refusal (R2, R13, KTD2)."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -18,8 +17,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-from wisp import agents, config, ipc, mcpauth, state as state_mod  # noqa: E402
+import shorttmp              
+from wisp import agents, config, ipc, mcpauth, state as state_mod              
 
 
 def _load_wispd():
@@ -67,8 +66,8 @@ class IpcAuthzTest(unittest.TestCase):
         self.addCleanup(self._cleanup_procs)
 
     def test_marked_peer_refused_on_dev_commands_and_no_session_change(self):
-        # dev tuning mode: on/off, run and stop all move the owner's
-        # desktop or the session file, so a spawned agent never gets them
+                                                                    
+                                                                         
         from wisp import devsession
         for mcmd in ("dev", "dev_run", "dev_stop"):
             self.assertIn(mcmd, ipc.MUTATING_CMDS)
@@ -89,13 +88,12 @@ class IpcAuthzTest(unittest.TestCase):
             self.assertTrue(own["ok"], own)
 
     def test_devlog_works_with_the_daemons_default_tasks_file(self):
-        # the live daemon builds its handler with no tasks_file; devlog's
-        # peer check must fall back to config.TASKS_FILE like every other
-        # read (2026-10-29: it called .read_text() on None)
+                                                                         
+                                                                         
         from wisp import devlog
         handle = WISPD._handler(self.st, self.cfg, self.ctl)
         with mock.patch.object(devlog, "build",
-                               return_value={"turns": [], "misses": []}), \
+                               return_value={"turns": [], "misses": []}),\
                 mock.patch.object(config, "TASKS_FILE", self.tf):
             resp = handle({"cmd": "devlog"}, {"pid": os.getpid(),
                                                "uid": os.getuid()})
@@ -152,19 +150,19 @@ class IpcAuthzTest(unittest.TestCase):
                 self.assertEqual(resp["cmd"], mcmd)
                 self.assertEqual(resp["task_id"], "bg-worker")
 
-        # Unlisted command -> deny-by-default for marked peers
+                                                              
         unlisted = self.handle({"cmd": "future_mutating_cmd"}, peer)
         self.assertFalse(unlisted["ok"])
         self.assertEqual(unlisted["error"], "marked_peer_refused")
 
-        # Read commands succeed for the same marked peer
+                                                        
         for rcmd in ("status", "task_status", "suggestions", "captures"):
             with self.subTest(read=rcmd):
                 resp = self.handle({"cmd": rcmd, "name": "bg-worker"}, peer)
                 self.assertNotEqual(resp.get("error"), "marked_peer_refused")
                 self.assertTrue(resp.get("ok"), resp)
 
-        # devlog: a marked peer reads timings, never what the owner said
+                                                                        
         from wisp import devlog
         full = {"turns": [{"turn": "t1", "transcript": "open my bank",
                            "result": "ACTED (1 steps): opened",
@@ -183,7 +181,7 @@ class IpcAuthzTest(unittest.TestCase):
         self.assertEqual(resp["misses"][0]["count"], 2)
         self.assertEqual(own["turns"][0]["transcript"], "open my bank")
 
-        # Refused count persisted on the task record
+                                                    
         merged = agents._find("bg-worker", self.tf)
         self.assertEqual(
             merged["refused_count"], len(ipc.MUTATING_CMDS) + 1)
@@ -203,7 +201,7 @@ class IpcAuthzTest(unittest.TestCase):
         p = self._spawn_sleeper()
         peer = {"pid": p.pid, "uid": os.getuid()}
 
-        # Unmarked peer is not registered in tasks.jsonl and carries no marker
+                                                                              
         info = agents.classify_peer(peer, tasks_file=self.tf)
         self.assertFalse(info["marked"])
 
@@ -224,7 +222,7 @@ class IpcAuthzTest(unittest.TestCase):
         parent = self._spawn_sleeper()
         self._register_task("parent-task", parent.pid)
 
-        # Depth >= 1 child of the marked parent process
+                                                       
         child_script = (
             "import subprocess,sys,time;"
             "c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);"
@@ -249,9 +247,7 @@ class IpcAuthzTest(unittest.TestCase):
             except OSError:
                 pass
 
-        # Reparented helper (double-fork / env -i / systemd-run subprocess):
-        # ppid is 1 and env is empty, but cgroup path stays inside the
-        # registered task scope `wisp-task-parent-task.scope`.
+                                                                            
         unmarked_proc = self._spawn_sleeper()
         reparented_peer = {
             "pid": unmarked_proc.pid,
@@ -301,8 +297,8 @@ class IpcAuthzTest(unittest.TestCase):
 
     def test_spoof_attempt_with_unregistered_env_marker_is_refused(self):
         p = self._spawn_sleeper()
-        # Process claims WISP_TASK_ID="not-in-registry" in its environment
-        # without a matching entry in tasks.jsonl.
+                                                                          
+                                                  
         spoof_peer = {
             "pid": p.pid,
             "uid": os.getuid(),
@@ -339,7 +335,7 @@ class IpcAuthzTest(unittest.TestCase):
         srv = ipc.Daemon(self.handle, sock_file=self.sock, bus=self.st)
         srv.start()
         self.addCleanup(srv.stop)
-        with mock.patch.object(ipc, "_peer_cred", return_value=spoof), \
+        with mock.patch.object(ipc, "_peer_cred", return_value=spoof),\
                 mock.patch.object(ipc.config, "TASKS_FILE", self.tf):
             s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             self.addCleanup(s.close)
@@ -368,14 +364,13 @@ class IpcAuthzTest(unittest.TestCase):
         srv.start()
         self.addCleanup(srv.stop)
 
-        # Unmarked client over AF_UNIX succeeds on both read and mutating
+                                                                         
         r_ok = ipc.send({"cmd": "status"}, sock_file=self.sock)
         self.assertTrue(r_ok["ok"])
         c_ok = ipc.send({"cmd": "choice", "pick": "yes"}, sock_file=self.sock)
         self.assertTrue(c_ok["ok"])
 
-        # Register current process as a running task -> SO_PEERCRED marks it
-        # (on macOS where SO_PEERCRED is absent, supply peer cred via patch).
+                                                                            
         self._register_task("self-task", os.getpid())
         cred_ctx = (
             contextlib.nullcontext()

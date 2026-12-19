@@ -1,7 +1,3 @@
-"""W5 fakes for the replay harness: cua-driver, Hyprland, notify-send,
-systemctl --user, plus the LeakGuard. See rig.FakeSet for how a replay
-fixture declares them. (The scripted HTTP model fakes — Jev, brain,
-whisper, UI-TARS — live in tests/harness/fakes.py.)"""
 from .bins import BinDir
 from .cua import FakeCua
 from .guard import LeakGuard, LeakViolation

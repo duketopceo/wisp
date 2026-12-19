@@ -2,10 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import "../lib/icons.js" as Icons
 
-// One owned icon from lib/icons.js (generated from assets/icons/src).
-// Drawn on the 16px grid and scaled to `size`, so the 1.5px stroke scales
-// with it (DESIGN-v2 5.6). Callers pass size: Style.font.icon (or
-// Style.bar.iconCanvas in the bar) and a token color.
+
 Item {
   id: root
 
@@ -40,7 +37,7 @@ Item {
                : ShapePath.MiterJoin
       strokeStyle: root.glyph && root.glyph.dash.length ? ShapePath.DashLine
                  : ShapePath.SolidLine
-      // ShapePath dash lengths are in stroke widths; sources give px.
+      
       dashPattern: root.glyph && root.glyph.dash.length
                    ? root.glyph.dash.map(function (v) { return v / root.glyph.width })
                    : [4, 2]

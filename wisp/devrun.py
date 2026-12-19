@@ -1,37 +1,3 @@
-"""Dev tuning mode: the task-list runner (U2).
-
-One run is one pass over a plain text task list (one task per line, `#`
-comments, blank lines skipped). A run lives in a daemon thread, one at a
-time, and drives each task as an ordinary typed turn through
-`pipeline.run_listen` with no confirmation channel and a per-run copy of
-the config (KTD2-KTD4):
-
-  - `wait_for_choice=None`: every confirm, ask and handoff gate answers
-    "no" at once, so a step that needs the owner ends as `stopped`;
-  - the copy denies text entry, key presses, shell, external calls,
-    posting and closing windows (policy.preempted reads `[dev]
-    deny_tools`) and turns trajectory feedback off. The owner's router
-    setting is kept, so a run measures the real routing (the regex fast
-    path included);
-  - a task whose route pre-screens as agent, learn, setting, walkthrough
-    or dictation is skipped as `stopped` and never runs. The pre-screen
-    only calls the router's pure functions.
-
-After each task the judge (wisp.devjudge) reads the end-of-turn screen,
-and drift is flagged (wisp.devreport). One JSON line per task goes to
-dev_runs/<run_id>.jsonl in the data dir. `--vs key=value` runs the list
-a second time on a config copy with that one override (arm `b`); both
-arms count as one run. The owner's config is never written.
-
-Gauntlet runs (wisp.gauntlet, driven by scripts/gauntlet.py) take named
-arm profiles instead of `--vs`: each profile is a TOML file of many
-section.key overrides (it may set the safety and spend keys, because it
-is a checked-in file, not a peer's message). The arms interleave per
-task, so a spend stop leaves both measured equally. A gauntlet run also
-allows typing into sandbox windows, skill create and edit and
-trajectories, keeps a persistent cumulative spend file, and does not
-count against the five-run session limit.
-"""
 import copy
 import json
 import re
@@ -42,9 +8,7 @@ from datetime import datetime, timezone
 
 from . import config, devsession, gauntlet, ipc
 
-# A run is unattended on the owner's live desktop, so it is an allow
-# list: navigation, reading and media only. Every other tool, including
-# any added later, is denied and the task ends as stopped.
+                                                                    
 ALLOW_TOOLS = frozenset((
     "click", "move", "scroll", "screenshot", "observe", "ground",
     "launch", "focus", "tab", "media", "workspace", "move_window",
@@ -53,20 +17,14 @@ ALLOW_TOOLS = frozenset((
 
 
 def deny_tools(gauntlet_run: bool = False, shell: bool = False) -> list:
-    """Every registered tool a run may not call (registry minus the
-    allow list), plus the browser lane, which runs outside the registry.
-    A gauntlet run also allows typing and skill_manage; the sandbox
-    check (wisp.gauntlet) and policy keep those narrow. `shell` (a
-    gauntlet run that registered a sandbox root) also allows the shell
-    tool, which that run executes only through the sandbox's rsh."""
     from . import tools
-    allow = ALLOW_TOOLS | gauntlet.EXTRA_TOOLS if gauntlet_run \
+    allow = ALLOW_TOOLS | gauntlet.EXTRA_TOOLS if gauntlet_run\
         else ALLOW_TOOLS
     if gauntlet_run and shell:
         allow = allow | {"shell"}
     return sorted((set(tools.REGISTRY) - allow) | {"browser"})
-OUTCOMES = ("success", "stopped", "incomplete")   # `wrong tries`: U3
-# routes a run will drive; anything else is skipped as `stopped`
+OUTCOMES = ("success", "stopped", "incomplete")                      
+                                                                
 _RUNNABLE = ("act", "answer", "launch", "tool")
 _TRACE_MAX_BYTES = 2 * 1024 * 1024
 _STOP_MARKS = ("needs user confirmation", "declined by user",
@@ -81,12 +39,7 @@ _stop = threading.Event()
 _summary: dict = {}
 
 
-# -- task list -------------------------------------------------------------
-
 def read_tasks(path) -> list:
-    """The goals in a task file: one per line, `#` comments and blank
-    lines dropped, whitespace collapsed, 300 chars at most (the `ask`
-    cap)."""
     out = []
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -96,17 +49,12 @@ def read_tasks(path) -> list:
     return out
 
 
-# -- safety ----------------------------------------------------------------
-
 def parse_vs(vs: str) -> tuple:
-    """`section.key=value` -> (section, key, value). One override only;
-    the safety and spend settings and the run's own `[dev]` and `[traj]`
-    keys cannot be overridden. Raises ValueError."""
     k, eq, v = str(vs).partition("=")
     k = k.strip()
     sec, dot, key = k.partition(".")
-    if not eq or not dot or not sec or not key or "." in key \
-            or not re.fullmatch(r"[A-Za-z0-9_-]+", sec) \
+    if not eq or not dot or not sec or not key or "." in key\
+            or not re.fullmatch(r"[A-Za-z0-9_-]+", sec)\
             or not re.fullmatch(r"[A-Za-z0-9_-]+", key):
         raise ValueError("--vs wants one section.key=value, "
                          "like brain.default=openrouter:acme/model")
@@ -117,15 +65,6 @@ def parse_vs(vs: str) -> tuple:
 
 def run_config(cfg: dict, run_id: str, vs=None, profile=None,
                grant=None, isolated: bool = False) -> dict:
-    """A deep copy of `cfg` for one run, with the one `--vs` override or
-    an arm `profile` ({section: {key: value}}) applied when given. A
-    `grant` dict ({windows, spend_file, cap_usd, sandbox_root,
-    sandbox_log}) makes it a gauntlet
-    run. The profile goes on first and the run's own settings last, so
-    no profile can lift the shell switch or the deny list. `isolated`
-    (an isolated-session run, KTD6) turns on `dev.isolated_session` and
-    pins `[cua] delivery = background` so no evdev watch arms on the
-    owner's keyboard. The owner's own config object is never changed."""
     c = copy.deepcopy(cfg)
     if profile:
         gauntlet.apply_profile(c, profile)
@@ -139,8 +78,8 @@ def run_config(cfg: dict, run_id: str, vs=None, profile=None,
         c["dev"]["gauntlet"] = "true"
         c["dev"]["sandbox_windows"] = ",".join(grant.get("windows") or ())
         c["dev"]["spend_file"] = str(grant.get("spend_file") or "")
-        # the sandbox's workspace and rsh log: the only place a gauntlet
-        # shell call runs (wisp.gauntlet.rsh_run); empty keeps shell denied
+                                                                        
+                                                                           
         c["dev"]["sandbox_root"] = str(grant.get("sandbox_root") or "")
         c["dev"]["sandbox_log"] = str(grant.get("sandbox_log") or "")
         c["dev"]["spend_cap_usd"] = str(
@@ -155,11 +94,9 @@ def run_config(cfg: dict, run_id: str, vs=None, profile=None,
 
 
 def prescreen(text: str, cfg: dict) -> tuple:
-    """(route, skip): classify a task without running it. Read-only
-    calls into the router's own pure functions."""
     from . import route as _route
     from . import stage_route
-    # a gauntlet run drives the learn route (save an app skill)
+                                                               
     runnable = _RUNNABLE + (("learn",) if gauntlet.is_gauntlet(cfg) else ())
     try:
         fixed = stage_route.fixed_route(text, "act")
@@ -168,7 +105,7 @@ def prescreen(text: str, cfg: dict) -> tuple:
     if fixed and fixed[0] != "act":
         return fixed[0], fixed[0] not in runnable
     if fixed and fixed[1]:
-        return "act", False            # an explicit "wisp agent ..." prefix
+        return "act", False                                                 
     apps = None
     try:
         apps = (config.load_harness() or {}).get("apps")
@@ -191,8 +128,6 @@ def prescreen(text: str, cfg: dict) -> tuple:
     return "act", False
 
 
-# -- reading back what a turn did -------------------------------------------
-
 def _decision(turn_id: str) -> dict | None:
     from . import devlog
     for i, raw in enumerate(devlog.tail_lines(config.DECISIONS)):
@@ -208,8 +143,6 @@ def _decision(turn_id: str) -> dict | None:
 
 
 def _trace_steps(turn_id: str) -> tuple:
-    """(steps, stops) for one turn from the trace, oldest first. A stop
-    is a policy gate refusal (needs confirmation, denied, no handoff)."""
     from . import devlog, trace
     stats: dict = {}
     evs = []
@@ -243,7 +176,7 @@ def _trace_steps(turn_id: str) -> tuple:
                     s["result"] = full[:120]
                     s["ms"] = e.get("ms")
                     if _verify_failed(full):
-                        s["verify_failed"] = True     # past the 120 chars
+                        s["verify_failed"] = True                         
                     break
         elif e.get("step") == "gate_stop":
             res = str(d.get("result", ""))[:120]
@@ -254,12 +187,11 @@ def _trace_steps(turn_id: str) -> tuple:
 
 
 def _verify_failed(result: str) -> bool:
-    return "verify FAILED" in result \
+    return "verify FAILED" in result\
         or '"verdict":"missed"' in result.replace(" ", "")
 
 
 def classify(result: str, stops: list) -> str:
-    """The outcome before judging: success, stopped or incomplete."""
     if stops or any(m in (result or "") for m in _STOP_MARKS):
         return "stopped"
     r = (result or "").strip()
@@ -267,10 +199,8 @@ def classify(result: str, stops: list) -> str:
         return "stopped"
     if r.startswith(_OK_PREFIXES):
         return "success"
-    return "incomplete"     # budget, interrupt, stalled, error, nothing
+    return "incomplete"                                                 
 
-
-# -- the run ---------------------------------------------------------------
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -288,14 +218,6 @@ def store_path(run_id: str):
 
 def start(cfg: dict, st, ctl: dict, path, run_listen=None, judge=None,
           vs=None, profiles=None, grant=None) -> dict:
-    """Begin a run over the task file at `path`. Refused when the
-    session is off, a run is going, a turn is in flight, or the list is
-    unreadable or empty. `vs` ("section.key=value") runs the list twice,
-    the second time with that one override. `profiles` (names or paths)
-    runs each task once per profile, arms interleaved per task, as a
-    gauntlet run: `grant` ({windows, spend_file, cap_usd, isolated})
-    carries what the driver registered; `isolated` runs the tasks with
-    instance-scoped input only (wisp.vpointer)."""
     global _thread
     if not devsession.is_on():
         return {"ok": False, "error": "dev_off"}
@@ -357,7 +279,7 @@ def start(cfg: dict, st, ctl: dict, path, run_listen=None, judge=None,
                       override, vs, arms_spec, grant))
             _thread.start()
         except Exception:
-            # never leave the daemon stuck busy on a run that never ran
+                                                                       
             ctl["busy"].clear()
             _summary["running"] = False
             raise
@@ -365,7 +287,6 @@ def start(cfg: dict, st, ctl: dict, path, run_listen=None, judge=None,
 
 
 def stop() -> dict:
-    """Finish the task in flight, then end the run."""
     with _lock:
         alive = _thread is not None and _thread.is_alive()
     if not alive:
@@ -387,7 +308,6 @@ def last_summary() -> dict:
 
 
 def reset() -> None:
-    """Test hook: end any run and forget it."""
     global _thread
     _stop.set()
     wait(5)
@@ -439,13 +359,13 @@ def _run(cfg, st, ctl, run_id, goals, run_listen, judge=None,
                 _summary["done"] = done
                 _summary["judge_capped"] = bool(
                     getattr(judge, "capped", False))
-                if ctl["interrupt"].is_set():     # the owner interrupted
+                if ctl["interrupt"].is_set():                            
                     _summary["stopped"] = True
                     return
         if _stop.is_set():
             _summary["stopped"] = True
     finally:
-        # a stopped run still counts: it produced a report
+                                                          
         devsession.complete_run()
         _summary["running"] = False
         ctl["busy"].clear()
@@ -454,10 +374,6 @@ def _run(cfg, st, ctl, run_id, goals, run_listen, judge=None,
 
 def _run_gauntlet(cfg, st, ctl, run_id, goals, run_listen, judge, arms,
                   grant) -> bool:
-    """Interleaved arms: every task runs once per profile before the next
-    task starts, and the cumulative spend file decides whether the next
-    task may start at all (the cap must cover every arm's per-task stop,
-    so a cap stop leaves each arm equally measured)."""
     out = store_path(run_id)
     spend = gauntlet.Spend(grant.get("spend_file") or
                            (config.DATA_DIR / "gauntlet_spend.jsonl"),
@@ -483,7 +399,7 @@ def _run_gauntlet(cfg, st, ctl, run_id, goals, run_listen, judge, arms,
                 return False
             for arm, rcfg in arms:
                 if judge is not None and hasattr(judge, "cap"):
-                    # judge calls draw on the same cap
+                                                      
                     judge.cap = min(judge.cap, judge.spent
                                     + spend.remaining())
                 row = _one(rcfg, st, ctl, run_id, i, goal, run_listen,
@@ -505,7 +421,7 @@ def _run_gauntlet(cfg, st, ctl, run_id, goals, run_listen, judge, arms,
                     return False
         return True
     finally:
-        # a gauntlet run does not use up the owner's five-run session
+                                                                     
         _summary["running"] = False
         ctl["busy"].clear()
         _publish_dev(st)
@@ -522,7 +438,7 @@ def _judge(judge, goal, steps) -> dict:
 
 def _drift(goal, row, apps) -> dict:
     j = (row.get("judge") or {}).get("outcome")
-    eff = j if j in ("success", "stopped", "incomplete", "wrong_tries") \
+    eff = j if j in ("success", "stopped", "incomplete", "wrong_tries")\
         else row.get("outcome")
     try:
         from . import devreport
@@ -554,10 +470,8 @@ def _one(rcfg, st, ctl, run_id, index, goal, run_listen, judge=None,
         row["turn"] = tid
         ctl["interrupt"].clear()
         token = ctl["token"] = cancel.CancelToken()
-        # confirms the owner granted in their own session must not
-        # carry into an unattended task
-        # (empty the same set in place: st may be a proxy over the bus
-        # state, so rebinding the attribute would not reach the gate)
+                                                                  
+                                       
         held = getattr(st, "confirmed", None)
         granted = set(held) if held is not None else None
         if held is not None:
@@ -597,8 +511,8 @@ def _one(rcfg, st, ctl, run_id, index, goal, run_listen, judge=None,
         row["cost"] = {"task_usd": round(task_usd, 6),
                        "judge_usd": round(float(
                            row["judge"].get("cost_usd") or 0.0), 6)}
-        # spend by provider, from the ledger's per-provider counters
-        # (the task's brain calls; the judge rides its own provider)
+                                                                    
+                                                                    
         prov1 = ledger.provider_totals()
         by = {k: round(v - prov0.get(k, 0.0), 6) for k, v in prov1.items()
               if v - prov0.get(k, 0.0) > 0}

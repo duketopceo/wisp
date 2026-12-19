@@ -1,5 +1,3 @@
-"""B30: Wisp answers questions about itself from local state, with no
-model call, and only when the phrase is the whole utterance."""
 import datetime as dt
 import json
 import pathlib
@@ -12,8 +10,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import runner  # noqa: E402
-from wisp import ledger, selfknow  # noqa: E402
+from harness import runner              
+from wisp import ledger, selfknow              
 
 NOW = dt.datetime(2026, 10, 28, 14, 0, 0)
 
@@ -23,7 +21,6 @@ CFG = {"brain": {"default": "openrouter:meta-llama/llama-4-maverick",
 
 
 def rows(*specs):
-    """Ledger lines: (days_ago, provider, model, usd, paid)."""
     out = []
     for days, prov, model, usd, paid in specs:
         ts = (NOW - dt.timedelta(days=days)).isoformat(timespec="seconds")
@@ -94,7 +91,7 @@ class Spend(unittest.TestCase):
             (0, "ollama", "ornith", 0.0, False),
             (2, "openrouter", "m1", 1.00, True),
             (6, "openrouter", "m1", 0.50, True),
-            (8, "openrouter", "m1", 9.00, True),     # outside the week
+            (8, "openrouter", "m1", 9.00, True),                       
         ))
 
     def line(self, kind, cfg=None):

@@ -1,19 +1,3 @@
-"""Share a lesson, skill or helper as one file, and take one in safely (B27).
-
-`wispd export lesson|skill|helper NAME` writes a JSON bundle: what it is,
-its text, and a SHA-256 over exactly that content. It holds no secrets, no
-home paths and no memory (a helper's notes, inbox and output stay home).
-`wispd import FILE|URL` shows the whole text, what it asks for and the
-hash, then waits for a yes. Imported text is untrusted data:
-
-- it cannot add a tool, lower a tier or change the confirm policy: a skill
-  that declares `tool:`, `tier: safe|mutating` or a policy key is rejected
-  with the reason, and script files never come in;
-- nothing runs on import, and a helper's routines arrive paused with no
-  timer installed;
-- it never overwrites what you have: a taken name gets an `-imported`
-  suffix, and the same bundle (same hash) imported twice changes nothing.
-"""
 import hashlib
 import json
 import os
@@ -35,17 +19,17 @@ MAX_FILE = 20 * 1024
 MAX_FILES = 8
 MAX_STEPS = 40
 MAX_ROUTINES = 5
-# frontmatter keys that would add a tool or change what needs a confirm
+                                                                       
 POLICY_KEYS = ("tool", "confirm", "autonomy", "policy", "allow",
                "allow_shell", "deny", "kill", "risk")
 IMPORTS = config.DATA_DIR / "imports.json"
 
 
 class ShareError(Exception):
-    """A user-facing reason, one sentence."""
 
 
-# -- hashing ----------------------------------------------------------------
+    pass
+
 
 def digest(kind: str, name: str, payload: dict) -> str:
     raw = json.dumps({"kind": kind, "name": name, "payload": payload},
@@ -60,8 +44,6 @@ def make(kind: str, name: str, payload: dict, now=None) -> dict:
             "created": time.strftime("%Y-%m-%d", time.gmtime(now))}
 
 
-# -- cleaning on the way out ------------------------------------------------
-
 def _home_res():
     out = []
     home = os.path.expanduser("~").rstrip("/")
@@ -72,8 +54,6 @@ def _home_res():
 
 
 def clean(text, where: str) -> str:
-    """Text for a bundle: home paths become `~`; a key, token or secret
-    value is refused, naming where it was found."""
     s = str(text or "")
     for r in report._TOKEN_RES:
         if r.search(s):
@@ -88,8 +68,6 @@ def clean(text, where: str) -> str:
         s = r.sub("~", s)
     return s
 
-
-# -- export -----------------------------------------------------------------
 
 def export_lesson(name: str, root=None) -> dict:
     want = lessons.slug(name)
@@ -118,7 +96,6 @@ def export_lesson(name: str, root=None) -> dict:
 
 
 def _strip_keys(text: str, drop=("tool", "tier")) -> tuple:
-    """(text without those frontmatter lines, names dropped)."""
     m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
     if not m:
         return text, []
@@ -131,7 +108,6 @@ def _strip_keys(text: str, drop=("tool", "tier")) -> tuple:
 
 
 def export_skill(name: str, base=None) -> tuple:
-    """(bundle, notes). Notes say what was left out and why."""
     base = pathlib.Path(base) if base else skills.SKILLS_DIR
     d = base / skills._slug(name)
     f = d / "SKILL.md"
@@ -197,8 +173,6 @@ def export_helper(name: str, routine_ids=(), root=None,
     return make("helper", agent_home._slug(title), payload), notes
 
 
-# -- reading and checking ---------------------------------------------------
-
 def fetch(url: str, opener=None) -> str:
     u = urllib.parse.urlparse(url)
     if u.scheme != "https" or not u.hostname:
@@ -228,7 +202,6 @@ def fetch(url: str, opener=None) -> str:
 
 
 def load(source: str, opener=None) -> dict:
-    """Parse a bundle from a file path or an https URL."""
     if re.match(r"^https?://", source or "", re.I):
         text = fetch(source, opener)
     else:
@@ -339,7 +312,6 @@ def _check_helper(p: dict) -> dict:
 
 
 def check(b) -> dict:
-    """The bundle, validated and with its hash proven, or ShareError."""
     if not isinstance(b, dict) or b.get("wisp_bundle") != VERSION:
         raise ShareError("That is not a Wisp bundle this version reads.")
     kind = b.get("kind")
@@ -359,8 +331,6 @@ def check(b) -> dict:
                          "was changed after it was exported.")
     return {"kind": kind, "name": name, "payload": payload, "hash": want}
 
-
-# -- showing it -------------------------------------------------------------
 
 def permissions(v: dict) -> list:
     k, p = v["kind"], v["payload"]
@@ -404,8 +374,6 @@ def describe(v: dict) -> str:
     return "\n".join(out)
 
 
-# -- applying it ------------------------------------------------------------
-
 def _manifest() -> dict:
     try:
         d = json.loads(IMPORTS.read_text())
@@ -436,9 +404,6 @@ def _marker(v: dict) -> str:
 
 
 def _free(base: pathlib.Path, stem: str, exists, ours) -> tuple:
-    """(stem to use, already_there): the plain name when free, `-imported`
-    when it is taken by something else, and already_there when the thing
-    on disk is this very bundle."""
     for cand in (stem, stem + "-imported", stem + "-imported-2"):
         if not exists(cand):
             return cand, False
@@ -450,8 +415,6 @@ def _free(base: pathlib.Path, stem: str, exists, ours) -> tuple:
 
 def apply(v: dict, *, lessons_dir=None, skills_dir=None, agents_root=None,
           store=None, manifest=None) -> dict:
-    """Write the bundle. Returns {status: imported|unchanged, kind, name,
-    stored, note}. Call only after the user said yes."""
     m = _manifest_at(manifest) if manifest is not None else _manifest()
     k, p = v["kind"], v["payload"]
     if k == "lesson":

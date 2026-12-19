@@ -1,6 +1,3 @@
-"""U9: the app-skill target list (docs/research/app-skill-targets.md) and
-the skills that implement it: names, routing keys, uniqueness, frontmatter,
-and one scorer-correct teach case per skill added from the list."""
 import json
 import pathlib
 import re
@@ -11,14 +8,14 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from skill_lint import frontmatter_problems  # noqa: E402
-from wisp import gauntlet, skills  # noqa: E402
+from skill_lint import frontmatter_problems              
+from wisp import gauntlet, skills              
 
 SEED = ROOT / "wisp" / "skills_seed" / "apps"
 DOC = ROOT / "docs" / "research" / "app-skill-targets.md"
 TEACH = ROOT / "tests" / "fixtures" / "teach-skills"
 
-# Batches of the targets doc whose skills are implemented so far.
+                                                                 
 IMPLEMENTED_BATCHES = (1, 2, 3, 4, 5, 6, 7)
 
 
@@ -32,13 +29,12 @@ def shipped_names():
 
 
 def batch_rows(n):
-    """[(skill, matches-cell)] for batch n of the doc."""
     m = re.search(rf"## Batch {n}:[^\n]*\n(.*?)(?=\n## |\Z)", doc_text(),
                   re.S)
     rows = []
     for line in m.group(1).splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) == 2 and cells[0] != "Skill" \
+        if len(cells) == 2 and cells[0] != "Skill"\
                 and not set(cells[0]) <= {"-"}:
             rows.append((cells[0], cells[1]))
     return rows
@@ -137,9 +133,6 @@ class Routing(unittest.TestCase):
 
 
 class Reachable(unittest.TestCase):
-    """Every implemented skill is the one that wins for its own keys:
-    desktop classes by window class alone, web hosts through a browser
-    window (class chromium) plus the page host."""
 
     def _match(self, **kw):
         return skills.match_app_skill_info(skills_dir=SEED.parent, **kw)
@@ -157,8 +150,6 @@ class Reachable(unittest.TestCase):
 
 
 class PullsToolsVisible(unittest.TestCase):
-    """U7: a matched guide reports the tools it declares, so a missing one
-    is visible before a call fails rather than after."""
 
     def test_a_declaring_guide_reports_its_tools(self):
         got = skills.match_app_skill_info(skills_dir=SEED.parent,
@@ -174,13 +165,13 @@ class PullsToolsVisible(unittest.TestCase):
     def test_the_declaration_reaches_the_act_prompt(self):
         from wisp import context, inventory, platform
         cfg = {"act": {"context": "full"}, "agent": {}}
-        with mock.patch.object(skills, "SKILLS_DIR", SEED / "none"), \
+        with mock.patch.object(skills, "SKILLS_DIR", SEED / "none"),\
                 mock.patch.object(platform, "active_window",
                                   return_value={"class": "firefox",
-                                                "title": "x"}), \
-                mock.patch.object(context, "windows_map", return_value=""), \
-                mock.patch.object(context, "_last_dayflow", return_value=""), \
-                mock.patch.object(context, "app_skills", return_value=[]), \
+                                                "title": "x"}),\
+                mock.patch.object(context, "windows_map", return_value=""),\
+                mock.patch.object(context, "_last_dayflow", return_value=""),\
+                mock.patch.object(context, "app_skills", return_value=[]),\
                 mock.patch.object(inventory, "summary", return_value=""):
             out = context.snapshot(cfg)
         self.assertIn("[app_skill needs] browser", out)

@@ -1,28 +1,3 @@
-"""[POINT:x,y:label] extraction + screenshot→logical coordinate mapping.
-
-The model emits points in *screenshot pixel* coordinates (the image it
-saw). grim composites every output at the HIGHEST output scale, with the
-layout's logical bbox at the origin, so a raw canvas pixel maps to
-logical = bbox_origin + px / max_scale on every monitor (see
-`raw_canvas_to_logical`; the one model all callers share).
-
-Grammar (canonical, both cores):
-  [POINT:x,y:label]   — x,y comma-separated ints; label optional
-  [POINTS:[{x,y,label} ...]]  — JSON array, tag ends at "]]"
-  [RING:x,y,r]        — ring target center + radius in screenshot px
-  [ARROW:x1,y1,x2,y2] — arrow start + end in screenshot px
-  [HL:x,y,w,h]        — highlight rect in screenshot px
-A '['-terminated [POINT token whose coords don't parse is still stripped
-(markup noise); a token with no closing ']' stays in the text, and
-"[POINT" followed by anything other than ':', ' ', 'S' or ']' is not a
-tag (e.g. "[POINTER]" passes through). RING/ARROW/HL are only tags when
-the opener is immediately followed by ':' ("[HLS]" passes through); their
-fields are plain ints (spaces ok), and a malformed tag, float or
-non-positive size is stripped without a mark.
-
-Source attribution: `[POINT:x,y:label(:screenN)]` and `[POINT:none]` tag
-syntax ported/extended from farzaa/clicky CompanionManager.swift (MIT).
-"""
 from __future__ import annotations
 
 import json
@@ -31,14 +6,13 @@ import re
 import shutil
 
 MAX_POINTS = 32
-MAX_DRAWINGS = 16  # per turn, all drawing kinds combined
+MAX_DRAWINGS = 16                                        
 MAX_LABEL = 80
-MAX_TAG_PX = 65536  # screenshot-px magnitude cap for any tag field
-NO_LAYOUT_LOGICAL_CAP = 16384  # logical clamp when the layout is unreadable
-LOGICAL_MARGIN = 64  # logical px a mapped point may sit past the layout
+MAX_TAG_PX = 65536                                                 
+NO_LAYOUT_LOGICAL_CAP = 16384                                               
+LOGICAL_MARGIN = 64                                                     
 
 
-# drawing tag opener -> (kind, int fields, positive-only fields)
 _DRAW_TAGS = {
     "[RING:": ("ring", ("x", "y", "r"), ("r",)),
     "[ARROW:": ("arrow", ("x1", "y1", "x2", "y2"), ()),
@@ -48,8 +22,6 @@ _OPENERS = ("[POINT",) + tuple(_DRAW_TAGS)
 
 
 def _next_opener(text: str, pos: int = 0) -> tuple[int, str]:
-    """(index, opener) of the earliest tag opener at or after `pos`,
-    or (-1, "")."""
     best, found = -1, ""
     for op in _OPENERS:
         i = text.find(op, pos)
@@ -59,7 +31,6 @@ def _next_opener(text: str, pos: int = 0) -> tuple[int, str]:
 
 
 def _parse_drawing(opener: str, body: str) -> dict | None:
-    """Payload for a drawing tag body ("1, 2,3"), or None if malformed."""
     kind, fields, positive = _DRAW_TAGS[opener]
     parts = body.split(",")
     if len(parts) != len(fields):
@@ -77,17 +48,11 @@ def _parse_drawing(opener: str, body: str) -> dict | None:
 
 
 def extract_marked(text: str) -> tuple[str, list[tuple[int, dict]]]:
-    """Like `extract`, but also report where each tag sat: returns
-    (clean_text, [(offset, mark_px)]). `offset` is the tag's character
-    position in clean_text; a [POINTS:[...]] list yields one mark per
-    point, all at the same offset. A mark is a point payload (no "kind")
-    or a drawing payload ("kind" ring/arrow/hl plus raw px fields), in
-    one list in text order — a stable append-only prefix as text grows."""
     marks: list[tuple[int, dict]] = []
     points: list[dict] = []
     drawings = 0
     clean = []
-    n = 0  # chars in `clean` so far
+    n = 0                           
 
     def keep(s: str) -> None:
         nonlocal n
@@ -111,7 +76,7 @@ def extract_marked(text: str) -> tuple[str, list[tuple[int, dict]]]:
         if op != "[POINT":
             e = tag.find("]")
             if e < 0:
-                keep(tag)  # unclosed — leave visible
+                keep(tag)                            
                 break
             d = _parse_drawing(op, tag[len(op):e])
             if d is not None and drawings < MAX_DRAWINGS:
@@ -119,7 +84,7 @@ def extract_marked(text: str) -> tuple[str, list[tuple[int, dict]]]:
                 marks.append((n, d))
             rest = tag[e + 1:]
             continue
-        # not a tag unless the next char is ':', ' ', ']' or 'S'
+                                                                
         nxt = tag[6:7]
         if nxt and nxt not in ": ]S":
             keep(tag[:6])
@@ -128,7 +93,7 @@ def extract_marked(text: str) -> tuple[str, list[tuple[int, dict]]]:
         if tag.startswith("[POINTS"):
             e = tag.find("]]")
             if e < 0:
-                keep(tag)  # unclosed — leave visible
+                keep(tag)                            
                 break
             blob = tag[tag.find("[", 1):e + 1] if "[" in tag[1:e] else ""
             try:
@@ -140,10 +105,10 @@ def extract_marked(text: str) -> tuple[str, list[tuple[int, dict]]]:
                 pass
             rest = tag[e + 2:]
             continue
-        # [POINT:x,y:label]
+                           
         e = tag.find("]")
         if e < 0:
-            keep(tag)  # unclosed — leave visible
+            keep(tag)                            
             break
         body = tag[6:e].lstrip(": ")
         coords, _, label = body.partition(":")
@@ -161,17 +126,11 @@ def extract_marked(text: str) -> tuple[str, list[tuple[int, dict]]]:
 
 
 def extract(text: str) -> tuple[str, list[dict]]:
-    """Strip every tag kind from `text`; return (clean_text, points_px).
-    Points keep screenshot-pixel coords: [{x, y, label}]; drawings are
-    stripped and not returned (use `extract_marked`)."""
     clean, marks = extract_marked(text)
     return clean, [p for _, p in marks if "kind" not in p]
 
 
 def strip_partial(text: str) -> str:
-    """Cut a still-open trailing tag (or the start of one, like "[POI"
-    or "[R") so streaming text never shows or speaks it. Closed tags and
-    text without a partial tag come back unchanged."""
     pos = 0
     while True:
         i, op = _next_opener(text, pos)
@@ -196,12 +155,10 @@ def strip_partial(text: str) -> str:
     return text
 
 
-# Backwards-compatible alias
 extract_points = extract
 
 
 def _scale_of(m: dict) -> float:
-    """A monitor's scale, or 1.0 unless it is a finite positive number."""
     try:
         v = float(m.get("scale", 1) or 1)
     except (TypeError, ValueError):
@@ -210,8 +167,6 @@ def _scale_of(m: dict) -> float:
 
 
 def monitor_at(x, y, mons) -> int | None:
-    """1-based number (the `:screenN` numbering) of the monitor whose
-    logical rect holds the logical point (x, y); None when none does."""
     for i, m in enumerate(mons or [], 1):
         if not isinstance(m, dict):
             continue
@@ -227,7 +182,6 @@ def monitor_at(x, y, mons) -> int | None:
 
 
 def _split_screen_label(label, screen: int | None = None):
-    """Move a trailing `:screenN` out of `label` -> (label, screen)."""
     lbl = str(label).strip()
     if screen is None and lbl:
         m = re.search(r":screen(\d{1,3})\s*$", lbl)
@@ -254,17 +208,12 @@ def _add(points: list, x, y, label, screen: int | None = None) -> None:
 
 
 def canvas_scale(mons: list[dict]) -> float:
-    """Scale of grim's raw whole-layout canvas: the highest output scale
-    (grim composites every output at it). 1.0 for an empty layout."""
     mons = [m for m in (mons or []) if isinstance(m, dict)]
     return max((_scale_of(m) for m in mons), default=1.0)
 
 
 def raw_canvas_to_logical(x: float, y: float,
                           mons: list[dict]) -> tuple[float, float]:
-    """The one raw-canvas model: a pixel of grim's uniform max-scale
-    whole-layout canvas -> compositor-global logical coords (floats).
-    With no monitors there is nothing to map by: 1:1."""
     mons = [m for m in (mons or []) if isinstance(m, dict)]
     if not mons:
         return float(x), float(y)
@@ -275,7 +224,6 @@ def raw_canvas_to_logical(x: float, y: float,
 
 def logical_to_raw_canvas(x: float, y: float,
                           mons: list[dict]) -> tuple[float, float]:
-    """Inverse of `raw_canvas_to_logical`."""
     mons = [m for m in (mons or []) if isinstance(m, dict)]
     if not mons:
         return float(x), float(y)
@@ -289,15 +237,11 @@ def round_px(v: float) -> int:
 
 
 def monitors() -> list[dict]:
-    """[{x, y, width, height, scale}] via the platform adapter —
-    the Hyprland socket. Empty on failure."""
     from . import platform
     return platform.monitors()
 
 
 def logical_bbox(mons: list[dict]) -> tuple:
-    """(x, y, w, h) bounding box of the monitor layout in *logical*
-    coords — each monitor contributes x, y, w/scale, h/scale."""
     if not mons:
         return 0, 0, 0, 0
     x0 = min(m.get("x", 0) for m in mons)
@@ -310,9 +254,6 @@ def logical_bbox(mons: list[dict]) -> tuple:
 
 
 def on_screen(x: int, y: int, mons: list[dict], margin: int = 2) -> bool:
-    """Is the logical point (x, y) inside some monitor's logical rect?
-    An unreadable layout (no monitors) says yes: no evidence, no veto.
-    `margin` forgives rounding at the outer edges."""
     if not mons:
         return True
     for m in mons:
@@ -326,9 +267,6 @@ def on_screen(x: int, y: int, mons: list[dict], margin: int = 2) -> bool:
 
 
 def img_space_is_logical() -> bool:
-    """True when screenshots are normalized to the logical canvas —
-    magick is present to resize, or every monitor is scale 1 anyway.
-    When True, model-emitted image pixels are already logical coords."""
     if shutil.which("magick"):
         return True
     return all(_scale_of(m) == 1.0
@@ -341,8 +279,6 @@ set by the screenshot tool; falls back to the canvas bbox origin."""
 
 
 def _focus_screen(mons: list[dict]) -> int | None:
-    """The focused window's monitor number (1-based, the `:screenN`
-    numbering), or None with one monitor or when it cannot be read."""
     if len([m for m in (mons or []) if isinstance(m, dict)]) < 2:
         return None
     try:
@@ -354,9 +290,6 @@ def _focus_screen(mons: list[dict]) -> int | None:
 
 
 def _default_screen(items: list[dict], mons: list[dict]) -> list[dict]:
-    """A point with no `:screenN` label targets the focused monitor;
-    an explicit label wins. Coordinates are untouched: they stay on the
-    shared whole-canvas screenshot."""
     focus = _focus_screen(mons)
     if focus is None:
         return items
@@ -368,8 +301,6 @@ def _has_layout(mons: list[dict]) -> bool:
 
 
 def _layout_box(mons: list[dict]) -> tuple[int, int, int, int]:
-    """(x0, y0, x1, y1) of the monitor layout in logical coords; a fixed
-    box around the origin when the layout is unreadable."""
     mons = [m for m in (mons or []) if isinstance(m, dict)]
     if not mons:
         c = NO_LAYOUT_LOGICAL_CAP
@@ -379,8 +310,6 @@ def _layout_box(mons: list[dict]) -> tuple[int, int, int, int]:
 
 
 def _clamp_logical(x: float, y: float, mons: list[dict]) -> tuple[int, int]:
-    """Clamp a logical point into the layout bbox plus LOGICAL_MARGIN
-    (the fixed cap when there are no monitors)."""
     x0, y0, x1, y1 = _layout_box(mons)
     m = LOGICAL_MARGIN if _has_layout(mons) else 0
     return (round_px(min(max(x, x0 - m), x1 + m)),
@@ -389,8 +318,6 @@ def _clamp_logical(x: float, y: float, mons: list[dict]) -> tuple[int, int]:
 
 def canvas_to_logical(points_img: list[dict],
                       mons: list[dict]) -> list[dict]:
-    """Map points in *normalized* image space to logical coords —
-    the shot's logical origin offset."""
     if SHOT_ORIGIN is not None:
         ox, oy = SHOT_ORIGIN
     else:
@@ -403,10 +330,6 @@ def canvas_to_logical(points_img: list[dict],
 
 
 def to_logical(points_px: list[dict], mons: list[dict]) -> list[dict]:
-    """Map raw-canvas screenshot-pixel points to Hyprland logical coords
-    through the uniform max-scale model. A point in the layout's dead
-    space maps off-screen (`on_screen` rejects it); with no monitors
-    points pass through 1:1."""
     out = []
     for p in points_px:
         lx, ly = raw_canvas_to_logical(p["x"], p["y"], mons)
@@ -421,12 +344,6 @@ def _scaled(v: int, scale: float) -> int:
 
 def drawings_to_logical(drawings_px: list[dict], mons: list[dict],
                         canvas: bool = False) -> list[dict]:
-    """Map drawing marks (screenshot px, `kind` ring/arrow/hl) to
-    logical coords. Anchors (ring center, both arrow ends, HL top-left)
-    go through the same call points use: `canvas_to_logical` when
-    `canvas` (image already logical: sizes unchanged), else `to_logical`,
-    where ring r and HL w/h divide by the canvas scale (rounded, at
-    least 1)."""
     conv = canvas_to_logical if canvas else to_logical
     bx0, by0, bx1, by1 = _layout_box(mons)
     extent = (max(bx1 - bx0, by1 - by0) if _has_layout(mons)

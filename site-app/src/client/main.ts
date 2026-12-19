@@ -1,6 +1,6 @@
 import type { Mark } from "./mark";
-// First-paint module: theme toggle, copy button, and the decision to load the
-// live comet. Everything here is optional; the page works without it.
+
+
 const root = document.documentElement;
 let mark: Mark | null = null;
 
@@ -10,8 +10,7 @@ function theme(): "light" | "dark" {
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-// Browser chrome follows an explicit choice; with none saved the two media-scoped
-// theme-color tags in index.html follow the system.
+
 function chrome(t: "light" | "dark") {
   let m = document.head.querySelector<HTMLMetaElement>("meta[data-wisp-chrome]");
   if (!m) {
@@ -37,7 +36,7 @@ if (toggle) {
     const next = theme() === "dark" ? "light" : "dark";
     root.dataset.theme = next;
     chrome(next);
-    try { localStorage.setItem("wisp-theme", next); } catch { /* private mode: not remembered */ }
+    try { localStorage.setItem("wisp-theme", next); } catch {  }
     paint();
     mark?.recolor();
   });
@@ -64,9 +63,7 @@ if (copy && code && status) {
   });
 }
 
-// The live comet is a nicety: skip it for reduced motion, data saver and
-// low-power devices, and only fetch it after the page has painted. The SVG still
-// in the stage stays when anything here is skipped or fails.
+
 const host = document.querySelector<HTMLElement>("#hero-mark");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
@@ -74,8 +71,7 @@ const lowPower = nav.connection?.saveData === true
   || (nav.hardwareConcurrency ?? 8) <= 2
   || (nav.deviceMemory ?? 8) <= 2;
 
-// data-ready marks that the decision is made (tests and screenshots wait on it);
-// data-mark is "live" only once the canvas has drawn its first frame.
+
 if (host && (lowPower || reduced.matches)) host.dataset.ready = "true";
 if (host && !lowPower) {
   const still = () => { mark?.stop(); mark = null; host.dataset.mark = "still"; };
@@ -89,7 +85,7 @@ if (host && !lowPower) {
         mark = mountMark(host, { onLive: () => { host.dataset.mark = "live"; }, onLost: still });
       }
     } catch {
-      still(); // module or canvas failed: keep the designed still
+      still(); 
     } finally {
       starting = false;
       host.dataset.ready = "true";
@@ -105,9 +101,7 @@ if (host && !lowPower) {
   else addEventListener("load", later, { once: true });
 }
 
-// The ribbon field behind the mark: same gates as the mark. Reduced motion
-// draws one still frame instead of a loop; low power, no WebGL, a lost context
-// or a failed module keep the CSS frame.
+
 const bg = document.querySelector<HTMLElement>("#hero-bg");
 if (bg && !lowPower) {
   let stopRibbon: (() => void) | null = null;

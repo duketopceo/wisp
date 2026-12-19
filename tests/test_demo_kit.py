@@ -1,5 +1,3 @@
-"""B17: the demo harness plans without recording, refuses a demo that did
-not happen, and cannot leak a path, token or sensitive window."""
 import contextlib
 import importlib.util
 import io
@@ -76,8 +74,8 @@ class DryRun(unittest.TestCase):
         return code, out.getvalue()
 
     def test_dry_run_prints_keys_speech_and_capture_and_records_nothing(self):
-        with tempfile.TemporaryDirectory() as td, \
-                mock.patch.object(subprocess, "Popen") as popen, \
+        with tempfile.TemporaryDirectory() as td,\
+                mock.patch.object(subprocess, "Popen") as popen,\
                 mock.patch.object(subprocess, "run") as run:
             code, out = self.run_cli("--dry-run", "draw-and-teach",
                                      "--out", td)
@@ -150,12 +148,12 @@ class Proof(unittest.TestCase):
             class P:
                 def terminate(self): raw.write_bytes(b"x")
                 def wait(self, timeout=0): return 0
-            with mock.patch.object(rec, "_need"), \
+            with mock.patch.object(rec, "_need"),\
                     mock.patch.object(rec.subprocess, "Popen",
-                                      return_value=P()), \
-                    mock.patch.object(rec, "_sh"), \
-                    mock.patch.object(rec.time, "sleep"), \
-                    mock.patch("wisp.redact.rects", return_value=([], True)), \
+                                      return_value=P()),\
+                    mock.patch.object(rec, "_sh"),\
+                    mock.patch.object(rec.time, "sleep"),\
+                    mock.patch("wisp.redact.rects", return_value=([], True)),\
                     mock.patch.object(rec, "decisions_since", return_value=[]):
                 with self.assertRaises(rec.DemoError) as cm:
                     rec.record(s, td)
@@ -168,11 +166,11 @@ class Proof(unittest.TestCase):
             class P:
                 def terminate(self): pass
                 def wait(self, timeout=0): return 0
-            with mock.patch.object(rec, "_need"), \
+            with mock.patch.object(rec, "_need"),\
                     mock.patch.object(rec.subprocess, "Popen",
-                                      return_value=P()), \
-                    mock.patch.object(rec, "_sh"), \
-                    mock.patch.object(rec.time, "sleep"), \
+                                      return_value=P()),\
+                    mock.patch.object(rec, "_sh"),\
+                    mock.patch.object(rec.time, "sleep"),\
                     mock.patch("wisp.redact.rects", return_value=([], False)):
                 with self.assertRaises(rec.DemoError) as cm:
                     rec.record(s, td)

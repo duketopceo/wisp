@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""U2: `wispd eval --by-category` rolls owner labels and gauntlet
-failures into failure categories."""
 import json
 import pathlib
 import sys
@@ -9,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import learn  # noqa: E402
+from wisp import learn              
 
 
 class Categorize(unittest.TestCase):
@@ -107,7 +105,7 @@ class RollUp(unittest.TestCase):
         got = {c["category"]: c["count"] for c in rep["categories"]}
         self.assertEqual(got, {"wrong target": 1, "refused by policy": 1,
                                "timeout/max steps": 1})
-        # the rows file path itself works too
+                                             
         rep2 = learn.eval_by_category(self.decs, self.labs,
                                       gauntlet=[run / "rows.jsonl"])
         self.assertEqual(rep2["total"], 3)

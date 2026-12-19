@@ -1,10 +1,9 @@
-"""B5: lib/card.js, which image the card shows and where it goes (node)."""
 import pathlib
 import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import jsnode  # noqa: E402
+import jsnode              
 
 
 def call(expr):

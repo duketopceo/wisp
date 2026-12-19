@@ -1,4 +1,3 @@
-"""B25: docs/TRUST.md is generated from the code and cannot go stale."""
 import pathlib
 import re
 import subprocess
@@ -11,8 +10,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import gen_trust as gt  # noqa: E402
-from wisp import config  # noqa: E402
+import gen_trust as gt              
+from wisp import config              
 
 
 class Page(unittest.TestCase):
@@ -108,7 +107,6 @@ class NewHost(unittest.TestCase):
 
 
 class Claims(unittest.TestCase):
-    """What the page says about settings is true of the defaults."""
 
     def test_app_skill_matching_hosts_are_explained_as_non_requests(self):
         hosts = {

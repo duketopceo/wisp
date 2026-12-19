@@ -1,4 +1,3 @@
-"""B22: selection, clipboard image and file as context."""
 import json
 import os
 import pathlib
@@ -11,8 +10,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import runner  # noqa: E402
-from wisp import brain, context, docread, memory, selection, stage_speak  # noqa: E402
+from harness import runner              
+from wisp import brain, context, docread, memory, selection, stage_speak              
 
 FIXTURES = ROOT / "tests" / "fixtures" / "turns"
 GOLDEN = ROOT / "tests" / "golden" / "ask_chat_no_selection.json"
@@ -20,10 +19,9 @@ PNG = b"\x89PNG\r\n\x1a\nfake"
 
 
 class FakeWl:
-    """A scripted wl-paste: records every call."""
 
     def __init__(self, primary=b"", clip=b"", types="text/plain", image=PNG):
-        self.primary, self.clip, self.types, self.image = \
+        self.primary, self.clip, self.types, self.image =\
             primary, clip, types, image
         self.calls = []
 
@@ -197,11 +195,11 @@ class TestPrompt(unittest.TestCase):
             got["m"] = messages
             return {"content": "ok", "provider": "x",
                     "fallback_from": None}
-        with mock.patch.object(brain, "chat", fake), \
+        with mock.patch.object(brain, "chat", fake),\
                 mock.patch.object(brain, "supports_vision",
-                                  lambda c: vision), \
+                                  lambda c: vision),\
                 mock.patch.object(context, "snapshot",
-                                  lambda c: "[focus] app=kitty"), \
+                                  lambda c: "[focus] app=kitty"),\
                 mock.patch.object(memory, "context_block",
                                   lambda *a: ""):
             stage_speak.ask_chat("what does this mean", {"agent": {}},
@@ -212,7 +210,7 @@ class TestPrompt(unittest.TestCase):
     def test_without_a_selection_the_prompt_is_byte_identical(self):
         got = self.ask()
         if os.environ.get("WISP_UPDATE_GOLDEN"):
-            # Same shape as the committed file: sorted keys, indent 1, trailing newline.
+                                                                                        
             GOLDEN.write_text(
                 json.dumps(got, indent=1, sort_keys=True, ensure_ascii=True) + "\n")
         self.assertEqual(got, json.loads(GOLDEN.read_text()))
@@ -244,7 +242,7 @@ class TestNothingReadWhileIdle(unittest.TestCase):
             sp = stage_capture.speculative_context({"agent": {}})
             context.snapshot({"act": {"context": "minimal"}})
             self.assertIn("selection", sp.names)
-            self.assertEqual(wl.calls, [])      # built, never started
+            self.assertEqual(wl.calls, [])                            
             sp.start()
             self.assertEqual(sp.take("selection", wait=2, ttl=600), "x")
             self.assertEqual(len(wl.calls), 1)
@@ -261,7 +259,7 @@ class TestNothingReadWhileIdle(unittest.TestCase):
         self.assertEqual(hits, ["selection.py"])
 
     def test_the_selection_never_reaches_the_router_or_act_context(self):
-        src = (ROOT / "wisp" / "stage_route.py").read_text() + \
+        src = (ROOT / "wisp" / "stage_route.py").read_text() +\
             (ROOT / "wisp" / "stage_execute.py").read_text()
         self.assertNotIn("selection_text", src)
         self.assertNotIn("clip_image", src)
@@ -297,7 +295,7 @@ class TestReplay(unittest.TestCase):
         self.assertEqual(
             [e["status"] for e in evil.events if e["status"] != "speaking"],
             [e["status"] for e in base.events if e["status"] != "speaking"])
-        self.assertEqual(evil.calls.get("jev", []), [])   # no Jev hop
+        self.assertEqual(evil.calls.get("jev", []), [])               
         self.assertEqual(base.calls.get("jev", []), [])
 
     def test_no_selection_turn_has_no_selection_block(self):

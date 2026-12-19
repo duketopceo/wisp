@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Status and management pages and the TUI (W26): one data path, two
-renderers.
-
-  - TUI text for each view is golden (tests/golden/tui/*.txt) over fixture
-    JSON in tests/fixtures/manage/. Regenerate with UPDATE_GOLDEN=1.
-  - Parity: the Python model builders in wisp/tui.py return exactly what
-    shell-plugin/lib/health.js and lib/manage.js return for the same JSON,
-    and the QML views read every field of those models.
-  - The pages live in the settings window (shells/settings/shell.qml,
-    one-surface U3 retired the console app). It uses the W17 service, opens
-    no state.json, and has no timer: nothing polls.
-"""
 import json
 import os
 import pathlib
@@ -26,15 +14,15 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import copylint  # noqa: E402
-import jsnode  # noqa: E402
-from wisp import cua_safety, tui  # noqa: E402
+import copylint              
+import jsnode              
+from wisp import cua_safety, tui              
 
 FIX = ROOT / "tests" / "fixtures" / "manage"
 GOLD = ROOT / "tests" / "golden" / "tui"
 APP = ROOT / "shells" / "settings"
 SHELL = (APP / "shell.qml").read_text()
-CODE = re.sub(r"(?m)^\s*//.*$", "", SHELL)  # comments may name state.json
+CODE = re.sub(r"(?m)^\s*//.*$", "", SHELL)                                
 COMP = ROOT / "shell-plugin" / "components"
 PAGE = (COMP / "ManagePage.qml").read_text()
 _TZ = None
@@ -220,7 +208,7 @@ class TestParity(unittest.TestCase):
                       tui.decision_tone(d), M="manage")
 
     def test_health_json_and_state_rows_give_one_model(self):
-        # `wispd health --json` through the converter reads like state rows
+                                                                           
         want = [e for e in HEALTH_CLI["endpoints"]]
         sec = tui.sections(tui.health_from_endpoints(HEALTH_CLI))
         self.assertEqual(sorted((e["name"], e["ok"], e["code"], e["latencyMs"])
@@ -232,8 +220,6 @@ class TestParity(unittest.TestCase):
 
 
 class TestViewsReadEveryField(unittest.TestCase):
-    """The QML views and the TUI builders share one model: every field a
-    builder produces is read by a view (a few are TUI or fixture only)."""
 
     def src(self, *names):
         return "".join((COMP / f"{n}.qml").read_text() for n in names)
@@ -272,7 +258,7 @@ class TestViewsReadEveryField(unittest.TestCase):
         self.assertIn("HealthSection", self.src("HealthView"))
 
     def test_app_hands_each_view_its_wispd_json(self):
-        # the window feeds the host, the page hands each view its part
+                                                                      
         for frag in ("cua: svc.cuaStatus", "spendModels: svc.spendModels",
                      "auditText: win.auditText", "binds: win.bindsData",
                      '"binds", "--json"'):
@@ -292,7 +278,6 @@ class TestViewsReadEveryField(unittest.TestCase):
 
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestPageHelpers(unittest.TestCase):
-    """lib/manage.js helpers behind the settings window's pages."""
 
     def js(self, expr):
         return jsnode.call(expr, Manage="manage")
@@ -309,7 +294,7 @@ class TestPageHelpers(unittest.TestCase):
                           f"{json.dumps(offline)}, {json.dumps(stale)}, "
                           f"{json.dumps(err)})")
             self.assertEqual(got, want, args)
-        # loading and error replace the page; offline and stale keep it
+                                                                       
         self.assertEqual(self.js(
             '["loading","error","offline","stale","ready"]'
             ".map(Manage.showsContent)"),
@@ -357,14 +342,14 @@ class TestPageHelpers(unittest.TestCase):
         import base64
         for text in ("", "plain", "dash \u2014 and \u00e9", "emoji \U0001F600 end",
                      "# Memory\n\n- line\n"):
-            # with an identity encoder the helper returns the UTF-8 bytes as a
-            # Latin-1 string, which is exactly what Qt.btoa encodes
+                                                                              
+                                                                   
             raw = self.js(f"Manage.utf8Base64({json.dumps(text)}, "
                           "function (s) { return s })")
             self.assertEqual(base64.b64encode(raw.encode("latin1")).decode(),
                              base64.b64encode(text.encode()).decode(), repr(text))
-        # a lone surrogate (half an emoji) becomes U+FFFD, so the bytes
-        # are always valid UTF-8 and the save is not refused
+                                                                       
+                                                            
         for js_text, want in (('"a\\ud83d"', "a\ufffd"), ('"\\ude00b"', "\ufffdb")):
             raw = self.js(f"Manage.utf8Base64({js_text}, function (s) {{ return s }})")
             self.assertEqual(raw.encode("latin1").decode("utf-8"), want, js_text)
@@ -388,9 +373,8 @@ class TestPageHelpers(unittest.TestCase):
 
 class TestConsoleRetired(unittest.TestCase):
     def test_no_reference_to_the_console_outside_history(self):
-        # the changelog and the historical plans keep the record
-        # walk the tree rather than ask git: CI's container checkout is
-        # owned by another user, so `git ls-files` refuses to run there
+                                                                
+                                                                       
         skip_dirs = {".git", "node_modules", "target", "__pycache__",
                      ".venv", "dist", "build", ".codebase-memory"}
         files = []
@@ -451,8 +435,8 @@ class TestAppNeverPolls(unittest.TestCase):
         self.assertIsNone(re.search(r"\bpollMs|setInterval", SHELL))
 
     def test_every_filewatch_is_event_driven(self):
-        # each FileView that is not a one-shot note read reloads on change,
-        # watched only while its page is open and read when it opens
+                                                                           
+                                                                    
         for fid, page in (("decisionsView", "activity"), ("corrView", "activity"),
                           ("suggView", "activity"), ("auditView", "audit")):
             m = re.search(rf"id:\s*{fid}\b(.*?)\n  \}}", SHELL, re.S)
@@ -479,7 +463,7 @@ class TestAppNeverPolls(unittest.TestCase):
                          ("home", "activity", "memory", "tasks")
                          + S.CATEGORIES
                          + ("health", "spend", "audit", "binds"))
-        # every page has a view in the page's component map
+                                                           
         m = re.search(r"sourceComponent: \(\{(.*?)\}\)", PAGE, re.S)
         self.assertEqual(re.findall(r"(\w+): \w+Page", m.group(1)),
                          list(S.PAGES))
@@ -500,16 +484,15 @@ class TestAppNeverPolls(unittest.TestCase):
             self.assertIn(f"ui.page.{st}.hint", wcopy.STRINGS)
 
     def test_actions_run_through_run_action(self):
-        # the console called svc.run(...), which is a view model, not a
-        # function; every page action goes through runAction or the
-        # service's own entry points
+                                                                       
+                                                                   
         code = re.sub(r"(?m)^\s*//.*$", "", SHELL)
         self.assertNotRegex(code, r"\bsvc\.run\s*\(")
         self.assertIn('svc.runAction(["systemctl", "--user", verb, "wispd"], "daemon")', code)
         self.assertIn('onRestart: win.daemon("restart")', code)
         self.assertIn('onStop: win.daemon("stop")', code)
         self.assertIn('svc.runAction([svc.wispd].concat(args).concat(["--json"]), verb)', code)
-        # notes go on stdin as base64 of UTF-8; task text follows `--`
+                                                                      
         self.assertIn('svc.runAction([svc.wispd, "memory", "write", which, "--stdin", "--json"],', code)
         self.assertIn('"memory", null, Manage.utf8Base64(text, Qt.btoa))', code)
         self.assertIn('svc.runAction([svc.wispd, "task", "run", "--json", "--", text], "task")', code)
@@ -525,8 +508,8 @@ class TestAppFiles(unittest.TestCase):
                              ("components", "../../shell-plugin/components")):
             self.assertEqual(os.readlink(APP / name), target, name)
             self.assertTrue((APP / name).exists(), name)
-        # the shim is the window's own directory, not a link into the
-        # retired console
+                                                                     
+                         
         self.assertTrue((APP / "Commons").is_dir())
         self.assertFalse((APP / "Commons").is_symlink())
         self.assertFalse((ROOT / "shells" / "debug").exists())
@@ -558,7 +541,7 @@ QMLLINT = shutil.which("qmllint") or (
 @unittest.skipUnless(QMLLINT, "qmllint not installed")
 class TestQmllint(unittest.TestCase):
     def test_app_and_shim_lint_without_errors(self):
-        # the window resolves qs.Commons to its own Commons/ shim
+                                                                 
         files = [APP / "shell.qml", APP / "Commons" / "Color.qml",
                  APP / "Commons" / "Style.qml"]
         files += [COMP / f"{n}.qml" for n in (
@@ -576,9 +559,8 @@ class TestQmllint(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
     def test_wisp_service_has_no_name_collisions(self):
-        # qs.Commons stays unresolved standalone — only the duplicated-name
-        # class is gated here (a `run` property once shadowed the run()
-        # action method, making every click throw).
+                                                                           
+                                                                       
         p = subprocess.run([QMLLINT, str(ROOT / "shell-plugin" / "WispService.qml")],
                            capture_output=True, text=True)
         self.assertNotIn("duplicated-name", p.stdout + p.stderr)

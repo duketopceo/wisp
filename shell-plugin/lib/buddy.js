@@ -1,34 +1,18 @@
 .pragma library
 .import "status.js" as Status
 
-// Cursor buddy model. The geometry, spring and timing constants follow
-// Clacky 0.2.0 (clacky/shell/ui/overlay.py, MIT, Raynan Wuyep; see
-// THIRD_PARTY_NOTICES.md), reimplemented here and converted from its
-// per-16ms ticks to seconds against a 60 Hz reference. Pure: no colors,
-// no Quickshell, no timers. Buddy.qml draws what view() returns; the
-// plugin root feeds step() the pointer and a frame delta.
-//
-// step(model, input, dt) -> model. input = { pointer:{x,y}|null, status,
-// level 0..1, target, motion }. `target` is a lib/cursor.js ghostView
-// result (or the same shape for a spoken point); it is live while visible
-// and not "returning". view(model, { screen:{w,h}, pill:{w,h}?, motion })
-// -> what to draw.
-
-// Lean by subtraction (U6): no halo, no click ripple, a small flight swell.
-// Reduced and off motion never animate movement: follow, flight and return
-// snap, and scale, heading, spinner and label pop stay at rest.
 
 var LIVE = Status.buddyLive()
 
 var OFFSET = { x: 35, y: 25 }
 var REST_DEG = -35
-var ENTRY_DELAY_S = 0.3        // KTD6: clears the press-time screenshot
+var ENTRY_DELAY_S = 0.3        
 var ENTRY_FADE_S = 0.16
 var DWELL_S = 4
 var RETURN_S = 1.4
 var LABEL_POP_S = 0.2
 var TICK = 1 / 60
-var FLIGHT_SWELL = 0.1         // calm: the buddy barely grows in flight
+var FLIGHT_SWELL = 0.1         
 
 function init(over) {
   var m = { phase: "hidden", live: false, placed: false, entryT: 0,
@@ -45,9 +29,7 @@ function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
 
 function flightSeconds(d) { return clamp(0.35 + d / 700, 0.35, 0.7) }
 
-// Quadratic Bezier whose control point is the midpoint raised by
-// min(0.22 d, 90) px. Returns position and tangent heading (0 = up,
-// clockwise, degrees) at t.
+
 function arc(fx, fy, tx, ty, t) {
   var dx = tx - fx, dy = ty - fy
   var d = Math.sqrt(dx * dx + dy * dy)
@@ -90,9 +72,7 @@ function startReturn(n) {
   n.phase = "returning"
 }
 
-// Spring toward the pointer offset: vel = vel*0.62 + (target-pos)*0.28 per
-// 60 Hz tick, split into sub-steps no larger than one tick so a 120 Hz
-// output and a stalled frame both land where 60 Hz would.
+
 function spring(n, dt) {
   var s = dt / TICK
   var steps = Math.max(1, Math.ceil(s - 1e-9))
@@ -109,7 +89,7 @@ function spring(n, dt) {
 function fly(n, toX, toY, dt) {
   n.t += dt
   var p = clamp(n.t / n.dur, 0, 1)
-  var s = p * p * (3 - 2 * p)                    // smoothstep
+  var s = p * p * (3 - 2 * p)                    
   var a = arc(n.fx, n.fy, toX, toY, s)
   n.x = a.x; n.y = a.y
   var sw = Math.sin(Math.PI * p)
@@ -120,12 +100,12 @@ function fly(n, toX, toY, dt) {
 
 function settle(n) { n.rot = REST_DEG; n.scale = 1 }
 
-// The tail is over: back at the pointer offset, following if a turn is live.
+
 function endTail(n, live) {
   n.phase = live ? "follow" : "hidden"
   n.x = n.ox; n.y = n.oy; n.vx = 0; n.vy = 0; settle(n)
-  // with no pointer ever sampled that spot is made up, so the next
-  // target lands directly instead of flying in from it
+  
+  
   n.placed = n.hasPtr
 }
 
@@ -144,7 +124,7 @@ function step(m, input, dt) {
     n.ox = ptr.x + OFFSET.x; n.oy = ptr.y + OFFSET.y; n.hasPtr = true
   }
 
-  // waveform level eased 0.55/0.45 per tick; phases run only in full motion
+  
   var lv = clamp(Number(input.level) || 0, 0, 1)
   var keep = Math.pow(0.55, dt / TICK)
   n.level = n.level * keep + lv * (1 - keep)
@@ -155,7 +135,7 @@ function step(m, input, dt) {
     n.phase = "follow"; n.entryT = 0; n.placed = false; n.vx = 0; n.vy = 0
     settle(n)
   } else if (rising && n.phase !== "follow") {
-    // a new turn cancels the tail; spring back from where it is
+    
     n.phase = "follow"; n.vx = 0; n.vy = 0; n.placed = true; settle(n)
   }
   n.entryT += dt
@@ -167,8 +147,8 @@ function step(m, input, dt) {
       else spring(n, dt)
     }
     if (tlive && n.placed) startFlight(n, tgt, full)
-    // no pointer sample yet (pointer on another output, socket failing):
-    // there is nowhere to fly from, so land on the target directly
+    
+    
     else if (tlive) { startFlight(n, tgt, false); n.placed = true }
   }
 
@@ -189,7 +169,7 @@ function step(m, input, dt) {
     else if (n.phase === "dwelling") {
       n.t += dt; n.labelT += dt
       if (n.t >= DWELL_S) {
-        // no pointer ever sampled: nothing to fly back to
+        
         if (full && n.hasPtr) startReturn(n)
         else endTail(n, live)
       }
@@ -201,9 +181,7 @@ function step(m, input, dt) {
 
 function modeFor(status) { return Status.buddyMode(status) }
 
-// Label pill beside a target: left edge at +10 px, centered 18 px below
-// (padding 8x4 in the component). Flips left of the target near the right
-// edge and above it near the bottom edge so the pill stays on screen.
+
 function labelBox(tx, ty, pill, screen) {
   var x = tx + 10, cy = ty + 18
   if (screen && x + pill.w > screen.w) x = tx - 10 - pill.w
@@ -215,8 +193,7 @@ function labelBox(tx, ty, pill, screen) {
   return { x: x, y: cy - pill.h / 2 }
 }
 
-// The one short label for a daemon status (idle, offline and every LIVE
-// status included), from the status table. Unknown reads offline.
+
 function stateLabel(status) { return Status.statusWord(status) }
 
 function view(m, ctx) {
@@ -246,8 +223,7 @@ function view(m, ctx) {
 
 var IDLE_BARS = [3, 3, 3, 3, 3]
 
-// Five bars, profile 0.4 0.7 1.0 0.7 0.4: h = 3 + level*10*profile plus a
-// 1.5 px sine wobble that only runs in full motion.
+
 var PROFILE = [0.4, 0.7, 1.0, 0.7, 0.4]
 function waveHeights(level, phase, motion) {
   var out = []
@@ -258,14 +234,12 @@ function waveHeights(level, phase, motion) {
   return out
 }
 
-// Arc start angle in degrees: one revolution per 0.8 s of spinner time in
-// full motion, fixed otherwise.
+
 function spinnerAngle(t, motion) {
   return motion === "full" ? (t / 0.8 * 360) % 360 : 0
 }
 
-// Hyprland `j/cursorpos` reply -> { x, y } in global pixels, or null for an
-// empty, garbled or incomplete reply (the buddy then keeps its last pointer).
+
 function parsePointer(text) {
   var o
   try { o = JSON.parse(String(text)) } catch (e) { return null }
@@ -274,8 +248,7 @@ function parsePointer(text) {
   return { x: o.x, y: o.y }
 }
 
-// Global pointer -> layer coordinates of the screen rect { x, y, w, h }
-// the overlay window sits on; null when the pointer is on another screen.
+
 function layerPointer(ptr, rect) {
   if (!ptr || !rect) return null
   var x = ptr.x - rect.x, y = ptr.y - rect.y

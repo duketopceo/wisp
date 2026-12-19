@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Generate shell-plugin/lib/status.js from wisp/status.py.
-
-    python scripts/assets/gen_status.py          # write status.js
-    python scripts/assets/gen_status.py --check  # exit 1 if status.js is stale
-"""
 import json
 import pathlib
 import sys
@@ -11,7 +6,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from wisp import status as wstatus  # noqa: E402
+from wisp import status as wstatus              
 
 OUT = ROOT / "shell-plugin" / "lib" / "status.js"
 

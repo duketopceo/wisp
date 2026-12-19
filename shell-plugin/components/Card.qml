@@ -1,8 +1,5 @@
-// Card: a picture from the paper (`::image[url=...]`) with its source line.
-// A pure renderer of one image record from lib/card.js imageOf(): the local
-// copy wisp stored (never a remote URL) and where it came from. The host
-// (OverlayLayer) places it with Card.place() on calm space; the card is
-// click-through and holds no state of its own.
+
+
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../lib/card.js" as CardLib
@@ -13,9 +10,9 @@ Item {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // lib/card.js imageOf(): {local, source, host, w, h, alt, caption}
+  
   property var img: null
-  // fixtures pin a picture instead of the stored local copy
+  
   property url pictureOverride: ""
 
   readonly property var tk: service ? service.tokens : ({})

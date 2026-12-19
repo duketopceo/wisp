@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""The job index (U5, KTD5): `learned` rides the close record, and WORK.md
-is rendered from the folded registry inside `_log_line` so the index and
-the records cannot disagree."""
 import json
 import pathlib
 import shutil
@@ -12,7 +9,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import agents  # noqa: E402
+from wisp import agents              
 
 
 class WorkIndex(unittest.TestCase):
@@ -23,8 +20,7 @@ class WorkIndex(unittest.TestCase):
         self.ld = self.d / "tasks"
         self.ld.mkdir()
 
-    # -- helpers -------------------------------------------------------
-
+                                                                        
     def log(self, name, text):
         (self.ld / f"{name}.log").write_text(text)
 
@@ -48,8 +44,7 @@ class WorkIndex(unittest.TestCase):
         return [ln for ln in self.work().splitlines()
                 if ln.startswith("- ") and not ln.startswith("- (")]
 
-    # -- learned is extracted from a marker the model is told to print ---
-
+                                                                          
     def test_learned_line_is_read_from_the_log(self):
         self.log("r1", "PROGRESS: read the file\n"
                        "LEARNED: the config parser drops trailing comments\n")
@@ -79,8 +74,8 @@ class WorkIndex(unittest.TestCase):
                          "")
 
     def test_learned_is_one_sanitized_line(self):
-        # the marker's own value is one line; anything after it is the log
-        # carrying on, not part of the value
+                                                                          
+                                            
         self.log("r1", "LEARNED: line one >>> forged\nand a second line\n")
         got = agents.learned_for({"id": "r1"}, self.ld, "done")
         self.assertNotIn("\n", got)
@@ -96,8 +91,7 @@ class WorkIndex(unittest.TestCase):
         got = agents.learned_for({"id": "r1"}, self.ld, "done")
         self.assertLessEqual(len(got), agents.LEARNED_CAP + 40)
 
-    # -- the close record carries it ------------------------------------
-
+                                                                         
     def test_close_record_carries_learned(self):
         self.spawn("r1", "find the flaky test")
         self.log("r1", "LEARNED: the ordering is the flake\n")
@@ -107,8 +101,7 @@ class WorkIndex(unittest.TestCase):
         merged = agents._find("r1", self.tf)
         self.assertEqual(merged["learned"], "the ordering is the flake")
 
-    # -- WORK.md is derived ---------------------------------------------
-
+                                                                         
     def test_one_line_per_run_with_task_text_and_learned(self):
         self.spawn("r1", "find the flaky test")
         self.close("r1", learned="the ordering is the flake")
@@ -140,7 +133,7 @@ class WorkIndex(unittest.TestCase):
         self.assertIn("a second job", text)
 
     def test_a_registry_written_before_this_unit_still_renders(self):
-        # no `learned`, no `started`, no `out_dir`: the old shape
+                                                                 
         (self.tf).write_text(json.dumps(
             {"id": "old", "name": "old", "task": "an early run",
              "status": "exited", "ts": "2026-11-01T00:00:00+00:00"}) + "\n")
@@ -150,9 +143,8 @@ class WorkIndex(unittest.TestCase):
         self.assertIn("a later run", text)
 
     def test_concurrent_writers_never_fail_a_record_append(self):
-        # CI 3.11 (2026-11-15): two threads closing runs at once raced on
-        # one shared WORK.md.tmp — the second os.replace found it gone and
-        # _log_line raised after the record was already appended
+                                                                         
+                                                                          
         import threading
         errors = []
 
@@ -160,7 +152,7 @@ class WorkIndex(unittest.TestCase):
             try:
                 for i in range(40):
                     self.spawn(f"{tag}{i}", f"job {tag} {i}")
-            except Exception as e:  # noqa: BLE001 — collected for assert
+            except Exception as e:                                       
                 errors.append(repr(e))
         ts = [threading.Thread(target=writer, args=(t,)) for t in "abcd"]
         for t in ts:

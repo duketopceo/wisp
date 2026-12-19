@@ -1,5 +1,3 @@
-"""U7: the doctor voice row, the one-time Groq notice, and one voice for
-speech.speak (R13, R18). Network and player stubbed; no key, no sound."""
 import json
 import time
 import unittest
@@ -58,7 +56,7 @@ class DoctorRowTests(GroqCase):
 
     def test_read_from_the_file_without_a_network_call(self):
         trip(self, terms_err())
-        tts_groq._LAST = None            # a fresh doctor process
+        tts_groq._LAST = None                                    
         tts_groq._UNTIL, tts_groq._LOADED = 0.0, False
         with mock.patch.object(tts_groq, "_open", side_effect=AssertionError):
             got = voice_rows(self.cfg())
@@ -88,7 +86,7 @@ class NoticeTests(GroqCase):
         self.assertIn(LINK, msg)
         self.assertIn("espeak", msg)
         self.clock[0] += 3601
-        trip(self, terms_err())          # same class, next turn
+        trip(self, terms_err())                                 
         self.assertEqual(len(self.notices), 1)
 
     def test_each_class_fires_once(self):
@@ -102,7 +100,7 @@ class NoticeTests(GroqCase):
 
     def test_a_restart_does_not_repeat_it(self):
         trip(self, terms_err())
-        tts_groq.reset()                 # a new daemon process
+        tts_groq.reset()                                       
         self.clock[0] += 3601
         trip(self, terms_err())
         self.assertEqual(len(self.notices), 1)
@@ -131,8 +129,8 @@ class SpeakTests(GroqCase):
         self.assertLess(time.monotonic() - t0, 0.5)
         self.assertIsNone(proc.poll())
         self.assertTrue(speech.is_speaking())
-        # let the request reach the (stubbed) network before stopping, so
-        # no worker outlives the test and hits the next test's stub
+                                                                         
+                                                                   
         self.assertTrue(net.blocked.wait(5))
         speech.stop()
         proc.wait(timeout=5)
@@ -143,13 +141,13 @@ class SpeakTests(GroqCase):
 
         def finish(sp, *a, **k):
             real(sp, *a, **k)
-            deadline = time.time() + 5          # the worker wins the race
+            deadline = time.time() + 5                                    
             while not self.played() and time.time() < deadline:
                 time.sleep(0.01)
         with mock.patch.object(speech.SentenceSpeaker, "finish", finish):
             proc = speech.speak("Race me.", self.cfg())
         proc.wait(timeout=20)
-        # a killed player would end the call at once, not after 1.5 s
+                                                                     
         self.assertGreater(time.time() - self.played()[0][0], 1.2)
         self.assertEqual(self.spoken(), [])
 

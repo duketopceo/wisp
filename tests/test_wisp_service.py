@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""WispService.qml static checks (W17).
-
-The service is Quickshell glue over shell-plugin/lib/state.js (whose
-behavior is tested in test_state_reader.py and tests/qml/lib/tst_state.qml).
-quickshell cannot run headless here, so these tests pin the shape: the
-public properties, signals and functions every surface binds to, the
-library imports, the transport wiring and the single-reader rule. When
-qmllint is installed the file must also lint clean of errors.
-"""
 import os
 import pathlib
 import re
@@ -86,8 +77,8 @@ class TestShape(unittest.TestCase):
                                  "fast timer must run only while busy")
 
     def test_every_repeating_timer_is_gated_on_a_condition(self):
-        # nothing repeats unconditionally: each repeat:true Timer's running
-        # binding names the state that justifies it
+                                                                           
+                                                   
         for m in re.finditer(r"Timer\s*\{(.*?)\n\s*\}", SRC, re.S):
             body = m.group(1)
             if re.search(r"repeat:\s*true", body):
@@ -95,8 +86,8 @@ class TestShape(unittest.TestCase):
                                  "a repeating timer must be gated")
 
     def test_rating_window_is_one_single_shot_timer(self):
-        # U3: the bar pill's 8 s done window. Single-shot, runs only while
-        # the window is open and the pill is not hovered; never at idle.
+                                                                          
+                                                                        
         timers = [m.group(1) for m in re.finditer(r"Timer\s*\{(.*?)\n\s*\}", SRC, re.S)
                   if "ratingTimer" in m.group(1)]
         self.assertEqual(len(timers), 1)
@@ -116,9 +107,6 @@ class TestShape(unittest.TestCase):
 
 
 class TestSingleReader(unittest.TestCase):
-    """Only the service may own a FileView on state.json. The surfaces
-    still carrying their own reader are counted so the number can only go
-    down; W21 to W23 delete them."""
 
     RATCHET = {"BarWidget.qml": 0}
 
@@ -137,8 +125,8 @@ class TestSingleReader(unittest.TestCase):
 
 
     def test_management_app_ratchet_is_zero(self):
-        # the settings window (management pages) reads state only through
-        # the service
+                                                                         
+                     
         app = (ROOT / "shells" / "settings" / "shell.qml").read_text()
         code = re.sub(r"(?m)^\s*//.*$", "", app)
         self.assertEqual(len(re.findall(r"state\.json|stateFile", code)), 0)
@@ -154,10 +142,6 @@ class TestManifest(unittest.TestCase):
 
 
 class TestActionLifecycle(unittest.TestCase):
-    """U1: every surface action produces ack + terminal state. The action
-    subprocess collects both streams, exit code lands in lastAction via
-    Reader.actionResult, concurrent clicks queue (bounded, a full queue
-    refuses loudly), and no path is a silent drop."""
 
     def test_action_process_collects_output_and_reports_exit(self):
         m = re.search(r"Process\s*\{\s*id:\s*actionProc(.*?)\n\s*\}",
@@ -170,7 +154,7 @@ class TestActionLifecycle(unittest.TestCase):
         self.assertIn("finishAction", body)
 
     def test_typed_text_goes_to_stdin_not_argv(self):
-        # other local accounts can read argv while a process runs
+                                                                 
         m = re.search(r"function sendChoice.*?\n  \}", SRC, re.S)
         self.assertIn('"choice", "--stdin"', m.group(0))
         self.assertNotRegex(m.group(0), r'\[wispd, "choice", pick')
@@ -182,31 +166,31 @@ class TestActionLifecycle(unittest.TestCase):
     def test_actions_are_serial_with_a_visible_busy_cap(self):
         self.assertIn("actionQueue", SRC)
         self.assertIn("actionProc.running", SRC)
-        # a full queue refuses through lastAction, not a silent drop
+                                                                    
         self.assertRegex(SRC, r'Copy\.errorMessage\("busy"\)')
 
     def test_exit_result_normalizes_through_the_reducer(self):
         self.assertIn("Reader.actionResult", SRC)
         self.assertIn("Copy.errorMessage", SRC)
-        # empty success still acks ("noted"), never an empty string
+                                                                   
         self.assertIn('Copy.string("ui.noted")', SRC)
 
     def test_local_choice_refusal_reaches_last_action(self):
         self.assertIn("Reader.acceptChoice", SRC)
         self.assertIn('Copy.errorMessage("stale_prompt")', SRC)
-        # --prompt-id is conditional (suggestion picks carry none)
+                                                                  
         self.assertRegex(SRC, r"if\s*\(pid\)\s*cmd\s*=\s*cmd\.concat")
 
     def test_confirm_card_uses_snapshotted_picks(self):
         bubble = (PLUGIN / "components" / "Bubble.qml").read_text()
         self.assertIn("root.card.allow", bubble)
         self.assertIn("root.card.deny", bubble)
-        # no live choice-array reads inside click handlers
+                                                          
         self.assertNotRegex(bubble, r"onClicked[^\n]*service\.choices\[")
 
     def test_label_click_renders_an_ack(self):
         now = (PLUGIN / "components" / "NowTab.qml").read_text()
-        # the answer card's ack moved into RateRow (U2)
+                                                       
         row = (PLUGIN / "components" / "RateRow.qml").read_text()
         self.assertIn("lastAction", now)
         self.assertIn("ui.noted", now)
@@ -215,20 +199,16 @@ class TestActionLifecycle(unittest.TestCase):
     def test_settings_window_calls_existing_service_entrypoints(self):
         app = (ROOT / "shells" / "settings" / "shell.qml").read_text()
         code = re.sub(r"(?m)^\s*//.*$", "", app)
-        # every action goes through runAction or a service entry point;
-        # the console's svc.run(...) called a view model, not a function
+                                                                       
+                                                                        
         self.assertNotRegex(code, r"\bsvc\.run\s*\(")
         self.assertNotRegex(code, r"\bwin\.svc\s*\(")
         for fn in re.findall(r"\bsvc\.(\w+)\s*\(", code):
             self.assertRegex(SRC, rf"function {fn}\s*\(", fn)
-        # suggestion buttons take the same ack path as every other action
+                                                                         
         self.assertIn("svc.sendChoice(pick)", code)
 
 class TestSettingsWindowReads(unittest.TestCase):
-    """U5: the settings window's service surface. The write queue rules are
-    pure functions in lib/settings.js (tested in tst_settings_search.qml);
-    these pin that the service routes every write through them and wires
-    the status and connector reads."""
 
     def test_writes_go_through_the_queue_rules(self):
         m = re.search(r"function configSet.*?\n  \}", SRC, re.S)
@@ -239,26 +219,26 @@ class TestSettingsWindowReads(unittest.TestCase):
         pump = re.search(r"function pumpConfig.*?\n  \}", SRC, re.S).group(0)
         self.assertIn("if (setProc.running || setActive) return", pump)
         self.assertIn("Settings.nextWrite", pump)
-        # one config read after a burst of writes, when the queue drains
+                                                                        
         self.assertIn("if (configDirty) { configDirty = false; readConfig(); }",
                       pump)
-        # the in-flight flag is set before the process starts
+                                                             
         self.assertLess(pump.index("setActive = true"),
                         pump.index("setProc.running = true"))
         done = re.search(r"function finishSet.*?\n  \}", SRC, re.S).group(0)
         self.assertIn("Settings.finishWrite", done)
         self.assertIn("if (!setActive) return;", done)
-        # the next write never starts inside the exit handler: a late
-        # running=false would otherwise be taken for its spawn failure
+                                                                     
+                                                                      
         self.assertNotIn("pumpConfig()", done)
         proc = re.search(r"id: setProc.*?\n  \}", SRC, re.S).group(0)
         self.assertIn("Qt.callLater(root.settleSet)", proc)
         settle = re.search(r"function settleSet.*?\n  \}", SRC, re.S).group(0)
-        # a write still in flight a tick after the process stopped had no
-        # exited: a spawn failure; either way the next write starts
+                                                                         
+                                                                   
         self.assertIn("if (setActive) finishSet(127", settle)
         self.assertIn("pumpConfig()", settle)
-        # exactly one config-set process: writes never overlap
+                                                              
         self.assertEqual(len(re.findall(r'"config",\s*"set"', SRC)), 0)
         self.assertEqual(SRC.count("setProc.running = true"), 1)
 
@@ -291,8 +271,8 @@ class TestSettingsWindowReads(unittest.TestCase):
         self.assertIn("connectorErrors", fin)
 
     def test_panel_no_longer_reads_connectors(self):
-        # the Panel's Quick tab has no connector list (one-surface U2);
-        # the settings window's Connectors page is the one path
+                                                                       
+                                                               
         panel = (PLUGIN / "Panel.qml").read_text()
         self.assertNotIn('"connect", "--list"', panel)
         self.assertIn('"connect", "list", "--json"', SRC)

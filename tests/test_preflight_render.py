@@ -1,4 +1,3 @@
-"""preflight.render: the install/update report."""
 import pathlib
 import sys
 import unittest
@@ -6,8 +5,8 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import preflight  # noqa: E402
-from wisp.cli import output  # noqa: E402
+from wisp import preflight              
+from wisp.cli import output              
 
 ROWS = [
     {"id": "home", "level": "ok", "detail": "user directory available",
@@ -34,7 +33,7 @@ class TestRender(unittest.TestCase):
     def test_heading_and_row_shape_are_kept(self):
         t = preflight.render(ROWS)
         self.assertEqual(t.splitlines()[0], "preflight:")
-        self.assertIn("warn hyprctl", t)          # `warn <id>` on one line
+        self.assertIn("warn hyprctl", t)                                   
         self.assertIn("fail architecture", t)
 
     def test_fail_rows_first_then_warn_then_collapsed_passes(self):

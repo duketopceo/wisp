@@ -1,18 +1,16 @@
-"""U4: click and hover observation from a pointer source and frames."""
 import pathlib
 import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from wisp import click_watch as cw  # noqa: E402
-import frames as fr  # noqa: E402
+from wisp import click_watch as cw              
+import frames as fr              
 
 TARGET, RADIUS = (100, 100), 30
 
 
 class Desk:
-    """A scripted pointer and screen. `tick` advances per sleep."""
 
     def __init__(self, pointer, screen):
         self.pointer, self.screen = pointer, screen
@@ -43,8 +41,6 @@ def reacts_at(n):
 
 def wait_click(target, radius, timeout, *, cursor, frame, sleep, clock,
                check=None):
-    """Block up to `timeout` s for a click: "clicked-in", "clicked-out" or
-    "none", driving a ClickWatch the way the walkthrough runner does."""
     watch = cw.ClickWatch(target, radius, cursor, frame)
     end = clock() + timeout
     while True:
@@ -80,7 +76,7 @@ class Click(unittest.TestCase):
                          "none")
 
     def test_screen_change_while_the_pointer_is_moving_is_not_a_click(self):
-        pointer = lambda tick: (100 + tick, 100)        # never rests
+        pointer = lambda tick: (100 + tick, 100)                     
         self.assertEqual(wait(Desk(pointer, reacts_at(4))), "none")
 
     def test_the_radius_edge_counts_as_inside(self):

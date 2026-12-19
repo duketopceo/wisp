@@ -1,14 +1,3 @@
-"""HeyClicky teardown delta tests: H1 walkthrough, H2 drawing tags,
-H3 pointing resolution, H4 app skills, H5 routines, H6 suggestion etiquette,
-H8 volatile memory.
-
-Reference functions prefixed `clicky_` are literal Python translations of
-farzaa/clicky (MIT) Swift source, used as the oracle for changed-input
-comparisons:
-  - ElementLocationDetector.swift: supportedComputerUseResolutions and
-    bestComputerUseResolution.
-  - CompanionManager.swift: the [POINT:...] tag regex.
-"""
 import pathlib
 import re
 import tempfile
@@ -27,8 +16,6 @@ from wisp import (
     walkthrough,
 )
 
-
-# ------------------------------------------------------------ clicky oracle
 
 CLICKY_RESOLUTIONS = (
     (1024, 768, 1024.0 / 768.0),
@@ -66,8 +53,6 @@ def clicky_parse(text):
             int(m.group(4)) if m.group(4) else None)
 
 
-# ------------------------------------------------------------------ H3
-
 class TestPointingResolution(unittest.TestCase):
     DISPLAYS = [
         (1024, 768), (800, 600), (1280, 800), (1440, 900), (1512, 982),
@@ -93,7 +78,7 @@ class TestPointingResolution(unittest.TestCase):
                          (1280, 800))
         self.assertEqual(grounding.pick_pointing_resolution(1920, 1080),
                          (1366, 768))
-        # ultrawide falls back to the widest table entry
+                                                        
         self.assertEqual(grounding.pick_pointing_resolution(3440, 1440),
                          (1366, 768))
 
@@ -109,13 +94,12 @@ class TestPointingResolution(unittest.TestCase):
         shot = grounding.Shot("iVBORw0KGgo=", 1920, 1080)
         ctx = grounding._Ctx(shot=shot, target="Submit button",
                              region_hint="", cfg={}, timeout=2.0)
-        # Exercise the VLM's resize/scale contract explicitly. This short
-        # placeholder is not a decodable PNG; real resize/fallback geometry
-        # has separate coverage in test_grounding_release_feedback.
+                                                                         
+                                                                           
         with mock.patch.object(
                 shot, "letterboxed",
                 return_value=grounding.Letterbox.stretched(
-                    shot.b64, 1366, 768, 1920, 1080)) as resize, \
+                    shot.b64, 1366, 768, 1920, 1080)) as resize,\
              mock.patch("wisp.brain.chat",
                         return_value={"content": "[POINT:683,384:Submit button]"}) as chat:
             cand = grounding._vlm(ctx)
@@ -128,8 +112,6 @@ class TestPointingResolution(unittest.TestCase):
         prompt_text = chat.call_args[0][0][0]["content"][0]["text"]
         self.assertIn("1366x768", prompt_text)
 
-
-# ------------------------------------------------------------------ H2
 
 class TestDrawingTags(unittest.TestCase):
     CLICKY_EXAMPLES = [
@@ -214,8 +196,6 @@ class TestDrawingTags(unittest.TestCase):
         self.assertEqual(len(marks), points.MAX_DRAWINGS)
 
 
-# ------------------------------------------------------------------ H1
-
 def _win(title="Settings", cls="gnome-control-center", els=None):
     if els is None:
         els = [{"role": "button", "label": "Wi-Fi"}]
@@ -284,7 +264,7 @@ class TestWalkthrough(unittest.TestCase):
         r = wt.observe(_win(), _win(), elapsed_s=20)
         self.assertEqual(r["action"], "prompt_stuck")
         self.assertEqual(r["spoken"], "done, or stuck?")
-        # prompting does not advance or re-log the step
+                                                       
         self.assertEqual(wt.done_log, [])
 
     def test_esc_cancel_clears_state(self):
@@ -310,8 +290,6 @@ class TestWalkthrough(unittest.TestCase):
         d = walkthrough.diff_window_state(_win(), _win(cls="firefox"))
         self.assertTrue(d["focus_changed"])
 
-
-# ------------------------------------------------------------------ H6
 
 class TestSuggestEtiquette(unittest.TestCase):
     ev = staticmethod(suggest_policy.evaluate_suggestion_etiquette)
@@ -360,8 +338,6 @@ class TestSuggestEtiquette(unittest.TestCase):
         self.assertIn("nope", r["declined_prompt"])
 
 
-# ------------------------------------------------------------------ H8
-
 class TestVolatileMemory(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -399,7 +375,7 @@ class TestVolatileMemory(unittest.TestCase):
         self.assertEqual([(e.text, e.until) for e in live],
                          [("debugging the router", "2026-10-23")])
         self.assertEqual(memory.load_volatile(today="2026-10-24"), [])
-        # expired line was compacted out of the file on load
+                                                            
         self.assertNotIn("router", memory.VOLATILE_FILE.read_text())
 
     def test_dedupe_refreshes_expiry(self):
@@ -440,14 +416,12 @@ class TestVolatileMemory(unittest.TestCase):
         self.assertTrue(memory.run("volatile|add||on call rotation")
                         .startswith("OK"))
         self.assertIn("on call rotation", memory.volatile_snapshot())
-        # the frozen MEMORY/USER snapshot is unchanged by the volatile layer
+                                                                            
         self.assertEqual(memory.snapshot(), "")
         self.assertTrue(memory.run("volatile|remove|on call|")
                         .startswith("OK"))
         self.assertEqual(memory.volatile_snapshot(), "")
 
-
-# ------------------------------------------------------------------ H4
 
 class TestAppSkills(unittest.TestCase):
     def setUp(self):
@@ -487,7 +461,7 @@ class TestAppSkills(unittest.TestCase):
                           body="generic browser notes")
         self._write_skill("github", url_hosts="github.com, gist.github.com",
                           body="press T to find file")
-        # Browser on github.com -> github skill wins over chromium class
+                                                                        
         matched = skills.match_app_skill(
             "chromium",
             url_host="https://www.github.com/duketopceo/wisp/pulls",
@@ -495,7 +469,7 @@ class TestAppSkills(unittest.TestCase):
         )
         self.assertIn("# github", matched)
         self.assertNotIn("generic browser notes", matched)
-        # Browser on unindexed site -> falls back to chromium class skill
+                                                                         
         fallback = skills.match_app_skill(
             "chromium",
             url_host="https://example.org/docs",
@@ -528,8 +502,6 @@ class TestAppSkills(unittest.TestCase):
         body = skills.match_app_skill("firefox")
         self.assertIn("# firefox", body)
 
-
-# ------------------------------------------------------------------ H5
 
 class TestRoutines(unittest.TestCase):
     def setUp(self):
@@ -585,7 +557,7 @@ class TestRoutines(unittest.TestCase):
         self.assertIsNotNone(r1)
         self.assertEqual(len(prompts), 1)
         self.assertTrue(self.store.has_opted_in())
-        # Second routine does not need to prompt again
+                                                      
         r2 = self.store.create("Evening check", task="check CI", schedule="daily")
         self.assertIsNotNone(r2)
         self.assertEqual(len(self.store.list()), 2)
@@ -613,14 +585,13 @@ class TestRoutines(unittest.TestCase):
         self.assertTrue(r3["auto_paused"])
         self.assertTrue(r3["notify_user_once"])
         self.assertEqual(r3["consecutive_failures"], 3)
-        # Subsequent failure while already paused does not notify a second time
+                                                                               
         r4 = routines.record_routine_outcome("flaky-check", ok=False, store=self.store)
         self.assertTrue(r4["paused"])
         self.assertFalse(r4["notify_user_once"])
 
 
 class TestReviewRegressions(unittest.TestCase):
-    """Regressions for PR #124 review findings."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -637,7 +608,7 @@ class TestReviewRegressions(unittest.TestCase):
             p.stop()
         self.tmp.cleanup()
 
-    # memory
+            
     def test_volatile_write_enforces_line_cap(self):
         body = "\n".join(f"- f{i} | until: 2099-01-01" for i in range(41))
         self.assertTrue(memory.edit("volatile", "write", new=body).startswith("FAIL"))
@@ -678,7 +649,7 @@ class TestReviewRegressions(unittest.TestCase):
         mem = (self.d / "MEMORY.md").read_text().splitlines()
         self.assertIn("- on call this week", mem)
 
-    # points
+            
     def test_bad_monitor_scale_falls_back_to_one(self):
         for bad in (-2, "auto", float("nan"), 0, None):
             self.assertEqual(points._scale_of({"scale": bad}), 1.0)
@@ -690,7 +661,7 @@ class TestReviewRegressions(unittest.TestCase):
         self.assertEqual(d[0]["label"], "terminal")
         self.assertEqual(d[0]["screen"], 2)
 
-    # suggest policy
+                    
     def test_expired_pause_does_not_disable_later_backoff(self):
         r = suggest_policy.evaluate_suggestion_etiquette(
             local_hour=12, paused_until_day="2026-10-23",
@@ -704,7 +675,7 @@ class TestReviewRegressions(unittest.TestCase):
             r = suggest_policy.evaluate_suggestion_etiquette()
         self.assertEqual(r["reason"], "before_6am")
 
-    # walkthrough
+                 
     def test_loading_markers_need_word_boundaries(self):
         for t in ("Downloading", "Uploading", "Opening Hours.pdf",
                   "Connecting Devices"):
@@ -725,7 +696,7 @@ class TestReviewRegressions(unittest.TestCase):
         wt.mark_done(a) if hasattr(wt, "mark_done") else None
         self.assertFalse(wt.has_completed(b))
 
-    # routines
+              
     def test_unit_text_rejects_injection(self):
         r = routines.Routine(id="r", name="a\rb%h", task="t", schedule="daily")
         u = routines.generate_systemd_units(r)
@@ -760,7 +731,7 @@ class TestReviewRegressions(unittest.TestCase):
         self.assertFalse(st.has_opted_in())
         self.assertFalse((self.d / "r.json").exists())
 
-    # skills
+            
     def test_non_positive_app_skill_budget_rejected(self):
         for bad in (0, -5):
             with self.assertRaises(ValueError):

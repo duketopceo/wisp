@@ -1,4 +1,3 @@
-"""U2: AgentsProbe states over a fake runtime tree; no real ori runs."""
 import pathlib
 import stat
 import tempfile
@@ -21,7 +20,7 @@ class ProbeTests(unittest.TestCase):
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
         self.root = pathlib.Path(td.name)
-        # the real `ori auth --json` envelope (0.16.1); only `authenticated` counts
+                                                                                   
         self.auth = (0, {"ok": True, "command": "auth",
                          "data": {"authenticated": True,
                                   "source": {"kind": "environment"}}})

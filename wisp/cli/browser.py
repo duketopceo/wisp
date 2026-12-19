@@ -1,10 +1,3 @@
-"""browser *: the native messaging host for the Wisp browser extension.
-
-`install-host` writes a small launcher and one host manifest per browser
-under your home directory, and nothing else. `uninstall-host` removes
-exactly those files. `status` reads and connects to nothing but the
-manifests and wispd's own socket.
-"""
 import pathlib
 import sys
 

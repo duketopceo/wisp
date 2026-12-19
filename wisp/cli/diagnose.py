@@ -1,5 +1,3 @@
-"""Diagnostics: doctor, health, latency, spend, binds, onboard, whatsnew,
-bugreport."""
 import datetime
 import http.client
 import json
@@ -15,12 +13,9 @@ from .registry import CliError, GROUPS, command
 GROUPS["health"] = "Local model endpoint health"
 
 
-# -- doctor ---------------------------------------------------------------
-
 def doctor_sections(cfg: dict, cua_probe=None, agents_probe=None,
                     live: bool = False, opener=None) -> list:
-    """[{name, rows:[{name, value, ok}]}] for everything wispd needs."""
-    from .. import agents, brain, health as _health, ipc, \
+    from .. import agents, brain, health as _health, ipc,\
         platform as _plat, preflight, skills
     sections = []
 
@@ -29,9 +24,6 @@ def doctor_sections(cfg: dict, cua_probe=None, agents_probe=None,
         sections.append({"name": name, "rows": rows})
 
         def row(label, value, ok=True, level=None, detail=None, fix=""):
-            """level: ok | warn | fail (additive; `ok` still drives the
-            exit code). detail and fix are the human view's two lines;
-            `value` stays the one-string form `--json` always had."""
             rows.append({"name": label, "value": str(value),
                          "ok": bool(ok),
                          "level": level or ("ok" if ok else "fail"),
@@ -67,17 +59,17 @@ def doctor_sections(cfg: dict, cua_probe=None, agents_probe=None,
         if rt in found:
             row(rt, found[rt] + mark)
         else:
-            # a missing runtime only fails doctor when it's the
-            # explicitly configured one; auto falls back
+                                                               
+                                                        
             row(rt, f"not on PATH{mark}", ok=(rt != chosen or not mark))
-    if cfg.get("brain", {}).get("agent_runtime", "auto") == "auto" \
+    if cfg.get("brain", {}).get("agent_runtime", "auto") == "auto"\
             and not chosen:
         row("agent_runtime", "auto but nothing detected", ok=False)
 
     row = section("stt / audio")
     wm = config.whisper_model(cfg)
     stt = config.stt_settings(cfg)["provider"]
-    # whisper.cpp is opt-in; hosted STT needs no local model
+                                                            
     row("whisper model", wm.name, stt != "local" or wm.exists())
     row("stt provider", stt)
     for b in ("pw-record", "wtype", "grim"):
@@ -90,9 +82,9 @@ def doctor_sections(cfg: dict, cua_probe=None, agents_probe=None,
     row("answer provider", f"{p['name']}:{p['model']}")
     row("vision", p.get("vision"))
     row("tools", p.get("tools"))
-    key = config.load_env_key(p.get("key_env", "")) \
+    key = config.load_env_key(p.get("key_env", ""))\
         if p.get("key_env") else "n/a"
-    # name the first source that yields a value, never the value
+                                                                
     src = next((c.strip() for c in str(p.get("key_env", "")).split(",")
                 if c.strip() and config.load_env_key(c.strip())), "")
     row("api key", f"set ({src})" if src
@@ -120,10 +112,10 @@ def doctor_sections(cfg: dict, cua_probe=None, agents_probe=None,
     _agent_rows(row, agents_probe)
 
     row = section("integrations")
-    # dayflow feeds only the opt-in activity sense ([sense] enabled and
-    # [sense] dayflow); a stock install does not need it
+                                                                       
+                                                        
     sense = cfg.get("sense", {})
-    needs_dayflow = str(sense.get("enabled", "false")).lower() == "true" \
+    needs_dayflow = str(sense.get("enabled", "false")).lower() == "true"\
         and str(sense.get("dayflow", "true")).lower() == "true"
     row("dayflow", shutil.which("dayflow") or "not installed",
         bool(shutil.which("dayflow")) or not needs_dayflow)
@@ -152,11 +144,6 @@ def doctor_sections(cfg: dict, cua_probe=None, agents_probe=None,
 
 def _region_rows(row, cfg: dict, fetch=None, live: bool = False,
                  opener=None) -> None:
-    """The OpenRouter region and the configured models it cannot serve.
-    The one network read (GET <base>/models) only happens in US mode, where
-    a model can be missing; `fetch(cfg, key)` is injectable for tests.
-    `live` (`wispd doctor --live`) also sends one 1-token chat call per
-    configured model through `opener`; without it the row says not run."""
     from .. import region
     sel = region.apply(cfg, "https://openrouter.ai/api/v1")
     row("region", f"{region.region(cfg)} ({sel})")
@@ -186,13 +173,10 @@ def _region_rows(row, cfg: dict, fetch=None, live: bool = False,
 
 
 def _region_live_rows(row, cfg: dict, key: str, opener) -> None:
-    """One minimal authenticated chat call per configured OpenRouter model
-    at the US host. Costs a fraction of a cent per model; never prints the
-    key, and error bodies are scrubbed by brain.http_error_message."""
     from .. import brain, region
     from ..report import scrub_text
     url = region.base_url(cfg) + "/chat/completions"
-    # the same headers a real turn sends (UA plus OpenRouter attribution)
+                                                                         
     headers = {"User-Agent": brain.UA, "Content-Type": "application/json",
                **brain.app_headers(url),
                **({"Authorization": f"Bearer {key}"} if key else {})}
@@ -214,8 +198,8 @@ def _region_live_rows(row, cfg: dict, key: str, opener) -> None:
                 fix='set [brain.openrouter] region = "global"' if denied
                 else "")
         except (OSError, ValueError, http.client.HTTPException) as e:
-            # a response that ends early (IncompleteRead) is a row, not a
-            # traceback that skips the remaining models
+                                                                         
+                                                       
             row(f"us chat: {model}",
                 scrub_text(f"{type(e).__name__}: {e}"), ok=False)
         else:
@@ -224,10 +208,6 @@ def _region_live_rows(row, cfg: dict, key: str, opener) -> None:
 
 
 def _agent_rows(row, probe=None) -> None:
-    """Pinned ori + OpenCode state (U2 probe). Absent is fine: the agents
-    step is optional. The permission gate row is always "not run": proving
-    OpenCode asks for every ask-ruled action takes a live model call,
-    which doctor never makes (docs/TRUST.md)."""
     from .. import probes_agents
     r = (probe or probes_agents.AgentsProbe()).check()
     st = r["state"]
@@ -244,8 +224,6 @@ def _agent_rows(row, probe=None) -> None:
 
 
 def _voice_rows(row, cfg: dict) -> None:
-    """Who speaks now, the last Groq error with its fix, and when Groq is
-    retried. Reads the daemon's voice_groq.json; no network call."""
     from .. import speech, tts_groq
     name, why = speech.backend(cfg)
     row("voice backend", f"{name}: {why}")
@@ -274,7 +252,6 @@ def _voice_rows(row, cfg: dict) -> None:
 
 
 def _cua_rows(row, cfg: dict, probe=None) -> None:
-    """cua driver state, pinned version, safety modes, audit log (W10)."""
     from .. import cua_safety, probes_cua
     r = (probe or probes_cua.CuaProbe(cfg)).check()
     st = r["state"]
@@ -323,8 +300,6 @@ def _doctor_args(p):
 
 
 def _doctor_rows_block(ctx, rows, width, fix_lines=True) -> list:
-    """`  warn  name  detail` lines, the fix on its own line under a
-    problem row. One line per row: the detail is cut to fit."""
     if not rows:
         return []
     namew = min(18, max(output.display_width(r["name"]) for r in rows))
@@ -422,8 +397,6 @@ def doctor(ctx, a):
     return ctx.emit(data)
 
 
-# -- health ---------------------------------------------------------------
-
 def _snapshot(ctx) -> dict:
     from .. import health as _health
     return _health.HealthRegistry(ctx.cfg).probe_all()
@@ -437,7 +410,7 @@ def health(ctx, a):
     eps = [{"name": n, "ok": bool(h["ok"]),
             "latency_ms": h.get("latency_ms"), "code": h.get("code")}
            for n, h in snap.items()]
-    if ctx.legacy:  # `wispd models`: the pre-W19 lines, always exit 0
+    if ctx.legacy:                                                    
         if not eps:
             print("no local endpoints configured")
         for e in eps:
@@ -532,8 +505,6 @@ def health_start(ctx, a):
     return ctx.emit({"units": units, "command": line, "ran": True})
 
 
-# -- latency --------------------------------------------------------------
-
 def _latency_args(p):
     p.add_argument("--since", default="24h", metavar="AGE",
                    help="window: 24h, 90m, 2d (default 24h)")
@@ -592,7 +563,6 @@ def latency(ctx, a):
 
 
 def _latency_harness(ctx, a):
-    """Harness numbers: the committed baseline, or a fresh fake run."""
     from .. import telemetry
     if a.harness:
         import pathlib
@@ -620,8 +590,6 @@ def _latency_harness(ctx, a):
         text += f"\nREGRESSION: {b}"
     return ctx.emit(doc, text)
 
-
-# -- spend ----------------------------------------------------------------
 
 @command("spend", "Model usage today and the daily and monthly caps",
          ["wispd spend", "wispd spend --json"],
@@ -669,8 +637,6 @@ def spend(ctx, a):
     return ctx.emit(data, text)
 
 
-# -- binds ----------------------------------------------------------------
-
 @command("binds", "Show the push-to-talk hotkey and its Hyprland binds",
          ["wispd binds", "wispd binds --json"],
          {"hotkey": "dict", "hyprland": "bool", "binds": "list"})
@@ -689,7 +655,7 @@ def binds(ctx, a):
                                   "modmask": b.get("modmask", 0),
                                   "arg": b.get("arg", ""),
                                   "submap": b.get("submap", "") or ""})
-    except Exception:  # the socket is best effort here
+    except Exception:                                  
         up = False
     data = {"hotkey": {"mod": mod, "key": key, "chord": f"{mod}+{key}"},
             "hyprland": up, "binds": found}
@@ -700,8 +666,6 @@ def binds(ctx, a):
         rows.append(["bind", "none registered: run wispd daemon install"])
     return ctx.emit(data, ctx.table(["", ""], rows, header=False))
 
-
-# -- onboard --------------------------------------------------------------
 
 def _onboard_args(p):
     p.add_argument("--status", action="store_true",
@@ -753,8 +717,6 @@ def _onboard_tour(ctx, a, cfg, progress):
 
 
 def _onboard_starter(ctx, a, cfg, progress):
-    """B32: the spoken starter pack. Answers are the user's next voice
-    turns, read back from the decision log; nothing is injected."""
     import time as _t
     from .. import agent_home, memory, routines, speech, starter_pack
     quiet = ctx.json or ctx.flags.quiet
@@ -815,11 +777,11 @@ def onboard(ctx, a):
     import sys
     from .. import onboard as ob
     progress, probes = ob.Progress(), ob.Probes()
-    # a fresh machine has no config.toml, and ctx.cfg would write one;
-    # onboarding reads the defaults instead and writes nothing
-    cfg = ctx.cfg if config.CFG_FILE.exists() \
+                                                                      
+                                                              
+    cfg = ctx.cfg if config.CFG_FILE.exists()\
         else config._default_cfg_dict()
-    ctx._cfg = cfg   # so table() cannot load (and write) the real file
+    ctx._cfg = cfg                                                     
     ids = [s.id for s in ob.STEPS]
     for name in (a.step, a.undo):
         if name and name not in ids:
@@ -844,7 +806,7 @@ def onboard(ctx, a):
         if r["done"]:
             return ctx.emit(r, f"{a.step}: {r['detail']}")
         hint = r["fix"] or "wispd onboard"
-        if a.step == "notifications" and not a.yes \
+        if a.step == "notifications" and not a.yes\
                 and r["state"] == "todo" and r["detail"].startswith("ready"):
             hint = "wispd onboard --step notifications --yes"
         raise CliError("E_NOT_READY", f"{r['name']}: {r['detail']}.", hint,
@@ -867,8 +829,6 @@ def onboard(ctx, a):
                    todo[0]["try"] or "wispd onboard", data=st)
 
 
-# -- captures -------------------------------------------------------------
-
 def _captures_args(p):
     p.add_argument("turn", nargs="?", default="",
                    help="pack turn id to show (default: list packs)")
@@ -888,9 +848,8 @@ def _verdict_str(v: dict) -> str:
          {"packs": "list", "manifest": "dict|null"},
          args=_captures_args)
 def captures(ctx, a):
-    # read-only over IPC; the daemon never scrapes pack dirs for this —
-    # packs.captures_response serves metadata, and transcript/state-dump
-    # text only under --full (untrusted-data gate, KTD4)
+                                                                       
+                                                                        
     reply = ctx.expect_ok(ctx.send(
         {"cmd": "captures", "turn": a.turn, "full": a.full}))
     if a.turn:
@@ -913,8 +872,6 @@ def captures(ctx, a):
          for r in rows])
     return ctx.emit(data, text)
 
-
-# -- whatsnew and bugreport ----------------------------------------------
 
 def _whatsnew_args(p):
     p.add_argument("--seen", action="store_true",
@@ -949,7 +906,7 @@ def whatsnew(ctx, a):
         return ctx.emit({"version": v, "card": None, "seen": True},
                         "nothing new since you last looked")
     lines = [f"What's new in {c['title']}"
-             + (f" ({c['date']})" if c["date"] else "")] \
+             + (f" ({c['date']})" if c["date"] else "")]\
         + [f"  - {t}" for t in c["lines"]]
     if c["more"]:
         lines.append(f"  and {c['more']} more: wispd whatsnew --all")

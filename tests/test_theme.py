@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Omarchy theme -> Wisp token adapter (DESIGN-v2 5.1, 5.2; plan U1).
-
-Fixtures live in tests/fixtures/themes/<name>/colors.toml (stock Omarchy
-copies, the user's Vantablack override, and two synthetic edge cases).
-expected.json beside each is the golden token set the QML port
-(shell-plugin/lib/tokens.js) is also tested against. Regenerate after an
-intentional algorithm change with:
-
-    python -c "from tests.test_theme import regen; regen()"
-"""
 import json
 import os
 import pathlib
@@ -21,7 +11,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import theme  # noqa: E402
+from wisp import theme              
 
 FIXTURES = ROOT / "tests" / "fixtures" / "themes"
 LIGHT = ("white", "catppuccin-latte", "flexoki-light")
@@ -49,9 +39,9 @@ class TestEmber(unittest.TestCase):
         t = fixture("white")["tokens"]
         L, C, _ = theme.oklch(t["ember"])
         yl, _, _ = theme.oklch("#4a4a4a")
-        self.assertLess(yl, 0.45)          # raw yellow is below the band
+        self.assertLess(yl, 0.45)                                        
         self.assertAlmostEqual(L, 0.45, delta=0.006)
-        self.assertLess(C, 0.02)           # still the theme's grey, not accent
+        self.assertLess(C, 0.02)                                               
         self.assertNotEqual(t["ember"], t["accent"])
 
     def test_red_accent_rotates_away_from_urgent(self):
@@ -117,7 +107,7 @@ class TestContrast(unittest.TestCase):
             self.assertEqual(bad, [], name)
 
     def test_check_reports_failures(self):
-        # Brand surfaces make derive() always pass, so doctor the result.
+                                                                         
         res = theme.derive({"accent": "#808080"})
         res["tokens"]["inkMuted"] = res["tokens"]["canvas"]
         bad = [r["pair"] for r in theme.check(res) if not r["ok"]]
@@ -143,10 +133,10 @@ class TestFallbacksAndParsing(unittest.TestCase):
         res = fixture("partial")
         t = res["tokens"]
         self.assertEqual(res["source"], "omarchy")
-        self.assertEqual(res["mode"], "dark")        # inferred from canvas
-        self.assertEqual(t["fail"], "#d75f5f")  # passes 4.5 on ink
-        self.assertEqual(t["needsYou"], t["fail"])    # no yellow -> urgent
-        self.assertEqual(t["ok"], t["accent"])        # no green -> accent
+        self.assertEqual(res["mode"], "dark")                              
+        self.assertEqual(t["fail"], "#d75f5f")                     
+        self.assertEqual(t["needsYou"], t["fail"])                         
+        self.assertEqual(t["ok"], t["accent"])                            
         self.assertEqual(t["raised"],
                          theme.over(theme.BRAND_PAPER, 0.06, theme.BRAND_INK))
         self.assertEqual(t["selection"],
@@ -173,7 +163,7 @@ class TestFallbacksAndParsing(unittest.TestCase):
         t = res["tokens"]
         self.assertEqual((t["canvas"], t["ink"], t["accent"]),
                          (theme.BRAND_INK, theme.BRAND_PAPER, "#3366cc"))
-        # color1 is lifted to the 4.5:1 state floor, not passed through
+                                                                       
         self.assertGreaterEqual(theme.contrast(t["fail"], t["canvas"]), 4.5)
 
     def test_every_token_is_opaque_hex(self):

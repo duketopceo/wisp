@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""W14: usage ledger, spend caps, brain fail-closed, state field, CLI.
-Loopback fakes only: no network, no paid call, no live daemon."""
 import datetime as dt
 import json
 import pathlib
@@ -14,9 +12,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import fakes  # noqa: E402
-from wisp import brain, errors_codes, ledger, state as state_mod  # noqa: E402
-from cli_env import CliEnv  # noqa: E402
+from harness import fakes              
+from wisp import brain, errors_codes, ledger, state as state_mod              
+from cli_env import CliEnv              
 
 D1 = dt.datetime(2026, 10, 4, 10, 0, 0)
 D1_LATE = dt.datetime(2026, 10, 4, 23, 59, 59)
@@ -133,9 +131,9 @@ class TestCaps(LedgerCase):
     def test_under_at_over_daily(self):
         self.rec(0.99)
         self.assertTrue(ledger.paid_allowed(self.cfg, D1, self.path))
-        self.rec(0.01)  # exactly at the cap
+        self.rec(0.01)                      
         self.assertFalse(ledger.paid_allowed(self.cfg, D1, self.path))
-        self.rec(0.5)   # over
+        self.rec(0.5)         
         self.assertFalse(ledger.paid_allowed(self.cfg, D1, self.path))
 
     def test_monthly_cap_blocks_after_daily_reset(self):
@@ -203,7 +201,7 @@ class TestCaps(LedgerCase):
         from wisp import settings_schema as S
         self.assertEqual(S.problem("budget.gate_primary", "true"), "")
         self.assertEqual(S.problem("budget.gate_primary", "x"), "choice")
-        # the legacy alias is not a Panel field but is writable
+                                                               
         self.assertEqual(S.problem("brain.daily_cap_usd", "10"), "")
         self.assertIsNone(S.field("brain.daily_cap_usd"))
 
@@ -212,7 +210,7 @@ class TestCaps(LedgerCase):
         self.assertFalse(ledger.paid_allowed(cfg, D1, self.path))
 
     def test_unreadable_ledger_fails_closed(self):
-        self.path.mkdir()  # a directory: open() raises, not ENOENT
+        self.path.mkdir()                                          
         self.assertFalse(ledger.paid_allowed(self.cfg, D1, self.path))
 
     def test_missing_ledger_is_fine(self):
@@ -269,7 +267,7 @@ class TestStateField(LedgerCase):
             def publish(self, tid, **f):
                 seen.append(f)
         cfg = {"budget": {"daily_usd": "5"}}
-        with mock.patch.object(ledger, "ACTIVE", True), \
+        with mock.patch.object(ledger, "ACTIVE", True),\
                 mock.patch.object(ledger, "path", lambda: self.path):
             ledger.attach(Bus(), cfg)
             self.addCleanup(ledger.attach, None, None)
@@ -291,14 +289,14 @@ class TestBrainIntegration(LedgerCase):
                               "key_env": "", "tools": "true"}}
 
     def run_chat(self, cfg, paid, loc):
-        with mock.patch.object(ledger, "ACTIVE", True), \
+        with mock.patch.object(ledger, "ACTIVE", True),\
                 mock.patch.object(ledger, "path", lambda: self.path):
             return brain.chat(ASK, cfg)
 
     def test_local_call_recorded_with_usage(self):
         usage = {"prompt_tokens": 12, "completion_tokens": 7}
         with fakes.FakeBrain({"responses": [
-                {"content": "ok", "usage": usage}]}) as loc, \
+                {"content": "ok", "usage": usage}]}) as loc,\
                 fakes.FakeBrain() as paid:
             cfg = self.cfg(loc.url, paid.url)
             cfg["brain"]["default"] = "loc:m0"
@@ -328,7 +326,7 @@ class TestBrainIntegration(LedgerCase):
 
     def test_cap_reached_skips_paid_fallback(self):
         self.rec(1.0, now=dt.datetime.now())
-        with fakes.FakeBrain({"responses": [{"content": "local"}]}) as loc, \
+        with fakes.FakeBrain({"responses": [{"content": "local"}]}) as loc,\
                 fakes.FakeBrain() as paid:
             cfg = self.cfg(loc.url, paid.url, daily_usd="1.00")
             cfg["brain"]["default"] = "loc:m0"
@@ -338,7 +336,7 @@ class TestBrainIntegration(LedgerCase):
 
     def test_gate_primary_skips_paid_primary_local_still_answers(self):
         self.rec(1.0, now=dt.datetime.now())
-        with fakes.FakeBrain({"responses": [{"content": "local"}]}) as loc, \
+        with fakes.FakeBrain({"responses": [{"content": "local"}]}) as loc,\
                 fakes.FakeBrain() as paid:
             res = self.run_chat(
                 self.cfg(loc.url, paid.url, daily_usd="1.00",

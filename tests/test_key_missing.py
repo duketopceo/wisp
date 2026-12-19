@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""A turn that needs a key it cannot find ends with `key_missing`, and a
-slow keyring lookup cannot hang it."""
 import os
 import pathlib
 import stat
@@ -13,8 +11,8 @@ from unittest import mock
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from wisp import brain, config, errors_codes, pipeline, route  # noqa: E402
-from wisp import state as wstate  # noqa: E402
+from wisp import brain, config, errors_codes, pipeline, route              
+from wisp import state as wstate              
 
 
 class _NoKeys(unittest.TestCase):
@@ -88,7 +86,7 @@ class TestKeyMissing(_NoKeys):
     def test_missing_primary_key_wins_over_a_capped_fallback(self):
         cfg = {"brain": {"default": "openrouter:m",
                          "fallback": "openrouter:m2", "allow_paid": "true"}}
-        with mock.patch.object(brain, "HEALTH", None), \
+        with mock.patch.object(brain, "HEALTH", None),\
                 mock.patch.object(brain, "budget_ok",
                                   side_effect=lambda cfg, primary: primary):
             with self.assertRaises(errors_codes.WispError) as cm:
@@ -108,7 +106,7 @@ class TestOmasealTimeout(_NoKeys):
         fake.write_text("#!/bin/sh\nsleep 30\n")
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
         env = {"PATH": f"{td}:/usr/bin:/bin", "GROQ_API_KEY": "from-env"}
-        with mock.patch.dict(os.environ, env), \
+        with mock.patch.dict(os.environ, env),\
                 mock.patch.object(config, "OMASEAL_TIMEOUT_S", 0.3):
             t0 = time.monotonic()
             got = config.load_env_key("omaseal://groq/default,GROQ_API_KEY")

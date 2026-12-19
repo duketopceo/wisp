@@ -1,12 +1,3 @@
-"""The capped trial brain, client side (B34 option A). Off, and not live.
-
-A first run with no keys can answer from a proxy the owner runs
-(scripts/trial_proxy/proxy.py). Nothing here reaches the network unless
-`[trial] enabled = "true"` and `[trial] url` names the proxy; both default
-to off and empty, so a shipped build never calls out. The install holds a
-random token, never a provider key: the proxy keeps the real key and the
-caps (per token, per day, per address, and a global daily dollar ceiling).
-"""
 import os
 import secrets
 import urllib.parse
@@ -23,8 +14,6 @@ def _section(cfg) -> dict:
 
 
 def url(cfg) -> str:
-    """The proxy base URL when the trial is on, else "". https only (a
-    loopback address may use http, for the owner's own test proxy)."""
     s = _section(cfg)
     if str(s.get("enabled", "false")).strip().lower() != "true":
         return ""
@@ -38,8 +27,6 @@ def url(cfg) -> str:
 
 
 def token(path=None) -> str:
-    """This install's trial token: `wt_` plus 32 random hex digits, kept
-    0600. It names the install to the proxy and unlocks nothing else."""
     f = path or TOKEN_FILE
     try:
         t = f.read_text().strip()
@@ -56,13 +43,10 @@ def token(path=None) -> str:
 
 
 def limit_reached(err) -> bool:
-    """Did the proxy refuse because a cap was hit (HTTP 402/429)?"""
     return getattr(err, "code", None) in (402, 429)
 
 
 def text_only(messages: list) -> list:
-    """The trial is text only: screenshots and image parts never leave the
-    machine for it (the proxy drops them as well)."""
     out = []
     for m in messages:
         c = m.get("content") if isinstance(m, dict) else None

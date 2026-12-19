@@ -1,16 +1,3 @@
-"""Clickable parts of a small 3D model (B13), from a glTF or GLB file.
-
-A `::model[url=...]` card shows a model whose parts can be clicked to ask
-about. The card needs only each part's name and bounding box, so this reads
-no mesh data: the glTF JSON names every node and its mesh, and the spec
-requires a POSITION accessor to carry `min` and `max`. The bytes of the
-binary buffer are never opened, which keeps a hostile file harmless: the
-worst it can do is fail to parse.
-
-Limits: JSON of at most `MAX_JSON` bytes, `MAX_NODES` nodes, `MAX_PARTS`
-parts reported; a buffer or image that points outside the file (anything
-but a `data:` URI) is refused, so a model cannot name a second fetch.
-"""
 from __future__ import annotations
 
 import json
@@ -21,12 +8,14 @@ MAX_JSON = 2 * 1024 * 1024
 MAX_NODES = 2000
 MAX_PARTS = 48
 MAX_DEPTH = 32
-_GLB_MAGIC = 0x46546C67          # "glTF"
-_CHUNK_JSON = 0x4E4F534A         # "JSON"
+_GLB_MAGIC = 0x46546C67                  
+_CHUNK_JSON = 0x4E4F534A                 
 
 
 class ModelError(Exception):
-    """The file is not a model this card can show. `str(e)` is speakable."""
+
+
+    pass
 
 
 def _json_of(data: bytes) -> dict:
@@ -55,7 +44,7 @@ def _json_of(data: bytes) -> dict:
 
 
 def _num(v, default=0.0) -> float:
-    return float(v) if isinstance(v, (int, float)) \
+    return float(v) if isinstance(v, (int, float))\
         and not isinstance(v, bool) and math.isfinite(v) else default
 
 
@@ -66,7 +55,6 @@ def _vec(v, n, default):
 
 
 def _matmul(a, b):
-    """4x4 column-major product a·b."""
     return [sum(a[k * 4 + r] * b[c * 4 + k] for k in range(4))
             for c in range(4) for r in range(4)]
 
@@ -133,9 +121,6 @@ def _mesh_box(doc: dict, mesh_idx):
 
 
 def parse(data: bytes) -> dict:
-    """{title, parts: [{name, box: [x0,y0,z0,x1,y1,z1]}]}: boxes are in the
-    model's own space, scaled so the largest side is 1 and centred at the
-    origin. Raises ModelError for anything that is not a showable model."""
     doc = _json_of(data)
     _check_uris(doc)
     nodes = doc.get("nodes") or []
@@ -143,7 +128,7 @@ def parse(data: bytes) -> dict:
         raise ModelError("That 3D model is too complex to show.")
     scenes = doc.get("scenes") or []
     si = doc.get("scene", 0)
-    if scenes and isinstance(si, int) and 0 <= si < len(scenes) \
+    if scenes and isinstance(si, int) and 0 <= si < len(scenes)\
             and isinstance(scenes[si], dict):
         roots = scenes[si].get("nodes") or []
     else:
@@ -179,7 +164,7 @@ def parse(data: bytes) -> dict:
     mid = [(lo[i] + hi[i]) / 2 for i in range(3)]
     parts, used = [], {}
     for k, (name, pts) in enumerate(found[:MAX_PARTS]):
-        name = " ".join(name.replace("_", " ").split())[:40] \
+        name = " ".join(name.replace("_", " ").split())[:40]\
             or f"part {k + 1}"
         used[name] = used.get(name, 0) + 1
         if used[name] > 1:
@@ -190,7 +175,7 @@ def parse(data: bytes) -> dict:
                 for i in range(3)]
         parts.append({"name": name, "box": box})
     title = ""
-    if scenes and isinstance(si, int) and 0 <= si < len(scenes) \
+    if scenes and isinstance(si, int) and 0 <= si < len(scenes)\
             and isinstance(scenes[si], dict):
         title = str(scenes[si].get("name") or "")[:60]
     return {"title": title, "parts": parts}

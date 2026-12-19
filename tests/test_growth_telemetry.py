@@ -1,4 +1,3 @@
-"""B31: weekly digest boundary regression without changing the daily view."""
 import json
 import tempfile
 import unittest

@@ -1,5 +1,3 @@
-"""U14 capture ownership regressions. All audio, processes, files and threads
-are fakes; these tests must never change the machine's speaker volume."""
 import pathlib
 import subprocess
 import sys
@@ -26,7 +24,7 @@ class SpeakerDucking(unittest.TestCase):
     def test_missing_or_timed_out_command_is_best_effort(self):
         for failure in (OSError("no executable"),
                         subprocess.TimeoutExpired("fake wpctl", 1.5)):
-            with self.subTest(failure=type(failure).__name__), \
+            with self.subTest(failure=type(failure).__name__),\
                  mock.patch.object(voice_polish.subprocess, "run",
                                    side_effect=failure) as run:
                 self.assertIsNone(voice_polish.duck_speaker({}))
@@ -52,7 +50,7 @@ class SpeakerDucking(unittest.TestCase):
 
     def test_missing_wpctl_never_runs_a_command(self):
         with mock.patch.object(voice_polish.shutil, "which",
-                               return_value=None), \
+                               return_value=None),\
              mock.patch.object(voice_polish, "_run") as run:
             self.assertIsNone(voice_polish.duck_speaker({}))
             voice_polish.restore_speaker(0.8)
@@ -135,7 +133,7 @@ class CaptureOwnership(unittest.TestCase):
         self.patch(pipeline.time, "sleep",
                    side_effect=AssertionError("real sleep forbidden"))
         self.begin = self.patch(stt_stream, "begin")
-        self.warm_begin = self.patch(warm, "begin")  # its own thread and Event
+        self.warm_begin = self.patch(warm, "begin")                            
         self.record_cmd = self.patch(platform, "record_cmd",
                                      return_value=["fake-recorder"])
         self.notify = self.patch(pipeline, "notify")
@@ -466,8 +464,8 @@ class SamplerOwnership(unittest.TestCase):
 
         proc.stdout.read.side_effect = last_window
         state = mock.Mock()
-        with mock.patch.object(platform, "sampler_cmd", return_value=["fake"]), \
-             mock.patch.object(pipeline, "hypr_env", return_value={}), \
+        with mock.patch.object(platform, "sampler_cmd", return_value=["fake"]),\
+             mock.patch.object(pipeline, "hypr_env", return_value={}),\
              mock.patch.object(pipeline.subprocess, "Popen", return_value=proc):
             pipeline._amplitude_sampler(None, state, stop)
         state.set_level.assert_not_called()
@@ -479,8 +477,8 @@ class SamplerOwnership(unittest.TestCase):
         proc.poll.return_value = None
         proc.stdout.read.side_effect = OSError("sampler pipe failed")
         state = mock.Mock()
-        with mock.patch.object(platform, "sampler_cmd", return_value=["fake"]), \
-             mock.patch.object(pipeline, "hypr_env", return_value={}), \
+        with mock.patch.object(platform, "sampler_cmd", return_value=["fake"]),\
+             mock.patch.object(pipeline, "hypr_env", return_value={}),\
              mock.patch.object(pipeline.subprocess, "Popen", return_value=proc):
             pipeline._amplitude_sampler(None, state)
         proc.kill.assert_called_once_with()

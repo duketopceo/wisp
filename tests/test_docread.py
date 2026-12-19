@@ -1,4 +1,3 @@
-"""B9: answer about the whole document, not just what is on screen."""
 import os
 import pathlib
 import shutil
@@ -9,11 +8,10 @@ import zipfile
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import docread, stage_speak  # noqa: E402
+from wisp import docread, stage_speak              
 
 
 def make_pdf(path, pages):
-    """A plain text PDF, one string per page (no libraries)."""
     objs = []
 
     def add(body):
@@ -95,7 +93,7 @@ class Pages(unittest.TestCase):
         self.assertLessEqual(len(out), 1200)
 
     def test_keyword_match_beats_page_order(self):
-        pages = ["intro text"] * 10 + ["the penalty clause applies"] \
+        pages = ["intro text"] * 10 + ["the penalty clause applies"]\
             + ["more"] * 5
         out = docread.relevant(pages, "tell me about the penalty", 400)
         self.assertIn("penalty clause", out)
@@ -150,7 +148,7 @@ class Formats(Tmp):
         f = self.dir / "scan.pdf"
         f.write_bytes(b"%PDF")
         with mock.patch.object(docread, "_pdftotext",
-                               return_value="\f\f\f\f\f"), \
+                               return_value="\f\f\f\f\f"),\
                 mock.patch.object(docread, "_ocr_page",
                                   side_effect=lambda p, n: f"ocr {n}"):
             pages = docread.extract(f, want=[3])
@@ -217,8 +215,8 @@ class IntoTheAnswer(unittest.TestCase):
         def chat(messages, cfg, timeout=0):
             seen["m"] = messages
             return {"content": "seven years"}
-        with mock.patch("wisp.brain.chat", chat), \
-                mock.patch("wisp.brain.supports_vision", return_value=False), \
+        with mock.patch("wisp.brain.chat", chat),\
+                mock.patch("wisp.brain.supports_vision", return_value=False),\
                 mock.patch("wisp.memory.context_block", return_value=""):
             out = stage_speak.ask_chat("how long is the warranty", {},
                                        doc_text="EXCERPT: seven years")
@@ -232,8 +230,8 @@ class IntoTheAnswer(unittest.TestCase):
         def chat(messages, cfg, timeout=0):
             seen["m"] = messages
             return {"content": "x"}
-        with mock.patch("wisp.brain.chat", chat), \
-                mock.patch("wisp.brain.supports_vision", return_value=False), \
+        with mock.patch("wisp.brain.chat", chat),\
+                mock.patch("wisp.brain.supports_vision", return_value=False),\
                 mock.patch("wisp.memory.context_block", return_value=""):
             stage_speak.ask_chat("hi", {})
         self.assertEqual(len([m for m in seen["m"]

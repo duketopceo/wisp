@@ -1,4 +1,3 @@
-"""Gap-closure U2: paper rendering — text form, CLI, plan strip lifecycle."""
 from __future__ import annotations
 
 import io
@@ -68,7 +67,7 @@ class TestTurnLifecycle(unittest.TestCase):
             bus=bus, turn_id=turn, root=self.root)
         self.assertIsNotNone(payload)
         live = bus.snapshot()["note"]
-        # conversation-stable default — not the turn id
+                                                       
         self.assertEqual(live["conv_id"], "current")
         self.assertFalse(live["closed"])
         self.assertEqual(live["plan"][0]["marker"], "now")
@@ -97,7 +96,7 @@ class TestCliNote(unittest.TestCase):
             return {"ok": True, "state": {"note": None}}
 
         ctx = _Ctx(send=send)
-        with mock.patch.object(note, "notes_dir", return_value=self.root), \
+        with mock.patch.object(note, "notes_dir", return_value=self.root),\
              mock.patch.object(note, "current_note",
                                return_value=note.current_note(
                                    conv_id="c1", root=self.root)):

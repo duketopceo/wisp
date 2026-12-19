@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Hosted STT is the shipped default; `provider = "local"` is opt-in."""
 import os
 import pathlib
 import sys
@@ -11,8 +10,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import config, onboard, pipeline  # noqa: E402
-from wisp import settings_schema  # noqa: E402
+from wisp import config, onboard, pipeline              
+from wisp import settings_schema              
 
 
 class _Resp:
@@ -27,8 +26,6 @@ class _Resp:
 
 
 def _transcribe(cfg):
-    """Run pipeline.transcribe against a fake endpoint; return the
-    captured request and the text."""
     wav = pathlib.Path(tempfile.mktemp(suffix=".wav"))
     wav.write_bytes(b"RIFFfake")
     captured = {}
@@ -39,7 +36,7 @@ def _transcribe(cfg):
         return _Resp()
 
     try:
-        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gk-test"}), \
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gk-test"}),\
              mock.patch.object(pipeline.urllib.request, "urlopen",
                                fake_urlopen):
             return pipeline.transcribe(wav, cfg), captured
@@ -72,7 +69,7 @@ class TestHostedDefault(unittest.TestCase):
     def test_explicit_local_selects_whisper_cpp(self):
         cfg = {"stt": {"provider": "local"}}
         with mock.patch.object(pipeline.urllib.request, "urlopen",
-                               side_effect=AssertionError("hosted path")), \
+                               side_effect=AssertionError("hosted path")),\
              mock.patch.object(config, "WHISPER_BIN",
                                pathlib.Path("/nonexistent/whisper-cli")):
             with self.assertRaises(RuntimeError) as cm:
@@ -80,7 +77,7 @@ class TestHostedDefault(unittest.TestCase):
         self.assertIn("whisper.cpp missing", str(cm.exception))
 
     def test_mic_check_model_only_needed_for_local(self):
-        with tempfile.TemporaryDirectory() as td, \
+        with tempfile.TemporaryDirectory() as td,\
              mock.patch.object(config, "WHISPER_HOME", pathlib.Path(td)):
             self.assertTrue(onboard._whisper_ok({}))
             self.assertTrue(onboard._whisper_ok({"stt": {"prompt": "x"}}))
@@ -98,12 +95,11 @@ class TestShippedDefaults(unittest.TestCase):
 
 
 class DoctorWhisperRowTest(unittest.TestCase):
-    """The whisper model is only a doctor requirement for local STT."""
 
     def _row(self, cfg):
         from wisp.cli import diagnose
         with mock.patch.object(config, "whisper_model",
-                               return_value=pathlib.Path("/nonexistent/m.bin")), \
+                               return_value=pathlib.Path("/nonexistent/m.bin")),\
                 mock.patch.object(diagnose, "_cua_rows"):
             secs = diagnose.doctor_sections(cfg)
         return next(r for s in secs for r in s["rows"]

@@ -1,4 +1,3 @@
-"""B31 UI wiring contracts and executable service JS, without Quickshell."""
 import json
 import shutil
 import subprocess

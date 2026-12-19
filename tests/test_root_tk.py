@@ -1,10 +1,8 @@
-"""A component that reads `root.tk` must declare it (OverlayLayer read an
-undefined `root.tk` for its label ack colour; nothing failed loudly)."""
 import pathlib
 import re
 import unittest
 
-COMP = pathlib.Path(__file__).resolve().parent.parent / "shell-plugin" \
+COMP = pathlib.Path(__file__).resolve().parent.parent / "shell-plugin"\
     / "components"
 
 

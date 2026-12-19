@@ -1,8 +1,3 @@
-"""Private text never rides on a child's command line.
-
-Other local accounts can read /proc/<pid>/cmdline while a process runs, so
-an agent task and dictated text go to the child's stdin instead.
-"""
 import os
 import pathlib
 import shutil
@@ -15,8 +10,8 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import agents, platform  # noqa: E402
-from wisp.tools import system  # noqa: E402
+from wisp import agents, platform              
+from wisp.tools import system              
 
 SECRET = "zebra-quartz-7731 private sentence"
 RECORDER = (
@@ -41,7 +36,7 @@ class AgentTask(unittest.TestCase):
     def test_the_task_reaches_the_agent_on_stdin_not_argv(self):
         with mock.patch.object(agents, "_runtime_cmd",
                                return_value=[sys.executable, "-c",
-                                             RECORDER]), \
+                                             RECORDER]),\
                 mock.patch.object(agents, "_systemd_scope_enabled",
                                   return_value=False):
             res = agents.spawn(SECRET, {"agent": {"max_concurrent": "5"}},
@@ -55,12 +50,12 @@ class AgentTask(unittest.TestCase):
             time.sleep(0.05)
         self.assertIsNotNone(got)
         stdin, _, cmdline = got.read_text().partition("\n--\n")
-        # the task itself comes through verbatim, then the run's folder
-        # contract (U4) is appended; nothing of either reaches the argv
+                                                                       
+                                                                       
         self.assertEqual(stdin.split("\n\nWhere files go:")[0], SECRET)
         self.assertIn("\n\nWhere files go:", stdin)
         self.assertNotIn("zebra-quartz", cmdline)
-        # the recorded command line is no different
+                                                   
         rec = next(iter(agents._latest(self.tf)))
         self.assertNotIn("zebra-quartz", rec["cmd"])
 
@@ -90,7 +85,7 @@ class AgentTask(unittest.TestCase):
 class Dictation(unittest.TestCase):
     def test_the_typer_argv_never_holds_text(self):
         for desk in ("hyprland", "x11", "gnome"):
-            with mock.patch.dict(os.environ, {"WISP_DESKTOP": desk}), \
+            with mock.patch.dict(os.environ, {"WISP_DESKTOP": desk}),\
                     mock.patch.object(platform, "_which",
                                       return_value=True):
                 cmd = platform.type_text_cmd()

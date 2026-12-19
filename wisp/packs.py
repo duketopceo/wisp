@@ -1,52 +1,3 @@
-"""Capture packs: the durable per-turn evidence artifact (U4, R6/R10/R11).
-
-At turn end the act loop calls `write()`, which folds the transient
-`~/.local/share/wisp/rec/<turn>/` recording into a durable
-`~/.local/share/wisp/packs/<turn>/` directory:
-
-    manifest.json   schema "wisp-capture-pack/v1" — turn id, session,
-                    transcript lines with timestamps, actions with
-                    verdicts + turn_dir refs, frame index
-    turn-NNNNN/     frame PNGs (before/after/click-annotated/terminal),
-                    the redacted action.json, evidence.json, AT-SPI
-                    state dumps
-    contact.png     montage of the turn's frames (PIL grid first,
-                    ImageMagick `montage` fallback, omitted otherwise —
-                    a missing backend never fails the pack)
-
-Invariants (plan stop conditions):
-
-- packs/ and rec/ are mode 0700; manifest.json is 0600.
-- Keyboard-bearing args (type_text/key text) never persist as
-  plaintext in a pack — pack copies carry length + an HMAC-SHA256
-  salted hash using the same in-process salt as cua_safety (never
-  written to disk).
-- Privacy: the pack-write re-checks deny-surface visibility
-  (verify.visible_deny). A visible deny-listed surface — or an
-  unreadable window list — suppresses the whole turn: every frame PNG
-  is deleted via verify.suppress (quarantine is deletion, not
-  retention) and the suppression is recorded in the manifest. Turn
-  dirs already flagged privacy_suppressed by the mid-loop re-check
-  get a second pass — the driver's after.png can land after the
-  suppress that removed its siblings. No deny-interval frame
-  survives the turn.
-- Retention: [packs] keep (count) AND keep_days (age) bound packs/;
-  an evicted pack's rec/<turn> intermediates go with it. rec/ is
-  transient — after a pack write only that turn's dir is removed;
-  stale siblings are handled by record.sweep_orphans on daemon start.
-- shots/ (the screenshot tool's working dir, tools/system.py) has an
-  explicit pruning owner: THIS module, on the same count+age policy
-  via [packs] shots_keep / shots_keep_days. The policy is declared in
-  config and the settings schema — shots are never deleted outside
-  those keys.
-- Manifest text is untrusted data: control characters are stripped at
-  write (KTD4); consumers that feed pack text to a model must keep it
-  quoted, never interpolated as instructions.
-
-`wispd captures` serves packs over the peer-cred'd IPC socket —
-metadata + frame paths by default; transcript lines and AT-SPI state
-dumps only behind --full (they can hold utterances and window text).
-"""
 import hashlib
 import hmac
 import json
@@ -64,21 +15,20 @@ PACKS_DIR = config.DATA_DIR / "packs"
 SHOTS_DIR = config.DATA_DIR / "shots"
 
 _TURN_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-# control chars must never reach durable pack text (KTD4 — pack text
-# is untrusted input to later judge/review passes)
+                                                                    
+                                                  
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 _MAX_TEXT = 1000
-# tools whose arg is typed keyboard input — the wisp toolbelt names and
-# the driver-side names a recorded action.json can carry. fill's value
-# and post_send's body are the same privacy class as typed text.
+                                                                       
+                                                                      
 _KEYBOARD_TOOLS = {
     "type_text", "type", "input_text", "send_text", "send_keys",
     "key", "keys", "hotkey", "press", "fill", "post_send",
 }
-# arg fields that stay cleartext even on a keyboard action (routing
-# metadata, never typed content)
+                                                                   
+                                
 _BENIGN_ARGS = {"session", "scope", "x", "y", "ms", "ts", "epoch"}
-_CONTACT_MAX = 24          # frames in one montage
+_CONTACT_MAX = 24                                 
 
 
 def _num(v, default: int) -> int:
@@ -89,9 +39,6 @@ def _num(v, default: int) -> int:
 
 
 def settings(cfg: dict | None) -> dict:
-    """[packs] retention. keep/keep_days bound packs/; shots_keep/
-    shots_keep_days are the shots/ policy this module owns. A 0 on an
-    axis disables it."""
     p = (cfg or {}).get("packs", {}) or {}
     return {
         "keep": _num(p.get("keep"), 200),
@@ -101,11 +48,7 @@ def settings(cfg: dict | None) -> dict:
     }
 
 
-# -------------------------------------------------------------- text
-
 def _clean(s) -> str:
-    """Strip control characters and cap length — pack text is untrusted
-    data (KTD4)."""
     return _CTRL_RE.sub(" ", str(s))[:_MAX_TEXT]
 
 
@@ -128,26 +71,17 @@ def _mk_0700(path: pathlib.Path) -> None:
     os.chmod(path, 0o700)
 
 
-# ---------------------------------------------------------- redaction
-
 def _salt() -> bytes:
-    """In-process HMAC salt for typed-text redaction — shared with
-    cua_safety so pack hashes never persist a separate salt file."""
     return cua_safety._SALT
 
 
 def _redacted(text: str, salt: bytes) -> dict:
-    """Length + salted HMAC-SHA256 in place of typed text — the
-    cua_safety audit convention, durable."""
     return {"redacted": True, "len": len(text),
             "sha256": hmac.new(salt, text.encode("utf-8", "replace"),
                                hashlib.sha256).hexdigest()}
 
 
 def _redact_args(tool: str, args, salt: bytes):
-    """Redact a recorded action's args dict for the pack copy. Only
-    keyboard-bearing tools carry typed text; everything else passes
-    through cleaned but intact (coords, options)."""
     if tool not in _KEYBOARD_TOOLS or not isinstance(args, dict):
         return args
     out = {}
@@ -160,15 +94,11 @@ def _redact_args(tool: str, args, salt: bytes):
 
 
 def _manifest_arg(tool: str, arg, salt: bytes):
-    """The step record's `arg` for the manifest action list — keyboard
-    tools get the salted-hash form, everything else the cleaned text.
-    `fill '<id> <value>'` keeps the field id (routing metadata) and
-    hashes only the typed value."""
     text = "" if arg is None else str(arg)
     if tool == "fill" and text:
         eq = text.find("=")
         sp = text.find(" ")
-        cut = min(x for x in (eq, sp) if x >= 0) if eq >= 0 or sp >= 0 \
+        cut = min(x for x in (eq, sp) if x >= 0) if eq >= 0 or sp >= 0\
             else -1
         if cut >= 0:
             head, tail = text[:cut], text[cut + 1:]
@@ -180,28 +110,21 @@ def _manifest_arg(tool: str, arg, salt: bytes):
     return _clean(text)
 
 
-# `FILLED <element-id>=<typed-value>` — the fill tool's result echo
-# carries the typed value itself
 _FILLED_RE = re.compile(r"^(FILLED\s+[^=]+)=", re.S)
 
 
 def _manifest_result(tool: str, result, salt: bytes):
-    """The step result for the manifest — a keyboard-bearing tool's
-    echo can carry the typed value itself (`FILLED <id>=<text>`):
-    keep the tool's own prefix, never the payload."""
     text = _clean(result or "")[:300]
     if tool in _KEYBOARD_TOOLS:
         m = _FILLED_RE.match(text)
         if m:
-            return m.group(1)          # FILLED <id> — the value dies
+            return m.group(1)                                        
         if "=" in text:
             return _redacted(text, salt)
     return text
 
 
 def _redacted_action(src: pathlib.Path, salt: bytes) -> dict:
-    """The pack's copy of action.json — identical to the driver's
-    except keyboard args are the redacted form."""
     d = _json(src)
     if not isinstance(d, dict):
         return {"unparseable": True}
@@ -209,14 +132,12 @@ def _redacted_action(src: pathlib.Path, salt: bytes) -> dict:
     if tool in _KEYBOARD_TOOLS:
         d = dict(d)
         d["args"] = _redact_args(tool, d.get("args"), salt)
-        # a keyboard action may also carry the text at top level
+                                                                
         for k in ("arg", "text", "keys"):
             if isinstance(d.get(k), str) and d[k]:
                 d[k] = _redacted(d[k], salt)
     return d
 
-
-# ------------------------------------------------------------ frames
 
 def _turn_dirs(rec_dir) -> list:
     d = pathlib.Path(rec_dir) if rec_dir else None
@@ -230,9 +151,6 @@ def _turn_dirs(rec_dir) -> list:
 
 
 def _link_or_copy(src: pathlib.Path, dst: pathlib.Path) -> None:
-    """Prefer a hardlink (same volume, zero extra bytes — the rec/ copy
-    is deleted after write, so the pack owns the inode); copy on
-    cross-device or any link failure."""
     try:
         dst.unlink(missing_ok=True)
         os.link(src, dst)
@@ -243,28 +161,21 @@ def _link_or_copy(src: pathlib.Path, dst: pathlib.Path) -> None:
 def _frame_kind(name: str) -> str:
     if name.startswith("observe") and name.endswith(
             (".png", ".jpg", ".jpeg")):
-        return "observe"    # U5 observe-frame provenance
+        return "observe"                                 
     if name.endswith(".png"):
         return "frame"
     if name.endswith("_state.json"):
-        return "state"      # AT-SPI dumps can hold window text (--full)
+        return "state"                                                  
     return "meta"
 
 
 def _suppressed_out(name: str, kind: str) -> bool:
-    """Files a suppressed dir must never promote — frames plus the
-    text evidence a deny interval can smear into (AT-SPI dumps,
-    control-channel snapshots)."""
-    return kind in ("frame", "observe", "state") \
+    return kind in ("frame", "observe", "state")\
         or name.startswith("control_")
 
 
 def _collect_frames(pack: pathlib.Path, dirs: list,
                     salt: bytes) -> tuple:
-    """Copy each turn dir's evidence into the pack; returns the frame
-    index and the ordered PNG list for the contact sheet. Dirs flagged
-    privacy_suppressed by the mid-loop re-check copy no evidence at
-    all — images AND the state/control JSON a suppression missed."""
     index, pngs = [], []
     for d in dirs:
         dst = pack / d.name
@@ -280,22 +191,22 @@ def _collect_frames(pack: pathlib.Path, dirs: list,
             if src.is_dir():
                 continue
             kind = _frame_kind(src.name)
-            if kind == "meta" and src.name != "action.json" \
+            if kind == "meta" and src.name != "action.json"\
                     and src.suffix not in (".json", ".jsonl"):
-                continue    # non-JSON strays stay transient
+                continue                                    
             if suppressed and _suppressed_out(src.name, kind):
-                continue    # deny-interval evidence never promotes
+                continue                                           
             out = dst / src.name
             try:
                 if src.name == "action.json":
-                    # never link the driver's copy: it holds cleartext
+                                                                      
                     out.write_text(json.dumps(
                         _deep_clean(_redacted_action(src, salt)),
                         separators=(",", ":")))
                     os.chmod(out, 0o600)
                 elif kind == "meta" and src.suffix == ".json":
-                    # evidence.json-style docs may also embed a
-                    # keyboard action's args — run the same pass
+                                                               
+                                                                
                     red = _redacted_action(src, salt)
                     if "unparseable" in red:
                         _link_or_copy(src, out)
@@ -318,10 +229,6 @@ def _collect_frames(pack: pathlib.Path, dirs: list,
 
 
 def _purge_suppressed(pack: pathlib.Path, dirs: list) -> dict:
-    """Close the suppress→collect TOCTOU: a deny-interval straggler
-    landing between the re-check and the copy is re-deleted at the
-    rec/ source AND dropped from the pack copy it just made. Returns
-    {dir_name: {deleted names}} for the index fixup."""
     out = {}
     for d in dirs:
         evj = _json(d / "evidence.json") or {}
@@ -345,8 +252,6 @@ def _purge_suppressed(pack: pathlib.Path, dirs: list) -> dict:
     return out
 
 
-# ------------------------------------------------------- contact sheet
-
 try:
     from PIL import Image as _Image
     _PIL = True
@@ -355,7 +260,6 @@ except ImportError:
 
 
 def _montage_bin() -> list | None:
-    """argv prefix for ImageMagick montage, or None."""
     m = shutil.which("montage")
     if m:
         return [m]
@@ -365,7 +269,6 @@ def _montage_bin() -> list | None:
 
 
 def _contact_pil(pngs: list, out: pathlib.Path) -> bool:
-    """4-column thumbnail grid via PIL."""
     thumb_w, thumb_h, gap, cols = 320, 240, 4, 4
     imgs = []
     for p in pngs[:_CONTACT_MAX]:
@@ -397,7 +300,7 @@ def _contact_pil(pngs: list, out: pathlib.Path) -> bool:
 def _contact_magick(pngs: list, out: pathlib.Path,
                     montage: list) -> bool:
     from . import cancel as _cancel
-    cmd = montage + ["-tile", "4x", "-geometry", "320x240+4+4+2"] \
+    cmd = montage + ["-tile", "4x", "-geometry", "320x240+4+4+2"]\
         + [str(p) for p in pngs[:_CONTACT_MAX]] + [str(out)]
     try:
         r = _cancel.run(cmd, capture_output=True, timeout=60)
@@ -408,7 +311,6 @@ def _contact_magick(pngs: list, out: pathlib.Path,
 
 def _contact_sheet(pngs: list, out: pathlib.Path,
                    montage=None) -> dict:
-    """contact.png manifest entry; never fails the pack."""
     if not pngs:
         return {"file": None, "note": "no frames", "frames": 0}
     if _PIL and _contact_pil(pngs, out):
@@ -423,13 +325,8 @@ def _contact_sheet(pngs: list, out: pathlib.Path,
             "frames": 0}
 
 
-# --------------------------------------------------------------- write
-
 def _actions_index(pack: pathlib.Path, steps: list,
                    salt: bytes) -> tuple:
-    """Manifest action list from the step records: verdict, evidence
-    ref rebased into the pack, ts pulled from the copied action.json.
-    Read-only steps (no verdict, no turn_dir) are not action records."""
     actions, stamps = [], []
     for s in steps or []:
         if not isinstance(s, dict):
@@ -446,7 +343,7 @@ def _actions_index(pack: pathlib.Path, steps: list,
         if isinstance(v, dict):
             v = dict(v)
             if v.get("evidence"):
-                # rebase the absolute rec path onto the pack dir name
+                                                                     
                 v["evidence"] = pathlib.Path(str(v["evidence"])).name
             a["verify"] = v
             a["verdict"] = v.get("verdict", a["verdict"])
@@ -471,8 +368,6 @@ def _actions_index(pack: pathlib.Path, steps: list,
 
 
 def _transcript(lines, now: float, t0) -> list:
-    """Sanitized transcript entries; a missing ts anchors the user line
-    at the turn's first action, the rest at pack time."""
     out = []
     for e in lines or []:
         if not isinstance(e, dict):
@@ -490,7 +385,6 @@ def _transcript(lines, now: float, t0) -> list:
 
 
 def _privacy_recheck(dirs: list, cfg: dict, clients, monitors) -> tuple:
-    """KTD6 pack-write pass. Returns (suppressed, events)."""
     off, readable = verify.visible_deny(cfg, clients=clients,
                                         monitors=monitors)
     if not readable:
@@ -508,9 +402,8 @@ def _privacy_recheck(dirs: list, cfg: dict, clients, monitors) -> tuple:
             ev = verify.suppress(d, why)
             events.append({"dir": d.name, "stage": stage, **ev})
         return True, events
-    # loop-stage suppressions: evidence.json carries the flag — delete
-    # stragglers (a lagging after.png can land after the suppress that
-    # removed its siblings) and record them again here
+                                                                      
+                                                                      
     for d in dirs:
         evj = _json(d / "evidence.json") or {}
         sup = evj.get("suppression")
@@ -528,13 +421,6 @@ def write(turn: str, steps: list, cfg: dict | None = None, *,
           session: str = "wisp", clients=None, monitors=None,
           root=None, rec_root=None, clean_rec: bool = True,
           contact=None) -> pathlib.Path | None:
-    """Fold the turn's recording into packs/<turn>/; returns the dir.
-
-    None when the turn has nothing durable — no recording (daemon
-    down / guide mode), no turn dirs, no recorded steps: a bare
-    transcript already lives in session.jsonl, an empty pack is noise.
-    Never raises; the act loop's finally must not learn a failure mode
-    from the artifact path."""
     try:
         return _write(turn, steps, cfg, rec_dir=rec_dir,
                       recorded=recorded, transcript=transcript,
@@ -542,8 +428,8 @@ def write(turn: str, steps: list, cfg: dict | None = None, *,
                       monitors=monitors, root=root, rec_root=rec_root,
                       clean_rec=clean_rec, contact=contact)
     except Exception as e:
-        # never raise into turn teardown, but never silent either —
-        # a failed pack write is a real evidence gap worth a trace row
+                                                                   
+                                                                      
         try:
             from . import trace as _trace
             _trace.emit(str(turn or "") or _trace.current(),
@@ -561,15 +447,14 @@ def _write(turn, steps, cfg, *, rec_dir, recorded, transcript, session,
         return None
     cfg = cfg or {}
     dirs = _turn_dirs(rec_dir)
-    if not dirs and not recorded \
+    if not dirs and not recorded\
             and not any(isinstance(s, dict) and s.get("turn_dir")
                         for s in (steps or [])):
         return None
     now = time.time()
     salt = _salt()
 
-    # R9/KTD6 — before any frame is copied, re-run the deny check over
-    # the live window list; a visible deny surface quarantines the turn
+                                                                      
     suppressed, events = _privacy_recheck(dirs, cfg, clients, monitors)
 
     root = pathlib.Path(root) if root else pathlib.Path(PACKS_DIR)
@@ -580,8 +465,8 @@ def _write(turn, steps, cfg, *, rec_dir, recorded, transcript, session,
     index, pngs = _collect_frames(pack, dirs, salt)
     purged = _purge_suppressed(pack, dirs)
     if purged:
-        # frames landing between the recheck and the copy were just
-        # deleted — keep the index and contact list honest after them
+                                                                   
+                                                                     
         for e in index:
             drop = purged.get(e["dir"], set())
             if not drop:
@@ -594,7 +479,7 @@ def _write(turn, steps, cfg, *, rec_dir, recorded, transcript, session,
     actions, verdicts, stamps = _actions_index(pack, steps or [], salt)
     t0 = min(stamps) if stamps else None
     lines = _transcript(transcript, now, t0)
-    contact = contact if contact is not None else \
+    contact = contact if contact is not None else\
         _contact_sheet(pngs, pack / "contact.png")
 
     manifest = {
@@ -621,7 +506,7 @@ def _write(turn, steps, cfg, *, rec_dir, recorded, transcript, session,
     os.chmod(tmp, 0o600)
     os.replace(tmp, pack / "manifest.json")
     _emit_pack(turn, manifest)
-    # link the pack back onto the step records for the trajectory fold
+                                                                      
     for s in steps or []:
         if isinstance(s, dict) and "verdict" in s:
             s["pack"] = f"packs/{turn}"
@@ -650,10 +535,7 @@ def _emit_pack(turn: str, manifest: dict) -> None:
         pass
 
 
-# ------------------------------------------------------------ retention
-
 def _entry_ts(path: pathlib.Path) -> float:
-    """Sort key for retention: a pack's manifest ts, else mtime."""
     if path.is_dir():
         m = _json(path / "manifest.json")
         if m:
@@ -668,9 +550,6 @@ def _entry_ts(path: pathlib.Path) -> float:
 
 def _evict(root, keep: int, keep_days: int, now: float,
            rec_root=None) -> dict:
-    """Age + count pruning over one store dir. `keep`/`keep_days` <= 0
-    disables that axis. Pack evictions also drop the matching
-    rec/<turn> intermediates."""
     root = pathlib.Path(root)
     out = {"removed": [], "rec_removed": []}
     try:
@@ -711,18 +590,14 @@ def _evict(root, keep: int, keep_days: int, now: float,
     return out
 
 
-_MAINT_GAP_S = 120.0   # write-path sweep cadence — off the turn's
-                       # teardown path; daemon-start + periodic passes
-                       # still keep retention enforced
+_MAINT_GAP_S = 120.0                                              
+                                                                      
+                                                      
 _maint_at = 0.0
 
 
 def maintenance(cfg: dict | None = None, *, now: float | None = None,
                 rec_root=None, min_gap: float = 0.0) -> dict:
-    """One retention pass over every store this module owns — called
-    after each pack write and once at daemon start. `min_gap`
-    throttles back-to-back calls (the per-turn write path); direct
-    calls default to always running."""
     global _maint_at
     if min_gap > 0 and time.monotonic() - _maint_at < min_gap:
         return {}
@@ -737,11 +612,7 @@ def maintenance(cfg: dict | None = None, *, now: float | None = None,
     }
 
 
-# -------------------------------------------------------------- serves
-
 def list_packs(root=None) -> list:
-    """captures rows, newest first: turn, ts, action count, verdict
-    histogram, frame count, path — metadata only, never transcript."""
     root = pathlib.Path(root) if root else pathlib.Path(PACKS_DIR)
     try:
         kids = [p for p in root.iterdir() if p.is_dir()]
@@ -767,7 +638,7 @@ def list_packs(root=None) -> list:
 
 
 def manifest(turn: str, *, full: bool = False, root=None) -> dict | None:
-    full = full is True   # closed bool — a truthy non-bool never opens
+    full = full is True                                                
     """One pack's manifest for IPC. Without `full` the transcript lines
     and the *_state.json file entries (AT-SPI dumps — same sensitivity
     class as transcript text) are stripped; the files stay on disk."""
@@ -796,16 +667,12 @@ def manifest(turn: str, *, full: bool = False, root=None) -> dict | None:
 
 
 def captures_response(cmd: dict, root=None) -> dict:
-    """The IPC `captures` handler's payload. `{"cmd":"captures"}` lists
-    packs; `{"turn": "<id>"}` serves one manifest; `"full": true` opens
-    the gated fields. Same-UID socket trust — the gate exists because
-    transcript/state text is the sensitive class."""
     turn = str(cmd.get("turn") or "").strip()
     if turn:
         if not _TURN_ID_RE.match(turn):
             return {"ok": False, "error": "bad_turn"}
-        # strict bool — a truthy string ("false") must not open the
-        # gated transcript/state fields
+                                                                   
+                                       
         m = manifest(turn, full=cmd.get("full") is True, root=root)
         if m is None:
             return {"ok": False, "error": "no_such_pack"}

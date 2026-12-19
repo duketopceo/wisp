@@ -1,12 +1,3 @@
-"""Dev tuning mode: drift flags, run reports, A/B pairs and the owner's
-spot-check (U4).
-
-Everything here is a read over the run stores in dev_runs/ (one JSON line
-per task, written by wisp.devrun and filled by wisp.devjudge), joined
-with the owner's labels in labels.jsonl. Nothing here changes the
-owner's config. A judge label is never written to labels.jsonl, so the
-v1 gate counts owner-confirmed labels only.
-"""
 import json
 import re
 
@@ -21,8 +12,6 @@ RUNS_MAX = 20
 _DECISION_SCAN = 6000
 
 
-# -- run stores ------------------------------------------------------------
-
 def runs_dir():
     return config.DATA_DIR / "dev_runs"
 
@@ -32,7 +21,6 @@ def _valid(run_id) -> bool:
 
 
 def run_ids() -> list:
-    """Run ids, newest first (ids start with a timestamp)."""
     try:
         return sorted((p.stem for p in runs_dir().glob("*.jsonl")),
                       reverse=True)
@@ -58,12 +46,7 @@ def read_rows(run_id: str) -> list:
     return out
 
 
-# -- drift (KTD7) ------------------------------------------------------------
-
 def app_skills() -> set:
-    """Names that count as a saved app skill: the folder and `app_classes`
-    of every skill under `apps/` (the owner's and the bundled ones), plus
-    any other saved skill that declares `app_classes`."""
     from . import skills
     names: set = set()
     for f in skills._iter_skill_files():
@@ -87,7 +70,7 @@ def _named_apps(goal: str, apps) -> list:
 
 def _failed_verify(s: dict) -> bool:
     r = str(s.get("result") or "")
-    return bool(s.get("verify_failed")) or "verify FAILED" in r \
+    return bool(s.get("verify_failed")) or "verify FAILED" in r\
         or '"verdict":"missed"' in r.replace(" ", "")
 
 
@@ -99,11 +82,6 @@ def _next(steps: list, i: int):
 
 
 def drift(goal: str, steps: list, outcome: str, apps) -> dict:
-    """The narrow drift flag: the task names an app with a saved app
-    skill AND a step failed verification, or the task needed wrong tries
-    with a re-aimed click. Records the step, what wisp did next and
-    whether the task still got there. Detection only; no skill is ever
-    changed."""
     named = _named_apps(goal, apps)
     if not named:
         return {"suspected": False}
@@ -124,10 +102,7 @@ def drift(goal: str, steps: list, outcome: str, apps) -> dict:
             "recovered": outcome in ("success", "wrong_tries")}
 
 
-# -- the report ---------------------------------------------------------------
-
 def _decision_refs(turns: set) -> dict:
-    """turn id -> the decision's ts (the label's `ref`)."""
     out: dict = {}
     if not turns:
         return out
@@ -138,7 +113,7 @@ def _decision_refs(turns: set) -> dict:
             d = json.loads(raw)
         except ValueError:
             continue
-        if isinstance(d, dict) and d.get("turn") in turns \
+        if isinstance(d, dict) and d.get("turn") in turns\
                 and d["turn"] not in out and d.get("ts"):
             out[d["turn"]] = d["ts"]
             if len(out) == len(turns):
@@ -267,8 +242,8 @@ def _run(run_id: str, labels: dict) -> dict | None:
             out["arms"][arm] = _summary([rows[i] for i in idx],
                                         [tasks[i] for i in idx])
         if len(arms) == 2:
-            # two arms pair per task; `a` and `b` are the first and
-            # second arm in name order (gauntlet arms: hybrid/openrouter)
+                                                                   
+                                                                         
             first, second = arms
             out["pair_arms"] = {"a": first, "b": second}
             out["pairs"] = _pairs([t for t in tasks if t["arm"] == first],
@@ -277,8 +252,6 @@ def _run(run_id: str, labels: dict) -> dict | None:
 
 
 def build(run_id=None, labels_file=None) -> dict:
-    """{runs: [summary with per-task rows]}: one run by id, or the newest
-    runs first. `confirmed` is the owner's label only."""
     labels = learn._latest_labels(labels_file or learn.LABELS_FILE)
     if run_id:
         ids = [run_id] if _valid(run_id) else []
@@ -289,8 +262,6 @@ def build(run_id=None, labels_file=None) -> dict:
 
 
 def redact(out: dict) -> dict:
-    """The same reply with every goal, reason and step text blanked: what
-    a spawned agent peer may see (counts, outcomes, cost, timings)."""
     runs = []
     for run in out.get("runs") or []:
         rows = []
@@ -308,11 +279,7 @@ def redact(out: dict) -> dict:
     return dict(out, runs=runs)
 
 
-# -- the owner's spot-check ------------------------------------------------
-
 def pick_review(rows: list, n: int = REVIEW_N) -> list:
-    """Up to `n` judged, not yet reviewed tasks, mixing failures and
-    successes (a failure first, then alternating)."""
     cand = [r for r in rows if r.get("judged") in OUTCOMES
             and r.get("turn") and not r.get("confirmed")]
     ok = [r for r in cand if r["judged"] == "success"]
@@ -326,27 +293,16 @@ def pick_review(rows: list, n: int = REVIEW_N) -> list:
 
 
 def label_for(judged: str, action: str) -> str:
-    """The owner's label for a judged outcome: confirm agrees with the
-    judge, flip is the opposite."""
     label = "correct" if judged == "success" else "incorrect"
     if action == "flip":
         label = "incorrect" if label == "correct" else "correct"
     return label
 
 
-# -- importing the owner's gauntlet labels -----------------------------------
-
 OWNER_LABELS = ("correct", "incorrect")
 
 
 def import_labels(src_dir, decisions_file=None, labels_file=None) -> dict:
-    """Copy the owner's labels on gauntlet turns, and only those turns'
-    decisions, from a gauntlet data directory into the owner's own data
-    (R20, KTD11). Only a `correct` or `incorrect` label counts: the
-    judge writes none, and the automatic `corrected-by-retry` mark is
-    not the owner's word. A decision already present (same `ts`) is
-    skipped, so a second run copies nothing. Returns
-    {copied, present, unlabelled}."""
     import pathlib
     from . import private
     src = pathlib.Path(src_dir)
@@ -358,7 +314,7 @@ def import_labels(src_dir, decisions_file=None, labels_file=None) -> dict:
     for lab in learn._read_jsonl(src / "labels.jsonl"):
         ref = lab.get("ref")
         if isinstance(ref, str) and ref and lab.get("label") in OWNER_LABELS:
-            owner[ref] = lab                    # the latest owner label
+            owner[ref] = lab                                            
     have = {d.get("ts") for d in learn._read_jsonl(dest_dec)}
     copied = present = 0
     decs = learn._read_jsonl(src / "decisions.jsonl")
@@ -379,8 +335,6 @@ def import_labels(src_dir, decisions_file=None, labels_file=None) -> dict:
     return {"copied": copied, "present": present,
             "unlabelled": len({d.get("ts") for d in decs} - set(owner))}
 
-
-# -- text ------------------------------------------------------------------
 
 def _pct(x) -> str:
     return "-" if x is None else f"{round(x * 100)}%"

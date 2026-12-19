@@ -1,45 +1,4 @@
 #!/usr/bin/env python3
-"""The gauntlet driver (U6): one command that runs the case battery under
-both arm profiles, safely, and puts the owner's setup back.
-
-    orch python scripts/gauntlet.py --profiles hybrid,openrouter --cap 10
-
-What it does (KTD7-KTD12):
-
-  1. Refuses to start (exit 2) unless it runs under `orch` (the eval key
-     is in the environment as OPENROUTER_API_KEY) and, for the hybrid
-     arm, Ollama answers. Nothing is stopped before these checks pass.
-  2. Borrows the one daemon slot: stops the owner's `wispd.service` user
-     unit, starts a gauntlet `wispd` with a throwaway HOME, XDG data,
-     config and state directories and a seeded minimal config, and
-     restarts the owner's service on every exit path, crash included.
-  3. Builds a sandbox per attempt (browser, file manager and terminal
-     with throwaway profiles, a scrubbed environment and a restricted
-     read-only shell) and registers the window addresses with the run.
-  4. Interleaves the arms per case: run 1, check, a learn turn when the
-     case is learnable, a fresh sandbox, run 2, check, compare. A case
-     passes or fails on run 1's check alone. Cases are scored on a
-     deterministic check where there is one, the judge otherwise.
-  5. Writes a run directory (rows, evidence, screenshots, a markdown
-     report ranking tuning-case failures and scoring held-out cases) and
-     prints the `wispd dev review` and `wispd dev import-labels`
-     commands. The judge never writes an owner label.
-
-`--session isolated` runs the same battery against the isolated Hyprland
-instance (scripts/isolated_session.py, docs/ISOLATED_SESSION.md) instead
-of the owner's desktop: the daemon, the sandbox apps, screenshots and
-input all use the instance's runtime dir, display and private D-Bus, the
-owner's `wispd.service` is never stopped (the private runtime dir gives a
-separate `wispd.sock`), and the isolated input canary runs before the
-first case (a failure exits 2).
-
-Spend is capped across invocations by a persistent spend file in the
-gauntlet directory. Exit codes: 0 finished (a spend stop is a normal
-finish), 1 the run broke, 2 usage or a precondition failed.
-
-Everything that touches the system is injected (see `Deps`), so the
-offline tests drive the whole flow with fakes. Live runs are U8.
-"""
 import argparse
 import contextlib
 import json
@@ -57,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import gauntlet as gmode  # noqa: E402
+from wisp import gauntlet as gmode              
 
 _spec = importlib.util.spec_from_file_location(
     "gauntlet_sandbox", HERE / "gauntlet" / "sandbox.py")
@@ -67,7 +26,7 @@ _spec.loader.exec_module(sandbox)
 
 _spec = importlib.util.spec_from_file_location(
     "isolated_session_mod", HERE / "isolated_session.py")
-isolated = sys.modules.get("isolated_session_mod") \
+isolated = sys.modules.get("isolated_session_mod")\
     or importlib.util.module_from_spec(_spec)
 if "isolated_session_mod" not in sys.modules:
     sys.modules["isolated_session_mod"] = isolated
@@ -84,10 +43,10 @@ CHECK_TYPES = ("judge", "title_regex", "file_exists", "url_host", "rsh_log",
                "window_monitor")
 SESSIONS = ("live", "isolated")
 _ID = re.compile(r"[a-z0-9][a-z0-9-]*")
-TASK_CHARS = 300                # a task line is cut at this many chars
-# wait this long past a run's own time limit before calling it hung
+TASK_CHARS = 300                                                       
+                                                                   
 _SLACK_S = 180
-# per-attempt reserve for the judge call when checking the cap
+                                                              
 JUDGE_RESERVE_USD = 0.02
 _ATTEMPT_INDEX = {1: 0, "learn": 1, 2: 2}
 
@@ -96,10 +55,7 @@ class CaseError(ValueError):
     pass
 
 
-# -- the case battery -------------------------------------------------------
-
 def validate_case(c) -> list:
-    """The problems with one case dict (empty when it is sound)."""
     if not isinstance(c, dict):
         return ["a case is a JSON object"]
     errs = []
@@ -117,8 +73,8 @@ def validate_case(c) -> list:
     for k in ("learnable", "held_out"):
         if not isinstance(c.get(k), bool):
             errs.append(f"{k} must be true or false")
-    if not isinstance(c.get("minimal_steps"), int) \
-            or isinstance(c.get("minimal_steps"), bool) \
+    if not isinstance(c.get("minimal_steps"), int)\
+            or isinstance(c.get("minimal_steps"), bool)\
             or c["minimal_steps"] < 1:
         errs.append("minimal_steps must be a whole number of at least 1")
     chk = c.get("check")
@@ -132,7 +88,7 @@ def validate_case(c) -> list:
                                          for a in also):
         errs.append("also must list sandbox apps")
     sessions = c.get("sessions", list(SESSIONS))
-    if not isinstance(sessions, list) or not sessions \
+    if not isinstance(sessions, list) or not sessions\
             or any(x not in SESSIONS for x in sessions):
         errs.append(f"sessions must list some of {SESSIONS}")
     if "skip" in c and (not isinstance(c["skip"], str)
@@ -145,8 +101,6 @@ def validate_case(c) -> list:
 
 
 def load_cases(path) -> list:
-    """The cases of a JSONL file (`#` comment and blank lines skipped).
-    Raises CaseError naming the line and the problem."""
     out, seen = [], set()
     try:
         lines = pathlib.Path(path).read_text(encoding="utf-8").splitlines()
@@ -160,7 +114,7 @@ def load_cases(path) -> list:
         except ValueError:
             raise CaseError(f"line {n}: not JSON") from None
         if isinstance(c, dict) and c.get("kind") == "answer_point":
-            continue        # scored offline by wisp.gauntlet (U10)
+            continue                                               
         errs = validate_case(c)
         if not errs and c["id"] in seen:
             errs = [f"duplicate id {c['id']}"]
@@ -174,10 +128,6 @@ def load_cases(path) -> list:
 
 
 def skip_reason(case, session) -> str | None:
-    """Why a case does not run in this session, or None when it runs.
-    `skip` names a gap that keeps the case from passing anywhere (a tool
-    wisp lacks); `sessions` limits a case to the sessions that have what
-    it needs (the bare isolated compositor has no Omarchy menu)."""
     if case.get("skip"):
         return case["skip"]
     if session not in case.get("sessions", SESSIONS):
@@ -186,7 +136,6 @@ def skip_reason(case, session) -> str | None:
 
 
 def case_apps(case) -> list:
-    """The sandbox apps a case opens, primary app first."""
     if case["app"] not in sandbox.APPS:
         return []
     return [case["app"]] + [a for a in case.get("also", [])
@@ -194,9 +143,6 @@ def case_apps(case) -> list:
 
 
 def learn_goal(case, win_class="") -> str:
-    """The learn turn's task line. It starts with `learn how to` so the
-    router sends it to the learn route; the skill must declare the app
-    window class, or run 2 cannot match it."""
     goal = " ".join(case["goal"].split())
     goal = goal[0].lower() + goal[1:] if goal else goal
     tail = (f" - save an app skill with app_classes: {win_class}"
@@ -206,19 +152,13 @@ def learn_goal(case, win_class="") -> str:
     return ("learn how to " + goal)[:TASK_CHARS - len(tail)] + tail
 
 
-# -- scoring ----------------------------------------------------------------
-
 def skill_outcome(case, r1, r2, reused: bool) -> dict:
-    """Did run 2 earn a skill win? Counted only when run 2 reuses the
-    skill and improves on run 1 (success where run 1 failed, or fewer
-    steps). A case whose run 1 already succeeded in its minimal step
-    count has no headroom and is left out of the tally."""
     if not case.get("learnable") or r2 is None:
         return {"eligible": False, "win": False, "reason": "not learnable"
                 if not case.get("learnable") else "no run 2"}
     if r1["success"] and r1["steps"] <= case["minimal_steps"]:
         return {"eligible": False, "win": False, "reason": "no headroom"}
-    better = (not r1["success"] and r2["success"]) or \
+    better = (not r1["success"] and r2["success"]) or\
         (r1["success"] and r2["success"] and r2["steps"] < r1["steps"])
     win = bool(reused and better)
     return {"eligible": True, "win": win,
@@ -227,7 +167,6 @@ def skill_outcome(case, r1, r2, reused: bool) -> dict:
 
 
 def failure_class(a) -> str:
-    """A short class for a failed attempt, used to rank failures."""
     row = a.get("row")
     if row is None:
         return "not run (spend stop or driver error)"
@@ -248,18 +187,13 @@ def failure_class(a) -> str:
         r"\d+", "N", res.lower()).split()[:4])
 
 
-# -- injectable system access -------------------------------------------------
-
 def _active_workspace():
-    """The owner's active workspace id, or None. The sandbox moves its
-    windows to workspaces 91/92 and Hyprland follows them, so the run
-    puts the owner back where they were."""
     try:
         from wisp import hypr
         ws = hypr.query("activeworkspace")
         v = ws.get("id") if isinstance(ws, dict) else None
         return int(v) if v is not None else None
-    except Exception:                                   # noqa: BLE001
+    except Exception:                                                 
         return None
 
 
@@ -269,29 +203,25 @@ def _restore_workspace(ws) -> None:
     try:
         from wisp import hypr
         hypr.run_lua(hypr.focus_workspace(ws))
-    except Exception:                                   # noqa: BLE001
+    except Exception:                                                 
         pass
 
 
 class Deps:
-    """Everything the driver does to the system, replaceable in tests."""
 
     def __init__(self, env=None, clock=time.monotonic, sleep=time.sleep,
                  iso=None):
         self.env = dict(os.environ if env is None else env)
         self.clock, self.sleep = clock, sleep
-        self.iso = iso              # an isolated session's env-file dict
+        self.iso = iso                                                   
 
     def sock_file(self):
-        """The daemon socket this run talks to: the instance's own under
-        an isolated session, wisp's default otherwise."""
         if not self.iso:
             return None
-        return pathlib.Path(self.iso["XDG_RUNTIME_DIR"]) / "wisp" \
+        return pathlib.Path(self.iso["XDG_RUNTIME_DIR"]) / "wisp"\
             / "wispd.sock"
 
     def canary(self) -> tuple:
-        """(ok, detail): U2's input canary against the instance."""
         return isolated.canary_for(self.iso)
 
     def systemctl(self, *argv) -> int:
@@ -348,25 +278,17 @@ class Deps:
             return False
 
 
-# -- the run ------------------------------------------------------------------
-
 def seed_config() -> str:
-    """A minimal config for the gauntlet daemon: wisp's own defaults,
-    with the OpenRouter key taken from the environment only. None of
-    the owner's settings are read."""
     from wisp import config
     text = config.DEFAULT_CONFIG
     text = re.sub(r'(?m)^key_env = "keyring://wisp/openrouter,'
                   r'OPENROUTER_API_KEY"$',
                   'key_env = "OPENROUTER_API_KEY"', text)
-    # KTD11: a run never speaks (silent by construction)
+                                                        
     return re.sub(r'(?m)^enabled = "auto"$', 'enabled = "false"', text)
 
 
 def session_env(base: dict, iso=None) -> dict:
-    """`base` pointed at the isolated instance: its runtime dir, wayland
-    display, signature and private bus, and no X `DISPLAY`. With no
-    `iso` it is a plain copy (the live session)."""
     env = dict(base)
     if iso:
         env.pop("DISPLAY", None)
@@ -375,11 +297,8 @@ def session_env(base: dict, iso=None) -> dict:
 
 
 def daemon_env(base: dict, gdir, iso=None) -> dict:
-    """The gauntlet daemon's environment: the owner's session variables
-    the compositor needs (or, with `iso`, the isolated instance's), a
-    throwaway HOME and XDG dirs, never the owner's own."""
-    # an XDG dir must be absolute or the daemon ignores it (and would
-    # read the seeded config from nowhere, leaving voice on auto)
+                                                                     
+                                                                 
     gdir = pathlib.Path(os.path.abspath(gdir))
     env = session_env(base, iso)
     home = gdir / "home"
@@ -396,9 +315,6 @@ def _now_id() -> str:
 
 
 def aggregate_repeats(attempts, cases) -> list:
-    """Per (case, arm) pass rate and spread over run 1 attempts that
-    reached a result (a cap-stopped attempt is left out). Rows keep the
-    case order of `cases`, then the arm order of first appearance."""
     import statistics
     order = {c["id"]: i for i, c in enumerate(cases)}
     groups: dict = {}
@@ -426,7 +342,7 @@ class Gauntlet:
     def __init__(self, cases, profiles, gdir, cap, deps, out=print,
                  only=None, iso=None, repeats=1):
         self.cases = [c for c in cases if not only or c["id"] in only]
-        self.profiles = profiles                      # [(label, ref, dict)]
+        self.profiles = profiles                                            
         self.gdir = pathlib.Path(os.path.abspath(gdir))
         self.data = self.gdir / "data" / "wisp"
         self.cap, self.deps, self.out = cap, deps, out
@@ -437,17 +353,16 @@ class Gauntlet:
         self.stopped = ""
         self.seeded: set = set()
         self.box = None
-        self.iso = iso              # isolated session env, or None (live)
+        self.iso = iso                                                    
         self.repeats = max(1, int(repeats))
         self._profile_refs: dict = {}
 
-    # -- service slot ---------------------------------------------------------
-
+                                                                               
     def run(self) -> int:
         d = self.deps
         if self.iso:
-            # nothing live is stopped or started: the private runtime
-            # dir gives the daemon its own wispd.sock
+                                                                     
+                                                     
             ok, detail = d.canary()
             if not ok:
                 self.out("isolated input canary failed; no case was "
@@ -455,8 +370,8 @@ class Gauntlet:
                 return EXIT_USAGE
         was_active = (not self.iso
                       and d.systemctl("is-active", SERVICE) == 0)
-        # a stop that fails or times out may still have stopped the unit,
-        # so the restore below runs whenever a stop was attempted
+                                                                         
+                                                                 
         started = was_active
         proc = None
         code = EXIT_OK
@@ -480,7 +395,7 @@ class Gauntlet:
         except KeyboardInterrupt:
             self.stopped = "interrupted"
             code = EXIT_FAIL
-        except Exception as e:                          # noqa: BLE001
+        except Exception as e:                                        
             self.stopped = f"driver error: {type(e).__name__}: {e}"[:200]
             self.out(self.stopped)
             import traceback
@@ -493,10 +408,10 @@ class Gauntlet:
             self._cleanup(proc)
             _restore_workspace(prev_ws)
             if started and was_active:
-                d.systemctl("start", SERVICE)          # always restore
+                d.systemctl("start", SERVICE)                          
             try:
                 self._report()
-            except Exception as e:                      # noqa: BLE001
+            except Exception as e:                                    
                 self.out(f"report failed: {e}")
                 code = EXIT_FAIL
         return code
@@ -513,9 +428,6 @@ class Gauntlet:
         self._write_profiles()
 
     def _write_profiles(self) -> None:
-        """KTD11: the daemon overlays the arm profile on the seed, so a
-        profile that sets [voice] would undo it. Each arm gets a copy
-        here with voice forced off, and that copy is what dev_run names."""
         pdir = self.gdir / "profiles"
         pdir.mkdir(parents=True, exist_ok=True)
         self._profile_refs = {}
@@ -533,7 +445,6 @@ class Gauntlet:
             self._profile_refs[ref] = str(path)
 
     def profile_ref(self, ref) -> str:
-        """The profile path dev_run is told: the silenced copy."""
         return self._profile_refs.get(ref, ref)
 
     def _wait_alive(self, timeout=30.0) -> None:
@@ -545,32 +456,31 @@ class Gauntlet:
 
     def _snapshot_seed(self) -> None:
         sk = self.data / "skills"
-        self.seeded = {p.name for p in sk.iterdir()} if sk.is_dir() \
+        self.seeded = {p.name for p in sk.iterdir()} if sk.is_dir()\
             else set()
 
     def _cleanup(self, proc) -> None:
         try:
             if self.box is not None:
                 self.box.close()
-        except Exception:                               # noqa: BLE001
+        except Exception:                                             
             pass
         if proc is not None:
             try:
                 proc.terminate()
                 proc.wait(timeout=10)
-            except Exception:                           # noqa: BLE001
+            except Exception:                                         
                 try:
                     proc.kill()
-                except Exception:                       # noqa: BLE001
+                except Exception:                                     
                     pass
 
-    # -- cases ----------------------------------------------------------------
-
+                                                                               
     def _case_need(self, case) -> float:
         n = 3 if case["learnable"] else 1
         stops = sum(gmode.task_stop_usd(p) for _l, _r, p in self.profiles)
-        # each attempt is also judged; reserve for it so a cap stop falls
-        # between cases, not inside one
+                                                                         
+                                       
         return (stops + JUDGE_RESERVE_USD * len(self.profiles)) * n
 
     def _cases(self) -> None:
@@ -597,8 +507,6 @@ class Gauntlet:
                     return
 
     def _reset_learning(self) -> None:
-        """Back to the seeded skills and no trajectories, so one arm's
-        saved skill and past runs never help the other arm."""
         sk = self.data / "skills"
         if sk.is_dir():
             import shutil
@@ -621,7 +529,7 @@ class Gauntlet:
         r1["skill"] = skill_outcome(case, r1, r2, r2["reused"])
         r1["skills_saved"] = sorted(
             p.name for p in (self.data / "skills").iterdir()
-            if p.name not in self.seeded) \
+            if p.name not in self.seeded)\
             if (self.data / "skills").is_dir() else []
         learn["skills_saved"] = r1["skills_saved"]
 
@@ -660,12 +568,12 @@ class Gauntlet:
                "profiles": [self.profile_ref(ref)], "windows": windows,
                "spend_file": str(self.spend.path),
                "cap_usd": self.cap}
-        # the sandbox's workspace and rsh log: a gauntlet shell call runs
-        # through rsh there and nowhere else
+                                                                         
+                                            
         msg["sandbox_root"] = str(self.box.workspace)
         msg["sandbox_log"] = str(self.box.root / "rsh.log")
         if self.iso:
-            msg["isolated"] = True      # run copy: uinput refused
+            msg["isolated"] = True                                
         r = d.send(msg)
         if not r.get("ok"):
             raise sandbox.SandboxError(
@@ -736,9 +644,6 @@ class Gauntlet:
         return out
 
     def _store_row(self, ci, case, arm, n, row, rep=1) -> None:
-        """One merged run store for the whole gauntlet, so a single
-        `wispd dev review` covers every judged attempt. Both arms of an
-        attempt share an index, so the report pairs them."""
         merged = dict(row, run_id=self.run_id,
                       index=(ci * self.repeats + rep - 1) * 3
                       + _ATTEMPT_INDEX[n], arm=arm,
@@ -749,12 +654,8 @@ class Gauntlet:
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(merged, separators=(",", ":")) + "\n")
 
-    # -- the report -------------------------------------------------------------
-
+                                                                                 
     def partial_cases(self) -> list:
-        """Cases run 1 reached for some arms but not all (a cap stop that
-        tripped inside a case). They are left out of every arm's score so
-        the arms are compared on the same cases."""
         arms = {p[0] for p in self.profiles}
         seen: dict = {}
         for a in self.attempts:
@@ -763,7 +664,6 @@ class Gauntlet:
         return sorted(c for c, got in seen.items() if got != arms)
 
     def summary(self) -> dict:
-        """Per-arm scores over the cases every arm's run 1 reached."""
         cases = {c["id"]: c for c in self.cases}
         partial = set(self.partial_cases())
         out = {}
@@ -778,7 +678,7 @@ class Gauntlet:
                 if a["arm"] == label:
                     tally["usd"] += a["usd"]
             for a in mine:
-                key = "held_out" if cases[a["case"]]["held_out"] \
+                key = "held_out" if cases[a["case"]]["held_out"]\
                     else "tuning"
                 tally[key][1] += 1
                 tally[key][0] += bool(a["success"])
@@ -792,15 +692,9 @@ class Gauntlet:
         return out
 
     def case_stats(self) -> list:
-        """Per (case, arm) repeat statistics over run 1 attempts: how
-        many ran, how many passed, the pass rate and its spread (the
-        population standard deviation of the 0/1 outcomes), and the
-        spread of step counts. One repeat gives a rate and no spread."""
         return aggregate_repeats(self.attempts, self.cases)
 
     def ranked_failures(self) -> list:
-        """Tuning-case failures (run 1 only), most common class first.
-        Held-out cases never feed this list (KTD9)."""
         held = {c["id"] for c in self.cases if c["held_out"]}
         groups: dict = {}
         for a in self.attempts:
@@ -913,11 +807,9 @@ class Gauntlet:
         return out
 
 
-# -- entry point --------------------------------------------------------------
-
 def build_parser():
     p = argparse.ArgumentParser(
-        prog="gauntlet.py", description=__doc__,
+        prog="gauntlet.py", description='',
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--profiles", default="hybrid,openrouter",
                    help="comma list of arm profiles (default both)")
@@ -1011,7 +903,7 @@ def main(argv=None, deps=None, out=print) -> int:
             out(f"session: {e}")
             return EXIT_USAGE
         deps.iso = iso
-    # preconditions come before anything is stopped
+                                                   
     if not deps.env.get("OPENROUTER_API_KEY"):
         out("run under orch: OPENROUTER_API_KEY (the eval key) is not set")
         return EXIT_USAGE
@@ -1027,8 +919,8 @@ def main(argv=None, deps=None, out=print) -> int:
     try:
         g = Gauntlet(cases, profiles, args.dir, args.cap, deps, out, only,
                      iso=iso, repeats=args.repeats)
-        # an isolated run's own compositor queries and spawned tools
-        # resolve the instance, never the live session
+                                                                    
+                                                      
         with (isolated.applied_env(iso) if iso
               else contextlib.nullcontext()):
             return g.run()

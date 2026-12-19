@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""TLY-430: the overlay must let go when a turn is cancelled.
-
-Scribble holds the whole screen (a full-screen input mask) and the bar pill
-shows the live state; both hang on the "turn ended" signal. These pin the
-pure rules (scribble.js holdAction, bar.js windowAction/pillState,
-rate.js rateable) under node and the wiring that applies them. QML itself
-cannot run here (no qmltestrunner), so the service and layer are checked
-statically."""
 import pathlib
 import re
 import unittest
@@ -88,11 +80,11 @@ class PillAfterCancel(unittest.TestCase):
         self.assertEqual(info["kind"], "idle")
 
     def test_a_cancelled_done_never_opens_the_rating_window(self):
-        # the daemon's suggestion run ends `done` / "interrupted"
+                                                                 
         self.assertEqual(self.win("acting", "done", code="cancelled"),
                          "close")
         self.assertEqual(self.win("acting", "done", code="", rateable=True),
-                         "open")  # the plain finished turn still rates
+                         "open")                                       
 
     def test_a_stale_open_window_closes_on_cancel(self):
         self.assertEqual(self.win("done", "done", code="cancelled"), "close")

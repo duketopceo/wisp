@@ -4,8 +4,7 @@ import "../../../shell-plugin/components"
 import "../../../shell-plugin/lib/tokens.js" as Tokens
 import "../harness"
 
-// Replacing the visible pill while loading the next state mirrors the
-// snapshot host and the bar's shared, continuously updating service.
+
 TestCase {
   id: tc
   name: "bar_pill_lifecycle"

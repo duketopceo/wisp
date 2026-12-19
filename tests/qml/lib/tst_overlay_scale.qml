@@ -5,10 +5,7 @@ import "../../../shell-plugin/lib/metrics.js" as M
 import "../../../shell-plugin/components"
 import "../harness"
 
-// One type scale on the overlay (one-surface U4): the answer bubble's text
-// follows the host text scale, and the bubble never grows past the screen;
-// overlay controls keep their hit target at text scale 1 and grow to hold
-// their words at text scale 2.
+
 TestCase {
   id: tc
   name: "overlay_scale"
@@ -63,8 +60,7 @@ TestCase {
     return out;
   }
 
-  // every Text inside a control box fits that box; the box never drops
-  // under the compact hit target
+  
   function checkControls(boxes, label) {
     verify(boxes.length > 0, label + " has controls");
     for (var i = 0; i < boxes.length; i++) {

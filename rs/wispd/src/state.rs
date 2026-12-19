@@ -1,4 +1,4 @@
-//! state.json — atomic publish per IPC_CONTRACT.md.
+
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -42,7 +42,7 @@ impl State {
         self.write_if_changed(&snap);
     }
 
-    /// Publish mic level without a status change (breathing overlay).
+    
     pub fn set_level(&self, level: f64) {
         let snap = {
             let mut g = self.inner.lock().unwrap();
@@ -56,7 +56,7 @@ impl State {
         let blob = serde_json::to_string(snap).unwrap_or_default();
         let mut last = self.last_blob.lock().unwrap();
         if *last == blob {
-            return; // unchanged — poll churn shouldn't retrigger watchers
+            return; 
         }
         *last = blob;
         drop(last);
@@ -86,8 +86,8 @@ fn now() -> String {
     let d = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap();
-    // ISO-8601 without chrono; `+00:00` + microseconds to match
-    // Python's datetime.now(timezone.utc).isoformat()
+    
+    
     let secs = d.as_secs();
     let days = secs / 86400;
     let rem = secs % 86400;

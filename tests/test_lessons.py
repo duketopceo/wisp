@@ -1,4 +1,3 @@
-"""B12: save a finished walkthrough as a lesson and replay it with no model."""
 import pathlib
 import sys
 import tempfile
@@ -6,11 +5,11 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import (lessons, stage_execute, stage_route,  # noqa: E402
+from wisp import (lessons, stage_execute, stage_route,              
                   walkthrough as wt, walkthrough_run as wr)
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from test_walkthrough_run import Script, W, steps  # noqa: E402
+from test_walkthrough_run import Script, W, steps              
 
 
 class Base(unittest.TestCase):
@@ -102,7 +101,7 @@ class SaveAndReplay(Base):
         sc = Script([W("a"), W("b"), W("b"), W("c"), W("c")])
         model = mock.Mock(side_effect=AssertionError("model called"))
         ask = mock.Mock(side_effect=AssertionError("asked"))
-        with mock.patch("wisp.brain.chat", model), \
+        with mock.patch("wisp.brain.chat", model),\
                 mock.patch("wisp.brain.supports_vision", model):
             out = wr.replay_lesson("export pdf", {}, sc.state,
                                    env=sc.env(), ask=ask)
@@ -134,7 +133,7 @@ class SaveAndReplay(Base):
     def test_an_unfinished_or_demonstrated_run_is_not_saveable(self):
         sc = Script([W("a")])
         wr.run("g", {}, sc.state, steps=steps("one"), env=sc.env(),
-               ask=lambda *a: None)             # stuck, no answer: paused
+               ask=lambda *a: None)                                       
         self.assertIsNone(wr.last_finished())
         wr.run("g", {}, sc.state, steps=steps("one"), env=sc.env(),
                demonstrate=True)
@@ -162,7 +161,7 @@ class Wiring(Base):
             interrupted=lambda: False)
         self.assertIn("saved the lesson export", out)
         with mock.patch.object(wr, "run",
-                               return_value="WALKED (2 steps): all done.") \
+                               return_value="WALKED (2 steps): all done.")\
                 as run:
             out = stage_execute.execute(
                 {"route": {"choice": "walkthrough"}}, {},

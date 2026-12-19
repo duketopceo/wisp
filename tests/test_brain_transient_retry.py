@@ -1,5 +1,3 @@
-"""One retry on a transient 502/503/504 from the provider (gauntlet
-20261110-032017: a lone OpenRouter 503 ended a turn). Fully faked."""
 import unittest
 import urllib.error
 from unittest import mock

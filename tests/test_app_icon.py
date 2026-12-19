@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""App icon sources, generated hicolor PNGs and desktop install (plan U9)."""
 import importlib.machinery
 import importlib.util
 import pathlib
@@ -14,7 +13,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import config  # noqa: E402
+from wisp import config              
 
 APP = ROOT / "assets" / "icons" / "app"
 HICOLOR = ROOT / "assets" / "icons" / "hicolor"
@@ -81,8 +80,8 @@ class TestInstall(unittest.TestCase):
         wispd = load_wispd()
         with tempfile.TemporaryDirectory() as td:
             home = pathlib.Path(td)
-            with mock.patch.object(config, "HOME", home), \
-                 mock.patch.object(wispd.subprocess, "run"), \
+            with mock.patch.object(config, "HOME", home),\
+                 mock.patch.object(wispd.subprocess, "run"),\
                  mock.patch("wisp.platform.current", return_value="linux"):
                 wispd.install_files()
             desktop = (home / ".local/share/applications/wisp.desktop").read_text()

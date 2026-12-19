@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Build the homepage: render the React page to static HTML, then let Vite
-// bundle the stylesheet and the client module around it.
-//   node site-app/build.mjs --out build/published
+
+
 import { readdir, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -12,7 +11,7 @@ const configFile = join(here, "vite.config.mjs");
 const at = process.argv.indexOf("--out");
 const out = resolve(at > 0 ? process.argv[at + 1] : join(here, "../build/site-app"));
 
-// Inside the repository so the render bundle resolves react from node_modules.
+
 const ssrDir = join(here, "../build/.site-app-ssr");
 try {
   await build({ configFile, build: { ssr: "src/page.tsx", outDir: ssrDir, emptyOutDir: true } });
@@ -34,7 +33,7 @@ try {
   await rm(ssrDir, { recursive: true, force: true });
 }
 
-// Report what a first visit downloads before the lazy mark and ribbon are requested.
+
 const files = await readdir(join(out, "app"));
 const size = async (name) => (await stat(join(out, "app", name))).size;
 const js = files.filter((f) => f.endsWith(".js"));

@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Dev tuning mode U4: drift flags, run reports, the review sample and
-the dev_runs read command. Nothing here touches the desktop, a key or
-the network."""
 import importlib.machinery
 import importlib.util
 import json
@@ -16,9 +13,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-from wisp import agents, config, devreport, ipc, learn, skills  # noqa: E402
-from wisp import state as state_mod  # noqa: E402
+import shorttmp              
+from wisp import agents, config, devreport, ipc, learn, skills              
+from wisp import state as state_mod              
 
 
 def _load_wispd():
@@ -155,7 +152,7 @@ class TestAppSkills(Base):
             "---\nname: omarchy\n---\nbody\n")
         empty = self.dir / "seed"
         empty.mkdir()
-        with mock.patch.object(skills, "SKILLS_DIR", sd), \
+        with mock.patch.object(skills, "SKILLS_DIR", sd),\
                 mock.patch.object(skills, "_seed_dir", return_value=empty):
             names = devreport.app_skills()
         self.assertIn("notion", names)
@@ -277,7 +274,7 @@ class TestRedaction(Base):
         self.assertEqual(r["reason"], "")
         self.assertNotIn("secret", json.dumps(out))
         self.assertNotIn("stripe", json.dumps(out))
-        # numbers stay
+                      
         self.assertEqual(out["runs"][0]["tasks"], 1)
         self.assertEqual(r["judged"], "success")
 
@@ -324,7 +321,7 @@ class TestReview(Base):
         devreport.build("r1")
         devreport.pick_review(devreport.build("r1")["runs"][0]["rows"])
         self.assertFalse(learn.LABELS_FILE.exists())
-        # the report reads labels but a judge outcome is never one
+                                                                  
         raw = (self.dir / "dev_runs" / "r1.jsonl").read_text()
         self.assertIn("judge", raw)
 
@@ -363,7 +360,7 @@ class TestIpc(Base):
         self.assertNotIn("stripe", json.dumps(r))
 
     def test_works_with_the_daemons_default_tasks_file(self):
-        # the live daemon builds its handler with no tasks_file (#249)
+                                                                      
         st = state_mod.StateBus(state_file=self.dir / "s2.json",
                                 autostart=False)
         self.addCleanup(st.close)
@@ -379,8 +376,6 @@ class TestIpc(Base):
 
 
 class TestImportLabels(Base):
-    """`wispd dev import-labels`: only the owner's own labels on gauntlet
-    turns reach the owner's data, once (R20, KTD11)."""
 
     def setUp(self):
         super().setUp()
@@ -405,7 +400,7 @@ class TestImportLabels(Base):
                                      self.dec("t3", "c"), self.dec("t4", "d")])
         self.put("labels.jsonl", [
             self.lab("t1", "correct"), self.lab("t2", "incorrect"),
-            # t3 is judge-only: no label row; t4 has only the automatic mark
+                                                                            
             self.lab("t4", "corrected-by-retry", "ACTED (3 steps)")])
 
     def dest(self, name):

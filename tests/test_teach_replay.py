@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""U1: the offline teaching harness scores recorded planner replies.
-No model call, no network."""
 import contextlib
 import importlib.util
 import io
@@ -16,7 +14,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import gauntlet as G  # noqa: E402
+from wisp import gauntlet as G              
 
 FIX = ROOT / "tests" / "fixtures" / "teach"
 
@@ -101,7 +99,7 @@ class Scoring(unittest.TestCase):
         d = _write_case(self.tmp, "v", json.dumps({"steps": [
             {"say": "Press Super and Space.", "kind": "voice-confirm"}]}),
             kind="voice-confirm", target={})
-        # an empty target is allowed only for voice-confirm
+                                                           
         self.assertEqual(G.score_teach_case(
             G.load_teach_case(d))["verdict"], G.CORRECT)
 
@@ -159,8 +157,8 @@ class SeededFixtures(unittest.TestCase):
             self.assertGreater(counts[k], 0, k)
 
     def test_baseline_numbers(self):
-        # Quoted in the PR and docs/ACCURACY.md. Later units change these
-        # on purpose and update the doc in the same commit.
+                                                                         
+                                                           
         t = G.score_teach_cases()
         self.assertEqual(
             (t.counts()[G.CORRECT], t.counts()[G.WRONG_TARGET],
@@ -170,8 +168,8 @@ class SeededFixtures(unittest.TestCase):
     def test_scoring_passes_with_the_network_blocked(self):
         def boom(*a, **k):
             raise AssertionError("network used")
-        with mock.patch.object(socket.socket, "connect", boom), \
-                mock.patch("socket.getaddrinfo", boom), \
+        with mock.patch.object(socket.socket, "connect", boom),\
+                mock.patch("socket.getaddrinfo", boom),\
                 mock.patch("wisp.brain.chat", side_effect=boom):
             G.score_teach_cases()
 

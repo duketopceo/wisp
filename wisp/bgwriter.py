@@ -1,20 +1,3 @@
-"""Background writer: trajectory and recall writes off the turn's hot path.
-
-A turn must never wait on a disk or sqlite write that only feeds later
-turns. Callers hand a callable to `submit`, which only appends to a
-bounded in-memory queue under a lock held for microseconds and returns;
-one daemon thread runs the callables in order.
-
-Overflow policy: when the queue is full the OLDEST job is dropped and
-`dropped` goes up by one, so a stuck disk can cost history but never a
-turn and never unbounded memory. A job that raises is counted in
-`failed` and otherwise ignored (the writes it carries were already
-best-effort). The queue is flushed on shutdown: wispd calls `stop()`
-from its finally block and `atexit` covers every other exit.
-
-Tuning: [agents] writer_queue_max (default 256), applied by
-`configure(cfg)`.
-"""
 import atexit
 import collections
 import threading
@@ -31,7 +14,6 @@ _stats = {"submitted": 0, "written": 0, "dropped": 0, "failed": 0}
 
 
 def configure(cfg: dict | None) -> None:
-    """Apply [agents] writer_queue_max. A bad value keeps the default."""
     global _max
     raw = ((cfg or {}).get("agents") or {}).get("writer_queue_max")
     try:
@@ -43,8 +25,6 @@ def configure(cfg: dict | None) -> None:
 
 
 def submit(fn, *args, **kwargs) -> None:
-    """Queue `fn(*args, **kwargs)` for the writer thread. Never blocks on
-    I/O and never raises; drops the oldest queued job when full."""
     global _thread
     try:
         with _cv:
@@ -62,9 +42,9 @@ def submit(fn, *args, **kwargs) -> None:
                         target=_run, name="wisp-bgwriter", daemon=True)
                     _thread.start()
                 _cv.notify_all()
-        if run_inline:        # shutting down: write now, nothing queued
+        if run_inline:                                                  
             _call(fn, args, kwargs)
-    except Exception:         # noqa: BLE001 — a write must not hurt a turn
+    except Exception:                                                      
         pass
 
 
@@ -73,7 +53,7 @@ def _call(fn, args, kwargs) -> None:
         fn(*args, **kwargs)
         with _cv:
             _stats["written"] += 1
-    except Exception:         # noqa: BLE001
+    except Exception:                       
         with _cv:
             _stats["failed"] += 1
 
@@ -96,8 +76,6 @@ def _run() -> None:
 
 
 def flush(timeout: float = 5.0) -> bool:
-    """Wait until everything queued so far is written. True when the
-    queue drained inside `timeout` seconds."""
     import time
     end = time.monotonic() + timeout
     with _cv:
@@ -110,7 +88,6 @@ def flush(timeout: float = 5.0) -> bool:
 
 
 def stop(timeout: float = 5.0) -> bool:
-    """Flush, then let the thread exit. Later submits run inline."""
     global _closing
     ok = flush(timeout)
     with _cv:
@@ -120,7 +97,6 @@ def stop(timeout: float = 5.0) -> bool:
 
 
 def reopen() -> None:
-    """Undo stop() (tests, and a daemon that restarts in-process)."""
     global _closing
     with _cv:
         _closing = False

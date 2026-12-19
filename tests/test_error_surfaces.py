@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""Error x surface table (W25, Ember U16).
-
-One source of truth per error code: wisp/copy.py ERRORS. This table walks
-every code the daemon can publish (errors_codes.CODES) through every
-surface that renders it and asserts the surface shows the copy-table
-message (and the hint where the surface has room for one):
-
-  pill     word_view            (Companion pill word)
-  console  word_view            (StatusLine word)
-  bubble   errorMessage + hint  (Bubble.qml reads service.errorMessage/Hint)
-  bar      tooltipLines         (BarWidget tooltip: word and hint lines)
-  toast    notify.CODE_LEVEL    (W18 notification body)
-
-The QML surfaces get the same strings through lib/copy.js, which
-test_copy.py proves is generated from wisp/copy.py; here the JS functions
-the surfaces call are executed under node. Offline and stale states get
-the same treatment (they are connection states, not codes).
-"""
 import pathlib
 import re
 import sys
@@ -28,16 +10,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 COMP = ROOT / "shell-plugin" / "components"
 
-from wisp import copy as wcopy, errors_codes, notify  # noqa: E402
+from wisp import copy as wcopy, errors_codes, notify              
 
 SURFACES = ("pill", "console", "bubble", "bar", "toast")
-SILENT_TOAST = {"cancelled"}   # the user stopped it: no toast by design
+SILENT_TOAST = {"cancelled"}                                            
 
 
 def for_code(code):
-    """(level, text) for the toast of an error code, as the daemon sends it:
-    the level from notify.CODE_LEVEL (None = no toast), the body from the
-    shared copy table."""
     return notify.CODE_LEVEL.get(code, "error"), wcopy.toast_text(code)
 
 
@@ -46,7 +25,6 @@ def js(expr):
 
 
 def render(code, surface):
-    """(text lines) the surface shows for an error turn with `code`."""
     if surface in ("pill", "console"):
         return [js(f"Status.wordView('error','','{code}',false).word")]
     if surface == "bubble":
@@ -147,8 +125,6 @@ class TestConnectionStates(unittest.TestCase):
         self.assertEqual(lines[0], "wisp: " + wv["word"])
 
     def test_surfaces_use_the_one_word_view(self):
-        """Pill, StatusLine and the bar word all come from the service's
-        wordView (copy.wordView), never from a local if-chain."""
         svc = (ROOT / "shell-plugin" / "WispService.qml").read_text()
         self.assertTrue(re.search(r"wordView:\s*Status\.wordView\(", svc))
         for rel in ("components/Pill.qml", "components/StatusLine.qml",
