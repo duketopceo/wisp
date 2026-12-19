@@ -4,8 +4,10 @@ export default defineConfig({
   // The app under test. command boots it (omit if it is already running);
   // argus-reviewer polls url until it responds before running tests.
   target: {
-    command: 'npm run dev',
-    url: 'http://localhost:3000',
+    // Matches the Worker preview lane exercised in .github/workflows/pages.yml.
+    command:
+      'npm ci --ignore-scripts --no-audit --no-fund && npm run build:site && npx wrangler dev --config wrangler.json --local --ip 127.0.0.1 --port 3000 --log-level warn',
+    url: 'http://127.0.0.1:3000/',
     readyTimeoutMs: 30_000,
   },
   // Hard per-run cap on vision-model spend (USD). Steps replayed from the

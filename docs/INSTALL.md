@@ -1,8 +1,10 @@
 # Installing Wisp
 
-Wisp is a resident voice assistant: a `wispd` daemon plus a
-push-to-talk trigger, a shell plugin (bar mark + live pill + overlay), and a management
-app.
+Wisp is a resident voice assistant: a `wispd` daemon, a push-to-talk bind, the
+Omarchy Quickshell plugin (bar + overlay + Panel), and the settings window.
+**Linux (Omarchy/Hyprland)** is the supported full install; see
+[`MACOS.md`](MACOS.md) and [`WINDOWS.md`](WINDOWS.md) for experimental platforms.
+Other guides: [`docs/README.md`](README.md).
 
 ## One-line verified-release bootstrap
 

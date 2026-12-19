@@ -1,3 +1,8 @@
+# Legacy design tokens (v1)
+
+Canonical UI spec: **[`DESIGN-v2.md`](DESIGN-v2.md)**. The YAML block below is
+still used by **`site-3d/light`** (`site-3d/light/light.css`).
+
 ---
 version: alpha
 name: Wisp-design-system

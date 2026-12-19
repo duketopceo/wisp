@@ -1,29 +1,54 @@
 # Wisp
 
-Wisp is a resident voice companion for Omarchy (Hyprland). Hold `Super+D`,
-speak, and Wisp hears you, decides what you meant, and acts: it answers
-with your screen as context, drives the desktop one step at a time, points
-at the thing it means, or hands a long job to a background coding agent.
-It keeps the conversation open across utterances, so "check the build",
-"open it" and "scroll to the failure" are one task.
+Wisp is a resident **voice companion for your Linux desktop** (Omarchy on
+Hyprland is the reference stack). Hold `Super+D`, speak, and Wisp hears you,
+routes the turn, and responds: answer from the focused window, point and
+draw on screen, teach a walkthrough, dictate into the app in front of you,
+or hand a long job to a background coding agent. Follow-up utterances stay
+in one task ("check the build", "open it", "scroll to the failure").
 
-Pipeline: push-to-talk, PipeWire capture, configured speech recognition,
-then fast-path routing or the act loop. Cloud, local, and safe presets
-provide starting configurations; providers and local tools still need setup. The result
-shows up as the bar mark and live pill, a cursor bubble, a bottom-center
-listening pill on the overlay, and the Panel.
+Under the hood: push-to-talk → capture → speech-to-text → screenshot and
+window context → fast-path or **act loop** → spoken and on-screen feedback.
+Surfaces (bar mark, live pill, overlay pill and bubble, Panel, settings
+window) all read the same daemon state ([`docs/IPC_CONTRACT.md`](docs/IPC_CONTRACT.md)).
 
-Wisp uses OpenRouter by default and needs an API key for OpenRouter calls: it
-is the main engine for the brain and vision. Turn-type routing uses local rules
-by default; an optional `[router] ambiguity_model` can resolve ambiguous turns.
-Local models are optional (see Local models below); a local brain can answer
-text questions without an OpenRouter key.
+**Hosted brain:** OpenRouter by default (API key required for cloud brain and
+vision). Optional `[router] ambiguity_model` for ambiguous turns. **Local models**
+are opt-in (`[local] enabled`); see [Local models](#local-models).
 
-Status: v0.9.0 is the latest stable release and `v1.0.0-rc.5` the latest prerelease; v1.0 is a verification milestone (a labelled soak,
-a fresh-box install and the learning loop; see `ROADMAP.md`). Linux
-(Omarchy/Hyprland) is the full-app target. The [macOS](docs/MACOS.md) and
-[Windows](docs/WINDOWS.md) adapters are experimental, not complete desktop ports;
-macOS ships an Apple Silicon `.dmg` from the release workflow.
+**Status:** Latest stable GitHub release **v0.9.0**; current prerelease line
+**v1.0.0-rc.4** (`CHANGELOG.md`). **v1.0.0** is a verification milestone, not
+a feature freeze — see [`ROADMAP.md`](ROADMAP.md) (label gate, clean-box
+`doctor`/`onboard`). **Linux** is the full app. **[macOS](docs/MACOS.md)** and
+**[Windows](docs/WINDOWS.md)** are **experimental** (arm64 `.dmg` release job on
+macOS; Windows probe seams only).
+
+**Documentation map:** [`docs/README.md`](docs/README.md) · **Trust & hosts:**
+[`docs/TRUST.md`](docs/TRUST.md)
+
+## Why Wisp (Dec 2026 landscape)
+
+[OpenAI Skydive](https://openai.com/index/meet-skydive/) (ChatGPT desktop, Dec 2026)
+brings live desktop video and streaming voice to a closed, **Pro-only** assistant on
+**macOS and Windows — not Linux**. The open-source wave that followed includes
+[OpenSky](https://github.com/saadkamal/opensky), which documents an
+[**Omarchy/Hyprland** setup](https://github.com/saadkamal/opensky/blob/main/docs/linux.md)
+using the same `grim` / `wtype` / `wlrctl` tooling class as Wisp.
+
+**Wisp is different by design:**
+
+| | Skydive / typical OSS entrant | Wisp |
+|---|---|---|
+| License | Closed or permissive MIT/Apache app | **AGPL-3.0** — fork and self-host the full stack |
+| Linux / Omarchy | Skydive: none; OpenSky: Electron + setup doc | **First-class** Hyprland companion (bar, overlay, Panel) |
+| Models | ChatGPT / single vendor | **Your** OpenRouter key or **local** models (`[local] enabled`) |
+| Teaching | Video + annotations | **Hands-on** walkthroughs, **ink**, cursor buddy, `[POINT]` beacons |
+| Trust | Vendor privacy policy | [`docs/TRUST.md`](docs/TRUST.md) generated from code + [`docs/PRIVACY.md`](docs/PRIVACY.md) |
+
+Research note with sources and borrow-light takeaways:
+[`docs/research/2026-12-18-skydive-and-opensky.md`](docs/research/2026-12-18-skydive-and-opensky.md).
+Roadmap units for mid-action steering, change-triggered capture, and double-Esc stop:
+[`ROADMAP.md`](ROADMAP.md).
 
 <!-- hero:start -->
 <picture>
@@ -460,14 +485,10 @@ python3 scripts/assets/gen_status.py --check   # status table up to date
 python3 scripts/assets/gen_settings.py --check # settings table up to date
 ```
 
-Layout: `wispd` (entry), `wisp/` (config, ipc, state,
-`pipeline.py` orchestrator + `stage_{capture,route,execute,speak}.py`,
-routing, act, cua, grounding, ledger, learn, voicepick, tools),
-`shell-plugin/` (the
-quickshell plugin: components, lib, Panel, Companion), `shells/` (the
-management app), `scripts/` (harness, snapshot and asset tools), `docs/`
-(install, config, IPC contract, CUA, plans). The plan of record is
-`docs/plans/2026-10-04-0100-feat-wisp-unified-plan.md`.
+Layout: `wispd` (entry), `wisp/` (pipeline stages, act, cua, brain, tools),
+`shell-plugin/` (Quickshell UI), `shells/settings/` (settings window),
+`scripts/` (release, UI snapshots, demos), `docs/` ([`docs/README.md`](docs/README.md)).
+Direction: [`ROADMAP.md`](ROADMAP.md); historical CE plans in `docs/plans/`.
 
 ## License
 

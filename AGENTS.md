@@ -12,8 +12,8 @@ artifact, never commit it.
 
 ## Installing Wisp for a user
 
-If a user asks you to install Wisp, follow the runbook in
-`docs/INSTALL.md` ("Let your coding agent do it"): run the `agent` steps,
+Documentation index: `docs/README.md`. If a user asks you to install Wisp,
+follow the runbook in `docs/INSTALL.md` ("Let your coding agent do it"): run the `agent` steps,
 stop and ask at every `user` step, never read key files, never run anything privileged,
 and show each plan before anything is written.
 
