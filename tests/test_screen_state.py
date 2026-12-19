@@ -1,8 +1,8 @@
 import sys, pathlib, unittest
 from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import screen_state as ss  # noqa: E402
-from wisp.tools import system  # noqa: E402
+from wisp import screen_state as ss              
+from wisp.tools import system              
 
 
 def fake(locked="no", pgrep="", monitors='[{"dpmsStatus": true}]'):
@@ -58,8 +58,8 @@ class Tool(unittest.TestCase):
     def test_locked_session_skips_cleanly_and_logs_once(self):
         logs = []
         with mock.patch.object(ss, "unavailable",
-                               return_value="session locked"), \
-                mock.patch.object(system, "_log_screen", logs.append), \
+                               return_value="session locked"),\
+                mock.patch.object(system, "_log_screen", logs.append),\
                 mock.patch.object(system._cancel, "run") as grim:
             outs = [system.screenshot("", {}) for _ in range(120)]
         grim.assert_not_called()

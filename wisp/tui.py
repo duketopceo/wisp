@@ -1,24 +1,3 @@
-"""`wispd tui` - terminal dashboard. Stdlib curses only, no deps.
-
-Views (keys 1 to 5, or tab): status, health, spend, audit, binds. They show
-the same data as the settings window's Status and management pages
-(shells/settings), from the same
-JSON: state `health` and `spend` over the push stream, `wispd cua status
---json`, `wispd spend --json`, `wispd binds --json` and `wispd health --json`
-(when the daemon is not running), and the cua audit log. The model builders
-below (sections, spend_view, cua_view, ...) mirror shell-plugin/lib/health.js
-and lib/manage.js field for field; TestParity in tests/test_manage.py runs both over
-one fixture and compares them.
-
-No polling: state arrives on the subscription (reconnect backoff only), the
-one-shot reads run when a view opens or on `r`, and the loop sleeps in
-select() until a key or an update arrives. Keys:
-  1-5, tab  - switch view          r - reload the view's data
-  c  - pick the first pending choice (clarify/suggestion)
-  y/n/v - suggestion automate / snooze / never
-  l  - label last turn correct; x - label incorrect
-  q  - quit
-"""
 import curses
 import json
 import math
@@ -35,16 +14,13 @@ from . import copy as wcopy, ipc, suggest
 VIEWS = ("status", "health", "spend", "audit", "binds")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# Colors are ANSI 0-15 only, so the Omarchy terminal palette (and a light
-# terminal profile) applies. Tone names are wisp/copy.py TONES.
+                                                                         
 _TONE_ANSI = {"ember": 3, "needsYou": 11, "fail": 1, "ok": 2}
 _ROLES = ("head", "label", "ember", "needsYou", "fail", "ok", "muted",
           "alert")
 
 
 def _init_styles() -> dict:
-    """role -> curses attribute. ANSI colors 0-15 and attributes only;
-    plain attributes when the terminal has no color."""
     styles = {"head": curses.A_BOLD, "label": curses.A_UNDERLINE,
               "ember": curses.A_BOLD, "needsYou": curses.A_BOLD,
               "fail": curses.A_BOLD, "ok": curses.A_NORMAL,
@@ -170,15 +146,11 @@ def _draw(win, state: dict, suggestions: list, decisions: list,
     win.refresh()
 
 
-# -- models: mirrors of shell-plugin/lib/health.js and lib/manage.js --------
-# Same field names (camelCase) on purpose, so one fixture checks both.
-
 _MISSING = object()
 _SPECIAL = ("cua", "spend", "stt")
 
 
 def _num(v):
-    """JavaScript Number(v) for a JSON value (NaN when it is not a number)."""
     if v is _MISSING or isinstance(v, (dict, list)):
         return math.nan
     if v is None:
@@ -205,7 +177,6 @@ def _opt_usd(d, key) -> str:
 
 
 def sections(health) -> dict:
-    """State `health` rows -> endpoints, stt, cua, spend, errors."""
     out = {"endpoints": [], "stt": None, "cua": None, "spend": None,
            "errors": []}
     h = health if isinstance(health, dict) else {}
@@ -243,7 +214,6 @@ def spend_view(spend) -> dict:
 
 
 def cua_view(c):
-    """`wispd cua status --json` data -> view; None when not loaded."""
     if not isinstance(c, dict) or not c.get("state"):
         return None
     return {"state": str(c["state"]), "fix": c.get("fix") or "",
@@ -281,10 +251,9 @@ def spend_models(models) -> list:
 
 
 def health_from_endpoints(data) -> dict:
-    """`wispd health --json` data -> the state `health` shape."""
     out = {}
-    for e in (data or {}).get("endpoints", []) if isinstance(data, dict) \
-            else []:
+    endpoints = (data or {}).get("endpoints", []) if isinstance(data, dict) else []
+    for e in endpoints:
         if isinstance(e, dict) and e.get("name"):
             out[e["name"]] = {"ok": bool(e.get("ok")),
                               "code": e.get("code"),
@@ -308,8 +277,6 @@ def decision_tone(d: str) -> str:
 
 
 def audit_rows(text: str, limit: int = 50) -> list:
-    """cua.jsonl text -> rows, newest first. Reads decision, app, tool,
-    result verb and duration only; the log holds no typed text."""
     out = []
     for line in reversed(str(text or "").split("\n")):
         if len(out) >= (limit if limit > 0 else 50):
@@ -365,8 +332,6 @@ def binds_view(data) -> dict:
     return out
 
 
-# -- view text (golden-tested) ------------------------------------------------
-
 def _ui(key: str) -> str:
     return wcopy.string(key)
 
@@ -384,7 +349,6 @@ def _err_text(r: dict, cv) -> str:
 
 
 def health_lines(health, spend, cua, models, notice: str = "") -> list:
-    """[(text, role)] for the health view, the same rows as HealthSection."""
     sec, sp, cv = sections(health), spend_view(spend), cua_view(cua)
     out = [(_ui("ui.settings.health"), "head")]
     if notice:
@@ -510,7 +474,6 @@ def binds_lines(data) -> list:
 
 
 def view_lines(view: str, data: dict) -> list:
-    """Pure: [(text, role)] for one non-status view from the loaded data."""
     notice = data.get("notice", "")
     if view == "health":
         health = data.get("health") or health_from_endpoints(
@@ -526,11 +489,7 @@ def view_lines(view: str, data: dict) -> list:
     return []
 
 
-# -- data: one subscription, one-shot reads -----------------------------------
-
 def apply_message(state: dict, msg: dict) -> dict:
-    """Fold one push-stream message into the state dict (the Python side of
-    shell-plugin/lib/state.js, for the fields the TUI shows)."""
     t = msg.get("type")
     if t == "snapshot":
         return dict(msg.get("state") or {})
@@ -553,8 +512,6 @@ def apply_message(state: dict, msg: dict) -> dict:
 
 
 def fetch_json(argv: list, timeout: float = 20.0):
-    """Run `wispd <argv> --json`; the data dict, or None. Exit codes 4 and 5
-    (cua down, unhealthy) still carry data."""
     try:
         p = subprocess.run(
             [sys.executable, str(ROOT / "wispd"), *argv, "--json"],
@@ -565,7 +522,6 @@ def fetch_json(argv: list, timeout: float = 20.0):
 
 
 def audit_text(max_bytes: int = 65536) -> str:
-    """Tail of the cua audit log (read only)."""
     from . import cua_safety
     try:
         with open(cua_safety.audit_default_path(), "rb") as f:
@@ -577,9 +533,6 @@ def audit_text(max_bytes: int = 65536) -> str:
 
 
 class Feed:
-    """The state subscription on a thread. Updates wake the UI through a
-    pipe, so the loop blocks in select() and nothing polls. Reconnects back
-    off 1, 2, 4 ... 15 s; offline is set while there is no snapshot."""
 
     def __init__(self):
         self.state, self.offline = {}, True
@@ -625,7 +578,6 @@ class Feed:
 
 
 def _load(view: str, feed: Feed, data: dict, wake) -> None:
-    """One-shot reads for a view, on a thread; results land in `data`."""
     def run():
         if view in ("health", "spend"):
             data["cua"] = fetch_json(["cua", "status"])
@@ -639,7 +591,6 @@ def _load(view: str, feed: Feed, data: dict, wake) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
-
 def _footer(win, st) -> None:
     h, w = win.getmaxyx()
     win.addnstr(h - 1, 0,
@@ -649,8 +600,6 @@ def _footer(win, st) -> None:
 
 def _draw_view(win, view: str, state: dict, data: dict, offline: bool,
                styles: dict) -> None:
-    """Draw a non-status view. Health and spend come from the state fields
-    the app reads; the cua status and model table from the one-shot reads."""
     st = styles
     win.erase()
     h, w = win.getmaxyx()

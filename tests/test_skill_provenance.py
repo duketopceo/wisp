@@ -1,11 +1,3 @@
-"""Provenance gate: no non-MIT corpus text may appear in wisp artifacts.
-
-Extracts 12-word sequences from non-MIT files in a locally held
-third-party skill corpus (outside the repo, research-only) and fails
-if any appear in shipped/tracked artifacts. Skips when the corpus
-isn't on this machine — the gate only runs where the reference corpus
-exists.
-"""
 import pathlib
 import re
 import sys
@@ -13,12 +5,11 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
-from skill_lint import frontmatter_problems  # noqa: E402
+from skill_lint import frontmatter_problems              
 CORPUS = (pathlib.Path.home()
           / ".local/share/wisp/reference/skill-corpus")
 
-# Files the corpus's own ATTRIBUTION marks MIT (or whose bundled
-# LICENSE.txt is MIT) — allowed adaptation sources, skipped by the gate.
+                                                                
 MIT_LOOSE = {
     "airtable.md", "apple-notes.md", "apple-reminders.md", "blender.md",
     "claude-code.md", "claude-design.md", "codex.md", "excalidraw.md",
@@ -30,14 +21,11 @@ MIT_LOOSE = {
 }
 MIT_BUNDLED = {"vercel-deploy"}
 
-# Non-skill corpus docs also excluded from the gate input set is wrong —
-# they ARE gate inputs (proprietary). Everything not in the MIT sets is
-# a gate input.
-
+                                                                        
 NGRAM = 12
 WORD = re.compile(r"[a-z0-9']+")
 
-# Repo artifacts checked for leaked sequences.
+                                              
 TARGETS = [
     ROOT / "wisp" / "skills_seed",
     ROOT / "tests" / "fixtures" / "skills",
@@ -80,8 +68,6 @@ def _target_texts() -> dict[pathlib.Path, str]:
 
 
 class GuideFrontmatterTest(unittest.TestCase):
-    """Runs everywhere (no corpus needed): shipped guides stay on the
-    frontmatter whitelist and carry `provenance`."""
 
     def test_shipped_guides_are_on_the_whitelist(self):
         bad = {}

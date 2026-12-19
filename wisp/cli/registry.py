@@ -1,14 +1,3 @@
-"""Command registry and argparse tree for `wispd <group> <verb>`.
-
-Each command is declared once (`@command(...)`): a path such as
-"cua status", a one-line summary, examples, a JSON data schema and an
-argument builder. The registry builds the argparse tree, the help text,
-the shell completions and the alias checks from that single table.
-
-Exit codes: 0 ok, 1 failure, 2 usage, 3 daemon not running, 4 unhealthy
-dependency. Errors print `E_CODE: sentence` plus a `Try:` line on stderr
-(or an error envelope on stdout under --json).
-"""
 import argparse
 import dataclasses
 import json
@@ -20,8 +9,8 @@ from . import output, strings
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_DOWN, EXIT_UNHEALTHY = 0, 1, 2, 3, 4
 
-GROUPS = {}      # group name -> one-line summary (set by command modules)
-_COMMANDS = {}   # "cua status" -> Command
+GROUPS = {}                                                               
+_COMMANDS = {}                            
 
 
 class CliError(Exception):
@@ -45,8 +34,6 @@ class CliError(Exception):
 
 
 def from_wisp_code(code: str, message: str | None = None) -> CliError:
-    """Map a typed wisp error code (errors_codes.CODES) or an IPC error
-    string to a CliError."""
     key = "E_" + str(code or "failed").upper()
     if key not in strings.ERRORS:
         return CliError("E_FAILED", message or f"The daemon said: {code}.")
@@ -61,8 +48,6 @@ class Flags:
 
 
 def extract_globals(argv):
-    """Pull --json/--quiet/--no-color out of argv wherever they appear
-    (before the verb or after it). Tokens after `--` are left alone."""
     flags, rest = Flags(), []
     for i, a in enumerate(argv):
         if a == "--":
@@ -86,8 +71,8 @@ class Command:
     examples: list
     handler: object
     schema: dict
-    args: object = None        # callable(parser) adding arguments
-    stream: bool = False       # NDJSON / interactive: no JSON envelope
+    args: object = None                                           
+    stream: bool = False                                               
 
     def __post_init__(self):
         if not self.summary or "\n" in self.summary:
@@ -110,8 +95,6 @@ def commands() -> dict:
     load_groups()
     return dict(_COMMANDS)
 
-
-# -- parser ---------------------------------------------------------------
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
@@ -190,14 +173,12 @@ def build_parser():
         if not hasattr(gp, "_verbs"):
             gp._verbs = gp.add_subparsers(dest="_verb", metavar="<verb>",
                                           parser_class=_Parser)
-            # a group that is also a command (`health`) runs bare
+                                                                 
             gp._verbs.required = group not in cmds
         _leaf(gp._verbs, parts[1], cmd)
     return top
 
 
-# Top-level help sections: (title, names). A name is a group or a
-# single command; its summary comes from the registry.
 SECTIONS = []
 
 
@@ -229,7 +210,6 @@ def top_help(cmds) -> str:
 
 
 def parse(argv):
-    """argv (globals already removed) -> (Command, Namespace)."""
     ns = build_parser().parse_args(argv)
     path = getattr(ns, "_cmd", None)
     if path is None:
@@ -241,19 +221,12 @@ def parse(argv):
     return _COMMANDS[path], ns
 
 
-# -- context --------------------------------------------------------------
-
 def read_stdin_line() -> str:
-    """One line of private text from stdin, without its newline. A
-    caller that must not put the text on the command line (other local
-    accounts can read argv) writes it here instead. Reads a line, not to
-    EOF, so a writer that keeps the pipe open cannot stall it."""
     import sys
     return sys.stdin.readline().rstrip("\r\n")
 
 
 class Ctx:
-    """What a handler sees: parsed flags, output helpers, the daemon."""
 
     def __init__(self, flags: Flags, host=None, legacy: bool = False,
                  command: str = ""):
@@ -265,7 +238,6 @@ class Ctx:
 
     @property
     def host(self):
-        """The wispd script module (daemon, install, trigger)."""
         if self._host is None:
             import importlib.machinery
             import importlib.util
@@ -299,7 +271,6 @@ class Ctx:
         return output.use_color(self.flags.no_color)
 
     def emit(self, data, text: str | None = None) -> int:
-        """Success output: the JSON envelope, or `text` (unless --quiet)."""
         if self.flags.json:
             print(json.dumps({"ok": True, "command": self.command,
                               "data": data}, ensure_ascii=False))
@@ -329,10 +300,9 @@ class Ctx:
         return output.banner(version, self.glyphs, self.color)
 
     def send(self, msg: dict, timeout=None) -> dict:
-        """One IPC command. Daemon absent -> E_DAEMON_DOWN (exit 3)."""
         from .. import ipc
         try:
-            reply = ipc.send(msg) if timeout is None \
+            reply = ipc.send(msg) if timeout is None\
                 else ipc.send(msg, timeout=timeout)
         except (socket.timeout, TimeoutError):
             raise CliError("E_TIMEOUT")
@@ -345,8 +315,6 @@ class Ctx:
             raise from_wisp_code(reply.get("error"))
         return reply
 
-
-# -- execution ------------------------------------------------------------
 
 def render_error(err: CliError, flags: Flags, command: str, out, errf):
     if flags.json:
@@ -371,7 +339,7 @@ def run(argv, flags: Flags, host=None, legacy: bool = False) -> int:
         render_error(e, flags, cmd.path if cmd else "", sys.stdout,
                      sys.stderr)
         return e.exit
-    except SystemExit as e:  # argparse --help
+    except SystemExit as e:                   
         return e.code if isinstance(e.code, int) else EXIT_OK
     except BrokenPipeError:
         try:

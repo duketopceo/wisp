@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Build the Omarchy marketplace mirror: the shell plugin alone (B15).
-
-`omarchy plugin add <git url>` clones a repo whose root is the plugin
-(manifest.json, its QML, a README and a license). This repo is the source of
-truth and keeps the plugin under shell-plugin/, so a release builds a
-plugin-only tree here and publishes it to a mirror repo.
-
-    python3 scripts/plugin_mirror.py --out build/mirror --version v0.5.0
-    python3 scripts/plugin_mirror.py --out build/mirror --version v0.5.0 --lint
-
-The tree holds the plugin files, LICENSE, a README with the install and
-removal commands, and preview.png (a README render). The manifest version
-becomes the release tag. The same checks `omarchy plugin validate` makes are
-run here (so CI works without the omarchy CLI); with the CLI present it is
-run too, and with `--lint` so is qmllint. Nothing is published, pushed or
-sent: this only writes a folder.
-"""
 import argparse
 import json
 import pathlib
@@ -32,7 +15,7 @@ MIRROR_URL = "https://github.com/duketopceo/wisp-plugin"
 PREVIEW = ROOT / "assets" / "readme" / "companion.png"
 MAX_PREVIEW_KB = 600
 SKIP = {"__pycache__", ".git", ".DS_Store"}
-# kind -> the entry point it promises (Omarchy's table)
+                                                       
 KIND_ENTRY = {"bar": "bar", "bar-widget": "barWidget", "menu": "menu",
               "overlay": "overlay", "panel": "panel", "service": "service"}
 
@@ -94,8 +77,6 @@ def _ignore(_dir, names):
 
 
 def validate(folder) -> list:
-    """Problems with a plugin folder (empty when valid): the checks of
-    `omarchy plugin validate`, in Python."""
     folder = pathlib.Path(folder)
     bad = []
     mf = folder / "manifest.json"
@@ -125,7 +106,7 @@ def validate(folder) -> list:
     if not isinstance(eps, dict):
         bad.append("'entryPoints' must be an object")
         eps = {}
-    section = (m.get("barWidget") or {}).get("defaultSection") \
+    section = (m.get("barWidget") or {}).get("defaultSection")\
         if isinstance(m.get("barWidget"), dict) else None
     if section is not None and section not in ("left", "center", "right"):
         bad.append("'barWidget.defaultSection' must be left, center, or "
@@ -151,7 +132,6 @@ def validate(folder) -> list:
 
 
 def head_commit(root: pathlib.Path = ROOT) -> str:
-    """The full SHA of the checked-out source, or ""."""
     try:
         r = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
                            capture_output=True, text=True, timeout=10)
@@ -162,9 +142,6 @@ def head_commit(root: pathlib.Path = ROOT) -> str:
 
 def build(out, version: str, root: pathlib.Path = ROOT,
           commit: str | None = None) -> dict:
-    """Write the mirror tree into `out` (replaced when it exists). The
-    README pins the daemon install to `commit` (a full 40-hex SHA of the
-    source repo; default the checked-out HEAD)."""
     commit = (commit or head_commit(root)).lower()
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("a full 40-character source commit SHA is "
@@ -194,37 +171,34 @@ def build(out, version: str, root: pathlib.Path = ROOT,
 
 
 def omarchy_validate(folder):
-    """(ran, ok, text): `omarchy plugin validate` when the CLI exists."""
     exe = shutil.which("omarchy")
     if not exe:
         return False, True, "omarchy CLI not found; skipped"
     r = subprocess.run([exe, "plugin", "validate", str(folder)],
                        capture_output=True, text=True)
     out = (r.stdout + r.stderr).strip()
-    # Without the Qt QML modules installed (CI) qmllint cannot resolve
-    # imports and warns about every file; only real errors (syntax) fail.
+                                                                      
+                                                                         
     errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
     return True, not errors, "\n".join(errors) if errors else out
 
 
 def lint(folder):
-    """(ran, ok, text): qmllint over the plugin's QML when it is installed.
-    Warnings are advisory; only errors fail."""
-    exe = shutil.which("qmllint") or shutil.which("pyside6-qmllint") \
+    exe = shutil.which("qmllint") or shutil.which("pyside6-qmllint")\
         or shutil.which("qmllint6")
     if not exe:
         return False, True, "qmllint not found; skipped"
     files = sorted(str(p) for p in pathlib.Path(folder).rglob("*.qml"))
     r = subprocess.run([exe, *files], capture_output=True, text=True)
     out = (r.stdout + r.stderr).strip()
-    # Without the Qt QML modules installed (CI) qmllint cannot resolve
-    # imports and warns about every file; only real errors (syntax) fail.
+                                                                      
+                                                                         
     errors = [ln for ln in out.splitlines() if ln.startswith("Error:")]
     return True, not errors, "\n".join(errors) if errors else out
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("--out", required=True, help="folder to write")
     ap.add_argument("--version", required=True, help="release tag, v1.2.3")
     ap.add_argument("--commit", default=None, metavar="SHA",

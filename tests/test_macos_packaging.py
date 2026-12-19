@@ -1,4 +1,3 @@
-"""macOS packaging (U2): deterministic, no real Mach-O payloads."""
 import importlib.util
 import pathlib
 import subprocess
@@ -25,7 +24,7 @@ class MacosPackagingTest(unittest.TestCase):
     def test_assert_arm64_accepts_lipo(self):
         macos = self.load()
         out = "Non-fat file: /tmp/wispd is architecture arm64"
-        with mock.patch.object(macos.shutil, "which", return_value="/usr/bin/lipo"), \
+        with mock.patch.object(macos.shutil, "which", return_value="/usr/bin/lipo"),\
                 mock.patch.object(macos, "_run", return_value=out):
             self.assertEqual(macos.assert_arm64(pathlib.Path("/tmp/wispd")),
                              "arm64")
@@ -33,7 +32,7 @@ class MacosPackagingTest(unittest.TestCase):
     def test_assert_arm64_rejects_x86_64(self):
         macos = self.load()
         with mock.patch.object(macos.shutil, "which",
-                               return_value="/usr/bin/lipo"), \
+                               return_value="/usr/bin/lipo"),\
                 mock.patch.object(macos, "_run",
                                   return_value="x86_64 Mach-O executable"):
             with self.assertRaises(ValueError):
@@ -41,7 +40,7 @@ class MacosPackagingTest(unittest.TestCase):
 
     def test_assert_arm64_falls_back_to_file(self):
         macos = self.load()
-        with mock.patch.object(macos.shutil, "which", return_value=None), \
+        with mock.patch.object(macos.shutil, "which", return_value=None),\
                 mock.patch.object(macos, "_run",
                                   return_value="Mach-O 64-bit executable arm64"):
             self.assertEqual(macos.assert_arm64(pathlib.Path("/tmp/wispd")),
@@ -65,7 +64,7 @@ class MacosPackagingTest(unittest.TestCase):
     def test_signing_available_without_identity(self):
         macos = self.load()
         with mock.patch.object(macos.shutil, "which",
-                               return_value="/usr/bin/security"), \
+                               return_value="/usr/bin/security"),\
                 mock.patch.object(macos, "_run",
                                   return_value="0 valid identities found"):
             self.assertFalse(macos.signing_available())
@@ -74,7 +73,7 @@ class MacosPackagingTest(unittest.TestCase):
         macos = self.load()
         found = ('  1) ABC123 "Developer ID Application: Someone (TEAM123)"')
         with mock.patch.object(macos.shutil, "which",
-                               return_value="/usr/bin/security"), \
+                               return_value="/usr/bin/security"),\
                 mock.patch.object(macos, "_run", return_value=found):
             self.assertTrue(macos.signing_available())
 
@@ -102,8 +101,8 @@ class MacosPackagingTest(unittest.TestCase):
 
             self.assertEqual(app.name, "Wisp.app")
             self.assertTrue((app / "Contents" / "MacOS" / "wispd").is_file())
-            # the interpreter runtime sits in Frameworks, where the loader
-            # resolves it on macOS
+                                                                          
+                                  
             self.assertTrue(
                 (app / "Contents" / "Frameworks" / "base_library.zip").is_file())
             self.assertTrue(

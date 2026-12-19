@@ -1,4 +1,3 @@
-"""Exercise the public Workers asset bundle, without deploying anything."""
 from pathlib import Path
 import importlib.util
 import json
@@ -9,8 +8,8 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-# The homepage build (site-app/) needs `npm ci` at the root; the website
-# workflow installs it, the general unit job does not.
+                                                                        
+                                                      
 needs_npm = unittest.skipUnless((ROOT / "node_modules/vite").is_dir(),
                                 "run `npm ci --ignore-scripts` at the repository root first")
 
@@ -28,7 +27,7 @@ class WorkersBundle(unittest.TestCase):
         self.assertEqual("wisp-observer", config["name"])
         self.assertEqual("./build/published", config["assets"]["directory"])
         self.assertEqual("none", config["assets"]["not_found_handling"])
-        self.assertNotIn("main", config)  # No request-processing backend needed.
+        self.assertNotIn("main", config)                                         
         self.assertEqual(
             {"wisp.observer", "www.wisp.observer"},
             {route["pattern"] for route in config["routes"]
@@ -56,7 +55,7 @@ class WorkersBundle(unittest.TestCase):
         )
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        # Never allow a negative test to delete real repository sources.
+                                                                        
         with mock.patch.object(module.subprocess, "run") as run:
             with mock.patch.object(module.shutil, "copyfile") as copy:
                 for out in (ROOT, ROOT / "site", ROOT / "site-3d",
@@ -78,7 +77,7 @@ class WorkersBundle(unittest.TestCase):
                 capture_output=True, text=True,
             )
             self.assertEqual(0, result.returncode, result.stderr)
-            # The homepage (site-app/), its lazy mark and ribbon chunks, /light/ and /plain/.
+                                                                                             
             self.assertRegex((out / "index.html").read_text(), r'src="/app/index-[\w-]+\.js"')
             self.assertEqual(1, len(list((out / "app").glob("mark-*.js"))))
             self.assertEqual(1, len(list((out / "app").glob("hero-*.js"))))
@@ -86,7 +85,7 @@ class WorkersBundle(unittest.TestCase):
                          "favicon.svg", "theme-init.js", "credits.txt", "light/index.html",
                          "plain/wisp-128.png", "plain/wisp-32.png"):
                 self.assertTrue((out / name).is_file(), name)
-            # No external URLs in the published pages or modules.
+                                                                 
             for name in ("index.html", "light/light.mjs", "plain/index.html",
                          *(p.relative_to(out).as_posix() for p in (out / "app").glob("*.js"))):
                 self.assertNotRegex((out / name).read_text(),

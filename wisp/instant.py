@@ -1,29 +1,16 @@
-"""Instant command grammar: a fully consumed single-step request runs with
-no model call (R16).
-
-The grammar is anchored to the whole utterance. Filler words ("please",
-"can you", "uh") are stripped first; any token left over means the request
-is compound or unclear, and `match` returns None so the model decides.
-
-A match is only a (tool, arg) pair. It never runs anything: the execute
-stage sends it through `policy.gate` and `tools.run`, the same path as a
-model-chosen action, so the name floor, hard stops and click-contract
-refusals all still apply. `[brain] fast_path = "false"` turns it off
-(checked by the caller, `stage_route.fast_route`).
-"""
 import re
 import threading
 import time
 from dataclasses import dataclass
 
-# One scroll "notch" in the units `tools.scroll` takes (it defaults to 720).
+                                                                            
 NOTCH_PX = 240
 MAX_SCROLL = 50
 
 _NUM_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
               "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 
-# Filler stripped from the front, repeatedly, then from the back.
+                                                                 
 _LEAD = ("wisp", "hey wisp", "hey", "okay", "ok", "so", "uh", "um", "uhh",
          "umm", "er", "well", "please", "can you", "could you",
          "would you", "will you", "can you please", "could you please",
@@ -51,15 +38,14 @@ _NAMED_KEYS = {"enter": "enter", "return": "enter", "escape": "esc",
 
 _URL = re.compile(r"^(https?://)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
                   r"[a-z]{2,})(/\S*)?$")
-# Bare hosts must end in one of these (or carry a scheme / "www."), so
-# "open notes.txt" is a file for the model, not a website.
+                                                                      
+                                                          
 _TLDS = frozenset({"com", "org", "net", "io", "dev", "app", "ai", "co",
                    "edu", "gov", "uk", "de", "fr", "ca", "au", "us"})
 _FILE_EXTS = frozenset({"txt", "md", "pdf", "sh", "py", "html", "json",
                         "csv", "png", "jpg"})
 
-# "press <chord>" runs unconfirmed only for these non-destructive
-# navigation chords; the browser ones also need a focused browser.
+                                                                 
 _PRESS_ANY = frozenset({
     "up", "down", "left", "right", "pageup", "pagedown", "home", "end",
     "tab", "shift+tab", "ctrl+equal", "ctrl+minus", "ctrl+0", "space",
@@ -69,8 +55,7 @@ _PRESS_BROWSER = frozenset({
     "alt+left", "alt+right", "ctrl+r", "f5"})
 _MOD_ORDER = ("ctrl", "alt", "shift", "super")
 
-# "again" only replays idempotent kinds, only briefly, only in the same
-# window class. Chords and launches are never repeated blindly.
+                                                                       
 _REPEATABLE = frozenset({"scroll", "page", "zoom", "next_tab",
                          "previous_tab"})
 AGAIN_TTL = 45.0
@@ -79,11 +64,10 @@ _clock = time.monotonic
 
 @dataclass(frozen=True)
 class Instant:
-    """One matched instant action: the tool and arg to dispatch."""
     tool: str
     arg: str
     rule: str
-    browser: bool = False        # only valid while a browser is focused
+    browser: bool = False                                               
 
 
 _last: Instant | None = None
@@ -93,16 +77,13 @@ _lock = threading.Lock()
 
 
 def remember(action: Instant | dict | None, focus_class=None) -> None:
-    """Record the last instant action that actually ran, for "again".
-    Only idempotent kinds are kept; the time and the focused window class
-    are stored so a stale or cross-window replay is refused."""
     global _last, _last_at, _last_class
     if isinstance(action, dict):
         action = Instant(str(action.get("tool", "")),
                          str(action.get("arg", "")),
                          str(action.get("rule", "instant")),
                          bool(action.get("browser", False)))
-    ok = isinstance(action, Instant) and action.tool \
+    ok = isinstance(action, Instant) and action.tool\
         and action.rule in _REPEATABLE
     cls = _focus_class(focus_class) if ok else ""
     with _lock:
@@ -121,13 +102,10 @@ def forget() -> None:
 
 
 def normalize(text: str) -> str:
-    """Lower-case, punctuation to spaces, filler words removed from both
-    ends. Commas and periods inside the text become spaces too, so
-    "scroll down, next tab" keeps its second command as leftover words."""
     t = str(text or "").lower()
     t = t.replace("+", " + ")
     t = re.sub(r"[^a-z0-9+:/.\-\s]", " ", t)
-    t = re.sub(r"(?<![a-z0-9])\.|\.(?![a-z0-9])", " ", t)   # sentence dots
+    t = re.sub(r"(?<![a-z0-9])\.|\.(?![a-z0-9])", " ", t)                  
     t = re.sub(r"\s+", " ", t).strip()
     changed = True
     while changed and t:
@@ -181,12 +159,10 @@ _AGAIN = re.compile(
 
 
 def _chord(rest: str) -> str | None:
-    """'control shift t' or 'ctrl + shift + t' -> 'ctrl+shift+t'; None
-    when any token is not a known modifier or key."""
     rest = re.sub(r"\bpage (up|down)\b", r"page\1", rest)
     toks = [t for t in rest.replace("+", " ").split()
             if t not in ("and", "key", "button")]
-    # "plus" is a separator, except as the final key ("control plus")
+                                                                     
     toks = [t for i, t in enumerate(toks)
             if t != "plus" or i == len(toks) - 1]
     if not toks or len(toks) > 4:
@@ -212,7 +188,7 @@ def _focus_class(focus_class) -> str:
         try:
             from . import platform
             focus_class = (platform.active_window() or {}).get("class")
-        except Exception:   # noqa: BLE001 - no window info: not a browser
+        except Exception:                                                 
             focus_class = ""
     return str(focus_class or "").strip().lower()
 
@@ -223,9 +199,6 @@ def _browser_ok(a: Instant, focus_class) -> bool:
 
 def match(text: str, apps: dict | None = None, focus_class=None
           ) -> Instant | None:
-    """The instant action for a request the grammar fully consumes, else
-    None. `focus_class` is the focused window class (str, callable, or
-    None to look it up when a browser-only command needs it)."""
     t = normalize(text)
     if not t:
         return None
@@ -252,7 +225,7 @@ def _match(t: str, apps: dict | None, orig: str = ""
         n = _count(m.group(2))
         if n is None:
             return None
-        arg = m.group(1) if m.group(2) is None \
+        arg = m.group(1) if m.group(2) is None\
             else f"{m.group(1)} {n * NOTCH_PX}"
         return Instant("scroll", arg, "scroll")
     m = _PAGE.match(t)
@@ -306,7 +279,7 @@ def _open(target: str, apps: dict | None, orig: str = ""
     target = re.sub(r"^(?:the |my )", "", target.strip())
     target = re.sub(r" app$", "", target)
     if _is_url(target):
-        # matching used the lower-cased text; the path keeps its case
+                                                                     
         hit = re.search(re.escape(target), orig, re.I)
         return Instant("launch", hit.group(0) if hit else target,
                        "open_url")

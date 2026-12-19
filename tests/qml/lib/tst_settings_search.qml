@@ -5,9 +5,7 @@ import "../../../shell-plugin/lib/copy.js" as Copy
 import "../../../shell-plugin/components"
 import "../harness"
 
-// Settings window model (overhaul U5), pure helpers in lib/settings.js:
-// search, grouping, value formatting and the one-write-at-a-time queue
-// rules the service runs, plus the secret-kind guard.
+
 TestCase {
   name: "settings_search"
   width: 400
@@ -53,7 +51,7 @@ TestCase {
   }
 
   function test_search_matches_label_and_help_text() {
-    // label text comes from the copy table, not the label key
+    
     var label = Copy.string("ui.set.daily")
     var rows = S.search(label)
     verify(keys(rows).indexOf("budget.daily_usd") >= 0)
@@ -143,14 +141,13 @@ TestCase {
     var all = texts(row, []).join("|")
     compare(all.indexOf("sk-live-123456"), -1)
     verify(all.indexOf(svc.ui("ui.set.secret.set")) >= 0)
-    // and the schema has none that could leak through a page
+    
     for (var i = 0; i < S.FIELDS.length; i++)
       if (S.FIELDS[i].kind === "secret") compare(S.FIELDS[i].default, undefined)
     row.destroy()
   }
 
-  // --- the write queue: one `wispd config set` at a time ------------------
-
+  
   function test_enqueue_runs_first_write_and_queues_the_rest() {
     var st = { queue: [], states: {} }
     var a = S.enqueueWrite(st.queue, st.states, "cua.dry_run", "true")
@@ -199,7 +196,7 @@ TestCase {
     compare(failed["cua.dry_run"], "error")
     var retry = S.enqueueWrite(run.queue, failed, "cua.dry_run", "true")
     verify(retry.accepted)
-    // a new write clears the older "saved" mark
+    
     var ok = S.finishWrite({}, "cua.dry_run", true)
     var next = S.enqueueWrite([], ok, "agent.autonomy", "guided")
     compare(next.states["cua.dry_run"], undefined)

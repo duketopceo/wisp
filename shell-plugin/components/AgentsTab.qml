@@ -1,8 +1,5 @@
-// Panel Agents tab: one AgentRow per task from the state `tasks` map, or
-// the empty state. Task fields: status (queued, running, done, failed,
-// cancelled, interrupted), task (the request text) and optional seconds,
-// line and waiting (an ask from the agent is pending). An interrupted
-// agent gets a say-"continue" hint.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/manage.js" as Manage

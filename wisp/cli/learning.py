@@ -1,4 +1,3 @@
-"""Learning and telemetry: learn, skills, trace."""
 import io
 import os
 
@@ -10,7 +9,7 @@ GROUPS["trace"] = "Turn trace and daily digest"
 GROUPS["dev"] = "Developer views of recent turns"
 
 _TEXT = {"text": "str"}
-LATENCY_WINDOW_H = 168   # `wispd eval` shows the last week of turns
+LATENCY_WINDOW_H = 168                                              
 
 
 def _text(ctx, s):
@@ -134,7 +133,6 @@ def trace_digest(ctx, a):
 
 
 def _capture(ctx, fn):
-    """Run a function that prints; wrap its output under --json."""
     if ctx.json or ctx.flags.quiet:
         import contextlib
         buf = io.StringIO()
@@ -183,7 +181,7 @@ def dev_turns(ctx, a):
     except CliError as e:
         if e.code != "E_DAEMON_DOWN":
             raise
-        # read-only: answer from the files when no daemon is running
+                                                                    
         from .. import config, devlog
         r = {"ok": True, **devlog.build(config.load_config(), n=a.n)}
     ctx.expect_ok(r)
@@ -230,7 +228,7 @@ def dev_status(ctx, a):
         if e.code != "E_DAEMON_DOWN":
             raise
         from .. import devsession
-        s = devsession.status()      # read-only: the session file answers
+        s = devsession.status()                                           
         return ctx.emit(s, _dev_session_text(s))
 
 
@@ -271,7 +269,7 @@ def dev_run(ctx, a):
     msg = {"cmd": "dev_run", "path": os.path.abspath(a.file)}
     if a.profile:
         from .. import gauntlet
-        for ref in a.profile:      # a name or a file, resolved here
+        for ref in a.profile:                                       
             try:
                 gauntlet.load_profile(ref)
             except ValueError as e:
@@ -332,9 +330,6 @@ def _data_dir_arg(p):
 
 
 def _use_data_dir(a) -> bool:
-    """Point this one-shot process at --data-dir: the run stores, the
-    decisions and the labels all resolve there, and no daemon is asked
-    (the daemon on the socket serves its own data, not this one)."""
     d = getattr(a, "data_dir", "")
     if not d:
         return False
@@ -352,8 +347,6 @@ def _use_data_dir(a) -> bool:
 
 
 def _fetch_runs(ctx, run_id, direct=False):
-    """The run reports: from the daemon, or from the run stores when no
-    daemon is running or `direct` (read-only)."""
     if direct:
         from .. import devreport
         return devreport.build(run_id or None).get("runs") or []
@@ -397,14 +390,12 @@ def _dev_review_args(p):
 
 
 def _write_label(ctx, label, turn, note, direct=False):
-    """Your label through the daemon's turn-scoped label command, or
-    straight to labels.jsonl when no daemon is running or `direct`."""
     try:
         if direct:
             raise CliError("E_DAEMON_DOWN", "direct")
         r = ctx.send({"cmd": "label", "label": label, "turn": turn,
                       "note": note})
-        text = str(r.get("result", "")) if r.get("ok") else \
+        text = str(r.get("result", "")) if r.get("ok") else\
             str(r.get("error", "not labelled"))
         return bool(r.get("ok")) and not text.startswith(
             ("SKIP", "ERROR", "not_found", "not_ratable")), text

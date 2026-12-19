@@ -1,4 +1,3 @@
-"""Agent registry — tasks() progress tails + finished() transitions."""
 import json
 import os
 import pathlib
@@ -44,14 +43,11 @@ class AgentsTest(unittest.TestCase):
         done = agents.finished(prev, cur)
         self.assertEqual(len(done), 1)
         self.assertEqual(done[0]["name"], "build")
-        # still-running and already-exited don't refire
+                                                       
         self.assertEqual(agents.finished(cur, cur), [])
 
 
 class AcpSessionTest(unittest.TestCase):
-    """The registry side of an ACP session (U9): live line/seconds, the
-    answer in the notification, no signal to an ACP process, runtime
-    detection from the pinned install."""
 
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
@@ -89,7 +85,7 @@ class AcpSessionTest(unittest.TestCase):
                          self.tf)
         agents.record_session("x", "t", "acp-x", tasks_file=self.tf)
         agents._log_line({"id": "x", "name": "x", "started": old}, self.tf)
-        # no manager running: the session is left alone too
+                                                           
         self.assertEqual(agents._reap_expired(
             {"agent": {"task_timeout_s": "60"}}, self.tf), [])
         self.assertIsNone(sleeper.poll())
@@ -107,24 +103,23 @@ class AcpSessionTest(unittest.TestCase):
 
     def test_opencode_counts_only_from_the_pinned_install(self):
         cfg = {"brain": {"agent_runtime": "auto"}}
-        which = lambda b: "/usr/bin/" + b if b == "ori" else None  # noqa: E731
-        with mock.patch.object(agents.shutil, "which", side_effect=which), \
+        which = lambda b: "/usr/bin/" + b if b == "ori" else None              
+        with mock.patch.object(agents.shutil, "which", side_effect=which),\
                 mock.patch.object(agents, "_pinned_state",
                                   return_value={"state": "absent"}):
             self.assertEqual(agents.resolve_runtime(cfg), "")
             self.assertEqual(agents.detect_runtimes(), {})
-        with mock.patch.object(agents.shutil, "which", return_value=None), \
+        with mock.patch.object(agents.shutil, "which", return_value=None),\
                 mock.patch.object(agents, "_pinned_state",
                                   return_value={"state": "installed"}):
             self.assertEqual(agents.resolve_runtime(cfg), "opencode")
-        with mock.patch.object(agents.shutil, "which", return_value=None), \
+        with mock.patch.object(agents.shutil, "which", return_value=None),\
                 mock.patch.object(agents, "_pinned_state",
                                   return_value={"state": "opencode_v1"}):
             self.assertEqual(agents.resolve_runtime(cfg), "")
 
 
 class ScrubEnvTest(unittest.TestCase):
-    """R11: spawned agents do not inherit Wisp-held credentials."""
 
     def setUp(self):
         self.env_file = pathlib.Path(tempfile.mkdtemp()) / ".env"
@@ -164,15 +159,15 @@ class ScrubEnvTest(unittest.TestCase):
             seen.update(kw["env"])
             return P()
 
-        with mock.patch.dict(agents.os.environ, self.ENV, clear=True), \
+        with mock.patch.dict(agents.os.environ, self.ENV, clear=True),\
                 mock.patch.object(agents, "_runtime_cmd",
-                                  return_value=["agent", "run"]), \
+                                  return_value=["agent", "run"]),\
                 mock.patch.object(agents, "_pinned_state",
-                                  return_value={"state": "absent"}), \
+                                  return_value={"state": "absent"}),\
                 mock.patch.object(agents, "_systemd_scope_enabled",
-                                  return_value=False), \
-                mock.patch.object(agents, "_pstart", return_value="1"), \
-                mock.patch.object(agents, "_PROCS", []), \
+                                  return_value=False),\
+                mock.patch.object(agents, "_pstart", return_value="1"),\
+                mock.patch.object(agents, "_PROCS", []),\
                 mock.patch.object(agents.subprocess, "Popen", fake_popen):
             out = agents.spawn("do it", {}, d / "t.jsonl", d / "logs")
         self.assertTrue(out.startswith("SPAWNED"), out)
@@ -183,8 +178,6 @@ class ScrubEnvTest(unittest.TestCase):
 
 
 class ScratchDirTest(unittest.TestCase):
-    """U4: an unnamed run gets a scratch sibling of out/, 0700, that is not
-    a deliverable and does not become a second folder per name."""
 
     def setUp(self):
         self.d = pathlib.Path(tempfile.mkdtemp())
@@ -210,13 +203,13 @@ class ScratchDirTest(unittest.TestCase):
             return P()
 
         with mock.patch.object(agents, "_runtime_cmd",
-                               return_value=["agent", "run"]), \
+                               return_value=["agent", "run"]),\
                 mock.patch.object(agents, "_pinned_state",
-                                  return_value={"state": "absent"}), \
+                                  return_value={"state": "absent"}),\
                 mock.patch.object(agents, "_systemd_scope_enabled",
-                                  return_value=False), \
-                mock.patch.object(agents, "_pstart", return_value="1"), \
-                mock.patch.object(agents, "_PROCS", []), \
+                                  return_value=False),\
+                mock.patch.object(agents, "_pstart", return_value="1"),\
+                mock.patch.object(agents, "_PROCS", []),\
                 mock.patch.object(agents.subprocess, "Popen", fake_popen):
             msg = agents.spawn(task, {}, self.d / "t.jsonl", self.d / "logs",
                                agent=agent)

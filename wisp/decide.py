@@ -1,28 +1,3 @@
-"""Typed decider (U5, R8, KTD4): three yes/no questions answered as a
-probability by one structured-JSON request on a cheap model.
-
-  step_done     did the step just finished reach its goal?
-  task_done     does the screen show the whole task is done?
-  needs_replan  did the screen change in a way the queued lines miss?
-  risk          is the next action dangerous enough to ask the user first?
-
-Each question is one request through the existing provider chain
-(`brain.chat`), so the budget gate, the spend ledger and the transports
-all stay in one place. The input is the post-settle frame plus the
-element-table text, fenced as untrusted data (`framing`). The reply must
-be exactly `{"p": <number in [0, 1]>}`; any other shape is a failure.
-
-Fail closed. A failure (bad reply, timeout, budget cap, model error)
-never says yes to anything unsafe:
-  step_done     -> p = 0.0, not done
-  task_done     -> p = 0.0, not done
-  needs_replan  -> p = 1.0, stop the queued lines
-  risk          -> p = 1.0, ask
-No key (or `[decider] enabled = "false"`) uses `decide_local`, which
-answers "ask" for anything it cannot classify. The decider can only
-escalate: `policy` reads `risk` after the name floor and never lets it
-turn an ask, a hard stop or a floor result into a run.
-"""
 
 from __future__ import annotations
 
@@ -37,11 +12,11 @@ import time
 from . import brain, cancel, config, decide_local, framing, trace
 
 QUESTIONS = ("step_done", "task_done", "needs_replan", "risk")
-DONE_P = 0.7      # step_done at or above this counts as done
-REPLAN_P = 0.5    # needs_replan at or above this counts as yes
-RISK_P = 0.6      # risk at or above this turns a run into an ask
+DONE_P = 0.7                                                 
+REPLAN_P = 0.5                                                 
+RISK_P = 0.6                                                     
 THRESHOLD = {"step_done": DONE_P, "task_done": DONE_P, "needs_replan": REPLAN_P, "risk": RISK_P}
-# the fail-closed p for each question
+                                     
 FAIL_P = {"step_done": 0.0, "task_done": 0.0, "needs_replan": 1.0, "risk": 1.0}
 DEFAULT_MODEL = "google/gemini-2.5-flash-lite"
 DEFAULT_TIMEOUT_S = 2.5
@@ -71,8 +46,8 @@ _ASK = {
 class Verdict:
     question: str
     p: float
-    ok: bool            # a valid answer (model or local), not a default
-    source: str         # "model" | "local" | "default"
+    ok: bool                                                            
+    source: str                                        
     reason: str = ""
 
     @property
@@ -85,7 +60,7 @@ def _section(cfg: dict) -> dict:
 
 
 def enabled(cfg: dict) -> bool:
-    return str(_section(cfg).get("enabled", "true")).lower() \
+    return str(_section(cfg).get("enabled", "true")).lower()\
         not in ("false", "0", "no", "off")
 
 
@@ -98,20 +73,17 @@ def timeout_s(cfg: dict) -> float:
 
 
 def model_cfg(cfg: dict) -> dict:
-    """`cfg`, with the OpenRouter primary pointed at `[decider] model`.
-    Any other primary (a local model the owner chose) is left alone."""
     model = str(_section(cfg).get("model", "") or DEFAULT_MODEL).strip()
     try:
         if brain.provider(cfg).get("name") != "openrouter":
             return cfg
-    except Exception:  # noqa: BLE001
+    except Exception:                
         return cfg
     return {**cfg, "brain": {**cfg.get("brain", {}),
                              "default": f"openrouter:{model}"}}
 
 
 def parse(text) -> float | None:
-    """The p of a reply that is exactly `{"p": number in [0,1]}`, else None."""
     s = str(text or "").strip()
     m = re.match(r"^```(?:json)?\s*(.*?)\s*```$", s, re.DOTALL)
     if m:
@@ -123,7 +95,7 @@ def parse(text) -> float | None:
     if not isinstance(obj, dict) or set(obj) != {"p"}:
         return None
     p = obj["p"]
-    if isinstance(p, bool) or not isinstance(p, (int, float)) \
+    if isinstance(p, bool) or not isinstance(p, (int, float))\
             or not math.isfinite(p) or not 0 <= p <= 1:
         return None
     return float(p)
@@ -153,8 +125,6 @@ def _messages(question: str, table: str, frame, goal: str, step: str,
 
 
 def _call(messages: list, cfg: dict, limit: float):
-    """brain.chat in a worker, abandoned at `limit` seconds (the chain's
-    own timeout is per request and a fallback could add another)."""
     box: dict = {}
     kw = {"response_format": RESPONSE_FORMAT}
     try:
@@ -206,13 +176,13 @@ def _answer(question, table, cfg, frame, goal, step, expect) -> Verdict:
     fail = Verdict(question, FAIL_P[question], False, "default")
     if not enabled(cfg):
         return _local(question, table, goal, step, expect)
-    # the cap check is for paid entries; a spent budget means no call
+                                                                     
     if not brain.budget_ok(cfg):
         return dataclasses.replace(fail, reason="budget")
     mcfg = model_cfg(cfg)
     try:
         vision = brain.supports_vision(mcfg)
-    except Exception:  # noqa: BLE001
+    except Exception:                
         vision = False
     msgs = _messages(question, table, frame, goal, step, vision)
     try:
@@ -221,7 +191,7 @@ def _answer(question, table, cfg, frame, goal, step, expect) -> Verdict:
         return dataclasses.replace(fail, reason="timeout")
     except cancel.Cancelled:
         raise
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:                
         if getattr(e, "code", "") == "key_missing":
             return _local(question, table, goal, step, expect)
         return dataclasses.replace(
@@ -233,27 +203,21 @@ def _answer(question, table, cfg, frame, goal, step, expect) -> Verdict:
 
 
 def local_only(cfg: dict) -> bool:
-    """True when only the offline rules can answer: the decider is off or
-    the primary provider needs a key that is not there. Those rules say
-    "ask" for anything they cannot classify."""
     if not enabled(cfg):
         return True
     try:
         key_env = brain.provider(model_cfg(cfg)).get("key_env")
         return bool(key_env) and not config.load_env_key(key_env)
-    except Exception:  # noqa: BLE001 - unknown: let the call decide
+    except Exception:                                               
         return False
 
 
 def step_done(table: str, cfg: dict, frame=None, goal: str = "",
               step: str = "", expect: str = "") -> Verdict:
-    """Did the step reach its goal? `frame` is a data: URL of the
-    post-settle screenshot or None. `expect` feeds the offline heuristic."""
     return _decide("step_done", table, cfg, frame, goal, step, expect)
 
 
 def task_done(table: str, cfg: dict, frame=None, goal: str = "") -> Verdict:
-    """Does the screen show the whole `goal` finished? Fails to p = 0."""
     return _decide("task_done", table, cfg, frame, goal, "", "")
 
 
@@ -264,5 +228,4 @@ def needs_replan(table: str, cfg: dict, frame=None, goal: str = "",
 
 def risk(table: str, cfg: dict, frame=None, goal: str = "",
          step: str = "") -> Verdict:
-    """`step` is the next action, e.g. 'click #4'."""
     return _decide("risk", table, cfg, frame, goal, step, "")

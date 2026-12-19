@@ -1,24 +1,3 @@
-"""Act on a numbered element (freefall uplift U2, R2, KTD1, KTD2).
-
-`press_el`, `type_el` and `focus_el` take `#N` from the element table
-(`wisp/elements.py`). Right before acting, the element is re-read by its
-path from the toplevel and compared with the row the model saw:
-
-  off_target_element  the owner pid or its start time differ
-  stale_target        the role, name or enabled state changed, the frame
-                      moved more than MOVE_TOL px, or the element is gone
-  element_disabled    the row was disabled when it was read
-
-A refusal sends no input. The action itself goes through AT-SPI
-(`DoAction`, `EditableText.InsertText`, `grab_focus`) and every dispatch
-goes through `send.send`, so a stop or real user input that landed first
-wins. When an element has no action, normal act mode falls back to a
-pointer click at the element centre, carrying the element's own bounds as
-click-contract evidence; background and private mode refuse instead.
-
-Stdlib only. The table comes from `use_table()` (set by the act loop) or
-the `table=` seam.
-"""
 from __future__ import annotations
 
 import contextlib
@@ -39,7 +18,6 @@ _REF = re.compile(r"\s*#?(\d+)\s*(.*)\Z", re.S)
 
 @contextlib.contextmanager
 def use_table(table):
-    """Scope the element table the model was shown to one dispatch."""
     tok = _TABLE.set(table)
     try:
         yield
@@ -77,14 +55,12 @@ UNBOUND = object()
 
 
 def reread(row, *, tree_factory=None, proc_start=_el.read_proc_start):
-    """The element at `row.path` as it is now; None when the path is gone,
-    UNBOUND when the tree no longer binds to the focused app."""
     try:
-        tree = tree_factory() if tree_factory else \
+        tree = tree_factory() if tree_factory else\
             _et.AtspiTree(snap=False)
         bound = tree.bound()
         if bound is None:
-            return UNBOUND      # the focused app is not the one we read
+            return UNBOUND                                              
         atspi, app, top, frame = bound
         pid = int(app.get_process_id())
         node = top
@@ -111,14 +87,13 @@ def reread(row, *, tree_factory=None, proc_start=_el.read_proc_start):
 
 
 def verify(row, fresh) -> str:
-    """"" when the row still names the live element, else the refusal."""
     if fresh is UNBOUND:
         return _refuse("off_target_element",
                        "the focused app is not the one #%d was read from"
                        % row.n)
     if fresh is None:
         return _refuse("stale_target", f"#{row.n} is gone; re-observe")
-    if fresh.pid != row.pid or fresh.start != row.start_time \
+    if fresh.pid != row.pid or fresh.start != row.start_time\
             or row.start_time is None:
         return _refuse("off_target_element",
                        f"#{row.n} belongs to another process now")
@@ -143,7 +118,6 @@ def verify(row, fresh) -> str:
 
 
 def _prepare(arg, cfg, table, tree_factory, proc_start, want_text=False):
-    """(row, fresh, error, rest). `error` is a finished tool result."""
     m = _REF.match(str(arg or ""))
     if not m:
         return None, None, "FAIL (arg must be #N" + (
@@ -171,14 +145,14 @@ def _guide(row) -> str:
 def _sent(out, what: str) -> str:
     if not out.sent:
         return f"SKIP ({out.reason})"
-    return what if out.value else \
+    return what if out.value else\
         f"FAIL ({what.split()[0].lower()} was not accepted)"
 
 
 def _call(fn, *args):
     try:
         return fn(*args)
-    except Exception:                       # GLib.Error and friends
+    except Exception:                                               
         return False
 
 

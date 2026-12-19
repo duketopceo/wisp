@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""U12: key-down warm-up, and the fast / teach model split. Fakes only: no
-DNS, audio device, network or model call."""
 import pathlib
 import sys
 import threading
@@ -11,12 +9,12 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from wisp import brain, pipeline, speech, stage_capture, stage_speak  # noqa: E402
-from wisp import walkthrough_run as wr  # noqa: E402
-from wisp import telemetry, warm  # noqa: E402
-from harness import latency as hl, runner  # noqa: E402
+from wisp import brain, pipeline, speech, stage_capture, stage_speak              
+from wisp import walkthrough_run as wr              
+from wisp import telemetry, warm              
+from harness import latency as hl, runner              
 
-import test_stage_speak  # noqa: E402
+import test_stage_speak              
 
 CFG = {"voice": {"enabled": "true"},
        "stt": {"base_url": "https://stt.example/v1"},
@@ -40,7 +38,6 @@ class FakeProc:
 
 
 class Rig:
-    """Counts resolver and player calls without touching the system."""
 
     def __init__(self, fail=False):
         self.resolved, self.procs, self.fail = [], [], fail
@@ -79,13 +76,13 @@ class WarmPath(unittest.TestCase):
         w.join()
         self.assertEqual(sorted(rig.resolved), sorted(set(rig.resolved)))
         self.assertIn("stt.example", rig.resolved)
-        self.assertEqual(len(rig.procs), 1)          # one silent clip
+        self.assertEqual(len(rig.procs), 1)                           
         self.assertTrue(w.woke)
-        self.assertIs(warm.claim(), w)               # key-up: the same one
+        self.assertIs(warm.claim(), w)                                     
         self.addCleanup(w.close)
         self.assertTrue(w.claimed)
-        self.assertIsNone(warm.claim())              # claimed once
-        self.assertEqual(len(rig.procs), 1)          # nothing restarted
+        self.assertIsNone(warm.claim())                            
+        self.assertEqual(len(rig.procs), 1)                             
 
     def test_a_second_press_replaces_an_unclaimed_warm_up(self):
         a = warm.begin(CFG, **Rig().kw())
@@ -98,7 +95,7 @@ class WarmPath(unittest.TestCase):
     def test_a_cancelled_press_releases_resources_and_leaks_no_thread(self):
         rig = Rig()
         w = warm.begin(CFG, **rig.kw())
-        for _ in range(100):                        # the clip is playing
+        for _ in range(100):                                             
             if rig.procs:
                 break
             time.sleep(0.01)
@@ -106,14 +103,14 @@ class WarmPath(unittest.TestCase):
         self.assertFalse(w._thread.is_alive())
         self.assertEqual(warm_threads(), [])
         self.assertTrue(all(p.poll() is not None for _, p in rig.procs))
-        self.assertEqual(w._tmp, "")                 # temp WAV removed
+        self.assertEqual(w._tmp, "")                                   
         self.assertIsNone(warm.claim())
 
     def test_a_failing_warm_up_degrades_to_the_cold_path(self):
         rig = Rig(fail=True)
         w = warm.begin(CFG, **rig.kw())
         w.join()
-        self.assertEqual(rig.resolved, [])           # nothing raised
+        self.assertEqual(rig.resolved, [])                           
         w.close()
         spawn_boom = Rig()
         spawn_boom.spawn = mock.Mock(side_effect=OSError("no player"))
@@ -149,7 +146,6 @@ class FakeHandle:
 
 
 class Connector:
-    """A stand-in for `warm.connect`: records providers, never connects."""
 
     def __init__(self, gate=None):
         self.calls, self.handles, self.gate = [], [], gate
@@ -247,7 +243,7 @@ class Preconnect(unittest.TestCase):
         w = warm.begin(PRE, connect=boom, **rig.kw())
         w.join()
         self.assertEqual(w.connected, [])
-        self.assertIn("stt.example", rig.resolved)   # the rest still ran
+        self.assertIn("stt.example", rig.resolved)                       
 
     def test_a_cancelled_press_closes_what_it_opened(self):
         w, con = self.run_warm(PRE)
@@ -261,7 +257,7 @@ class Preconnect(unittest.TestCase):
         con = Connector(gate)
         w = warm.begin(PRE, connect=con, **Rig().kw())
         self.assertTrue(con.entered.wait(5))
-        warm.discard()                 # join gives up after JOIN_S: shrink
+        warm.discard()                                                     
         gate.set()
         w._thread.join(5)
         self.assertFalse(w._thread.is_alive())
@@ -276,7 +272,7 @@ class Preconnect(unittest.TestCase):
 
     def test_openrouter_through_the_sdk_connects_nothing(self):
         p = brain.provider(PRE)
-        with mock.patch("wisp.openrouter_sdk.wanted", return_value=True), \
+        with mock.patch("wisp.openrouter_sdk.wanted", return_value=True),\
              mock.patch("wisp.cancel.preconnect") as url:
             self.assertIsNone(warm.connect(p))
         url.assert_not_called()
@@ -342,7 +338,7 @@ class AnswerLane(test_stage_speak.StageBase):
             got["cfg"] = cfg_
             return "It is noon."
         ctx = self.ctx(cfg)
-        with mock.patch.object(pipeline, "ask_chat", side_effect=ask), \
+        with mock.patch.object(pipeline, "ask_chat", side_effect=ask),\
              mock.patch.object(pipeline.speech, "speak", return_value=None):
             stage_speak._answer(ctx)
         return got["cfg"]
@@ -363,8 +359,8 @@ class ReplayComposite(unittest.TestCase):
         base = telemetry.load_baseline()["paths"]["FV"]
         got = [hl.samples(runner.run_turn("answer_points_timed"))["FV"]
                for _ in range(3)]
-        # the baseline is fakes only, so this bounds code overhead; the
-        # slack covers a loaded runner, not a regression
+                                                                       
+                                                        
         self.assertLessEqual(sorted(got)[1], base["p90"] * 3 + 250, got)
 
 

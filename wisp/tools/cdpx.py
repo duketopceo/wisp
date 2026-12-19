@@ -1,15 +1,3 @@
-"""Minimal Chrome DevTools Protocol client — stdlib only, no deps.
-
-DOM mode needs exactly one primitive: Runtime.evaluate on a
-page target inside a remote/sandboxed chromium (e.g. a CubeVM guest).
-This module speaks just enough CDP over a raw websocket to do that —
-Target.createTarget/attachToTarget(flatten) + Runtime.evaluate — plus
-navigate/reload for page resets.
-
-ws framing: client frames are masked per RFC6455; server frames arrive
-unmasked. Messages can arrive fragmented; we reassemble on opcode 0
-continuation until FIN.
-"""
 import base64
 import json
 import os
@@ -25,7 +13,6 @@ class CdpError(Exception):
 
 
 def _ws_open(url: str, timeout: float = TIMEOUT) -> socket.socket:
-    """ws://host:port/path handshake → connected socket."""
     rest = url.split("://", 1)[1]
     authority, _, path = rest.partition("/")
     host, _, port = authority.partition(":")
@@ -51,7 +38,7 @@ def _ws_open(url: str, timeout: float = TIMEOUT) -> socket.socket:
 def _ws_send(sock: socket.socket, payload: str) -> None:
     data = payload.encode()
     mask = os.urandom(4)
-    header = bytearray([0x81])                     # FIN + text
+    header = bytearray([0x81])                                 
     ln = len(data)
     if ln < 126:
         header.append(0x80 | ln)
@@ -74,7 +61,6 @@ def _recv_exact(sock, n):
 
 
 def _ws_recv(sock: socket.socket) -> bytes:
-    """One complete message (reassembly across continuation frames)."""
     out = b""
     while True:
         b1, b2 = _recv_exact(sock, 2)
@@ -90,7 +76,7 @@ def _ws_recv(sock: socket.socket) -> bytes:
                          for i, b in enumerate(_recv_exact(sock, ln)))
         else:
             data = _recv_exact(sock, ln)
-        if op == 9:                                # ping → pong
+        if op == 9:                                             
             hdr = bytearray([0x8A])
             m2 = os.urandom(4)
             hdr.append(0x80 | len(data))
@@ -106,14 +92,13 @@ def _ws_recv(sock: socket.socket) -> bytes:
 
 
 class Page:
-    """One attached page target; calls go through flat sessions."""
 
     def __init__(self, ws_url: str):
         self.sock = _ws_open(ws_url)
         self._id = 0
         self.session = None
 
-    # holds a live socket — deepcopy shares the page instead
+                                                            
     def __deepcopy__(self, memo):
         return self
 
@@ -130,7 +115,7 @@ class Page:
         while True:
             r = json.loads(_ws_recv(self.sock))
             if r.get("id") != rid:
-                continue                          # async events
+                continue                                        
             if "error" in r:
                 raise CdpError(f"{method}: {r['error']}")
             return r.get("result", {})
@@ -150,8 +135,8 @@ class Page:
 
     def evaluate(self, code: str, timeout: float = TIMEOUT) -> str:
         r = self._eval_raw(code)
-        # bare `return` is illegal at top level — retry wrapped in an
-        # IIFE like the neo evaluate endpoint does
+                                                                     
+                                                  
         if "Illegal return" in json.dumps(
                 r.get("exceptionDetails", {})):
             r = self._eval_raw(f"(function(){{{code}\n}})()")
@@ -159,8 +144,9 @@ class Page:
         if r.get("exceptionDetails"):
             return "EVAL_ERR " + json.dumps(
                 r["exceptionDetails"].get("text", ""))[:200]
-        return json.dumps(res.get("value"))[:8000] \
-            if res.get("type") != "string" else res.get("value", "")
+        if res.get("type") != "string":
+            return json.dumps(res.get("value"))[:8000]
+        return res.get("value", "")
 
     def _eval_raw(self, code: str) -> dict:
         return self._rpc("Runtime.evaluate",

@@ -1,18 +1,3 @@
-"""Omarchy tutor (B16): answer "how do I ... in Omarchy" from this machine.
-
-Nothing here is a copied manual. At turn time, and only when the question
-is about Omarchy, the text is built from the user's own install: the
-`omarchy` command list (its `# omarchy:` metadata, through
-`omarchy commands --json`), the effective key bindings (Omarchy's defaults
-with the user's `bindings.lua` applied: rebinds and `hl.unbind`), the
-current theme and the installed version. With no `omarchy` CLI the tutor is
-absent and the prompt is unchanged.
-
-Read-only: the only commands run are `omarchy commands --json`,
-`omarchy version` and `omarchy theme current`. A package command is never
-run; the text tells the model to offer it as a card the user confirms, and
-to read an AUR PKGBUILD first.
-"""
 import json
 import re
 import shutil
@@ -21,7 +6,7 @@ import subprocess
 from . import config
 
 DEFAULTS_DIR = "/usr/share/omarchy/default/hypr/bindings"
-BUDGET = 2200                      # chars added to one turn
+BUDGET = 2200                                               
 READ_ONLY = (("commands", "--json"), ("version",), ("theme", "current"))
 
 TOPIC = re.compile(
@@ -43,7 +28,6 @@ def relevant(transcript: str) -> bool:
 
 
 def _run(args: tuple, timeout: float = 4.0) -> str:
-    """Output of one read-only `omarchy` call, "" on any failure."""
     if tuple(args) not in READ_ONLY:
         raise ValueError(f"not a read-only omarchy call: {args!r}")
     try:
@@ -62,9 +46,6 @@ def _lua_lines(path):
 
 
 def effective_bindings(defaults_dir=None, user_file=None) -> dict:
-    """{key combo: {label, action, user}}: Omarchy's defaults, then the
-    user's bindings.lua applied in order (a later bind replaces, an unbind
-    removes)."""
     import pathlib
     d = pathlib.Path(defaults_dir or DEFAULTS_DIR)
     user = pathlib.Path(user_file or config.HOME / ".config" / "hypr"
@@ -94,15 +75,12 @@ def effective_bindings(defaults_dir=None, user_file=None) -> dict:
 
 
 def pretty(combo: str) -> str:
-    """"SUPER + ALT + SPACE" -> "Super+Alt+Space"."""
     return "+".join(p.strip().title() if not p.strip().startswith("CODE:")
                     else p.strip().lower()
                     for p in combo.split("+"))
 
 
 def key_for(binds: dict, *needles: str, label: str = "") -> str:
-    """The key now bound to an action containing every needle (or whose
-    label matches), "" when none: a rebind shows up, a dropped one too."""
     hits = []
     for combo, b in binds.items():
         hay = b["action"].lower()
@@ -113,12 +91,11 @@ def key_for(binds: dict, *needles: str, label: str = "") -> str:
 
 
 def habits(binds: dict) -> list:
-    """The three habits a new user needs, with the keys they really have."""
     lines = []
-    kb = key_for(binds, "omarchy-menu-keybindings") \
+    kb = key_for(binds, "omarchy-menu-keybindings")\
         or key_for(binds, label="Keybindings")
     menu = key_for(binds, "omarchy-menu toggle apps")
-    root = key_for(binds, "omarchy-menu toggle\"") \
+    root = key_for(binds, "omarchy-menu toggle\"")\
         or key_for(binds, label="Omarchy menu")
     if kb:
         lines.append(f"{kb} opens the list of every key binding.")
@@ -156,7 +133,6 @@ def _commands(query: str, limit: int = 8) -> list:
 
 
 def context_for(transcript: str, defaults_dir=None, user_file=None) -> str:
-    """The tutor text for this question, or "" (no CLI, off-topic)."""
     if not available() or not relevant(transcript):
         return ""
     binds = effective_bindings(defaults_dir, user_file)

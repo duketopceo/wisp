@@ -1,4 +1,3 @@
-"""Workspace inference never accepts a truncated title path."""
 import pathlib
 import tempfile
 import unittest

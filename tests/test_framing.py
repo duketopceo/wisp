@@ -1,9 +1,3 @@
-"""`wisp/framing.py` is the one fence constructor, and moving it changed no output.
-
-The move exists so `tools/` can fence without importing `selection`. These tests pin the two things the move could
-have broken: the exact bytes of the block (every caller's fixtures depend on them), and the two-value return of
-`clean` (every call site unpacks it).
-"""
 
 import unittest
 
@@ -66,11 +60,6 @@ class CleanTest(unittest.TestCase):
         self.assertIn("\n", s)
 
     def test_carriage_returns_normalise_to_newlines(self):
-        """`\r\n` collapses to one newline; a lone `\r` is removed, not turned into a break.
-
-        That is the pre-move behaviour, and it is what the `\r\n`-then-`\r` order in `clean` produces: the first
-        replace consumes the pair, so the second has only bare carriage returns left and deletes them.
-        """
         s, _ = framing.clean("a\r\nb\rc")
         self.assertEqual(s, "a\nbc")
         self.assertEqual(framing.clean("a\r\nb")[0], "a\nb")
@@ -78,17 +67,10 @@ class CleanTest(unittest.TestCase):
 
 class ReExportTest(unittest.TestCase):
     def test_selection_re_exports_the_same_objects(self):
-        """Not copies: `tests/test_context_selection.py` reads `selection.CAP_CHARS`, and
-        `context.py:172` calls `selection._data_block`, so both names must survive the move."""
         self.assertIs(selection._data_block, framing.data_block)
         self.assertIs(selection.clean, framing.clean)
         self.assertEqual(selection.CAP_CHARS, framing.CAP_CHARS)
         self.assertEqual(framing.CAP_CHARS, 4000)
-
-    def test_the_module_states_what_it_does_not_promise(self):
-        doc = framing.__doc__ or ""
-        self.assertIn("does not make a model obey", doc)
-        self.assertIn("enumerated", doc)
 
 
 if __name__ == "__main__":

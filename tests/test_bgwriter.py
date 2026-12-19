@@ -1,4 +1,3 @@
-"""Background writer (W30): bounded, drop-oldest, flushed, never blocks."""
 import sys
 import threading
 import time
@@ -6,10 +5,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, ".")
-from wisp import act, bgwriter, pipeline  # noqa: E402
+from wisp import act, bgwriter, pipeline              
 
-# U4: the unfaked loop call below reaches a live cua-driver's
-# recording + pack write; the pack seam is stubbed module-wide
+                                                             
 _WRITE_PACK = None
 
 
@@ -47,7 +45,7 @@ class Writer(unittest.TestCase):
 
     def test_submit_never_blocks_on_a_stuck_job(self):
         gate = threading.Event()
-        bgwriter.submit(gate.wait)          # occupies the writer
+        bgwriter.submit(gate.wait)                               
         t0 = time.monotonic()
         for _ in range(50):
             bgwriter.submit(lambda: None)
@@ -59,13 +57,13 @@ class Writer(unittest.TestCase):
         bgwriter.configure({"agents": {"writer_queue_max": "3"}})
         gate, ran = threading.Event(), []
         bgwriter.submit(gate.wait)
-        time.sleep(0.05)                    # writer now holds the gate job
+        time.sleep(0.05)                                                   
         for i in range(7):
             bgwriter.submit(ran.append, i)
         self.assertEqual(self._delta("dropped"), 4)
         gate.set()
         self.assertTrue(bgwriter.flush(2))
-        self.assertEqual(ran, [4, 5, 6])    # the newest three survive
+        self.assertEqual(ran, [4, 5, 6])                              
 
     def test_failing_job_is_counted_not_raised(self):
         bgwriter.submit(lambda: 1 / 0)
@@ -84,7 +82,7 @@ class Writer(unittest.TestCase):
         bgwriter.submit(ran.append, 1)
         self.assertTrue(bgwriter.stop(2))
         self.assertEqual(ran, [1])
-        bgwriter.submit(ran.append, 2)      # closing: written inline
+        bgwriter.submit(ran.append, 2)                               
         self.assertEqual(ran, [1, 2])
         bgwriter.reopen()
 
@@ -103,11 +101,11 @@ class HotPath(unittest.TestCase):
         gate = threading.Event()
         bgwriter.submit(gate.wait)
         with mock.patch("wisp.trajectories.record",
-                        side_effect=lambda *a, **k: got.append(a)), \
+                        side_effect=lambda *a, **k: got.append(a)),\
                 mock.patch.object(act, "_app", return_value="app"):
             act._record_traj("t", None, steps, "ACTED", {})
-            steps.clear()                   # caller reuses the list
-            self.assertEqual(got, [])       # not written on the hot path
+            steps.clear()                                           
+            self.assertEqual(got, [])                                    
             gate.set()
             self.assertTrue(bgwriter.flush(2))
         self.assertEqual(got[0][2], [{"tool": "launch", "arg": "x",
@@ -126,7 +124,7 @@ class HotPath(unittest.TestCase):
         msg = {"role": "assistant", "content": None, "tool_calls": calls}
         for limit, expect_steps in (("0", 1), ("4", 5)):
             cfg = {"agent": {}, "agents": {"act_max_errors": limit}}
-            with mock.patch.object(act, "_post", return_value=msg), \
+            with mock.patch.object(act, "_post", return_value=msg),\
                     mock.patch.object(act, "_record_traj"):
                 out = act.run_act_loop("x", cfg)
             self.assertTrue(out.startswith("ABORTED (repeated failures)"))

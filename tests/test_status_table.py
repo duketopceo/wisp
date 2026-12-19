@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""The one status table.
-
-wisp/status.py is the source; scripts/assets/gen_status.py writes
-shell-plugin/lib/status.js. These tests check the rows are complete and
-consistent with wisp/copy.py, that the generated file is fresh and agrees
-with Python, and that no other QML or JS file keeps its own copy of the
-mapping from a status to a word, a tone or a glyph.
-"""
 import json
 import pathlib
 import re
@@ -20,8 +12,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts" / "assets"))
 
-from wisp import copy as wcopy, status as wstatus  # noqa: E402
-import gen_status  # noqa: E402
+from wisp import copy as wcopy, status as wstatus              
+import gen_status              
 
 PLUGIN = ROOT / "shell-plugin"
 OWNERS = {PLUGIN / "lib" / "status.js", PLUGIN / "lib" / "copy.js"}
@@ -97,7 +89,6 @@ class TestRows(unittest.TestCase):
 
 
 class TestOneSourceForStatusLists(unittest.TestCase):
-    """The daemon, the reader and the table name the same statuses."""
 
     def test_daemon_busy_is_the_table_busy(self):
         from wisp import state as wstate
@@ -160,8 +151,6 @@ class TestGenerated(unittest.TestCase):
                                      (s, r, stale))
 
 
-# ---- the static guard: one mapping, in status.js only -----------------
-
 _STATUS = (r"idle|listening|transcribing|deciding|acting|speaking"
            r"|awaiting_choice|suggestion|done|error|offline")
 _LITERAL = re.compile(r"\{[^{}]*\}")
@@ -174,7 +163,6 @@ _TERNARY = re.compile(
 
 
 def violations(text):
-    """Places where `text` maps a status string to a word, tone or glyph."""
     out = []
     if "ui.bar.state." in text:
         out.append("ui.bar.state. key")

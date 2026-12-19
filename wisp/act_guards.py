@@ -1,27 +1,10 @@
-"""Pre-dispatch guards for the act loop: file-manager keyboard routes
-(U3) and the invented-path guard (U4).
-
-A skill's `## Keyboard routes` section names the keys that cover a
-file-manager intent (open a path, go up, new folder, rename). When the
-task is one of those and the focused app has such a route, a vision
-click is turned back once with the route spelled out, a new-folder name
-is not typed until the name field is on screen, and a "done" is checked
-against the window title or text first.
-
-The path guard refuses to type a bare absolute path that is not on
-disk, not in the task and not in the focused window's text or the
-earlier tool results: a guessed home path. Both guards answer with a
-`SKIP (...)` result so the planner re-plans instead of the run failing.
-Window title and text readers are injectable for tests.
-"""
 import os
 import re
 
 _SECTION = "## keyboard routes"
 _ALIASES = {"control": "ctrl", "return": "enter", "escape": "esc"}
 
-# path as the whole typed argument: ~, ~/x or /x (a command that merely
-# contains a path is left alone; it may create it)
+                                                                       
 _BARE_PATH = re.compile(r"^\s*(~(?:/\S*)?|/\S*)\s*$")
 _TASK_PATH = re.compile(r"(?<![\w/.])(~/[^\s,;\"']+|/[A-Za-z0-9_.@+-][^\s,;\"']*"
                         r"|~(?=[\s,.;]|$))")
@@ -37,8 +20,6 @@ def norm_key(key: str) -> str:
 
 
 def parse_routes(text: str) -> dict:
-    """intent -> {"key", "text"} from a skill's `## Keyboard routes`
-    section: one `- <intent>: `<key>` ...` line per route."""
     routes, inside = {}, False
     for line in str(text or "").splitlines():
         low = line.strip().lower()
@@ -57,8 +38,6 @@ def parse_routes(text: str) -> dict:
 
 
 def routes_for_window(win_class: str, skills_dir=None) -> dict:
-    """The keyboard routes of the app skill matching this window class,
-    {} when none matches or the skill has no routes section."""
     if not str(win_class or "").strip():
         return {}
     from . import skills
@@ -78,7 +57,6 @@ def task_path(task: str) -> str:
 
 
 def intent_of(task: str) -> str:
-    """Which file-manager intent the task states, "" when none."""
     t = str(task or "").lower()
     if re.search(r"\b(new|create|make|add)\b.{0,20}\b(folder|directory)\b", t):
         return "new_folder"
@@ -124,8 +102,6 @@ def _default_text(cfg) -> str:
 
 
 class RunGuards:
-    """One run's guard state; `pre_dispatch` is called before every tool
-    dispatch and returns a SKIP line to refuse the call, else None."""
 
     def __init__(self, task: str, user_request: str = "", cfg=None,
                  window=None, text=None, routes=None):
@@ -134,13 +110,13 @@ class RunGuards:
         self.cfg = cfg or {}
         self._window = window or _default_window
         self._text = text or (lambda: _default_text(self.cfg))
-        self._routes = routes          # injected for tests
+        self._routes = routes                              
         self.intent = intent_of(self.given)
-        self.marks = {}                # intent -> route use record
+        self.marks = {}                                            
         self.redirected = set()
         self.dialog_warned = False
 
-    # -- helpers ------------------------------------------------------
+                                                                       
     def routes(self, win: dict) -> dict:
         if self._routes is not None:
             return self._routes
@@ -151,7 +127,7 @@ class RunGuards:
                          if s.get("tool") != "screenshot")
         return f"{self._text()}\n{done}"
 
-    # -- U4 -----------------------------------------------------------
+                                                                       
     def invented_path(self, arg: str, steps=()) -> str | None:
         m = _BARE_PATH.match(arg or "")
         if not m:
@@ -170,7 +146,7 @@ class RunGuards:
                 "task or on screen. Read the real path from the window, "
                 "or ask_user. Do not guess a path.)")
 
-    # -- U3 -----------------------------------------------------------
+                                                                       
     def pre_dispatch(self, name: str, arg: str, steps=()) -> str | None:
         if name == "type_text":
             return (self.invented_path(arg, steps)
@@ -191,8 +167,8 @@ class RunGuards:
         return win, routes, routes.get(self.intent)
 
     def _click_redirect(self) -> str | None:
-        # rename still needs a click to select the file first
-        if self.intent in ("", "rename") or self.intent in self.redirected \
+                                                             
+        if self.intent in ("", "rename") or self.intent in self.redirected\
                 or self.intent in self.marks:
             return None
         win, _, route = self._route()
@@ -213,14 +189,10 @@ class RunGuards:
                 "title": str(win.get("title") or ""), "typed": False}
 
     def _rename_whole_name(self, arg: str) -> str | None:
-        """File managers pre-select only the stem in the rename box, so a
-        new name with an extension typed over it doubles the extension
-        (final.txt.txt). Hold that typing once until ctrl+a selects the
-        whole name; a bare stem is fine as it is."""
         mark = self.marks.get("rename")
         if not mark or mark.get("typed") or mark.get("selected"):
             return None
-        mark["typed"] = True            # one hold, then let it through
+        mark["typed"] = True                                           
         if not re.search(r"\.[A-Za-z0-9]{1,8}$", (arg or "").strip()):
             return None
         return ("SKIP (the rename box selects only the name before the "
@@ -238,7 +210,7 @@ class RunGuards:
             mark["typed"] = True
             return None
         if self.dialog_warned:
-            mark["typed"] = True        # one warning, then let it through
+            mark["typed"] = True                                          
             return None
         self.dialog_warned = True
         return ("SKIP (the new-folder name field is not on screen yet, so "
@@ -246,9 +218,6 @@ class RunGuards:
                 "to check; retry the shortcut or use the menu.)")
 
     def unverified_done(self, steps=()) -> str | None:
-        """Why a "done" is not supported by the window, else None. Only
-        a route the run actually used is checked, and only against what
-        the title or window text can show."""
         win = self._window()
         title = str(win.get("title") or "")
         for intent, mark in self.marks.items():

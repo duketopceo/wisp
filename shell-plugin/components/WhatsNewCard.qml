@@ -1,9 +1,5 @@
-// What's-new card (B26): the three headline lines of the version just
-// installed, a link to the full changelog and one button. It shows once per
-// version: the Panel marks the version seen when it closes. Data comes from
-// lib/whatsnew.js (`wispd whatsnew --json`); the card emits dismiss and
-// openLink and never starts anything itself. Every string is from the copy
-// table or the changelog.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -12,7 +8,7 @@ Rectangle {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // the card from lib/whatsnew.js parse(): {title, date, lines, more, url}
+  
   property var card: null
   signal dismiss()
   signal openLink(string url)

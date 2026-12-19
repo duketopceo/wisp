@@ -1,11 +1,3 @@
-"""Saved walkthrough lessons (B12): keep a finished walkthrough and play it
-back later without asking a model again.
-
-A lesson is the walkthrough's goal and steps (spoken line, on-screen label,
-the model's fallback point), one JSON file per lesson in the data dir's
-`lessons/` folder. Replay re-speaks and re-points every step through the
-same runner; nothing here talks to a model.
-"""
 import json
 import os
 import re
@@ -26,9 +18,6 @@ def slug(title: str) -> str:
 
 
 def save(title: str, dump: dict, root=None) -> str | None:
-    """Store `dump` (a walkthrough dump: goal + steps) as a lesson.
-    Returns its slug, None when there is nothing to save. The same title
-    replaces the older lesson."""
     root = root or _dir()
     steps = [{"text": s["text"], "label": s.get("label") or "",
               "point": s.get("point"), "why": s.get("why") or ""}
@@ -60,7 +49,6 @@ def _prune(root) -> None:
 
 
 def all_lessons(root=None) -> list:
-    """Every lesson, newest first."""
     root = root or _dir()
     out = []
     try:
@@ -82,8 +70,6 @@ def _words(text: str) -> set:
 
 
 def find(query: str = "", root=None) -> dict | None:
-    """The lesson a spoken name points at: exact title, else the most word
-    overlap with its title or goal, else (no query) the newest."""
     lessons = all_lessons(root)
     if not lessons:
         return None

@@ -1,19 +1,3 @@
-"""`wispd settings`: open the settings window (overhaul plan U4).
-
-The window is its own Quickshell config (`shells/settings`), so it never
-dies with the bar shell and never sits in the daemon's action queue. One
-path for the CLI and the launcher's Settings action:
-
-1. Ask a running window to open the category over Quickshell IPC
-   (`quickshell ipc -p <dir> call settings open <category>`).
-2. When no window answers, start one detached (its own session) with the
-   category in WISP_SETTINGS_CATEGORY, which `shell.qml` reads at start.
-3. Focus it through Hyprland by title: a Wayland client cannot raise
-   itself. When that fails, say where the window is instead of failing.
-
-With no Wayland or X display it exits non-zero and points at
-`wispd config` and `wispd tui`.
-"""
 import os
 import pathlib
 import shutil
@@ -28,8 +12,7 @@ IPC_TIMEOUT_S = 3
 
 
 def shell_dir() -> pathlib.Path:
-    """The settings Quickshell config shipped beside the `wisp` package."""
-    return pathlib.Path(__file__).resolve().parent.parent.parent \
+    return pathlib.Path(__file__).resolve().parent.parent.parent\
         / "shells" / "settings"
 
 
@@ -62,9 +45,6 @@ def focus_lua() -> str:
 def open_window(category: str = "", env=None, run=subprocess.run,
                 spawn=subprocess.Popen, which=shutil.which,
                 focus=None, path=None) -> dict:
-    """Raise a running window or start one. Returns what it did:
-    {"action": "raised"|"started", "category": ..., "focused": bool}.
-    Raises CliError when there is no display or no quickshell."""
     env = os.environ if env is None else env
     if not has_display(env):
         raise CliError("E_NO_DISPLAY")
@@ -89,14 +69,12 @@ def open_window(category: str = "", env=None, run=subprocess.run,
 
 
 def _focus(focus=None) -> bool:
-    """Best effort: ask Hyprland to focus the window. True only on a clean
-    'ok' reply; Hyprland answers 'warning: ...' when no window matches."""
     if focus is None:
         from .. import hypr
         focus = hypr.eval_lua
     try:
         return focus(focus_lua()) == "ok"
-    except Exception:  # noqa: BLE001
+    except Exception:                
         return False
 
 

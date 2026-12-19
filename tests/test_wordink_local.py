@@ -79,11 +79,11 @@ class Find(unittest.TestCase):
     def test_missing_stale_wrong_version_or_wrong_token(self):
         self.assertIsNone(wordink_local.find("/nonexistent/local-api.json"))
         with Server() as s:
-            s.write(pid=2 ** 22 + 12345)            # no such process
+            s.write(pid=2 ** 22 + 12345)                             
             self.assertIsNone(wordink_local.find(s.path))
             s.write(apiVersion="3")
             self.assertIsNone(wordink_local.find(s.path))
-            s.write(token="wrong")                  # /health answers 401
+            s.write(token="wrong")                                       
             self.assertIsNone(wordink_local.find(s.path))
             s.path.write_text("not json")
             self.assertIsNone(wordink_local.find(s.path))
@@ -148,7 +148,7 @@ class Provider(unittest.TestCase):
 
     def test_wordink_local_api_answers_without_the_hosted_stt(self):
         with mock.patch.object(wordink_local, "transcribe",
-                               return_value="local words"), \
+                               return_value="local words"),\
                 mock.patch.object(stage_capture, "_transcribe_openai",
                                   side_effect=AssertionError("cloud")):
             self.assertEqual(stage_capture.transcribe(
@@ -157,8 +157,8 @@ class Provider(unittest.TestCase):
     def test_failure_falls_back_to_the_hosted_stt(self):
         with mock.patch.object(
                 wordink_local, "transcribe",
-                side_effect=wordink_local.WordinkError("down")), \
-                mock.patch.dict("sys.modules", {"wordink": None}), \
+                side_effect=wordink_local.WordinkError("down")),\
+                mock.patch.dict("sys.modules", {"wordink": None}),\
                 mock.patch.object(stage_capture, "_transcribe_openai",
                                   return_value="groq") as hosted:
             self.assertEqual(stage_capture.transcribe(
@@ -167,7 +167,7 @@ class Provider(unittest.TestCase):
 
     def test_default_provider_never_touches_wordink(self):
         with mock.patch.object(wordink_local, "transcribe",
-                               side_effect=AssertionError("wordink")), \
+                               side_effect=AssertionError("wordink")),\
                 mock.patch.object(stage_capture, "_transcribe_openai",
                                   return_value="groq"):
             self.assertEqual(stage_capture.transcribe(
@@ -193,9 +193,6 @@ class Onboarding(unittest.TestCase):
                                     True)["detail"])
 
 
-
-
-
 class Deadline(unittest.TestCase):
     def wav(self, d):
         path = pathlib.Path(d) / "u.wav"
@@ -216,7 +213,6 @@ class Deadline(unittest.TestCase):
             wordink_local.TIMEOUT_S)
 
     def test_slow_wordink_raises_so_hosted_stt_can_run(self):
-        """A hung local API must fail inside the deadline, not wait 30s."""
         def slow_request(*a, **kw):
             import time as _t
             _t.sleep(float(kw.get("timeout", wordink_local.TIMEOUT_S)) + 0.05)
@@ -239,7 +235,6 @@ class Deadline(unittest.TestCase):
         self.assertNotIn(TOKEN, str(cm.exception))
 
     def test_near_deadline_success_is_refused(self):
-        """A reply that burns the whole budget still fails over to Groq."""
         def late_ok(conn, path, *, data=None, headers=None, timeout=None,
                     opener=None):
             import time as _t

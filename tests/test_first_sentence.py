@@ -1,10 +1,3 @@
-"""B2: the first words are spoken sooner.
-
-Unit tests for where the speaker cuts, and an A/B through the replay
-harness: the same streamed reply with `[voice] early_clause` off and on,
-measured from the brain request to the first TTS spawn. Fakes only, so the
-gain is the streaming wait the change removes; live numbers are pending.
-"""
 import copy
 import pathlib
 import sys
@@ -16,15 +9,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from wisp import speech  # noqa: E402
-from harness import runner  # noqa: E402
+from wisp import speech              
+from harness import runner              
 
 LONG = ("Sure, here is the short version of that answer, which keeps going "
         "for a while before it ends. Then a second sentence.")
 
 
 class Capture:
-    """Records what the speaker would say, without spawning anything."""
 
     def __init__(self, cfg=None):
         self.said = []
@@ -44,8 +36,6 @@ class Capture:
 
 
 def say_all(text, stream=0, **cfg):
-    """What gets spoken for `text`; `stream` > 0 feeds it that many
-    characters at a time first, as a streaming model would."""
     cap = Capture(cfg)
     sp = cap.speaker()
     for i in range(stream, len(text), stream or len(text) + 1):

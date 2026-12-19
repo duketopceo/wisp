@@ -1,6 +1,3 @@
-"""`wispd dev runs|review --data-dir DIR` reads a gauntlet's data
-directory directly: the daemon on the socket serves its own data, so a
-gauntlet run must never be looked up through it."""
 import json
 import pathlib
 import sys
@@ -8,7 +5,7 @@ import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from cli_env import CliEnv  # noqa: E402
+from cli_env import CliEnv              
 
 
 def seed(d: pathlib.Path):
@@ -29,14 +26,14 @@ def seed(d: pathlib.Path):
 
 class TestDataDir(unittest.TestCase):
     def test_review_reads_the_directory_not_the_daemon(self):
-        with CliEnv(daemon=True) as env:   # daemon answers: no runs
+        with CliEnv(daemon=True) as env:                            
             gdata = env.home / "g" / "data" / "wisp"
             seed(gdata)
             code, out, err = env.run(
                 ["dev", "review", "--json", "--data-dir", str(gdata), "g1"])
             self.assertEqual(code, 0, err)
             self.assertEqual(json.loads(out)["data"]["run_id"], "g1")
-            self.assertEqual(env.ipc, [])          # never asked the daemon
+            self.assertEqual(env.ipc, [])                                  
 
     def test_without_the_flag_the_daemon_answers(self):
         with CliEnv(daemon=True) as env:

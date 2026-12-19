@@ -1,6 +1,5 @@
-// Choice chip: humanized label, optional key hint (1, 2, 3). States:
-// normal, hover, pressed, selected, disabled. Hover and pressed come from
-// the MouseArea unless a caller (or the snapshot harness) sets them.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -14,8 +13,8 @@ Rectangle {
   property bool selected: false
   property bool hovered: area.containsMouse
   property bool pressed: area.pressed
-  // opt in to keyboard use (settings window pages): Tab reaches it, Enter
-  // or Space press it, and focus draws the accent ring
+  
+  
   property bool focusable: false
   signal clicked()
 

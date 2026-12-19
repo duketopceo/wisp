@@ -1,22 +1,3 @@
-"""Newline-delimited JSON IPC: daemon server + client.
-
-The daemon accepts one JSON object per connection and replies with one
-JSON object. Commands: listen, status, choice, stop, task_status,
-task_cancel. Widgets and the trigger shim are plain clients.
-
-Exception: `{"cmd":"subscribe"}` turns the connection into a push
-stream of newline-delimited JSON (see docs/IPC_CONTRACT.md, "Push
-stream"): hello, snapshot, then StateBus events until either side
-closes. Each subscriber has a bounded queue; one that cannot keep up is
-sent a final `overflow` event and dropped, never blocking the bus.
-
-Transport per OS (mirrors rs/wispd/src/ipc.rs):
-  linux/macos → AF_UNIX socket at SOCK_FILE
-  windows     → 127.0.0.1 TCP; the ephemeral port is written to
-                SOCK_FILE (a plain file) for client discovery.
-                Experimental framing only: requests are refused until
-                an authenticated native peer-identity boundary exists.
-"""
 import json
 import socket
 import struct
@@ -30,11 +11,7 @@ from . import state as _state
 _TIMEOUT = 10
 _TCP = _plat.current() == "windows"
 
-# U1 (KTD2, R2): IPC read vs mutating command split.
-# Marked peers (processes inside a spawned-agent task scope or carrying a
-# registry-verified WISP_TASK_ID ancestry) receive read-class IPC only.
-# Classification is deny-by-default: any command not in READ_CMDS is
-# treated as mutating and refused for marked peers.
+                                                    
 READ_CMDS = frozenset({
     "status", "task_status", "context", "subscribe", "captures",
     "suggestions", "task_output", "task_artifacts", "devlog", "dev_runs",
@@ -45,48 +22,44 @@ MUTATING_CMDS = frozenset({
     "interrupt", "listen", "ask", "label", "dictate_correct", "learn", "harness",
     "dev", "dev_run", "dev_stop",
 })
-# The one command a marked peer may send besides READ_CMDS (U8, R13): the
-# MCP bridge's tool call. Its handler gates on a session token, the
-# peer-is-its-session check and the tool allowlist (wisp/agent_mcp.py).
+                                                                         
+                                                                   
 MARKED_PEER_CMDS = frozenset({"agent_tool"})
 SAFETY_CONFIG_KEYS = frozenset({
     "agent.allow_shell", "agent.autonomy", "agent.risk_threshold",
     "agents.act_max_usd", "pointer.mode",
-    # which act loop runs (v2 or v3): a marked peer must not pick the
-    # engine whose gates a run goes through
+                                                                     
+                                           
     "act.engine",
-    # the early-finish and replan guards decide when a run ends or drops
-    # lines; a marked peer must not switch them
+                                                                        
+                                               
     "act.early_done", "act.replan_watch",
-    # the decider's model, timeout and on/off switch feed the risk ask
-    # (wisp.decide); a marked peer must not pick or disable them
+                                                                      
+                                                                
     "decider.model", "decider.timeout_s", "decider.enabled",
-    # the per-action risk check is the model leg of the risk ask
+                                                                
     "decider.risk_check",
-    # gauntlet-run internals (wisp.gauntlet): the sandbox-typing grant
-    # and the spend cap; set only on a run's own config copy
+                                                                      
+                                                            
     "dev.gauntlet", "dev.sandbox_windows", "dev.spend_file",
     "dev.spend_cap_usd", "dev.sandbox_root", "dev.sandbox_log",
-    # isolated-session input (wisp.vpointer): refuses every uinput path;
-    # a run-copy setting, never settable by an agent or marked peer
+                                                                        
+                                                                   
     "dev.isolated_session",
 })
 
 
 def is_safety_config_key(key: str) -> bool:
-    """True when `key` lowers or alters a safety/autonomy/spend guard."""
     k = str(key or "").strip()
     return (k in SAFETY_CONFIG_KEYS or k.startswith("cua.")
             or k.startswith("budget."))
 
 
 def classify_cmd(cmd_name: str | None) -> str:
-    """'read' for READ_CMDS; 'mutating' for everything else (deny-by-default)."""
     return "read" if cmd_name in READ_CMDS else "mutating"
 
 
 def _attributed(peer) -> bool:
-    """Only native socket credentials supply this identity, never JSON."""
     return (isinstance(peer, dict)
             and type(peer.get("pid")) is int and peer["pid"] > 0
             and type(peer.get("uid")) is int and peer["uid"] >= 0)
@@ -94,13 +67,10 @@ def _attributed(peer) -> bool:
 
 def check_peer_authz(cmd: dict | None, peer: dict | None,
                      tasks_file=None) -> dict | None:
-    """Return None when `peer` is allowed to run `cmd`, or a refusal reply
-    dict (`error='marked_peer_refused'`) when `peer` is a marked spawned
-    agent (or a spoofed WISP_TASK_ID holder) attempting a disallowed call."""
     if not isinstance(cmd, dict):
         return None
-    # Trusted in-process callers may still use read helpers without peer
-    # metadata; the transport rejects ALL unattributed requests below.
+                                                                        
+                                                                      
     if not _attributed(peer) and classify_cmd(cmd.get("cmd")) != "read":
         return {"ok": False, "error": "unattributed_peer",
                 "cmd": cmd.get("cmd")}
@@ -119,8 +89,8 @@ def check_peer_authz(cmd: dict | None, peer: dict | None,
         }
     if c in MARKED_PEER_CMDS:
         return None
-    # `config set` on safety keys refuses marked peers outright with a
-    # specific reason even if command classes ever change.
+                                                                      
+                                                          
     if c == "config":
         set_fields = cmd.get("set") or {}
         if isinstance(set_fields, dict) and any(
@@ -136,8 +106,8 @@ def check_peer_authz(cmd: dict | None, peer: dict | None,
                 "task_id": tid,
             }
     if c == "captures" and cmd.get("full") is True:
-        # `full` opens transcript/state-dump fields (the user's speech):
-        # not a plain read for a marked peer.
+                                                                        
+                                             
         tid = info.get("task_id")
         if tid:
             agents.record_refusal(tid, "captures", tasks_file=tf)
@@ -163,14 +133,11 @@ def check_peer_authz(cmd: dict | None, peer: dict | None,
 
 
 def _use_tcp() -> bool:
-    """TCP loopback on Windows, AF_UNIX elsewhere. Read dynamically
-    (not just at import) so WISP_OS overrides and tests take effect,
-    while the patched `ipc._TCP` module flag still forces TCP on."""
     if _TCP:
         return True
     if not hasattr(socket, "AF_UNIX"):
-        # Host Python can't build unix sockets at all (Windows), even
-        # when callers pretend WISP_OS=linux — TCP or nothing.
+                                                                     
+                                                              
         return True
     try:
         return _plat.current() == "windows"
@@ -179,11 +146,8 @@ def _use_tcp() -> bool:
 
 
 def _peer_cred(conn: socket.socket) -> dict | None:
-    """{pid, uid} of the connecting peer via SO_PEERCRED on the accepted
-    socket (Linux AF_UNIX). None on TCP or non-Linux transports and on
-    any failure — attribution is best-effort, never a serve error."""
     try:
-        if conn.family != getattr(socket, "AF_UNIX", None) \
+        if conn.family != getattr(socket, "AF_UNIX", None)\
                 or not hasattr(socket, "SO_PEERCRED"):
             return None
         creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED,
@@ -195,14 +159,6 @@ def _peer_cred(conn: socket.socket) -> dict | None:
 
 
 class Daemon:
-    """IPC server. `handler(cmd_dict, peer) -> dict` supplies the
-    responses; `peer` is the connecting client's credentials
-    ({pid, uid}, or None when unattributable — TCP, non-Linux).
-
-    `bus` (a StateBus) enables `subscribe`. `sub_queue` bounds each
-    subscriber's queue, `ping_s` is the idle keep-alive interval (also
-    how a vanished client is noticed), `send_timeout` drops a client
-    whose socket stays unwritable that long."""
 
     def __init__(self, handler, sock_file=config.SOCK_FILE, bus=None,
                  sub_queue: int = 256, ping_s: float = 15.0,
@@ -237,7 +193,6 @@ class Daemon:
         self._thread.start()
 
     def healthy(self) -> bool:
-        """Accept loop is running (watchdog liveness, W29)."""
         t = self._thread
         return bool(self._running and t is not None and t.is_alive())
 
@@ -279,9 +234,8 @@ class Daemon:
                 resp = {"ok": False, "error": "malformed json"}
             else:
                 if not _attributed(peer):
-                    # Loopback is not a user identity or agent ancestry
-                    # boundary. Do not dispatch even read commands: some
-                    # expose private state or have marked-peer redaction.
+                                                                       
+                                                                        
                     resp = {"ok": False, "error": "unattributed_peer"}
                     if isinstance(cmd, dict) and cmd.get("cmd") == "subscribe":
                         resp["type"] = "hello"
@@ -309,8 +263,6 @@ class Daemon:
 
 
     def _stream(self, conn: socket.socket, cmd: dict) -> None:
-        """Serve one subscriber until it disconnects, overflows or the
-        daemon stops. Runs on the connection's own thread."""
         def put(obj) -> None:
             conn.sendall(json.dumps(obj).encode() + b"\n")
 
@@ -373,11 +325,6 @@ def _connect(sock_file, timeout: float) -> socket.socket:
 
 def subscribe(topics=None, sock_file=config.SOCK_FILE,
               timeout: float = 60.0):
-    """Generator over one subscription: yields hello, snapshot, then
-    events/pings as dicts. Ends when the daemon closes the stream (an
-    `overflow` event is the last item after a drop). `timeout` is the
-    max silence tolerated (the daemon pings every 15 s). Raises
-    ConnectionError when the daemon is absent or refuses."""
     s = _connect(sock_file, timeout)
     f = None
     try:
@@ -403,15 +350,12 @@ def subscribe(topics=None, sock_file=config.SOCK_FILE,
             yield ev
     finally:
         if f is not None:
-            f.close()  # the makefile holds the fd open past s.close()
+            f.close()                                                 
         s.close()
 
 
 def watch(topics=None, sock_file=config.SOCK_FILE, retry_s: float = 1.0,
           stop: threading.Event | None = None, timeout: float = 60.0):
-    """Like `subscribe` but reconnects forever (until `stop` is set).
-    Every reconnect begins with a fresh `snapshot`, so a consumer never
-    has to reason about the gap."""
     stop = stop or threading.Event()
     while not stop.is_set():
         try:
@@ -425,9 +369,6 @@ def watch(topics=None, sock_file=config.SOCK_FILE, retry_s: float = 1.0,
 
 
 def send(cmd: dict, sock_file=config.SOCK_FILE, timeout: float = _TIMEOUT) -> dict:
-    """Send one command to the daemon; returns its reply dict.
-
-    Raises ConnectionError when the socket is absent/refused."""
     tcp = _use_tcp()
     if tcp:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

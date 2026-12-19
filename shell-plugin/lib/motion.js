@@ -1,37 +1,33 @@
 .pragma library
 
-// Motion tokens (DESIGN-v2 5.5). Springs are Qt SpringAnimation values
-// approximating the M3 Expressive tokens; durations are ms.
 
 var spring = {
-  spatialFast: { spring: 6.0, damping: 0.45 },     // ghost click hop, chip press
-  spatialDefault: { spring: 4.0, damping: 0.35 },  // travel to target, panel morph
-  spatialSlow: { spring: 2.5, damping: 0.3 }       // drifting home
+  spatialFast: { spring: 6.0, damping: 0.45 },     
+  spatialDefault: { spring: 4.0, damping: 0.35 },  
+  spatialSlow: { spring: 2.5, damping: 0.3 }       
 }
 
 var duration = {
   instant: 90,
-  quick: 140,          // = Omarchy kit
+  quick: 140,          
   state: 220,
-  effectsFast: 90,     // opacity, color, uniforms (OutCubic)
+  effectsFast: 90,     
   effectsDefault: 160,
   effectsSlow: 280
 }
 
 var MODES = ["full", "reduced", "off"]
 
-// [ui] motion wins when valid; otherwise Hyprland animations:enabled
-// decides (false -> reduced). Unknown -> full.
+
 function resolveMode(configValue, animationsEnabled) {
   if (MODES.indexOf(configValue) >= 0) return configValue
   return animationsEnabled === false ? "reduced" : "full"
 }
 
-// Enter uses OutCubic; exit uses InCubic at ~70% of the enter duration.
+
 function exitMs(enterMs) { return Math.round(enterMs * 0.7) }
 
-// Only the creature loops, only in states that need it, only in full mode.
-// Accepts reducer statuses and creature states ("thinking").
+
 var LOOPING = ["listening", "deciding", "thinking", "speaking"]
 function loops(status, mode) {
   return mode === "full" && LOOPING.indexOf(status) >= 0

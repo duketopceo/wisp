@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Daemon-level agent ask queue (U7, KTD12): background agents ask by
-voice without a turn, never steal a live turn's prompt, fail closed."""
 import pathlib
 import sys
 import tempfile
@@ -11,7 +9,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import agent_ask, cancel, state  # noqa: E402
+from wisp import agent_ask, cancel, state              
 
 
 class Clock:
@@ -128,7 +126,7 @@ class TestTurnPriority(AskBase):
         self.q.withdraw()
         self.assertEqual(self.answers, [])
         self.assertEqual(self.snap()["source"], "")
-        # the turn's own prompt now gets the broker
+                                                   
         res = {}
         th = threading.Thread(
             target=lambda: res.update(p=self.broker.waiter()(
@@ -138,7 +136,7 @@ class TestTurnPriority(AskBase):
         self.broker.offer(pick="a", prompt_id="t1")
         th.join(2)
         self.assertEqual(res["p"], "a")
-        self.st.transition("done", choices=[], prompt_id="")  # turn ends
+        self.st.transition("done", choices=[], prompt_id="")             
         self.busy.clear()
         until(lambda: self.snap()["source"] == "agent:scout")
         s = self.snap()

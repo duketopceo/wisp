@@ -3,9 +3,7 @@ import QtTest
 import "../../../shell-plugin/components"
 import "../harness"
 
-// The REAL OverlayLayer's picture card: shown only with an answer on screen
-// and a stored picture (the harness TestCase is not itself visible, so the
-// layer's own cardShown stands for "shown"), parked on calm space, clear of every mark and the bubble.
+
 TestCase {
   id: tc
   name: "imageCard"

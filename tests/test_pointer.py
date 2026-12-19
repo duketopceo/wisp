@@ -1,4 +1,3 @@
-"""Guide-cursor pointer tools: arg parsing, guide/drive modes, backend."""
 import json
 import unittest
 from unittest import mock
@@ -13,9 +12,6 @@ AUTO = {"pointer": {"mode": "auto", "backend": "auto"}}
 
 
 class _Iso(unittest.TestCase):
-    """Isolate the module-level realinput watch — other
-    suites may leave it armed/yielded; pointer dispatches must
-    see _WATCH absent unless the test installs one."""
 
     def setUp(self):
         realinput._stop_for_test()
@@ -25,28 +21,28 @@ class PointerTest(_Iso):
 
     def setUp(self):
         super().setUp()
-        # no live compositor here: an unreadable layout is "on screen"
+                                                                      
         p = mock.patch("wisp.points.monitors", return_value=[])
         p.start()
         self.addCleanup(p.stop)
 
     def test_parse_xy_screenshot(self):
-        # legacy path: raw physical px (no magick to normalize)
+                                                               
         with mock.patch("wisp.points.monitors",
                         return_value=[{"x": 0, "y": 0, "width": 1000,
-                                       "height": 500, "scale": 2}]), \
+                                       "height": 500, "scale": 2}]),\
              mock.patch("wisp.points.img_space_is_logical",
                         return_value=False):
-            # 200,100 px on a 2x monitor = 100,50 logical
+                                                         
             self.assertEqual(system._parse_xy("200,100"), (100, 50))
 
     def test_parse_xy_normalized(self):
-        # normalized shot: image px == logical coords 1:1
+                                                         
         from wisp import points as _p
         _p.SHOT_ORIGIN = (0, 0)
         with mock.patch("wisp.points.monitors",
                         return_value=[{"x": 0, "y": 0, "width": 1000,
-                                       "height": 500, "scale": 2}]), \
+                                       "height": 500, "scale": 2}]),\
              mock.patch("wisp.points.img_space_is_logical",
                         return_value=True):
             self.assertEqual(system._parse_xy("200,100"), (200, 100))
@@ -58,7 +54,7 @@ class PointerTest(_Iso):
         self.assertIsNone(system._parse_xy("nowhere"))
         self.assertIsNone(system._parse_xy(""))
 
-    # two monitors side by side: 2x laptop (logical 1000x500) + 1x at x=1000
+                                                                            
     MONS = [{"x": 0, "y": 0, "width": 2000, "height": 1000, "scale": 2},
             {"x": 1000, "y": 0, "width": 1920, "height": 1080,
              "scale": 1}]
@@ -67,8 +63,8 @@ class PointerTest(_Iso):
         from wisp import points
         self.assertTrue(points.on_screen(10, 20, self.MONS))
         self.assertTrue(points.on_screen(2500, 900, self.MONS))
-        # right of the 2x monitor's logical width (1000) is the 2nd one;
-        # below the 2x monitor's logical height (500) at x<1000 is nothing
+                                                                        
+                                                                          
         self.assertFalse(points.on_screen(500, 800, self.MONS))
         self.assertFalse(points.on_screen(-50, 10, self.MONS))
         self.assertFalse(points.on_screen(5000, 10, self.MONS))
@@ -78,7 +74,7 @@ class PointerTest(_Iso):
         self.assertTrue(points.on_screen(99999, 99999, []))
 
     def test_offscreen_click_is_refused_not_driven(self):
-        with mock.patch("wisp.points.monitors", return_value=self.MONS), \
+        with mock.patch("wisp.points.monitors", return_value=self.MONS),\
              mock.patch("wisp.pointer.Registry") as reg:
             out = system.click("5000,10@logical", DRIVE_CFG)
         self.assertTrue(out.startswith("FAIL (5000,10 is off every screen"),
@@ -117,13 +113,13 @@ class PointerTest(_Iso):
             return mock.Mock(returncode=0)
 
         with mock.patch.object(platform, "pointer_backend",
-                               return_value="ydotool"), \
-             mock.patch("subprocess.run", side_effect=fake_run), \
+                               return_value="ydotool"),\
+             mock.patch("subprocess.run", side_effect=fake_run),\
              system.pointer_context(user_request="click at 10,20@logical"):
-            # This backend-argv fixture represents a literal human request.
+                                                                           
             out = system.click("10,20@logical", DRIVE_CFG)
         self.assertEqual(out, "CLICKED(10,20)")
-        self.assertEqual(len(calls), 2)  # move + click
+        self.assertEqual(len(calls), 2)                
         self.assertIn("mousemove", calls[0])
 
     def test_move_guide(self):
@@ -131,11 +127,11 @@ class PointerTest(_Iso):
                          "MOVE-GUIDE(5,6)")
 
     def test_auto_mode_drives_when_backend(self):
-        # auto mode should behave like drive when a backend exists
+                                                                  
         with mock.patch.object(platform, "pointer_backend",
-                               return_value="wlrctl"), \
+                               return_value="wlrctl"),\
              mock.patch("subprocess.run",
-                        return_value=mock.Mock(returncode=0)) as run, \
+                        return_value=mock.Mock(returncode=0)) as run,\
              system.pointer_context(user_request="click at 1,2@logical"):
             out = system.click("1,2@logical", AUTO)
         self.assertEqual(out, "CLICKED(1,2)")
@@ -143,8 +139,8 @@ class PointerTest(_Iso):
 
     def test_model_coordinate_without_element_never_reaches_backend(self):
         with mock.patch.object(platform, "pointer_backend",
-                               return_value="ydotool"), \
-             mock.patch("wisp.grounding.target_at_point", return_value=None), \
+                               return_value="ydotool"),\
+             mock.patch("wisp.grounding.target_at_point", return_value=None),\
              mock.patch("subprocess.run") as run:
             out = system.click("10,20@logical", DRIVE_CFG)
         self.assertTrue(out.startswith("REFUSED"), out)
@@ -166,9 +162,8 @@ class PointerTest(_Iso):
         self.assertIn("FAIL", out)
 
     def test_codegraph_bad_json(self):
-        # Pin the binary as present. Without this the guard returns SKIP
-        # on any host lacking codebase-memory-mcp (every CI runner), so
-        # the test passed only on a developer box that had it.
+                                                                        
+                                                                       
         with mock.patch.object(system.shutil, "which",
                                return_value="/usr/local/bin/" + system._CBM_BIN):
             out = system.codegraph("search_graph not-json")
@@ -195,15 +190,15 @@ class CuaBackend(_Iso):
             self.assertEqual(platform.pointer_backend(cfg), "cua")
 
     def test_auto_prefers_live_cua_over_hyprcursor(self):
-        with mock.patch.object(platform, "_cua_live", return_value=True), \
-             mock.patch.object(platform, "_which", return_value="/x"), \
+        with mock.patch.object(platform, "_cua_live", return_value=True),\
+             mock.patch.object(platform, "_which", return_value="/x"),\
              mock.patch.object(platform, "current", return_value="linux"):
             self.assertEqual(platform.pointer_backend({}), "cua")
 
     def test_auto_falls_to_hyprcursor_when_daemon_down(self):
-        with mock.patch.object(platform, "_cua_live", return_value=False), \
+        with mock.patch.object(platform, "_cua_live", return_value=False),\
              mock.patch.object(platform, "_which",
-                               return_value="/x"), \
+                               return_value="/x"),\
              mock.patch.object(platform, "current", return_value="linux"):
             self.assertEqual(platform.pointer_backend({}), "hyprcursor")
 

@@ -1,6 +1,3 @@
-"""`wispd install --ref` hands the install to the exported tree's own
-installer, so a running installed copy never imports half-old, half-new
-modules (2026-11-03 `refuse_links` ImportError)."""
 import json
 import os
 import pathlib
@@ -9,11 +6,11 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import shorttmp  # noqa: E402
-import test_install  # noqa: E402
-from test_install import git  # noqa: E402
+import shorttmp              
+import test_install              
+from test_install import git              
 
-from wisp.cli import core  # noqa: E402
+from wisp.cli import core              
 
 PROBE = """#!/usr/bin/env python3
 import json, os, pathlib, sys
@@ -24,7 +21,7 @@ sys.exit(7)
 
 
 class HandoffTest(unittest.TestCase):
-    # borrow the fixture, not the base class's tests
+                                                    
     _base = test_install.InstallRefTest
     setUp, env, opt = _base.setUp, _base.env, _base.opt
 
@@ -45,7 +42,7 @@ class HandoffTest(unittest.TestCase):
         e.env["HANDOFF_OUT"] = str(out_file)
         code, out, err = e.run(["install", "--ref", "v2", "--repo",
                                 str(self.repo), "--dry-run"])
-        self.assertEqual(code, 7, err)  # the child's exit code comes back
+        self.assertEqual(code, 7, err)                                    
         got = json.loads(out_file.read_text())
         self.assertEqual(got["argv"], ["install", "--dry-run"])
         self.assertEqual(json.loads(got["deploy"]),

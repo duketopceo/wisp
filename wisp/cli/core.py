@@ -1,5 +1,3 @@
-"""Daemon control: daemon, status, stop, interrupt, trigger, watch, choice,
-tui, completion."""
 import contextlib
 import io
 import json
@@ -14,7 +12,6 @@ GROUPS["daemon"] = "Run and install the wisp daemon"
 
 
 def _host_call(ctx, fn):
-    """Run a host function that prints; keep stdout clean under --json."""
     if ctx.json or ctx.flags.quiet:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -94,16 +91,10 @@ def daemon_install(ctx, a):
     return _install(ctx, a, None, None, None, _handed_deploy())
 
 
-# `install --ref` runs the exported tree's own installer in a fresh process.
-# Installing in-process overwrote the running copy's files mid-install, so a
-# module imported after the copy (new) could not find what it needed in one
-# imported before it (old) — the 2026-11-03 `refuse_links` ImportError.
 HANDOFF_ENV = "WISP_INSTALL_DEPLOY"
 
 
 def _can_hand_off(src) -> bool:
-    """Only a tree whose installer reads the handoff record can take over;
-    an older ref installs in-process, as before."""
     core = src / "wisp" / "cli" / "core.py"
     try:
         return (src / "wispd").is_file() and HANDOFF_ENV in core.read_text()
@@ -129,7 +120,6 @@ def _hand_off(ctx, a, src, repo, commit) -> int:
 
 
 def _handed_deploy():
-    """The deploy record a parent `install --ref` handed to this process."""
     import os
     raw = os.environ.get(HANDOFF_ENV)
     if not raw:
@@ -144,7 +134,6 @@ def _handed_deploy():
 
 
 def _export_ref(a, tmp):
-    """Unpack --ref of the source repo into `tmp`; (repo, commit)."""
     from .. import deploy
     repo = a.repo or (deploy.read() or {}).get("repo")
     if repo:
@@ -194,7 +183,7 @@ def _install(ctx, a, src, repo, commit, handed=None):
         return 0
 
     if a.from_plugin and not a.dry_run:
-        # a marketplace install never edits the user's config unasked
+                                                                     
         _host_call(ctx, lambda: (plan(), 0)[1])
         if not (a.yes or _tty_yes("Install this? [y/N] ")):
             return ctx.emit({"installed": False, "cua": None},
@@ -216,8 +205,6 @@ def _tty_yes(prompt: str) -> bool:
 
 
 def _install_echo_cancel(ctx, a):
-    """The PipeWire drop-in for the wake word: plan first, write only on a
-    yes, never restart PipeWire."""
     from .. import config as _cfgmod, echo_cancel
     text = echo_cancel.plan(_cfgmod.HOME)
     if a.dry_run:
@@ -232,8 +219,6 @@ def _install_echo_cancel(ctx, a):
 
 
 def _install_units(ctx, a):
-    """Only the systemd units: back up changed ones, daemon-reload,
-    never enable/start/restart. --dry-run writes nothing."""
     from .. import config as _cfgmod, svc
     acts = svc.install_units(_cfgmod.HOME, dry_run=a.dry_run,
                              local=_cfgmod.local_enabled(ctx.cfg))
@@ -246,8 +231,6 @@ def _install_units(ctx, a):
 
 
 def _install_agents(ctx, a):
-    """The pinned ori and OpenCode (agent_install, KTD8). Signing ori in
-    is the onboarding agents step's job, not this flag's."""
     from .. import agent_install, agent_pins
     tools = ("ori", "opencode")
     if a.dry_run:
@@ -275,11 +258,9 @@ def _install_agents(ctx, a):
 
 
 def _install_cua(ctx, a):
-    """Run scripts/cua/install.sh. The wisp files are not reinstalled:
-    `--cua` is the driver only (use plain `wispd install` for the rest)."""
     import pathlib
     import subprocess
-    script = pathlib.Path(__file__).resolve().parents[2] / "scripts" \
+    script = pathlib.Path(__file__).resolve().parents[2] / "scripts"\
         / "cua" / "install.sh"
     if not script.exists():
         raise CliError("E_FAILED", "scripts/cua/install.sh is not next to "
@@ -340,7 +321,7 @@ def _update_args(p):
          args=_update_args)
 def daemon_update(ctx, a):
     from .. import update
-    say = (lambda t: None) if ctx.json or ctx.flags.quiet \
+    say = (lambda t: None) if ctx.json or ctx.flags.quiet\
         else (lambda t: print(t))
     try:
         if a.rollback:
@@ -368,14 +349,10 @@ def daemon_harness(ctx, a):
     return ctx.emit({"exit": rc})
 
 
-# docs/EMBED.md: bump when a field a host reads changes meaning or goes
-# away; additive fields keep the number.
 EMBED_VERSION = 1
 
 
 def _view(state: dict) -> tuple:
-    """(word, tone) for a daemon state, by the one precedence every Wisp
-    surface uses (copy.word_view). Staleness is the host's call."""
     from .. import copy
     return copy.word_view(state.get("status") or "",
                           state.get("result") or "",
@@ -466,9 +443,6 @@ def _watch_args(p):
          ["wispd watch", "wispd watch state tasks"], stream=True,
          args=_watch_args)
 def watch(ctx, a):
-    """Passes the daemon stream through, adding `view: {word, tone}` to
-    snapshot and state lines from the state merged so far, so a host
-    never copies the status table (docs/EMBED.md)."""
     from .. import ipc
     merged = {}
     try:
@@ -524,8 +498,8 @@ def choice(ctx, a):
     if a.index is not None:
         msg["index"] = a.index
     reply = ctx.expect_ok(ctx.send(msg))
-    # the daemon's own words for picks it resolves locally (suggestion:
-    # cards) — "" for a plain broker offer, which has nothing to say
+                                                                       
+                                                                    
     return ctx.emit({"pick": a.pick, "result": reply.get("result") or ""})
 
 

@@ -1,11 +1,3 @@
-"""Pointer backend precedence with cua live vs dead (W1 integration).
-
-Rules under test: cua (live daemon socket) wins for clicks and moves and
-never touches Hyprland's cursor; a failed cua move falls to the Hyprland
-socket eval; a failed cua click is NOT retried elsewhere; cua dead ->
-move-only uses the socket eval, clicks use ydotool. All fakes: a stub
-`cua-driver`/`ydotool` on PATH logging argv, a loopback unix socket
-standing in for the cua daemon, and test_hypr's FakeHypr."""
 import os
 import pathlib
 import stat
@@ -15,18 +7,16 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import fakes  # noqa: E402
-from fakes import FakeHypr, ok_handler  # noqa: E402
+import fakes              
+from fakes import FakeHypr, ok_handler              
 
-from wisp import platform, realinput  # noqa: E402
-from wisp.tools import system  # noqa: E402
+from wisp import platform, realinput              
+from wisp.tools import system              
 
 CFG = {"pointer": {"mode": "drive", "backend": "auto"}}
 
 
 class Rig:
-    """cua-driver is the W5 FakeCua (daemon socket + CLI shim, calls
-    recorded); ydotool stays a logging stub."""
 
     def __init__(self, cua_live: bool, cua_exit: int = 0):
         self.td = tempfile.TemporaryDirectory()
@@ -48,7 +38,7 @@ class Rig:
             "WISP_OS": "linux", "WISP_DESKTOP": "hyprland"})
 
     def calls(self):
-        ys = self.log.read_text().splitlines() if self.log.exists() \
+        ys = self.log.read_text().splitlines() if self.log.exists()\
             else []
         cs = [f"cua-driver call {c['tool']} {c['args']}"
               for c in self.cua.calls]
@@ -71,9 +61,6 @@ class Rig:
 
 
 class _Iso(unittest.TestCase):
-    """Isolate the module-level realinput watch — other
-    suites may leave it armed/yielded; pointer dispatches must
-    see _WATCH absent unless the test installs one."""
 
     def setUp(self):
         realinput._stop_for_test()
@@ -87,8 +74,8 @@ class TestPrecedence(_Iso):
             self.assertEqual(platform.pointer_backend(CFG), "ydotool")
 
     def test_cua_live_click_uses_cua_only(self):
-        # Bare numeric backend tests simulate explicit human coordinates;
-        # ungrounded model coordinates have their own refusal regression.
+                                                                         
+                                                                         
         with Rig(True) as r, system.pointer_context(
                 user_request="click at 10,20@logical"):
             self.assertEqual(system.click("10,20@logical", CFG),
@@ -115,7 +102,7 @@ class TestPrecedence(_Iso):
             self.assertEqual(system.click("5,6@logical", CFG),
                              "CLICKED(5,6)")
             self.assertTrue(all(c.startswith("ydotool") for c in r.calls()))
-            self.assertEqual(len(r.calls()), 2)  # move + click
+            self.assertEqual(len(r.calls()), 2)                
 
     def test_failed_cua_move_falls_to_hypr_eval(self):
         with Rig(True, cua_exit=1) as r:
@@ -127,7 +114,7 @@ class TestPrecedence(_Iso):
                 user_request="click at 5,6@logical"):
             out = system.click("5,6@logical", CFG)
             self.assertEqual(out, "SKIP (click failed via cua)")
-            self.assertEqual(len(r.calls()), 1)  # cua only, no ydotool
+            self.assertEqual(len(r.calls()), 1)                        
             self.assertEqual(r.cursor_evals(), [])
 
 
@@ -136,7 +123,6 @@ if __name__ == "__main__":
 
 
 class TestHyprHealthRegistry(_Iso):
-    """wispd registers hypr health on the U7 HealthRegistry."""
 
     def _wispd(self):
         import importlib.machinery
@@ -167,8 +153,6 @@ class TestHyprHealthRegistry(_Iso):
 
 
 class WalkthroughImportsNoClickBackend(unittest.TestCase):
-    """U3: the walkthrough lane reaches the pointer only through
-    pointer.teaching_backend; it never imports an injector."""
     BANNED_MODULES = {"cua", "realinput", "vpointer", "cua_safety",
                       "tools", "ydotool"}
     BANNED_NAMES = {"Registry", "registry", "CuaBackend",

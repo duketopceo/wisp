@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Build the static landing page: site/ -> build/site/ (no framework, no
-scripts, no third-party hosts).
-
-    python3 scripts/site/build.py [--out build/site]
-
-Fills `{{...}}` in site/index.html from README.md (install line, version),
-site/costs.json (cost card) and site/compare.json (comparison table), and
-copies the hero poster/video from assets/readme/ when a recording has been
-published. Fails when the page would break a rule (see `check`).
-"""
 import argparse
 import html
 import json
@@ -24,8 +14,8 @@ JOB = "Wisp is a voice teacher and doer for Omarchy that points at your screen."
 INSTALL = ("git clone https://github.com/duketopceo/wisp && cd wisp && "
            "python3 wispd install")
 BUDGET = 300 * 1024
-# No-JavaScript pages get the orange flame mark as a still (favicon and a
-# small mark): published name -> the app icon render it is copied from.
+                                                                         
+                                                                       
 ICONS = ROOT / "assets" / "icons" / "hicolor"
 FLAME_STILLS = {
     "wisp-32.png": ICONS / "32x32" / "apps" / "wisp.png",
@@ -122,8 +112,6 @@ def render(out) -> str:
 
 
 def third_party(page: str, css: str = "") -> list:
-    """External hosts the page would load or submit to. Links to the
-    project's own GitHub, or plain <a href> citations, are not loads."""
     bad = []
     for m in URL.finditer(page):
         tag_start = page.rfind("<", 0, m.start())
@@ -149,8 +137,8 @@ def check(out) -> list:
     if re.search(r"<link[^>]+(?:preload|prefetch|preconnect)", page, re.I):
         problems.append("no preloads")
     problems += [f"third-party load: {u}" for u in third_party(page, css)]
-    size = (out / "index.html").stat().st_size + \
-        (out / "style.css").stat().st_size + \
+    size = (out / "index.html").stat().st_size +\
+        (out / "style.css").stat().st_size +\
         sum(p.stat().st_size for p in out.glob("*.png"))
     if size > BUDGET:
         problems.append(f"page weighs {size} bytes (budget {BUDGET})")
@@ -174,7 +162,7 @@ def build(out) -> pathlib.Path:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("--out", default=str(ROOT / "build" / "site"))
     a = ap.parse_args(argv)
     try:

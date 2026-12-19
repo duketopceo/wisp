@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Dev tuning mode U3: the task judge. The brain call is stubbed, so
-nothing here touches the network, a key or the desktop."""
 import json
 import pathlib
 import sys
@@ -11,9 +9,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-from wisp import blank, brain, config, devjudge, ledger, learn  # noqa: E402
-from wisp import stage_capture  # noqa: E402
+import shorttmp              
+from wisp import blank, brain, config, devjudge, ledger, learn              
+from wisp import stage_capture              
 
 SHOT = "data:image/png;base64,VETTED"
 EVAL_KEY = "omaseal://openrouter/orchestral,OPENROUTER_API_KEY"
@@ -33,7 +31,7 @@ class Base(unittest.TestCase):
             self.addCleanup(p.stop)
         self.cfg = config._default_cfg_dict()
         self.cfg["brain"]["default"] = "openrouter:google/gemini-2.5-flash"
-        self.cfg["brain"]["fallback"] = \
+        self.cfg["brain"]["fallback"] =\
             "openrouter:meta-llama/llama-4-maverick"
         self.reqs = []
         self.replies = []
@@ -75,7 +73,7 @@ class TestRequest(Base):
         self.assertIn("openrouter.ai", p["base_url"])
         self.assertTrue(p["paid"])
         self.assertNotEqual(p["key_env"], "OPENROUTER_API_KEY")
-        # the owner's config is unchanged and carries no eval provider
+                                                                      
         self.assertEqual(json.dumps(self.cfg, sort_keys=True), before)
         self.assertNotIn("brain.orcheval", self.cfg)
 
@@ -105,7 +103,7 @@ class TestRequest(Base):
                 if x["type"] == "image_url"]
         self.assertEqual(urls, [SHOT])
         text = "".join(x["text"] for x in parts if x["type"] == "text")
-        self.assertIn(json.dumps("pause youtube"), text)   # quoted JSON
+        self.assertIn(json.dumps("pause youtube"), text)                
         self.assertIn("media", text)
         self.assertIn("stopped", msgs[0]["content"])
         self.assertIn("wrong_tries", msgs[0]["content"])

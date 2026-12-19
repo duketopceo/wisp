@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Onboarding checklist and walk: one lit step, everything else quiet."""
 import os
 import pathlib
 import sys
@@ -9,9 +8,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from wisp.cli import onboard_view as ov, output  # noqa: E402
-from cli_env import CliEnv  # noqa: E402
-from tty_env import tty_run  # noqa: E402
+from wisp.cli import onboard_view as ov, output              
+from cli_env import CliEnv              
+from tty_env import tty_run              
 
 GOLD = ROOT / "tests" / "golden" / "output"
 
@@ -55,7 +54,7 @@ class TestChecklist(unittest.TestCase):
         self.assertEqual(t.count("\u25cf"), 1)
         lit = next(l for l in t.splitlines() if "\u25cf" in l)
         self.assertIn("API keys", lit)
-        self.assertEqual(t.count("\u25cb"), 2)       # the other open steps
+        self.assertEqual(t.count("\u25cb"), 2)                             
         self.assertIn("done", t)
         self.assertIn("n/a", t)
 
@@ -84,7 +83,7 @@ class TestChecklist(unittest.TestCase):
     def test_only_the_lit_dot_is_ember(self):
         t = ov.checklist(ST, color=True, glyphs=True)
         self.assertEqual(t.count("\x1b[1;33m"), 1)
-        self.assertNotIn("\x1b[32m", t)      # done steps are not green
+        self.assertNotIn("\x1b[32m", t)                                
         self.assertNotIn("\x1b[93m", t)
 
     def test_plain_output_is_ascii_without_glyphs(self):
@@ -140,7 +139,7 @@ class TestOnboardCommand(unittest.TestCase):
             plain = output.strip_ansi(text)
             self.assertTrue(plain.startswith("\u25cf wisp\n  voice agent"),
                             plain[:60])
-            self.assertEqual(plain.count("\u25cf"), 2)   # wordmark + step 1
+            self.assertEqual(plain.count("\u25cf"), 2)                      
             self.assertIn("step 1 of", plain)
 
 

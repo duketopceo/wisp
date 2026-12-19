@@ -1,4 +1,3 @@
-"""System tools: notifications, screenshot, typing, guarded shell, file search."""
 import pathlib
 import re
 import shutil
@@ -22,11 +21,6 @@ _POINTER_CONTEXT = ContextVar("wisp_pointer_context", default=None)
 
 @contextmanager
 def pointer_context(*, target=None, user_request: str = ""):
-    """Caller-owned provenance, never populated from a tool-call payload.
-
-    Scoped to one dispatch so a grounded element/coordinate instruction
-    cannot authorize the next action or leak into a concurrent turn.
-    """
     token = _POINTER_CONTEXT.set((target, user_request))
     try:
         yield
@@ -35,7 +29,6 @@ def pointer_context(*, target=None, user_request: str = ""):
 
 
 def _human_coordinates(arg: str) -> bool:
-    """Narrow literal-coordinate instruction from the trusted caller only."""
     context = _POINTER_CONTEXT.get()
     request = context[1] if context else ""
     if not isinstance(request, str):
@@ -50,11 +43,7 @@ def _human_coordinates(arg: str) -> bool:
                 and (int(match[1]), int(match[2]), bool(match[3]))
                 == (int(chosen[1]), int(chosen[2]), bool(chosen[3])))
 
-# input tools that would seize the real cursor in a way the user can't
-# take back cleanly — double-click races the user's own clicks, drag
-# holds a button across motion, right/middle buttons are unsupported by
-# the virtual-pointer path anyway (docs/research/cua-tool-catalog.md).
-# They stay dispatchable but every call returns a legible BLOCKED.
+                                                                      
 BLOCKED_INPUT = frozenset({
     "drag", "mouse_drag", "move_drag", "left_click_drag",
     "drag_and_drop", "swipe",
@@ -65,9 +54,6 @@ BLOCKED_INPUT = frozenset({
 
 
 def blocked_scope(arg: str) -> str:
-    """Desktop-scope real-cursor gestures are disabled (U5): they hold
-    or multi-hit the real pointer, which fights the user's own input —
-    the legible refusal is the deliverable, not the injection."""
     name = (arg or "").strip().split()[0] or "gesture"
     return (f"BLOCKED ({name}: desktop-scope real-cursor input is "
             "disabled — drags and multi-click gestures would fight "
@@ -102,7 +88,7 @@ def screenshot(arg: str = "", cfg: dict | None = None) -> str:
     why = cua_safety.capture_blocked(cfg)
     if why:
         return f"SKIP (screenshot skipped: {why})"
-    # arg or [screen] output names a single output to capture (grim -o)
+                                                                       
     output = ((arg or "").strip()
               or (cfg or {}).get("screen", {}).get("output", ""))
     from .. import platform
@@ -111,8 +97,8 @@ def screenshot(arg: str = "", cfg: dict | None = None) -> str:
         return (f"SKIP (no screenshot tool — "
                 f"{platform.missing_deps_hint()})")
     try:
-        # screencopy can stall forever on a powered-off panel (lid
-        # closed) — never let it block the loop
+                                                                  
+                                               
         r = _cancel.run(cmd, capture_output=True, env=hypr_env(),
                            timeout=15)
     except subprocess.TimeoutExpired:
@@ -141,10 +127,6 @@ return JSON.stringify({{w:innerWidth,h:innerHeight,n}});
 
 
 def _legend_key(e: dict) -> str:
-    """Aimable name for a dom_els entry — real id first, then the
-    element's visible label ('utils.py' file rows have no id; a bare
-    'div' is useless to click). Label chars that would break the
-    'key@(x,y)' parse are stripped."""
     return (e.get("id")
             or re.sub(r"\s+", " ",
                       re.sub(r"[@()\n]+", " ",
@@ -167,11 +149,6 @@ return JSON.stringify({{els:els.slice({start},{end})}});
 
 
 def _dom_shot(path, cfg: dict) -> str:
-    """Synthetic screenshot built from DOM element rects — a labeled
-    schematic the model can aim at when compositor screencopy is
-    unavailable (lid closed / panel off). Image pixels are viewport
-    CSS px; cfg.screen.dom_origin holds the viewport's logical origin
-    so click mapping stays 1:1."""
     screen = (cfg or {}).get("screen", {})
     import json as _j
     import re as _re
@@ -188,8 +165,8 @@ def _dom_shot(path, cfg: dict) -> str:
         return "SKIP (dom shot failed)"
     dom = {"w": meta.get("w", 0), "h": meta.get("h", 0), "els": []}
     n = meta.get("n", 0)
-    # paginate: a dense page (chess board + apps) overflows the MCP
-    # 4k response cap in a single shot
+                                                                   
+                                      
     for s in range(0, n, 40):
         chunk = _eval(_dom_slice(s, s + 40))
         if not chunk:
@@ -198,10 +175,8 @@ def _dom_shot(path, cfg: dict) -> str:
     w, h = dom.get("w", 0), dom.get("h", 0)
     if not w or not h:
         return "SKIP (dom shot: empty viewport)"
-    # stash a textual legend — the caption reads exact centers so label
-    # OCR isn't the weak link. Elements without an id key on their
-    # label ('utils.py@(x,y)') so click/fill can name them — a bare
-    # tag name is useless to aim at.
+                                                                       
+                                                                  
     screen["dom_els"] = [
         f"{_legend_key(e)}@({e['x'] + e['w'] // 2},"
         f"{e['y'] + e['h'] // 2})"
@@ -209,13 +184,13 @@ def _dom_shot(path, cfg: dict) -> str:
     magick = shutil.which("magick")
     if not magick:
         return "SKIP (no magick for dom shot)"
-    # build an SVG schematic — one shape per interactive element,
-    # labeled with its id so the model can name-check its target
+                                                                 
+                                                                
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" '
            f'width="{w}" height="{h}">'
            f'<rect width="{w}" height="{h}" fill="#0b0b12"/>')
-    # set-of-mark grid in the same CSS px space — the model reads the
-    # printed coordinates to aim
+                                                                     
+                                
     for gx in range(100, w, 100):
         svg += (f'<line x1="{gx}" y1="0" x2="{gx}" y2="{h}" '
                 f'stroke="rgba(255,80,80,0.35)" stroke-width="1"/>')
@@ -241,9 +216,8 @@ def _dom_shot(path, cfg: dict) -> str:
             fill = "#24283b"
         cx = x + ew // 2
         cy = y + eh // 2
-        # label carries the center coords — pixel-grounding of left-edge
-        # elements is unreliable even with a grid, so we print the aim
-        # point; the model still has to pick the right element
+                                                                        
+                                                                      
         label = (eid + " " + str(e.get("label", ""))).strip()
         label = (label.replace("&", "&amp;").replace("<", "&lt;")
                  .replace(">", "&gt;"))[:30]
@@ -255,8 +229,8 @@ def _dom_shot(path, cfg: dict) -> str:
         else:
             svg += (f'<rect x="{x}" y="{y}" width="{ew}" height="{eh}"'
                     f' rx="6" fill="{fill}" stroke="#7aa2f7"/>')
-        # two-line label — name above coords — so neighboring labels
-        # can't merge; dots get their label below the small circle
+                                                                    
+                                                                  
         if dot:
             ly = cy + min(ew, eh) // 2 + 10
             svg += (f'<text x="{cx}" y="{ly}" fill="#c0caf5" '
@@ -272,8 +246,8 @@ def _dom_shot(path, cfg: dict) -> str:
                     f'<text x="{cx}" y="{cy + 8}" fill="#f5c97b" '
                     f'font-size="11" text-anchor="middle" '
                     f'dominant-baseline="middle">{coords}</text>')
-        # aim point — a crosshair at the element's true center so the
-        # model targets the point, not the label text
+                                                                     
+                                                     
         svg += (f'<circle cx="{cx}" cy="{cy}" r="9" fill="none" '
                 f'stroke="#ffffff" stroke-width="1.5"/>'
                 f'<circle cx="{cx}" cy="{cy}" r="2.5" fill="#ffffff"/>')
@@ -291,15 +265,10 @@ def _dom_shot(path, cfg: dict) -> str:
     return f"SHOT {path}"
 
 
-# A font for the grid labels, resolved only after a draw fails without
-# one: some ImageMagick 7.1.2 builds cannot find a default font, and the
-# whole normalize command then exits non-zero. None = not needed yet,
-# "" = none to be had.
 _GRID_FONT: str | None = None
 
 
 def _grid_font() -> str:
-    """One sans font file from fontconfig, or "" when there is none."""
     try:
         r = subprocess.run(["fc-match", "-f", "%{file}", "sans"],
                            capture_output=True, text=True, timeout=5)
@@ -311,24 +280,6 @@ def _grid_font() -> str:
 
 def _normalize_shot(path, output: str | None = None,
                     levels: bool = False) -> tuple | None:
-    """Resize the shot to its logical size so image pixels == Hyprland
-    logical coords, then overlay a labeled 100px grid (set-of-mark
-    style) — models localize noticeably better when the coordinate
-    space is printed on the image. Providers downscale big images
-    server-side to an unknowable size, so feeding raw HiDPI pixels makes
-    emitted coords un-mappable; pinning to logical size keeps
-    click/move 1:1 regardless. Records the shot's logical origin in
-    points.SHOT_ORIGIN so coordinate mapping stays exact for
-    single-output captures.
-
-    `levels=True` also writes an 8-bit gray copy of the resized frame,
-    before the grid is drawn, in the same magick process, and hands its
-    luma counts to `blank.remember`: the blank-frame check then needs no
-    second decode and never judges the grid overlay.
-
-    Returns the shot's logical origin (x, y) when the image was
-    rewritten to logical size, else None: the caller then holds a raw
-    grim canvas, whose pixels are NOT logical."""
     from .. import points
     magick = shutil.which("magick")
     if not magick:
@@ -362,8 +313,8 @@ def _normalize_shot(path, output: str | None = None,
     global _GRID_FONT
     gray = None
     if levels:
-        # unique per call: the press-time and inline captures can both
-        # be normalizing the same screen.png at once
+                                                                      
+                                                    
         gray = f"{path}.{uuid.uuid4().hex}.gray"
     try:
         draw = " ".join(
@@ -373,9 +324,8 @@ def _normalize_shot(path, output: str | None = None,
             + [f"text 2,{gy + 12} '{gy}'" for gy in range(0, h, 100)])
 
         def argv(font: str) -> list:
-            # one process: resize (+ pre-grid luma) + grid, then the
-            # on-disk PNG (fast zlib) and the model's JPEG from the same
-            # pixels, so model_image does not decode the PNG again
+                                                                    
+                                                                        
             a = [magick, str(path), "-resize", f"{w}x{h}!"]
             if gray:
                 a += ["(", "+clone", "-colorspace", "Gray", "-depth", "8",
@@ -396,7 +346,7 @@ def _normalize_shot(path, output: str | None = None,
                 r = _cancel.run(argv(_GRID_FONT), capture_output=True,
                                 timeout=15)
                 if r.returncode != 0:
-                    _GRID_FONT = ""     # the font was not the cause
+                    _GRID_FONT = ""                                 
         if gray and r.returncode == 0:
             _remember_levels(path, gray)
         from .. import trace as _trace
@@ -416,8 +366,6 @@ def _normalize_shot(path, output: str | None = None,
 
 
 def _remember_levels(path, gray: str) -> None:
-    """Count the pre-grid gray copy into the blank check's cache, only
-    when the PNG did not change while it was being counted."""
     from .. import blank
     try:
         before = pathlib.Path(path).stat()
@@ -428,13 +376,10 @@ def _remember_levels(path, gray: str) -> None:
 
 
 def _model_jpeg(path) -> str:
-    """Where the normalize pass leaves the model's JPEG for `path`."""
     return f"{path}.model.jpg"
 
 
 def _fresh_model_jpeg(path) -> bytes | None:
-    """The normalize pass's JPEG for `path`, consumed once; None when it
-    is missing or older than the PNG (the PNG changed after normalize)."""
     import os as _os
     side = _model_jpeg(path)
     try:
@@ -451,10 +396,6 @@ def _fresh_model_jpeg(path) -> bytes | None:
 
 
 def model_image(path) -> str | None:
-    """Screenshot file → data URL for model transport. JPEG q85 when
-    magick exists (~7-10x smaller than PNG — click coordinates are
-    geometric, lossless pixels buy nothing); PNG passthrough without
-    it. The on-disk shot stays PNG for debug."""
     import base64 as _b64
     import os as _os
     import time as _time
@@ -481,7 +422,7 @@ def model_image(path) -> str | None:
             pass
     try:
         raw = pathlib.Path(path).read_bytes()
-        mime = "image/jpeg" if raw[:2] == b"\xff\xd8" \
+        mime = "image/jpeg" if raw[:2] == b"\xff\xd8"\
             else "image/png"
         return f"data:{mime};base64," + _b64.b64encode(raw).decode()
     except OSError:
@@ -489,13 +430,11 @@ def model_image(path) -> str | None:
 
 
 def _dom_eval(cfg: dict, code: str) -> str:
-    """Evaluate JS on the configured DOM page; returns the returned
-    string value or an error description."""
     import json as _j
     import re as _re
     from . import mcpclient
-    # CDP backend (sandboxed chromium, e.g. a CubeVM guest) — a connected
-    # cdpx.Page rides on cfg["screen"]["dom_cdp_page"]; otherwise neo.
+                                                                         
+                                                                      
     cdp_page = (cfg or {}).get("screen", {}).get("dom_cdp_page")
     if cdp_page is not None:
         try:
@@ -520,14 +459,14 @@ def _dom_eval(cfg: dict, code: str) -> str:
 
 
 def type_text(text: str, cfg: dict | None = None) -> str:
-    # gauntlet runs: the sandbox identity check, run again right before
-    # the keystroke (focus can move after the policy gate)
+                                                                       
+                                                          
     from .. import gauntlet
     refused = gauntlet.keystroke_guard(cfg or {})
     if refused:
         return refused
-    # typing never moves the pointer — wtype/ydotool type at the
-    # focused surface, the DOM path sets values over JS
+                                                                
+                                                       
     _delivery.note("background")
     if not text:
         return "SKIP (nothing to type)"
@@ -537,9 +476,8 @@ def type_text(text: str, cfg: dict | None = None) -> str:
             "var el=document.activeElement;"
             "if(!el||!(el.tagName==='INPUT'||el.tagName==='TEXTAREA'))"
             "return 'miss:no-focus';"
-            # number/date inputs mean 'set', not insert (appending
-            # makes '13.5' of '3.5' onto '1'); modern Chrome no longer
-            # throws on selectionStart for these, so detect by type
+                                                                  
+                                                                      
             "var types={number:1,date:1,range:1,time:1,month:1,"
             "week:1,'datetime-local':1,color:1};"
             "var s=0,e=0,replace=!!types[el.type];"
@@ -565,11 +503,8 @@ def type_text(text: str, cfg: dict | None = None) -> str:
         cmd = cmd[:1] + _ISO_RELEASE + cmd[1:]
     if not cmd:
         return (f"SKIP (no typer — {platform.missing_deps_hint()})")
-    # the text goes on stdin, not argv: other local accounts can read argv.
-    # wtype's keymap reaches the Wisp submap: its keycode matches the Esc
-    # bind and every typed string interrupted the turn (isolated run, then
-    # the live gauntlet: browser-open-page CANCELLED (user) after type_text),
-    # so the submap steps aside as it does for a `key` step.
+                                                                           
+                                                                         
     from .. import keys as _keys
     with _keys.suspended():
         out = _send.send(_cancel.run, cmd, input=text.encode("utf-8"),
@@ -584,27 +519,24 @@ _KEYCODES = {"esc": 1, "enter": 28, "tab": 15, "space": 57,
              "backspace": 14, "up": 103, "down": 108, "left": 105,
              "right": 106, "pageup": 104, "pagedown": 109,
              "home": 102, "end": 107, "delete": 111, "insert": 110,
-             "minus": 12, "equal": 13,    # zoom chords (instant grammar)
-             # linux/input-event-codes.h: KEY_F1..F10 = 59..68,
-             # KEY_F11 = 87, KEY_F12 = 88 (F2 renames in file managers)
+             "minus": 12, "equal": 13,                                   
+                                                               
+                                                                       
              **{f"f{i}": 58 + i for i in range(1, 11)},
              "f11": 87, "f12": 88}
 _MODS = {"ctrl": 29, "control": 29, "shift": 42, "alt": 56,
          "super": 125, "meta": 125, "cmd": 125}
-# evdev letter/digit codes for chords like 'ctrl+v' (dictation paste):
-# linux/input-event-codes.h — KEY_Q..P = 16..25, KEY_A..L = 30..38,
-# KEY_Z..M = 44..50 (the codes follow qwerty order, not alphabetical)
+                                                                      
+                                                                   
 _LETTERCODES = {c: k for c, k in zip(
     "qwertyuiopasdfghjklzxcvbnm",
     (16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 30, 31, 32, 33, 34,
      35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 50))}
 _DIGITCODES = {str(d): c for d, c in enumerate(
-    (11, 2, 3, 4, 5, 6, 7, 8, 9, 10))}      # '0'->11, '1'->2 ...
+    (11, 2, 3, 4, 5, 6, 7, 8, 9, 10))}                           
 
 
 def _chord(name: str) -> list | None:
-    """'ctrl+shift+v' -> ydotool key seq [mods down, key down, key up,
-    mods up]; None when any part is unmappable."""
     parts = name.split("+")
     if len(parts) < 2:
         return None
@@ -612,16 +544,14 @@ def _chord(name: str) -> list | None:
     if any(c is None for c in mods):
         return None
     last = parts[-1]
-    code = _KEYCODES.get(last) or _LETTERCODES.get(last) \
+    code = _KEYCODES.get(last) or _LETTERCODES.get(last)\
         or _DIGITCODES.get(last)
     if code is None:
         return None
-    return [f"{c}:1" for c in mods] + [f"{code}:1", f"{code}:0"] \
+    return [f"{c}:1" for c in mods] + [f"{code}:1", f"{code}:0"]\
         + [f"{c}:0" for c in reversed(mods)]
 
 
-# wtype spellings (XKB keysyms / modifier names) for the isolated run,
-# where ydotool's uinput codes are refused
 _WTYPE_KEYS = {"esc": "Escape", "enter": "Return", "tab": "Tab",
                "space": "space", "backspace": "BackSpace", "up": "Up",
                "down": "Down", "left": "Left", "right": "Right",
@@ -634,16 +564,10 @@ _WTYPE_MODS = {"ctrl": "ctrl", "control": "ctrl", "shift": "shift",
                "cmd": "logo"}
 
 
-# The nested instance is a client of the live compositor: the owner's
-# own Super presses can reach its seat without the release, and foot then
-# reads Return as ESC[27;9;13~ (gauntlet 20261110-032017). Isolated wtype
-# calls release every modifier first; releasing an unpressed one is a no-op.
 _ISO_RELEASE = ["-m", "logo", "-m", "ctrl", "-m", "alt", "-m", "shift"]
 
 
 def _wtype_argv(name: str) -> list | None:
-    """argv for a bare key or 'ctrl+shift+v' chord via wtype, or None
-    when a part is unmappable."""
     parts = name.split("+")
     mods = [_WTYPE_MODS.get(p) for p in parts[:-1]]
     if any(m is None for m in mods):
@@ -668,9 +592,6 @@ _HYPR_MODS = {"ctrl": "CTRL", "control": "CTRL", "shift": "SHIFT",
 
 
 def _hypr_chord(name: str):
-    """('CTRL SHIFT', 'N') for a modifier chord, None for a bare key or an
-    unmappable part. Letters go upper-case, named keys use their keysym
-    names (Up, F5, Return)."""
     parts = name.split("+")
     if len(parts) < 2:
         return None
@@ -684,9 +605,6 @@ def _hypr_chord(name: str):
 
 
 def _iso_chord(name: str) -> bool:
-    """A chord through the isolated instance's own keymap. wtype's
-    one-level keymap cannot deliver Shift+letter chords that GTK
-    recognises (Nautilus ctrl+shift+n opened search, not New Folder)."""
     ch = _hypr_chord(name)
     if ch is None:
         return False
@@ -699,8 +617,6 @@ def _iso_chord(name: str) -> bool:
 
 
 def _iso_key(name: str) -> str:
-    """Key press for an isolated run: a chord through the instance's
-    compositor, else wtype on the instance socket only."""
     from .. import platform
     if "+" in name:
         from .. import keys as _keys
@@ -727,13 +643,11 @@ def _iso_key(name: str) -> str:
 
 
 def key(arg: str, cfg: dict | None = None) -> str:
-    """Press a named key — 'enter', 'tab', 'down', 'pagedown', 'ctrl+v',
-    'ctrl+shift+t' (modifier chords are ydotool-only, never DOM)."""
     from .. import gauntlet
     refused = gauntlet.keystroke_guard(cfg or {}, arg)
     if refused:
         return refused
-    _delivery.note("background")   # key events ride the keyboard path
+    _delivery.note("background")                                      
     name = (arg or "").strip().lower().replace(" ", "")
     name = {"return": "enter", "escape": "esc", "pgdn": "pagedown",
             "pgup": "pageup", "arrowdown": "down",
@@ -747,7 +661,7 @@ def key(arg: str, cfg: dict | None = None) -> str:
         if _vp.is_isolated(cfg):
             return _iso_key(name)
         from .. import keys as _keys
-        with _keys.suspended():  # the Wisp submap must not eat the chord
+        with _keys.suspended():                                          
             out = _send.send(_cancel.run, ["ydotool", "key", *seq],
                             capture_output=True, env=hypr_env())
             if not out.sent:
@@ -779,7 +693,7 @@ def key(arg: str, cfg: dict | None = None) -> str:
     if _vp.is_isolated(cfg):
         return _iso_key(name)
     from .. import keys as _keys
-    with _keys.suspended():  # the Wisp submap must not eat the agent's key
+    with _keys.suspended():                                                
         out = _send.send(_cancel.run, ["ydotool", "key", f"{code}:1", f"{code}:0"],
                         capture_output=True, env=hypr_env())
         if not out.sent:
@@ -789,11 +703,7 @@ def key(arg: str, cfg: dict | None = None) -> str:
 
 
 def fill(arg: str, cfg: dict | None = None) -> str:
-    """Set a field's value in one step — 'field-id value'. DOM mode
-    only: selects pick the matching option; inputs get value +
-    input/change events. This is the primitive a real form fill is —
-    click+select-all+type compressed, no focus race."""
-    _delivery.note("background")   # DOM-only tool — pure JS dispatch
+    _delivery.note("background")                                     
     if not (cfg or {}).get("screen", {}).get("dom_page"):
         return "SKIP (fill is dom-mode only — click then type_text)"
     arg = (arg or "").strip()
@@ -807,7 +717,7 @@ def fill(arg: str, cfg: dict | None = None) -> str:
     target = target.strip().strip("'\"")
     val = val.strip().strip("'\"")
     import json as _j
-    js_t = _j.dumps(target)          # JS string literal, newline-safe
+    js_t = _j.dumps(target)                                           
     js_v = _j.dumps(val)
     js_vl = _j.dumps(val.lower())
     code = (
@@ -819,8 +729,8 @@ def fill(arg: str, cfg: dict | None = None) -> str:
         "if(!el)return 'miss:no-el';"
         "if(el.tagName==='SELECT'){"
         "var opts=el.options,found=-1;"
-        # exact value/label match wins over substring — 'New York'
-        # must not steal a fill meant for 'New York City'
+                                                                  
+                                                         
         "for(var i=0;i<opts.length;i++){"
         "if(opts[i].value===%s||opts[i].text===%s"
         "||opts[i].text.toLowerCase()===%s){found=i;break}}"
@@ -829,15 +739,14 @@ def fill(arg: str, cfg: dict | None = None) -> str:
         "if(ot.indexOf(%s)>=0){found=i;break}}}"
         "if(found<0){var names=[],sug='';for(var i=0;i<opts.length;i++){"
         "var ov=opts[i].value||opts[i].text;names.push(ov);"
-        # the arg containing an option (e.g. 'n-texture-file' for
-        # 'texture') is the common aim-miss — name the retry value;
-        # check value AND label ('us' vs 'United States')
+                                                                 
+                                                                   
         "var ol=(ov||'').toLowerCase(),"
         "tl=(opts[i].text||'').toLowerCase();"
         "if(ol&&ol.length>1&&%s.indexOf(ol)>=0)sug=ov;"
         "else if(!sug&&tl.length>1&&%s.indexOf(tl)>=0)sug=ov}"
-        # suggestion FIRST — the options list can overflow the 60-char
-        # SKIP truncation and silently eat the hint
+                                                                      
+                                                   
         "return 'miss:no-option'+(sug?' — try \\''+sug+'\\'':'')"
         "+' options['+names.join('|')+']';}"
         "el.selectedIndex=found;"
@@ -855,15 +764,14 @@ def fill(arg: str, cfg: dict | None = None) -> str:
 
 
 def scroll(arg: str, cfg: dict | None = None) -> str:
-    """Scroll — 'down'/'up'/'down 400' (px/wheel units)."""
-    _delivery.note("background")   # wheel axis events never move the pointer
+    _delivery.note("background")                                             
     parts = (arg or "down").split()
     up = parts[0].lower() in ("up", "-")
-    bottom = parts[0].lower() in ("bottom", "end") \
+    bottom = parts[0].lower() in ("bottom", "end")\
         or (len(parts) > 1 and parts[1].lower() in ("bottom", "end"))
     top = parts[0].lower() in ("top", "home")
     try:
-        amt = abs(int(parts[1])) if len(parts) > 1 \
+        amt = abs(int(parts[1])) if len(parts) > 1\
             and parts[1].isdigit() else 720
     except ValueError:
         amt = 720
@@ -916,8 +824,6 @@ def scroll(arg: str, cfg: dict | None = None) -> str:
 
 
 def shell(cmd: str) -> str:
-    """Guarded shell — denylist is enforced in tools.run upstream; this
-    executes via the user's shell and captures a bounded result."""
     if not cmd:
         return "SKIP (empty command)"
     r = _cancel.run(cmd, shell=True, capture_output=True, text=True,
@@ -927,7 +833,6 @@ def shell(cmd: str) -> str:
 
 
 def search_files(pattern: str) -> str:
-    """Name-based file search under ~, bounded to 10 hits."""
     if not pattern:
         return "SKIP (empty pattern)"
     hits = []
@@ -945,11 +850,10 @@ def search_files(pattern: str) -> str:
     return "FOUND " + ", ".join(hits)
 
 
-_XY = None  # compiled lazily
+_XY = None                   
 
 
 def _parse_xy(arg: str):
-    """'x,y' (screenshot pixels) or 'x,y@logical' → logical (x, y)."""
     global _XY
     import re
     if _XY is None:
@@ -970,21 +874,18 @@ def _parse_xy(arg: str):
 
 
 def _resolve_target(arg: str, cfg: dict | None = None):
-    """Resolve 'x,y', 'x,y@logical', or a natural-language element via the
-    W13 grounding adapter."""
     xy = _parse_xy(arg)
     if xy is not None:
         from .. import grounding
         context = _POINTER_CONTEXT.get()
         target = context[0] if context else None
-        if isinstance(target, grounding.Target) \
-                and target.frame in ("global", "logical") \
+        if isinstance(target, grounding.Target)\
+                and target.frame in ("global", "logical")\
                 and (target.x, target.y) == xy:
             return target
         return grounding.Target(*xy, "global", 1.0, "model")
-    # name -> grounding adapter chain (a11y / UI-TARS / Jev). Returns
-    # compositor-global (== logical) coords; a low-confidence or missing
-    # target resolves to None and is never clicked.
+                                                                     
+                                                                        
     try:
         from .. import grounding
         return grounding.ground_target(arg, cfg)
@@ -998,7 +899,6 @@ def _resolve_target(arg: str, cfg: dict | None = None):
 
 
 def _resolve_target_xy(arg: str, cfg: dict | None = None):
-    """Read-only coordinate adapter; mutation keeps the entire Target."""
     target = _resolve_target(arg, cfg)
     return (target.x, target.y) if target is not None else None
 
@@ -1016,8 +916,6 @@ def _run_cmds(cmds: list) -> bool:
 
 
 def _move_fallback(x: int, y: int, cfg: dict | None) -> bool:
-    """cua move failed: hypr eval (if on Hyprland), then the next
-    backend in auto order (hyprcursor -> ydotool -> wlrctl)."""
     from .. import platform
     if platform.uses_hypr() and hypr.run_lua(hypr.cursor_move(x, y)):
         return True
@@ -1026,9 +924,6 @@ def _move_fallback(x: int, y: int, cfg: dict | None) -> bool:
         platform.pointer_cmds(x, y, nxt, click=False))
 
 
-# click-by-id: legend ids are 'el.id || el.tagName' with substring
-# matching — replicate that lookup, scrollIntoView so off-viewport
-# elements land, then dispatch. Args: (want_json, _DOM_SELECTOR).
 _CLICK_ID_JS = """
 var want=%s;
 if(!want)return 'miss:no-el';
@@ -1059,29 +954,20 @@ return r
 
 
 def cfg_snap(cfg: dict | None) -> bool:
-    """[pointer] snap (default on): move a pixel click to its element's
-    centre. Off turns the snap off, never the click contract."""
     return bool(((cfg or {}).get("pointer") or {}).get("snap", True))
 
 
 def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
-    """click/move shared core. Returns 'GUIDE(x,y) label' when the
-    pointer is user-driven (mode=guide or no backend) — the act loop
-    publishes the ghost cursor and treats it as a handoff, not a
-    failure."""
-    # DOM mode: arg is viewport CSS px straight off the schematic shot —
-    # skip screenshot-space conversion entirely (no compositor needed;
-    # works with the lid closed / panel powered off)
+                                                                        
+                                                                      
     dom_page = (cfg or {}).get("screen", {}).get("dom_page")
     if dom_page:
-        _delivery.note("background")   # JS dispatch — no pointer at all
+        _delivery.note("background")                                    
         import re as _re
         m = _re.match(r"^\s*(-?\d+)\s*,\s*(-?\d+)", arg or "")
         if not m:
-            # element-name args dispatch by id directly — legend
-            # coords are viewport-space and go stale under scroll
-            # (off-viewport elements hit elementFromPoint=null). Direct
-            # dispatch scrolls into view first: deterministic.
+                                                                
+                                                                 
             want = (arg or "").strip().strip("'\"")
             if not do_click:
                 legend = (cfg or {}).get("screen",
@@ -1131,50 +1017,42 @@ def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
     from .. import platform, points
     mons = points.monitors()
     if not points.on_screen(x, y, mons):
-        # a coordinate from the wrong space (or invented) maps to no
-        # monitor: driving it clicks nothing, and the loop reads the
-        # click as done. Refuse so the model re-aims from the screenshot.
+                                                                    
+                                                                    
         bx, by, bw, bh = points.logical_bbox(mons)
         return (f"FAIL ({x},{y} is off every screen (screen spans "
                 f"{bx},{by} to {bx + bw},{by + bh}); re-aim from the "
                 "latest screenshot)")
     mode = (cfg or {}).get("pointer", {}).get("mode", "guide")
     op = "click" if do_click else "move"
-    # [cua] delivery picks the backend (auto order, pointer-escalation
-    # for `pointer`, real-pointer refusal for `background`); a DOM page
-    # already returned above — everything below is a compositor op
-    backend = _delivery.resolve_backend(cfg, op) if mode in ("drive", "auto") \
+                                                                      
+                                                                       
+    backend = _delivery.resolve_backend(cfg, op) if mode in ("drive", "auto")\
         else None
     if backend:
-        # a gauntlet click executes only on a registered sandbox window
-        # (the hit test below is off for gauntlet runs, so this is the
-        # fail-closed replacement; menu cases register none and refuse)
+                                                                       
+                                                                      
         if do_click:
             refused = _gauntlet.click_guard(cfg or {}, x, y)
             if refused:
                 return refused
-        # the hit test needs the control/a11y providers, and an isolated
-        # session has neither (cua is bound to the live compositor); no
-        # evidence is not "no element", so the guard stays off there. The
-        # same holds for a gauntlet run on the live session: the sandbox
-        # apps expose no controls, and the click is already confined to a
-        # sandbox window (wisp.gauntlet). Owner use keeps the guard.
+                                                                        
+                                                                       
         if (do_click and not target.element_backed
                 and not _human_coordinates(arg)
                 and not _vp.is_isolated(cfg)
                 and not _gauntlet.is_gauntlet(cfg)):
             from .. import grounding
-            # a snapped click is judged at the point the model chose: the
-            # snap moved it, but moving it is not evidence
+                                                                         
+                                                          
             sf = getattr(target, "snapped_from", None)
             ex, ey = sf if isinstance(sf, tuple) else (x, y)
-            if grounding.target_at_point(ex, ey, cfg) is None \
+            if grounding.target_at_point(ex, ey, cfg) is None\
                     and not grounding.pixel_grounded_ok(target, cfg):
                 return ("REFUSED (no element at model-chosen coordinates; "
                         "re-observe or name the target)")
-        # pointer.Registry owns precedence: a move falls through the
-        # chain, a failed click is NOT retried elsewhere (double-click
-        # risk) and the act loop re-observes instead.
+                                                                    
+                                                                      
         from .. import pointer
         reg = pointer.Registry(cfg)
         out = (reg.click if do_click else reg.move)(x, y, backend=backend)
@@ -1185,19 +1063,19 @@ def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
             return f"SKIP ({op} failed via {out.backend or backend})"
         return f"{'CLICKED' if do_click else 'MOVED'}({x},{y})"
     if _vp.is_isolated(cfg) and mode in ("drive", "auto"):
-        # an isolated run never degrades to guide: there is no human to
-        # click, and falling back to a live-seat injector is refused
+                                                                       
+                                                                    
         return ("REFUSED (isolated session: no instance-scoped pointer "
                 "backend is available; the virtual pointer needs the "
                 "instance's WAYLAND_DISPLAY)")
-    # guide mode — ghost cursor carries the intent, the user clicks
+                                                                   
     verb = "GUIDE" if do_click else "MOVE-GUIDE"
     _delivery.note("guide")
     if mode != "guide":
         raw = platform.pointer_backend(cfg)
-        reason = " (background delivery only)" \
-            if raw and _delivery.mode(cfg) == "background" \
-            and _delivery.backend_delivery(raw, op) == "pointer" \
+        reason = " (background delivery only)"\
+            if raw and _delivery.mode(cfg) == "background"\
+            and _delivery.backend_delivery(raw, op) == "pointer"\
             else " (no pointer backend)"
     else:
         reason = ""
@@ -1213,7 +1091,6 @@ def move(arg: str, cfg: dict | None = None) -> str:
 
 
 def ground(arg: str, cfg: dict | None = None) -> str:
-    """Locate on-screen element center using decision-agent grounding."""
     xy = _resolve_target_xy(arg, cfg)
     if xy is None:
         return f"FAIL (could not ground target {arg!r})"
@@ -1229,9 +1106,6 @@ _CBM_BIN = "codebase-memory-mcp"
 
 
 def codegraph(arg: str) -> str:
-    """Read-only query against a repo's CBM code-graph index.
-    arg: '<cbm-tool> <json-args>' — e.g.
-    'search_graph {"project":"wisp","query":"State"}'."""
     parts = (arg or "").split(None, 1)
     if len(parts) < 2 or parts[0] not in _CODEGRAPH_TOOLS:
         return ("FAIL (usage: codegraph '<tool> <json-args>' — tools: "

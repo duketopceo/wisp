@@ -1,7 +1,3 @@
-"""Telemetry digest — reads decisions.jsonl (which already carries
-timing_ms per turn) + trace.jsonl for step-level detail. Local-only;
-no new writes — the ledger is decisions/trace, this is the lens.
-"""
 import json
 import math
 import pathlib
@@ -14,7 +10,6 @@ DECISIONS = config.DECISIONS
 
 
 def _load(path, *, status=None) -> list:
-    """Parsed JSON lines; unreadable files and corrupt lines are skipped."""
     if status is not None:
         status.update(state="ok", skipped=0)
     try:
@@ -48,8 +43,6 @@ def _load(path, *, status=None) -> list:
 
 def digest(hours: int = 24, decisions_file=None,
            trace_file=None) -> dict:
-    """{turns, routes{}, avg_ms{}, outcomes{}, per_hour[hours],
-    model_latency_ms}"""
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(hours=hours)
     decs, routes, outcomes = [], Counter(), Counter()
@@ -63,7 +56,7 @@ def digest(hours: int = 24, decisions_file=None,
         if ts < cutoff:
             continue
         decs.append(d)
-        route = (d.get("answers", {}).get("route") or {}) \
+        route = (d.get("answers", {}).get("route") or {})\
             .get("choice", "?")
         routes[route] += 1
         res = d.get("result", "")
@@ -110,9 +103,6 @@ def text(hours: int = 24) -> str:
     return "\n".join(lines)
 
 
-# --- latency report (U1) ---------------------------------------------
-# The budget table is data: wisp/budgets.json (plan section 7). Each path
-# has a p50 ceiling; the verdict also requires p90 <= P90_FACTOR x budget.
 BUDGETS_FILE = pathlib.Path(__file__).with_name("budgets.json")
 
 
@@ -123,7 +113,7 @@ def load_budgets() -> dict:
 _TABLE = load_budgets()
 BUDGETS = [(p["id"], p["label"], p["budget_p50_ms"])
            for p in _TABLE["paths"]]
-P90_FACTOR = _TABLE["p90_factor"]   # Definition of Done: p90 within 1.5x
+P90_FACTOR = _TABLE["p90_factor"]                                        
 _SPAN = {p["id"]: p["span"] for p in _TABLE["paths"]}
 BASELINE_FILE = (pathlib.Path(__file__).resolve().parent.parent
                  / "docs" / "baselines" / "latency-harness.json")
@@ -145,7 +135,6 @@ def budgets_text() -> str:
 
 
 def load_baseline() -> dict:
-    """The committed harness baseline (fakes only), or {} if absent."""
     try:
         return json.loads(BASELINE_FILE.read_text())
     except (OSError, ValueError):
@@ -153,7 +142,6 @@ def load_baseline() -> dict:
 
 
 def parse_since(s) -> float:
-    """'24h' | '90m' | '2d' | '6' -> hours."""
     s = str(s).strip().lower()
     try:
         if s.endswith("d"):
@@ -166,15 +154,11 @@ def parse_since(s) -> float:
 
 
 def _pct(vals: list, p: float):
-    """Nearest-rank percentile."""
     v = sorted(vals)
     return v[max(1, math.ceil(p * len(v) / 100)) - 1]
 
 
 def latency_report(since_hours: float = 24, trace_file=None) -> dict:
-    """{turns, rows:[{id,label,n,p50,p90,budget_p50,verdict}],
-    models:[{provider,model,n,ttft_p50,ttft_p90,latency_p50,latency_p90}]}
-    from the `span` and `brain_call`/`llm_call` events in trace.jsonl."""
     cutoff = datetime.now(timezone.utc) - timedelta(hours=since_hours)
     per_turn: dict = {}
     model_series: dict = {}
@@ -238,13 +222,6 @@ def latency_report(since_hours: float = 24, trace_file=None) -> dict:
 
 
 def trace_baseline(*trace_files) -> dict:
-    """Aggregate-only latency from recorded traces, read-only: per-stage
-    p50/p90 over spoken turns (stt > 0, so typed turns are left out) and
-    the key-release to first-voice composite. A turn with a `first_voice`
-    span uses it; an older one gets the derived lower bound
-    stt+context+route+first_token+tts_start (it misses the wait for the
-    first sentence). Nothing per-turn or textual is returned.
-    {turns, stages{name: {n,p50,p90}}, composite{n,p50,p90,ratio,derived}}"""
     per_turn: dict = {}
     for f in trace_files:
         for e in _load(pathlib.Path(f)):

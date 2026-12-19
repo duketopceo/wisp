@@ -2,7 +2,7 @@ import QtQuick
 import QtTest
 import "../../../shell-plugin/lib/confirm.js" as C
 
-// Countdown confirm pill view logic (U9): the daemon's clock, drawn.
+
 TestCase {
   name: "confirmPill"
 

@@ -4,9 +4,7 @@ import "../../../shell-plugin/lib/onboard.js" as O
 import "../../../shell-plugin/components"
 import "../harness"
 
-// First-run card (W28): lib/onboard.js row model and command argv, and
-// FirstRunCard against the harness FixtureService: run, skip, undo and
-// finish chips emit the matching signal with the step id.
+
 TestCase {
   name: "onboard"
   width: 400
@@ -63,7 +61,7 @@ TestCase {
     var c = O.counts(rows)
     compare(c.done, 1)
     compare(c.total, 4)
-    // a skipped step that is done stays done
+    
     compare(O.rows([{ id: "mic", state: "done" }], ["mic"])[0].state, "done")
   }
 
@@ -96,7 +94,7 @@ TestCase {
     compare(finishes.count, 1)
   }
 
-  // the card's chips come from O.actions; the chips exist for every row
+  
   function test_state_decides_which_actions_exist() {
     compare(O.actions("done"), { run: false, skip: false, undo: true })
     compare(O.actions("todo"), { run: true, skip: true, undo: false })

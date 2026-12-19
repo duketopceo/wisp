@@ -1,27 +1,4 @@
 #!/usr/bin/env python3
-"""Reference proxy for Wisp's capped trial (B34 option A). NOT RUNNING.
-
-Run by the owner, on a host the owner pays for, only after the cost cap in
-docs/COSTS.md is signed off. Standard library only.
-
-    TRIAL_UPSTREAM_KEY=sk-or-... python3 proxy.py --port 8787
-
-The proxy holds the only real key. A client sends `Authorization: Bearer
-wt_<32 hex>`, a random per-install token. Every request is checked, in this
-order, before anything is forwarded:
-
-  1. the kill switch (`TRIAL_OFF=1` or a file named `OFF` beside the db)
-  2. the token shape
-  3. the model is on the allowlist, and `max_tokens` is clamped
-  4. per-address calls per day
-  5. per-token calls per day and in total
-  6. the global dollar ceiling for the day (calls x a deliberately high
-     per-call estimate), the hard stop on spend
-
-A refused call is HTTP 429 with {"error": {"code": "trial_cap", ...}} and
-is never forwarded. Streaming is not offered; the client falls back to a
-normal reply.
-"""
 import argparse
 import json
 import os
@@ -61,8 +38,6 @@ class Store:
 
 
 def text_only(messages: list) -> list:
-    """Drop every image part: the trial never receives a screenshot, which
-    keeps the screen off the owner's server and the per-call cost low."""
     out = []
     for m in messages:
         c = m.get("content") if isinstance(m, dict) else None
@@ -81,8 +56,6 @@ def refuse(status, code, message):
 def handle(headers: dict, body: dict, ip: str, store: Store, forward,
            now: float | None = None, limits: dict | None = None,
            off: bool = False):
-    """-> (status, json). `forward(body)` makes the upstream call and is the
-    only place the real key exists."""
     lim = {**LIMITS, **(limits or {})}
     now = time.time() if now is None else now
     if off:
@@ -104,7 +77,7 @@ def handle(headers: dict, body: dict, ip: str, store: Store, forward,
                       "or add your own keys.")
     if store.count("day=?", d) * lim["call_usd"] >= lim["global_day_usd"]:
         return refuse(429, "trial_cap", "The trial is full for today.")
-    store.add(d, token, ip)       # counted before the call: a failure costs a call
+    store.add(d, token, ip)                                                        
     safe = {"model": body["model"], "messages": text_only(body["messages"]),
             "max_tokens": min(int(body.get("max_tokens") or MAX_TOKENS),
                               MAX_TOKENS)}
@@ -133,7 +106,7 @@ def make_handler(store, forward, off_file):
             except ValueError:
                 return self._send(*refuse(400, "bad_request", "Not JSON."))
             off = os.environ.get("TRIAL_OFF") == "1" or os.path.exists(off_file)
-            ip = self.headers.get("X-Forwarded-For", "").split(",")[0].strip() \
+            ip = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()\
                 or self.client_address[0]
             try:
                 self._send(*handle(dict(self.headers), body, ip, store,
@@ -150,12 +123,12 @@ def make_handler(store, forward, off_file):
             self.wfile.write(data)
 
         def log_message(self, *a):
-            pass            # no request logs: nothing of the user's is kept
+            pass                                                            
     return H
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--db", default="trial.sqlite")
     a = ap.parse_args(argv)

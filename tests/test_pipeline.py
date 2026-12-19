@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Pipeline unit tests."""
 import pathlib
 import shutil
 import sys
@@ -8,7 +7,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import pipeline, platform  # noqa: E402
+from wisp import pipeline, platform              
 
 class SttPromptTest(unittest.TestCase):
     def test_local_whisper_gets_prompt(self):
@@ -27,10 +26,10 @@ class SttPromptTest(unittest.TestCase):
         import sys
         _true = pathlib.Path(shutil.which("true") or sys.executable)
         with mock.patch.object(_v, "CACHE",
-                               pathlib.Path(_tf.mkdtemp()) / "v.txt"), \
-             mock.patch.object(pipeline.config, "WHISPER_BIN", _true), \
+                               pathlib.Path(_tf.mkdtemp()) / "v.txt"),\
+             mock.patch.object(pipeline.config, "WHISPER_BIN", _true),\
              mock.patch.object(pipeline.config, "whisper_model",
-                               lambda c: _true), \
+                               lambda c: _true),\
              mock.patch.object(pipeline.subprocess, "run", fake_run):
             out = pipeline.transcribe(wav, cfg)
         self.assertIn("--prompt", calls["argv"])
@@ -47,7 +46,7 @@ class VocabTest(unittest.TestCase):
         d = pathlib.Path(tempfile.mkdtemp())
         (d / "harness.json").write_text(
             '{"apps": {"retroarch": {}, "discord": {}}}')
-        with mock.patch.object(vocab, "ACTIVITY", d / "none"), \
+        with mock.patch.object(vocab, "ACTIVITY", d / "none"),\
              mock.patch("wisp.platform.active_window",
                         return_value={"app": ""}):
             terms = vocab.collect({"stt": {"prompt": "Omarchy, Jev"}})
@@ -64,8 +63,6 @@ class VocabTest(unittest.TestCase):
 
 
 class TurnSpansTest(unittest.TestCase):
-    """U1: run_listen records stage spans named after the latency
-    budget paths; Jev time no longer includes context-gathering time."""
 
     def _run(self, spans=None, shot_s=0.2, jev_s=0.05, route="answer"):
         import tempfile
@@ -84,22 +81,22 @@ class TurnSpansTest(unittest.TestCase):
 
         cfg = {"audio": {"seconds": "0"}, "agent": {},
                "brain": {"router": "chat"}}
-        from wisp import session as sess  # noqa: F811
-        from wisp import memory as mem  # noqa: F811
-        with mock.patch.object(trace, "TRACE_FILE", tf), \
+        from wisp import session as sess              
+        from wisp import memory as mem              
+        with mock.patch.object(trace, "TRACE_FILE", tf),\
              mock.patch.object(pipeline, "record",
-                               return_value=d / "x.wav"), \
-             mock.patch.object(pipeline, "transcribe", return_value="hello"), \
-             mock.patch.object(pipeline, "capture_screen", slow_shot), \
-             mock.patch.object(pipeline, "execute", return_value="ANSWERED"), \
-             mock.patch.object(pipeline, "ask_chat", return_value="hi"), \
-             mock.patch.object(pipeline, "active_window", return_value={}), \
-             mock.patch.object(pipeline, "notify"), \
-             mock.patch.object(pipeline.speech, "speak", return_value=None), \
-             mock.patch.object(mem, "context_block", return_value=""), \
-             mock.patch.object(sess, "append_turn"), \
-             mock.patch.object(sess, "tail", return_value=[]), \
-             mock.patch.object(sess, "as_text", return_value=""), \
+                               return_value=d / "x.wav"),\
+             mock.patch.object(pipeline, "transcribe", return_value="hello"),\
+             mock.patch.object(pipeline, "capture_screen", slow_shot),\
+             mock.patch.object(pipeline, "execute", return_value="ANSWERED"),\
+             mock.patch.object(pipeline, "ask_chat", return_value="hi"),\
+             mock.patch.object(pipeline, "active_window", return_value={}),\
+             mock.patch.object(pipeline, "notify"),\
+             mock.patch.object(pipeline.speech, "speak", return_value=None),\
+             mock.patch.object(mem, "context_block", return_value=""),\
+             mock.patch.object(sess, "append_turn"),\
+             mock.patch.object(sess, "tail", return_value=[]),\
+             mock.patch.object(sess, "as_text", return_value=""),\
              mock.patch.object(pipeline, "log_decision",
                                side_effect=lambda r: logged.update(r)):
             trace.reset_cache()
@@ -111,8 +108,8 @@ class TurnSpansTest(unittest.TestCase):
         return logged, {e["step"]: e for e in evs}
 
     def test_route_excludes_screenshot_time(self):
-        # a 0.5 s screenshot dwarfs runner jitter: if route included it
-        # it would be >= 550 ms, so the 400 ms ceiling still discriminates
+                                                                       
+                                                                          
         logged, spans = self._run(shot_s=0.5, jev_s=0.05)
         self.assertGreaterEqual(spans["screenshot"]["ms"], 490)
         self.assertGreaterEqual(spans["context"]["ms"], 490)
@@ -133,8 +130,8 @@ class TurnSpansTest(unittest.TestCase):
         self.assertEqual(t["stt_ms"], spans["stt"]["ms"])
         self.assertEqual(t["jev_ms"], spans["context"]["ms"]
                          + spans["route"]["ms"])
-        # Historical timing key remains an aggregate for compatibility;
-        # it no longer includes a separate decision-provider wait.
+                                                                       
+                                                                  
         self.assertGreaterEqual(t["jev_ms"], 200)
 
     def test_supplied_spans_object_is_used(self):
@@ -147,8 +144,6 @@ class TurnSpansTest(unittest.TestCase):
 
 
 class LevelSamplerTest(unittest.TestCase):
-    """U2: the sampler reads small chunks continuously (even cadence)
-    instead of 200-byte blocking reads that publish in bursts."""
 
     def _run(self, nbytes=None):
         import io
@@ -167,14 +162,14 @@ class LevelSamplerTest(unittest.TestCase):
         levels = []
         st = mock.Mock()
         st.set_level = levels.append
-        with mock.patch("wisp.platform.sampler_cmd", return_value=["x"]), \
+        with mock.patch("wisp.platform.sampler_cmd", return_value=["x"]),\
                 mock.patch.object(pipeline.subprocess, "Popen",
                                   return_value=fake):
             pipeline._amplitude_sampler(None, st, None)
         return reads, levels
 
     def test_reads_are_one_level_window(self):
-        # 100 ms of 8 kHz U8 audio per read, never a whole-second block
+                                                                       
         reads, _ = self._run()
         self.assertTrue(reads)
         self.assertEqual(max(reads), pipeline._LEVEL_WINDOW)
@@ -185,14 +180,14 @@ class LevelSamplerTest(unittest.TestCase):
         self.assertTrue(all(0.0 <= v <= 1.0 for v in levels))
 
     def test_level_window_is_one_tenth_second_of_the_stream(self):
-        # the sampler publishes at 10 Hz over an 8 kHz stream (2 bytes of
-        # headroom per ms would pin the level and starve silence detection)
+                                                                         
+                                                                           
         self.assertEqual(pipeline._SAMPLER_HZ // 10, pipeline._LEVEL_WINDOW)
         self.assertEqual(pipeline._LEVEL_WINDOW, 800)
 
     def test_sampler_asks_for_a_rate_alsa_honours(self):
-        # ALSA refuses rates under 2000 and silently scales 200/400 up to
-        # 200 kHz/384 kHz; a 200 Hz request streamed 1000x too much data
+                                                                         
+                                                                        
         with mock.patch("wisp.platform._which", return_value="/usr/bin/arecord"):
             cmd = platform.sampler_cmd(None)
         self.assertIsNotNone(cmd)
@@ -214,7 +209,7 @@ class BusPipelineTest(unittest.TestCase):
         t1 = self.bus.begin_turn()
         h1 = self.bus.turn(t1)
         h1.transition("speaking", answer="hello")
-        self.bus.begin_turn()               # user pressed again
+        self.bus.begin_turn()                                   
         seq = self.bus.snapshot()["seq"]
         pipeline._end_speaking(h1)()
         self.assertEqual(self.bus.snapshot()["seq"], seq)
@@ -232,8 +227,8 @@ class BusPipelineTest(unittest.TestCase):
         from wisp import trace
         d = pathlib.Path(tempfile.mkdtemp())
         tid = self.bus.begin_turn()
-        with mock.patch.object(trace, "TRACE_FILE", d / "t.jsonl"), \
-                mock.patch.object(pipeline, "transcribe", return_value=""), \
+        with mock.patch.object(trace, "TRACE_FILE", d / "t.jsonl"),\
+                mock.patch.object(pipeline, "transcribe", return_value=""),\
                 mock.patch.object(pipeline, "notify"):
             wav = d / "x.wav"
             wav.write_bytes(b"x")
@@ -250,8 +245,8 @@ class BusPipelineTest(unittest.TestCase):
         from wisp import trace
         d = pathlib.Path(tempfile.mkdtemp())
         before = self.bus.current_turn()
-        with mock.patch.object(trace, "TRACE_FILE", d / "t.jsonl"), \
-                mock.patch.object(pipeline, "transcribe", return_value=""), \
+        with mock.patch.object(trace, "TRACE_FILE", d / "t.jsonl"),\
+                mock.patch.object(pipeline, "transcribe", return_value=""),\
                 mock.patch.object(pipeline, "notify"):
             wav = d / "x.wav"
             wav.write_bytes(b"x")

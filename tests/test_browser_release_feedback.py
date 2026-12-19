@@ -1,4 +1,3 @@
-"""PR #259 browser/focus feedback regressions using fake OS/CDP seams only."""
 import json
 import pathlib
 import shlex
@@ -46,7 +45,7 @@ class BrowserReleaseFeedbackTest(unittest.TestCase):
 
     def test_failed_default_browser_launch_is_not_reported_opened(self):
         self.launcher.return_value = False
-        with mock.patch.object(desktop, "_web_browser", return_value=None), \
+        with mock.patch.object(desktop, "_web_browser", return_value=None),\
              mock.patch.object(desktop.shutil, "which",
                                side_effect=lambda binary:
                                "/fake/xdg-open" if binary == "xdg-open"
@@ -77,13 +76,13 @@ class BrowserReleaseFeedbackTest(unittest.TestCase):
         wrong_tab = {"id": "gmail", "type": "page", "title": "Mail",
                      "url": "https://mail.google.com/mail/u/0"}
         with mock.patch("wisp.inventory.defaults", return_value={
-                "browser": "chromium", "mail": "chromium"}), \
+                "browser": "chromium", "mail": "chromium"}),\
              mock.patch.object(desktop, "_cdp_pages",
-                               return_value=(9100, [wrong_tab])), \
+                               return_value=(9100, [wrong_tab])),\
              mock.patch.object(desktop, "_cdp_owner_matches",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch.object(desktop, "_cdp_get",
-                               return_value=b"Target activated") as cdp, \
+                               return_value=b"Target activated") as cdp,\
              mock.patch.object(desktop, "_focus_browser"):
             result = desktop.launch("email", cfg)
         self.assertEqual(
@@ -97,12 +96,12 @@ class BrowserReleaseFeedbackTest(unittest.TestCase):
         tab = {"id": "stripe", "type": "page", "title": "Stripe",
                "url": "https://dashboard.stripe.com", "_cdp_port": 9108}
         with mock.patch.object(desktop, "_web_browser",
-                               return_value=selected), \
+                               return_value=selected),\
              mock.patch.object(desktop, "_cdp_pages",
-                               return_value=(9108, [tab])), \
+                               return_value=(9108, [tab])),\
              mock.patch.object(desktop, "_cdp_get",
-                               return_value=b"Target activated") as cdp, \
-             mock.patch.object(desktop, "_focus_browser"), \
+                               return_value=b"Target activated") as cdp,\
+             mock.patch.object(desktop, "_focus_browser"),\
              mock.patch.object(desktop, "_cdp_owner_matches",
                                return_value=False) as owner:
             result = desktop.launch("stripe", {})
@@ -157,16 +156,16 @@ class BrowserReleaseFeedbackTest(unittest.TestCase):
     def test_service_reuse_never_falls_back_to_wrong_or_unknown_profile(self):
         selected = "chromium --profile-directory=Work"
         for title in ("Stripe — Personal", "Stripe"):
-            with self.subTest(title=title), \
+            with self.subTest(title=title),\
                  mock.patch.object(desktop, "_web_browser",
-                                   return_value=selected), \
+                                   return_value=selected),\
                  mock.patch.object(desktop, "_cdp_pages", return_value=(
                      9223, [{"id": "stripe", "type": "page", "title": title,
-                             "url": "https://dashboard.stripe.com"}])), \
+                             "url": "https://dashboard.stripe.com"}])),\
                  mock.patch.object(desktop, "_cdp_owner_matches",
-                                   return_value=True), \
+                                   return_value=True),\
                  mock.patch.object(desktop, "_cdp_get",
-                                   return_value=b"Target activated") as cdp, \
+                                   return_value=b"Target activated") as cdp,\
                  mock.patch.object(desktop, "_focus_browser"):
                 result = desktop.launch("Stripe for work", {})
                 self.assertEqual(
@@ -183,14 +182,14 @@ class BrowserReleaseFeedbackTest(unittest.TestCase):
             {"class": "chromium", "title": "Stripe — Work", "address": "chosen"},
         ]
         with mock.patch.object(desktop, "_cdp_pages",
-                               return_value=(9223, [tab])), \
+                               return_value=(9223, [tab])),\
              mock.patch.object(desktop, "_cdp_owner_matches",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch.object(desktop, "_cdp_get",
-                               return_value=b"Target activated"), \
-             mock.patch("wisp.platform.uses_hypr", return_value=True), \
-             mock.patch.object(desktop.hypr, "available", return_value=True), \
-             mock.patch.object(desktop.hypr, "query", return_value=windows), \
+                               return_value=b"Target activated"),\
+             mock.patch("wisp.platform.uses_hypr", return_value=True),\
+             mock.patch.object(desktop.hypr, "available", return_value=True),\
+             mock.patch.object(desktop.hypr, "query", return_value=windows),\
              mock.patch("wisp.platform._try", return_value=True) as focus:
             result = desktop._try_switch_open_tab(
                 "stripe work", url="https://dashboard.stripe.com",
@@ -202,7 +201,7 @@ class BrowserReleaseFeedbackTest(unittest.TestCase):
     def test_discovery_uses_actual_endpoint_not_page_supplied_port(self):
         payload = [{"id": "stripe", "type": "page", "title": "Stripe",
                     "url": "https://dashboard.stripe.com", "_cdp_port": 9223}]
-        with mock.patch.object(desktop, "CDP_PORTS", (9108,)), \
+        with mock.patch.object(desktop, "CDP_PORTS", (9108,)),\
              mock.patch.object(desktop, "_cdp_get",
                                return_value=json.dumps(payload).encode()):
             port, pages = desktop._cdp_pages()
@@ -233,11 +232,11 @@ class BrowserReleaseFeedbackTest(unittest.TestCase):
 
         with mock.patch.object(desktop.shutil, "which",
                                side_effect=lambda name:
-                               str(binary) if name == str(binary) else None), \
+                               str(binary) if name == str(binary) else None),\
              mock.patch("wisp.inventory.defaults", return_value={
-                 "browser": "chromium", "mail": "chromium"}), \
+                 "browser": "chromium", "mail": "chromium"}),\
              mock.patch.object(desktop, "_cdp_get",
-                               side_effect=cdp_get) as cdp, \
+                               side_effect=cdp_get) as cdp,\
              mock.patch.object(desktop, "_focus_browser") as focus:
             cfg = {"apps": {"chromium": selected}}
             stripe = desktop.launch("Stripe for work", cfg)
@@ -264,7 +263,7 @@ class BrowserReleaseFeedbackTest(unittest.TestCase):
                                return_value=str(binary)):
             self.assertFalse(desktop._cdp_owner_matches(9223, str(binary)))
         with mock.patch.object(desktop, "_PROC_ROOT",
-                               binary.parent / "missing-proc"), \
+                               binary.parent / "missing-proc"),\
              mock.patch.object(desktop.shutil, "which",
                                return_value=str(binary)):
             self.assertFalse(desktop._cdp_owner_matches(9223, str(binary)))

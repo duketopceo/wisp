@@ -1,5 +1,3 @@
-"""The bootstrap installer's terminal output: guiding-light steps on a tty,
-plain lines when piped, security wording and --inspect-source untouched."""
 import ast
 import contextlib
 import importlib.util
@@ -14,8 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/bootstrap/install.py"
 GOLD = ROOT / "tests" / "golden" / "output"
 
-# The security statements, word for word. Whitespace may reflow; nothing
-# else about them may change.
+                                                                        
 SECURITY = [
     "Require independent gh/Sigstore attestation verification plus SHA-256 "
     "before safe extraction; preview installer, then install user-scoped "
@@ -44,11 +41,11 @@ def run(argv, tty=False, cols=None, lang="en_US.UTF-8", no_color="1"):
         env["COLUMNS"] = str(cols)
     out = TTY() if tty else io.StringIO()
     mod = load()
-    with mock.patch.dict(os.environ, env, clear=True), \
-            mock.patch("platform.system", return_value="Linux"), \
-            mock.patch("platform.machine", return_value="x86_64"), \
+    with mock.patch.dict(os.environ, env, clear=True),\
+            mock.patch("platform.system", return_value="Linux"),\
+            mock.patch("platform.machine", return_value="x86_64"),\
             mock.patch("urllib.request.urlopen",
-                       side_effect=AssertionError("network")), \
+                       side_effect=AssertionError("network")),\
             contextlib.redirect_stdout(out):
         rc = mod.main(argv)
     return rc, out.getvalue()
@@ -87,7 +84,7 @@ class TestBootstrapUi(unittest.TestCase):
         for cols in (60, 80, 200):
             rc, out = run(["--dry-run"], tty=True, cols=cols)
             for line in out.splitlines():
-                if "https://" in line:      # an unbreakable URL may overflow
+                if "https://" in line:                                       
                     continue
                 self.assertLessEqual(len(line), min(cols, 100), line)
 
@@ -98,12 +95,12 @@ class TestBootstrapUi(unittest.TestCase):
         self.assertNotIn("voice agent", out)
         self.assertNotIn("installer\n", out.split("Plan")[0])
         long = [l for l in out.splitlines() if "attestation verification" in l]
-        self.assertEqual(len(long), 1)      # one line, never wrapped
+        self.assertEqual(len(long), 1)                               
 
     def test_tty_has_wordmark_and_one_lit_dot_per_step(self):
         rc, out = run(["--dry-run"], tty=True, cols=80)
         self.assertTrue(out.startswith("\u25cf wisp\n  installer\n"))
-        self.assertEqual(out.count("\u25cf"), 2)    # wordmark + step 1
+        self.assertEqual(out.count("\u25cf"), 2)                       
         self.assertIn("step 1 of 6", out)
 
     def test_ascii_locale_and_dumb_term_fall_back(self):
@@ -121,9 +118,9 @@ class TestBootstrapUi(unittest.TestCase):
         mod = load()
         out = io.StringIO()
         with mock.patch.dict(os.environ, {"SUDO_USER": "x",
-                                          "HOME": "/nonexistent"}), \
-                mock.patch("platform.system", return_value="Linux"), \
-                mock.patch("platform.machine", return_value="x86_64"), \
+                                          "HOME": "/nonexistent"}),\
+                mock.patch("platform.system", return_value="Linux"),\
+                mock.patch("platform.machine", return_value="x86_64"),\
                 contextlib.redirect_stdout(out):
             rc = mod.main([])
         self.assertEqual(rc, 4)

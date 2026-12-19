@@ -3,8 +3,7 @@ import QtTest
 import "../../../shell-plugin/components"
 import "../harness"
 
-// Ask chips: text only, shown from state.chips while the service is quiet,
-// never over a live turn, gone after their time, and no fade in reduced motion.
+
 TestCase {
   id: tc
   name: "askChips"
@@ -64,7 +63,7 @@ TestCase {
     verify(overlay.chipsShown)
     overlay.askChipsItem.expired = true
     verify(!overlay.chipsShown)
-    // a new tap (new chips value) brings them back
+    
     svc.chips = chips(2)
     verify(overlay.chipsShown)
   }
@@ -87,7 +86,7 @@ TestCase {
     verify(full.width > 100 && full.height > 50)
     compare(red.opacity, 1)
     compare(full.opacity, 1)
-    // fading out: reduced is gone the same frame, full is still fading
+    
     red.expired = true
     compare(red.opacity, 0)
     full.expired = true

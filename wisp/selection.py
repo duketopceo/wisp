@@ -1,24 +1,3 @@
-"""What the user selected, copied or pointed at, as context (B22).
-
-"What does this mean" should use the exact words the user highlighted, the
-image they copied, or the file whose path they selected, not an OCR guess
-from the screenshot.
-
-Reads happen only inside a turn:
-  * at key press the daemon's speculative context calls `read_primary()`
-    once (the Wayland primary selection: `wl-paste --primary`);
-  * after the transcript is known, `build()` may read the clipboard, and
-    only when the question points at it ("this", "that", "copied",
-    "selected", ...).
-Nothing is read between presses.
-
-Everything read is untrusted screen data. It reaches the answer model
-inside a delimited block that says so, with control and invisible
-characters stripped and the size capped, and it is never added to the
-router or the act loop's context, so it cannot change what Wisp does.
-A path in the selection or clipboard goes to the document reader under
-its protected-folder rule.
-"""
 import base64
 import dataclasses
 import os
@@ -37,9 +16,7 @@ CLIP_IMAGE_MAX = 4 * 1024 * 1024
 TIMEOUT_S = 1.0
 IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp")
 
-# "this", "that", ... : the words that point at something on screen. The
-# primary selection stays set until something else is selected, so it is
-# only sent when the question points at it, never on an unrelated turn.
+                                                                        
 POINTS_AT = re.compile(
     r"\b(this|that|these|those|selected|selection|highlighted|"
     r"copied|clipboard)\b", re.IGNORECASE)
@@ -53,7 +30,6 @@ def _enabled(cfg, key: str = "enabled") -> bool:
 
 
 def _run(cmd, timeout=TIMEOUT_S):
-    """(returncode, stdout bytes); (1, b"") when the tool is missing."""
     if not shutil.which(cmd[0]):
         return 1, b""
     try:
@@ -64,7 +40,6 @@ def _run(cmd, timeout=TIMEOUT_S):
 
 
 def read_primary(cfg=None, run=None):
-    """The primary selection, or None. Called once, at key press."""
     if not _enabled(cfg):
         return None
     rc, out = (run or _run)(["wl-paste", "--primary", "--no-newline"])
@@ -79,7 +54,6 @@ def points_at(question: str) -> bool:
 
 
 def _read_clipboard(run):
-    """(text, image data URL), either may be empty."""
     rc, types = run(["wl-paste", "--list-types"])
     if rc != 0:
         return "", ""
@@ -100,7 +74,6 @@ def _read_clipboard(run):
 
 
 def as_path(text: str):
-    """The existing file a one-line selection names, or None."""
     s = (text or "").strip()
     if not s or "\n" in s or len(s) > 1024:
         return None
@@ -123,9 +96,9 @@ def _file_block(path: pathlib.Path, question: str) -> str:
             "file", f"The user pointed at the file {path.name}, which is in "
             "a protected folder, so it was not read.", "(not read)")
     try:
-        ok = path.suffix.lower() in docread.DOC_EXT and \
+        ok = path.suffix.lower() in docread.DOC_EXT and\
             path.stat().st_size <= docread.MAX_BYTES
-        body = docread.relevant(docread.extract(path), question) if ok \
+        body = docread.relevant(docread.extract(path), question) if ok\
             else ""
     except Exception:
         body = ""
@@ -139,16 +112,13 @@ def _file_block(path: pathlib.Path, question: str) -> str:
 
 @dataclasses.dataclass
 class Found:
-    text: str = ""          # system-message block for the answer model
-    image: str = ""         # data URL of a copied image
-    sources: tuple = ()     # ("selection", "clipboard", "file", "image")
+    text: str = ""                                                     
+    image: str = ""                                     
+    sources: tuple = ()                                                  
     chars: int = 0
 
 
 def build(question: str, primary, cfg=None, run=None) -> Found:
-    """The context for this question. `primary` is what `read_primary()`
-    gathered at press (or None). May read the clipboard, once, and only
-    when the question points at it."""
     if not _enabled(cfg) or not points_at(question):
         return Found()
     run = run or _run

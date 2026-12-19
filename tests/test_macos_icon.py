@@ -1,4 +1,3 @@
-"""macOS icon (U5): deterministic contract tests (no real icns output)."""
 import pathlib
 import stat
 import unittest
@@ -21,7 +20,7 @@ class MacosIconTest(unittest.TestCase):
         self.assertIn("-c icns", SCRIPT)
 
     def test_master_is_normalised_to_1024(self):
-        # Apple's current spec is a 1024 square master, not 960.
+                                                                
         self.assertIn("sips -z 1024 1024", SCRIPT)
         self.assertNotIn("960", SCRIPT)
 

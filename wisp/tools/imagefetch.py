@@ -1,21 +1,3 @@
-"""Bounded, allow-listed image fetcher for paper image cards (B5).
-
-An answer's `::image[url=...]` object names a picture. This is the only
-place that fetches it, and it fetches nothing it should not:
-
-- the host must be on the allow-list (`[images] allow`, a comma list; each
-  entry matches itself and its subdomains; the default is Wikimedia's image
-  host) and the scheme must be https; a host that is not listed is refused
-  before any connection, with a reason that can be spoken;
-- every redirect hop is checked against the same list, and a host that
-  resolves to a private, loopback or link-local address is refused;
-- the body is capped (`[images] max_kb`, default 4096) and has a timeout
-  (`[images] timeout_s`, default 8); it must decode as PNG, JPEG, GIF or
-  WebP and stay under a pixel cap;
-- the local copy goes to `<data dir>/images/<id>.<ext>` (0600) with a
-  `<id>.json` sidecar recording the source URL, so a card can always show
-  where a picture came from, and a repeat of the same URL costs nothing.
-"""
 import hashlib
 import io
 import ipaddress
@@ -38,11 +20,15 @@ FORMATS = {"PNG": "png", "JPEG": "jpg", "GIF": "gif", "WEBP": "webp"}
 
 
 class ImageRefused(Exception):
-    """The picture may not be fetched. `str(e)` is a sentence to speak."""
+
+
+    pass
 
 
 class ImageFailed(Exception):
-    """Allowed, but the fetch or the file failed. `str(e)` is speakable."""
+
+
+    pass
 
 
 def images_dir() -> pathlib.Path:
@@ -75,8 +61,6 @@ def host_allowed(host: str, cfg=None) -> bool:
 
 
 def check_url(url: str, cfg=None) -> str:
-    """The host of `url` when it may be fetched; raises ImageRefused with a
-    spoken reason otherwise. Never touches the network."""
     try:
         u = urllib.parse.urlsplit(str(url or "").strip())
         host = (u.hostname or "").lower()
@@ -96,7 +80,6 @@ def check_url(url: str, cfg=None) -> str:
 
 
 def _public(host: str) -> None:
-    """Refuse a host that resolves to anything but a public address."""
     try:
         infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     except OSError:
@@ -114,7 +97,6 @@ def url_id(url: str) -> str:
 
 
 def lookup(url: str):
-    """The stored copy of `url` as {path, source, host, w, h}, or None."""
     meta = images_dir() / f"{url_id(url)}.json"
     try:
         rec = json.loads(meta.read_text())
@@ -126,7 +108,6 @@ def lookup(url: str):
 
 
 class _Hops(urllib.request.HTTPRedirectHandler):
-    """Every redirect target meets the same rules as the first URL."""
     max_redirections = 3
 
     def __init__(self, cfg, resolve):
@@ -150,8 +131,6 @@ def _open(url, cfg, host, opener, timeout):
 
 
 def fetch(url: str, cfg=None, *, opener=None, resolve=None) -> dict:
-    """Fetch `url` into the images dir; {path, source, host, w, h}.
-    `opener(url, timeout)` and `resolve(host)` are test seams."""
     url = str(url or "").strip()
     host = check_url(url, cfg)
     have = lookup(url)

@@ -1,4 +1,3 @@
-"""An off-router request cannot silently fall through to the act loop."""
 import unittest
 from unittest import mock
 
@@ -14,7 +13,7 @@ class RouterOffChoiceTest(unittest.TestCase):
         return result, answers
 
     def test_missing_choice_channel_cannot_execute(self):
-        with mock.patch("wisp.act.run_act_loop") as act, \
+        with mock.patch("wisp.act.run_act_loop") as act,\
                 mock.patch("wisp.tools.run") as tool:
             result, _ = self.dispatch()
         self.assertTrue(result.startswith("SKIPPED"))
@@ -23,8 +22,8 @@ class RouterOffChoiceTest(unittest.TestCase):
 
     def test_cancel_timeout_and_unknown_answers_cannot_execute(self):
         for pick in (None, "", "Cancel", "act", "untrusted choice"):
-            with self.subTest(pick=pick), \
-                    mock.patch("wisp.act.run_act_loop") as act, \
+            with self.subTest(pick=pick),\
+                    mock.patch("wisp.act.run_act_loop") as act,\
                     mock.patch("wisp.tools.run") as tool:
                 result, _ = self.dispatch(mock.Mock(return_value=pick))
                 self.assertTrue(result.startswith("SKIPPED"))
@@ -41,7 +40,7 @@ class RouterOffChoiceTest(unittest.TestCase):
         self.assertEqual(act.call_args.kwargs["user_request"], "do the task")
 
     def test_explain_selection_updates_route_without_executing(self):
-        with mock.patch("wisp.act.run_act_loop") as act, \
+        with mock.patch("wisp.act.run_act_loop") as act,\
                 mock.patch("wisp.tools.run") as tool:
             result, answers = self.dispatch(mock.Mock(return_value="Explain"))
         self.assertEqual(result, "ANSWERED")
@@ -50,7 +49,7 @@ class RouterOffChoiceTest(unittest.TestCase):
         tool.assert_not_called()
 
     def test_dictation_requires_its_own_selection(self):
-        with mock.patch("wisp.act.run_act_loop") as act, \
+        with mock.patch("wisp.act.run_act_loop") as act,\
                 mock.patch("wisp.dictate.run", return_value="DICTATED") as dictate:
             result, answers = self.dispatch(mock.Mock(return_value="Dictate"))
         self.assertEqual(result, "DICTATED")

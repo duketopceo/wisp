@@ -1,24 +1,3 @@
-"""The AT-SPI element table (freefall uplift U1, KTD1).
-
-A numbered table of the focused app's actionable elements, read with the
-frame it was captured against, so the model can pick `#12` instead of
-guessing pixels. Row text is third-party text: it is sanitized here and
-rendered inside the untrusted-data fence from `wisp/framing.py`.
-
-This is its own walk, with its own limits, beside the snap walk in
-`wisp/elementtree.py` (which keeps `MAX_DEPTH` and `WALK_BUDGET_S`). It
-binds the toplevel through `AtspiTree` (same binding rule: only the
-Hyprland-focused app's active frame, else unbound) and then reads rows.
-
-Never sent: password-role text, or the text content of any text field.
-Values go only for non-text roles (slider, spin button, combo box) and a
-field that looks sensitive has its value replaced by `REDACTED`.
-
-An element table is valid for one frame. `ElementTable.for_frame` and
-`render` return nothing for a different frame_seq: no table beats a stale
-one. Rows keep their live accessible handles (`handle`) for U2, which
-re-reads the element and checks `owner_alive` before acting.
-"""
 from __future__ import annotations
 
 import dataclasses
@@ -31,7 +10,7 @@ from . import framing
 TABLE_MAX_DEPTH = 48
 TABLE_MAX_NODES = 3000
 TABLE_MAX_ROWS = 150
-TABLE_BUDGET_S = 0.3            # measured from the frame, not the walk start
+TABLE_BUDGET_S = 0.3                                                         
 NAME_CAP = 80
 VALUE_CAP = 40
 REDACTED = "[redacted]"
@@ -42,7 +21,7 @@ ACTIONABLE_ROLES = frozenset({
     "text", "combo box", "slider", "spin button", "page tab", "tab",
     "list item", "tree item", "icon",
 })
-# Text content is never sent for these; `text` counts only when editable.
+                                                                         
 TEXT_FIELD_ROLES = frozenset({"entry", "text", "password text", "terminal"})
 VALUE_ROLES = frozenset({"slider", "spin button", "combo box"})
 PASSWORD_ROLES = frozenset({"password text"})
@@ -58,14 +37,14 @@ class ElementRow:
     role: str
     name: str
     value: str
-    rect: tuple                 # (x, y, w, h) logical global px
-    path: tuple                 # child indexes from the toplevel
+    rect: tuple                                                 
+    path: tuple                                                  
     enabled: bool
     editable: bool
     showing: bool
     actions: tuple
     pid: int
-    start_time: int | None      # /proc/<pid>/stat field 22, None if unread
+    start_time: int | None                                                 
     handle: object = dataclasses.field(default=None, repr=False,
                                        compare=False)
 
@@ -80,18 +59,16 @@ class ElementTable:
     frame_seq: int
     rows: list = dataclasses.field(default_factory=list)
     app: str = ""
-    reason: str = ""            # why there are no rows ("" when there are)
+    reason: str = ""                                                       
     truncated: bool = False
-    truncated_by: str = ""      # node_cap | row_cap | budget
+    truncated_by: str = ""                                   
     nodes: int = 0
     walk_ms: int = 0
 
     def for_frame(self, frame_seq: int):
-        """This table if it was read for `frame_seq`, else None."""
         return self if frame_seq == self.frame_seq else None
 
     def render(self, current_seq: int) -> str:
-        """The fenced table, or "" when empty or for another frame."""
         if self.for_frame(current_seq) is None or not self.rows:
             return ""
         head = (f"Accessible elements of the focused app, "
@@ -109,13 +86,7 @@ def _line(r: ElementRow) -> str:
     return out + f" @{cx},{cy}"
 
 
-# -- text safety -------------------------------------------------------------
-
 def sanitize(text, cap: int = NAME_CAP) -> str:
-    """One line, no control or invisible characters, no fence delimiters,
-    at most `cap` characters, with backslashes and quotes escaped so it can
-    sit inside double quotes. The cap applies to the raw text; escaping
-    adds backslashes after it."""
     s, _ = framing.clean(str(text or "")[:cap * 8], cap * 8)
     s = " ".join(s.split())[:cap]
     return s.replace("\\", "\\\\").replace('"', '\\"')
@@ -131,36 +102,25 @@ def _sensitive(name: str, role: str) -> bool:
         return False
 
 
-# -- owner identity ----------------------------------------------------------
-
 def read_proc_start(pid: int):
-    """Start time (clock ticks since boot) of `pid` from /proc/<pid>/stat,
-    or None. The comm field may hold spaces and parentheses, so fields are
-    counted after its last ')'."""
     try:
         with open(f"/proc/{int(pid)}/stat") as f:
             raw = f.read()
         rest = raw[raw.rindex(")") + 2:].split()
-        return int(rest[19])        # field 22 overall, 3rd is rest[0]
+        return int(rest[19])                                          
     except (OSError, ValueError, IndexError):
         return None
 
 
 def owner_alive(row: ElementRow, proc_start=read_proc_start) -> bool:
-    """True when the row's pid still names the process it was read from.
-    A reused pid has a different start time; an unreadable one is refused."""
     if row.start_time is None or not row.pid:
         return False
     now = proc_start(row.pid)
     return now is not None and now == row.start_time
 
 
-# -- the walk ----------------------------------------------------------------
-
 def read_table(frame_seq: int, *, tree=None, clock=time.monotonic,
                t0=None, proc_start=read_proc_start) -> ElementTable:
-    """Read the focused app's table for `frame_seq`. `t0` is when the frame
-    was captured (the 300 ms budget runs from there); default is now."""
     t0 = clock() if t0 is None else t0
     tab = ElementTable(frame_seq=frame_seq)
     if tree is None:
@@ -236,7 +196,7 @@ def _row(atspi, node, ox, oy, path, pid, start, n):
         return None
     editable = states.contains(st.EDITABLE)
     if role == "text" and not editable:
-        return None                  # static text, not a control
+        return None                                              
     comp = node.get_component_iface()
     if comp is None:
         return None
@@ -282,7 +242,6 @@ def _actions(node) -> tuple:
 
 
 def log_coverage(table: ElementTable, turn: str) -> None:
-    """Per-app coverage into trace.jsonl (rows, walk time, why empty)."""
     try:
         from . import trace
         trace.emit(turn, "element_table", "ground",

@@ -1,8 +1,4 @@
-/* Wisp homepage theme. Structure follows launch-ui's globals.css (MIT,
-   Copyright (c) 2024 Mikolaj Dobrucki); colours and type are Wisp's own.
-   Three colours and no others: ink, paper and one pop. Every other tone is a
-   blend of ink and paper. The pop is a fill or a graphic, never text colour
-   (2.6:1 on paper). */
+
 @import "tailwindcss";
 @source "./";
 
@@ -14,7 +10,7 @@
   font-display: swap;
 }
 
-/* dark: follows the system unless the visitor picked a theme. */
+
 @custom-variant dark {
   &:where([data-theme="dark"], [data-theme="dark"] *) {
     @slot;
@@ -61,7 +57,7 @@
   }
 }
 
-/* The whole palette. */
+
 :root {
   --ink: #15110E;
   --paper: #F2ECE0;
@@ -69,7 +65,7 @@
   --radius: 0.75rem;
 }
 
-/* Light: paper ground, ink text. */
+
 :root {
   --background: var(--paper);
   --foreground: var(--ink);
@@ -84,7 +80,7 @@
   color-scheme: light;
 }
 
-/* Dark: ink ground, paper text. Follows the system unless the visitor chose. */
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --background: var(--ink);
@@ -123,7 +119,7 @@
   code, kbd, pre { font-family: var(--font-mono); }
 }
 
-/* launch-ui glass utilities, reduced to the ones used here. */
+
 @utility glass-2 {
   border-width: 1px;
   background-image: linear-gradient(to bottom, var(--card), color-mix(in srgb, var(--card) 70%, transparent));
@@ -137,16 +133,14 @@
   border-bottom-width: 1px;
 }
 
-/* Hero background: a soft pop-colour frame is always painted; the ThreeUI ribbon
-   field (transparent canvas) fades in over it once it has drawn a frame. Both
-   are tints of the pop only, quiet where the copy and the mark sit. */
+
 .hero-frame {
   background:
     radial-gradient(60% 55% at 70% 60%, color-mix(in srgb, var(--pop) 16%, transparent), transparent 70%),
     radial-gradient(40% 40% at 82% 40%, color-mix(in srgb, var(--pop) 9%, transparent), transparent 72%);
 }
 .hero-frame::after {
-  /* Halftone grain, echoing the shader's dot grid. */
+  
   content: "";
   position: absolute;
   inset: 0;
@@ -167,9 +161,7 @@
 #hero-bg[data-rendered="true"] canvas { opacity: 1; }
 #hero-bg[data-rendered="true"]::after { opacity: 0; }
 
-/* Hero stage: the SVG still is always painted at the stage's size; the canvas
-   comet mounts over it and the still hides only after the canvas has drawn its
-   first frame, so nothing shifts. */
+
 .mark-glow-a { stop-color: var(--pop); stop-opacity: 0.22; }
 .mark-glow-b { stop-color: var(--pop); stop-opacity: 0; }
 #hero-mark canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

@@ -1,4 +1,3 @@
-"""Deterministic checks for the mac-dmg job in .github/workflows/release.yml."""
 import pathlib
 import unittest
 

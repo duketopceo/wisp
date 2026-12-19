@@ -1,5 +1,3 @@
-"""W18 notifications. The subprocess layer is a fake: no real
-notification is ever sent and no D-Bus is touched."""
 import os
 import re
 import unittest
@@ -10,7 +8,6 @@ from wisp import notify
 
 
 class FakeBus:
-    """Stands in for gdbus/notify-send. Records every argv."""
 
     def __init__(self, caps=("body", "body-markup", "actions"),
                  server=("quickshell", "quickshell", "", "1.2"),
@@ -46,7 +43,7 @@ class FakeBus:
 
 def mk(bus=None, now=None, cfg=None, **kw):
     bus = bus or FakeBus()
-    kw.setdefault("monitor", lambda secs: iter(()))  # never spawn gdbus
+    kw.setdefault("monitor", lambda secs: iter(()))                     
     t = {"t": 1000.0}
     n = notify.Notifier(runner=bus, clock=lambda: t["t"],
                         now=now or (lambda: datetime(2026, 1, 1, 12, 0)),

@@ -23,11 +23,7 @@ export interface ControllerDeps {
   badge(ui: UiState): void;
 }
 
-/**
- * The service worker's brain, free of chrome.* so it can be tested:
- * consent, the link, routing commands to the lane, Stop, and the state
- * the side panel draws.
- */
+
 export class Controller {
   ui: UiState = initialUi();
   private link: LinkLike;
@@ -43,8 +39,7 @@ export class Controller {
     });
   }
 
-  /** On every worker start: restore what the panel showed, and reconnect
-   *  when the user connected the extension before the restart. */
+  
   async init(): Promise<void> {
     const prev = await this.d.loadUi();
     this.ui = initialUi();
@@ -68,7 +63,7 @@ export class Controller {
     this.publish();
   }
 
-  /** Stop from the panel, the toolbar shortcut or a message. */
+  
   async stop(): Promise<void> {
     this.ui.stopped = true;
     this.ui.running = false;

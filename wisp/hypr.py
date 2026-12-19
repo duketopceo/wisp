@@ -1,21 +1,3 @@
-"""Hyprland over its own sockets: one module, no hyprctl forks.
-
-Queries are `j/<name>` on the request socket, commands are Lua sent as
-`eval <lua>` on the same socket (this build's Hyprland is Lua-configured;
-the legacy `dispatch` syntax does not exist). Events stream from
-.socket2.sock. Every request has a 300 ms deadline.
-
-Lua generation rule: a value is only ever placed into generated code
-through `lua_str()` (a quoted, single-line literal) or `int()`; builders
-take typed arguments, never Lua fragments. Window classes, app names and
-command lines come from a model and are hostile input.
-
-Bind registry: binds are created into the Lua global table
-`_G.wisp_binds` (handle -> chord) so they can be removed by handle, on
-exit, and after a daemon crash (`clear_stale`). Only chords Wisp itself
-registered are ever unbound. Every chord needs a modifier and must not
-clash with an existing bind.
-"""
 from __future__ import annotations
 
 import atexit
@@ -31,7 +13,7 @@ import time
 import uuid
 
 TIMEOUT_S = 0.3
-RETRY_S = 30.0          # re-probe cadence while Hyprland is marked down
+RETRY_S = 30.0                                                          
 HANDLE_PREFIX = "wisp:"
 
 MODS = {"SUPER": 64, "MOD4": 64, "WIN": 64, "LOGO": 64,
@@ -41,15 +23,12 @@ _KEY_RE = re.compile(r"[A-Za-z0-9_]+")
 
 
 class HyprError(Exception):
-    """code: unavailable | timeout | protocol | eval_failed | bind_clash"""
 
     def __init__(self, code: str, detail: str = ""):
         super().__init__(f"{code}: {detail}" if detail else code)
         self.code = code
         self.detail = detail
 
-
-# ── transport ───────────────────────────────────────────────────────
 
 def _sock_dir() -> pathlib.Path | None:
     rd = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
@@ -58,10 +37,10 @@ def _sock_dir() -> pathlib.Path | None:
     if sig and (root / sig / ".socket.sock").exists():
         return root / sig
     if os.environ.get("WISP_ISOLATED_SESSION") == "1":
-        # an isolated run names its instance; never fall back to "newest",
-        # which is the owner's live compositor
+                                                                          
+                                              
         return None
-    try:  # signature missing or stale (compositor restarted): newest wins
+    try:                                                                  
         live = [d for d in root.iterdir() if (d / ".socket.sock").exists()]
     except OSError:
         return None
@@ -76,7 +55,6 @@ def _path(name: str) -> str:
 
 
 def request(msg: str, timeout: float = TIMEOUT_S) -> str:
-    """One request, one reply (Hyprland closes after replying)."""
     deadline = time.monotonic() + timeout
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
@@ -103,7 +81,6 @@ def request(msg: str, timeout: float = TIMEOUT_S) -> str:
 
 
 def query(name: str, timeout: float = TIMEOUT_S):
-    """`j/<name>` parsed as JSON (activewindow, clients, monitors, binds)."""
     if not re.fullmatch(r"[a-z]+", name or ""):
         raise ValueError(f"bad query name {name!r}")
     reply = request("j/" + name, timeout)
@@ -114,8 +91,6 @@ def query(name: str, timeout: float = TIMEOUT_S):
 
 
 def eval_lua(lua: str, timeout: float = TIMEOUT_S) -> str:
-    """Run Lua in the compositor. Returns the reply ('ok', or a
-    'warning: ...' such as an unmatched window); raises on 'error: ...'."""
     if "\n" in lua or "\r" in lua:
         raise ValueError("eval takes a single line")
     reply = request("eval " + lua, timeout).strip()
@@ -125,18 +100,17 @@ def eval_lua(lua: str, timeout: float = TIMEOUT_S) -> str:
 
 
 class LuaCmd(str):
-    """Marks a command string as Lua for `platform._try` (vs an argv)."""
+
+
+    pass
 
 
 def run_lua(lua: str) -> bool:
-    """True only on a clean 'ok'; never raises."""
     try:
         return eval_lua(lua) == "ok"
     except HyprError:
         return False
 
-
-# ── availability / health ───────────────────────────────────────────
 
 _state = {"ok": None, "at": 0.0}
 _lock = threading.Lock()
@@ -148,7 +122,6 @@ def reset() -> None:
 
 
 def probe() -> bool:
-    """Confirm both query and eval work; remembered for health()."""
     try:
         query("monitors")
         ok = eval_lua("return 1") == "ok"
@@ -168,18 +141,12 @@ def available() -> bool:
 
 
 def health() -> dict:
-    """Entry for the daemon's `health` object."""
     with _lock:
         ok = _state["ok"]
     return {"ok": bool(ok), "code": None if ok else "hypr_unavailable"}
 
 
-# ── Lua generation ──────────────────────────────────────────────────
-
 def lua_str(value) -> str:
-    """Double-quoted single-line Lua literal. Escapes backslash, quote,
-    and every control character (decimal escapes are always 3 digits so
-    a following digit cannot extend them)."""
     out = ['"']
     for ch in str(value):
         o = ord(ch)
@@ -202,19 +169,18 @@ def lua_str(value) -> str:
 def _int(v, minimum=None) -> int:
     if isinstance(v, bool) or not isinstance(v, (int, str)):
         raise TypeError(f"expected an integer, got {v!r}")
-    n = int(v)  # ValueError on junk strings
+    n = int(v)                              
     if minimum is not None and n < minimum:
         raise ValueError(f"{n} < {minimum}")
     return n
 
 
 def _cmd(cmd) -> str:
-    return shlex.join([str(a) for a in cmd]) \
+    return shlex.join([str(a) for a in cmd])\
         if isinstance(cmd, (list, tuple)) else str(cmd)
 
 
 def focus_window(filt: str) -> str:
-    """Focus by any window filter — 'class:^foot', 'address:0x…'."""
     return f"hl.dispatch(hl.dsp.focus({{window = {lua_str(filt)}}}))"
 
 
@@ -230,14 +196,10 @@ def close_window(cls: str = "") -> str:
 
 
 def move_window_monitor(name: str) -> str:
-    """Move the active window onto monitor `name` (Omarchy's own
-    move-window-to-monitor bind dispatches the same way)."""
     return f"hl.dispatch(hl.dsp.window.move({{monitor = {lua_str(name)}}}))"
 
 
 def send_key_state(mods: str, key: str, state: str) -> str:
-    """Press ("down") or release ("up") a chord through the compositor's own
-    keymap, as Omarchy's clipboard binds do."""
     return ("hl.dispatch(hl.dsp.send_key_state({ mods = "
             f"{lua_str(mods)}, key = {lua_str(key)}, state = "
             f"{lua_str(state)} }}))")
@@ -248,7 +210,6 @@ def focus_workspace(n) -> str:
 
 
 def exec_cmd(cmd) -> str:
-    """cmd: a command line, or an argv list (shell-quoted into one)."""
     return f"hl.dispatch(hl.dsp.exec_cmd({lua_str(_cmd(cmd))}))"
 
 
@@ -256,18 +217,10 @@ def cursor_move(x, y) -> str:
     return f"hl.dispatch(hl.dsp.cursor.move({{x = {_int(x)}, y = {_int(y)}}}))"
 
 
-# ── bind registry ───────────────────────────────────────────────────
-
-# Keysym Hyprland reports for a modifier pressed alone, by modifier bit.
 _LONE_KEY = {4: "CONTROL_L", 8: "ALT_L", 1: "SHIFT_L", 64: "SUPER_L"}
 
 
 def parse_chord(chord: str, lone: bool = False) -> tuple[int, str, str]:
-    """-> (modmask, KEY, canonical 'SUPER + SHIFT + X'). Raises
-    ValueError for no modifier, no key, or anything that is not a plain
-    modifier/key token. With `lone=True` the chord is ONE modifier alone
-    ('CONTROL'): the key is that modifier's own keysym ('CONTROL_L'), so
-    the bind fires when the modifier itself is pressed or released."""
     toks = [t.strip(" ") for t in str(chord or "").split("+")]
     toks = [t for t in toks if t != ""]
     if not toks:
@@ -298,8 +251,6 @@ def parse_chord(chord: str, lone: bool = False) -> tuple[int, str, str]:
 
 def bind_lua(handle: str, chord: str, action, release: bool = False,
              non_consuming: bool = False) -> str:
-    """`release` fires on key-up; `non_consuming` passes the key on to
-    the focused app (a lone Control bind must not eat Control)."""
     c, h = lua_str(chord), lua_str(handle)
     opts = [f"description = {h}"]
     if release:
@@ -331,21 +282,16 @@ _exit_hooked = False
 def _clashes(mask: int, key: str, release: bool = False) -> bool:
     for b in query("binds"):
         if (b.get("submap") or "") != "":
-            continue  # a submap bind cannot fire in the global map
+            continue                                               
         if b.get("modmask") == mask and str(b.get("key", "")).upper() == key:
             if bool(b.get("release")) != release:
-                continue  # press and release binds do not shadow
+                continue                                         
             return True
     return False
 
 
 def bind(chord: str, action, *, lone: bool = False, release: bool = False,
          non_consuming: bool = False) -> str:
-    """Register a transient bind running `action` (command line or argv).
-    Returns the handle. Raises ValueError for a bad chord and
-    HyprError('bind_clash') when the chord is already bound. `lone` takes
-    a single modifier ('CONTROL'); `release` fires on key-up;
-    `non_consuming` leaves the key for the focused app."""
     global _exit_hooked
     mask, key, canon = parse_chord(chord, lone=lone)
     if _clashes(mask, key, release):
@@ -370,13 +316,10 @@ def unbind(handle: str) -> None:
 
 
 def clear_stale() -> None:
-    """Remove every Wisp-prefixed bind (left by a crashed daemon)."""
     eval_lua(clear_stale_lua())
 
 
 def shutdown() -> None:
-    """Remove this process's binds. Never raises; gives up at the first
-    dead-compositor error rather than waiting per bind."""
     try:
         leave_submap()
     except HyprError as e:
@@ -394,25 +337,15 @@ def shutdown() -> None:
     _submaps.clear()
 
 
-# ── submaps (W24) ───────────────────────────────────────────────────
-#
-# A submap holds modifier-free keys (Esc, Enter, 1..9) that only exist
-# while the compositor is IN the submap, so they never shadow a global
-# bind or an app's typing outside it. The registry defines one under a
-# Wisp-owned name, enters it, and always leaves it again (explicitly, on
-# shutdown, and from the Esc bind itself). Every bind carries a
-# `wisp:`-prefixed description, which is how our own leftovers are told
-# apart from someone else's binds in the same submap.
-
 @dataclasses.dataclass(frozen=True)
 class SubmapBind:
-    key: str                    # bare key name, e.g. "escape", "1"
-    argv: list                  # command run on press
-    then_reset: bool = False    # also leave the submap on press
+    key: str                                                       
+    argv: list                                        
+    then_reset: bool = False                                    
 
 
-_submaps: dict[str, str] = {}   # handle -> submap name
-_entered: list = []             # [name] while inside a Wisp submap
+_submaps: dict[str, str] = {}                          
+_entered: list = []                                                
 
 
 def _submap_name(name: str) -> str:
@@ -451,7 +384,6 @@ def leave_submap_lua() -> str:
 
 
 def submap_conflicts(name: str) -> list:
-    """Binds already in submap `name` that Wisp did not create."""
     name = _submap_name(name)
     return [b for b in query("binds")
             if (b.get("submap") or "") == name
@@ -459,9 +391,6 @@ def submap_conflicts(name: str) -> list:
 
 
 def define_submap(name: str, binds, check: bool = True) -> str:
-    """Define a submap of Wisp binds. Raises HyprError('bind_clash') when
-    the name is already used by binds that are not ours (reported, never
-    clobbered). Returns a handle."""
     global _exit_hooked
     binds = list(binds)
     lua = define_submap_lua(name, binds)
@@ -488,8 +417,6 @@ def enter_submap(handle: str) -> None:
 
 
 def leave_submap(force: bool = False) -> None:
-    """Back to the global map. A no-op unless we are inside a Wisp
-    submap, or `force` (daemon start: clear what a crash left)."""
     if not (_entered or force):
         return
     try:
@@ -498,10 +425,7 @@ def leave_submap(force: bool = False) -> None:
         _entered.clear()
 
 
-# ── events ──────────────────────────────────────────────────────────
-
 def parse_event(line: str):
-    """'name>>data' -> (name, data); data may itself contain '>>'."""
     name, sep, data = line.partition(">>")
     if not sep or not name:
         return None
@@ -509,8 +433,6 @@ def parse_event(line: str):
 
 
 def events(stop: threading.Event | None = None, poll: float = 0.5):
-    """Yield (name, data) from .socket2.sock until it closes or `stop`
-    is set. Lines may arrive split across or batched within reads."""
     if not hasattr(socket, "AF_UNIX"):
         return
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

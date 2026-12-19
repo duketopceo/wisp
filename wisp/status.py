@@ -1,34 +1,15 @@
-"""The one status table.
 
-Every daemon status, plus the states the surfaces derive from it (a
-pending confirmation, a blocked turn, a stale turn), has one row here:
-the main word, the short word the narrow bar pill may use, the tone, the
-mark glyph, the bar pill treatment, the creature state and the buddy mode.
-
-Words are copy keys. The text lives in wisp/copy.py STRINGS, so this file
-holds no user-visible text. A short word must equal the main word or be a
-prefix of it, so the bar can never name a status differently from the
-Panel. scripts/assets/gen_status.py writes the same table into
-shell-plugin/lib/status.js; wisp/copy.py derives STATUS and word_view
-from it, so the CLI reads the same rows.
-
-Tones are Wisp token names (wisp/theme.py TOKENS) except "muted", which
-maps to inkMuted. mark_token and creature_token are token names. A pill
-of None means the bar shows the mark alone.
-"""
-
-# Daemon statuses (the keys of wisp/copy.py STATUS), in display order.
+                                                                      
 STATUSES = ("idle", "listening", "transcribing", "deciding", "acting",
             "speaking", "awaiting_choice", "suggestion", "done", "error",
             "offline")
 
-# States the surfaces compute from a status plus context.
+                                                         
 DERIVED = ("confirm", "blocked", "stale")
 
 UNKNOWN_STATUS = "offline"
 
-# statuses in which the daemon is working and must keep publishing; a stale
-# flag only means something here (state.js reads this set from status.js)
+                                                                           
 BUSY = ("transcribing", "deciding", "acting")
 
 
@@ -40,7 +21,7 @@ def _pill(kind, glyph, token, border="keyline", word_token="ink",
 
 _NEEDS = _pill("needsYou", "warning", "needsYou", "needsYou", "needsYou")
 
-# Error cause word per error code: one muted word on the bar pill.
+                                                                  
 CAUSES = {
     "jev_down": "status.cause.model", "brain_down": "status.cause.model",
     "stt_down": "status.cause.speech", "ground_down": "status.cause.screen",
@@ -90,19 +71,18 @@ ROWS = {
                   pill=_pill("error", "cross", "fail", "fail", "fail")),
     "offline": _row("status.offline", "muted", "bar-offline", "inkMuted",
                     "offline", creature_token="inkMuted"),
-    # derived: a pending confirmation reads as the user's call
+                                                              
     "confirm": _row("status.awaiting_choice", "needsYou", "bar-needs-you",
                     "needsYou", "awaiting_choice",
                     creature_token="needsYou", pill=_NEEDS),
-    # derived: a done turn whose result is BLOCKED
+                                                  
     "blocked": _row("ui.pill.blocked", "needsYou", "bar-needs-you",
                     "needsYou", "done", pill=_NEEDS),
-    # derived: a busy turn whose state stopped updating
+                                                       
     "stale": _row("state.reconnecting", "muted", "bar-offline", "inkMuted",
                   "offline", creature_token="inkMuted"),
 }
 
 
 def row(status: str) -> dict:
-    """The row for a daemon status; an unknown one reads as offline."""
     return ROWS[status if status in STATUSES else UNKNOWN_STATUS]

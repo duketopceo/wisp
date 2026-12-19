@@ -1,6 +1,3 @@
-"""Pointer backend registry (W8): auto order with every live subset,
-explicit pin, move falls through / click never retried, cancel,
-coordinate pass-through, guide fallback. All fakes (W5)."""
 import itertools
 import os
 import pathlib
@@ -14,11 +11,11 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import fakes  # noqa: E402
-from fakes import FakeHypr, ok_handler  # noqa: E402
+import fakes              
+from fakes import FakeHypr, ok_handler              
 
-from wisp import cancel, platform, pointer, realinput  # noqa: E402
-from wisp.tools import system  # noqa: E402
+from wisp import cancel, platform, pointer, realinput              
+from wisp.tools import system              
 
 DRIVE = {"pointer": {"mode": "drive", "backend": "auto"}}
 
@@ -28,17 +25,12 @@ def pin(name):
 
 
 class _Iso(unittest.TestCase):
-    """The module-level realinput watch is shared state: other
-    suites (or a live drift watch on this box) may leave it armed
-    and yielded — Registry dispatches must see it absent unless a
-    test installs one."""
 
     def setUp(self):
         realinput._stop_for_test()
 
 
 class Rig:
-    """live: subset of {cua, hyprctl, ydotool, wlrctl} present on PATH."""
 
     def __init__(self, live=("cua", "hyprctl", "ydotool", "wlrctl"),
                  cua_script=None, hypr=True):
@@ -73,16 +65,16 @@ class Rig:
             "WISP_OS": "linux",
             "WISP_DESKTOP": "hyprland" if hypr else "x11"}
         if os.name == "nt":
-            # expanduser("~") reads USERPROFILE on Windows, not HOME
+                                                                    
             env["USERPROFILE"] = self.td.name
         self.env = mock.patch.dict(os.environ, env)
 
     def shell(self):
-        return self.log.read_text().splitlines() if self.log.exists() \
+        return self.log.read_text().splitlines() if self.log.exists()\
             else []
 
     def evals(self):
-        return [r for r in self.hypr.requests if "cursor.move" in r] \
+        return [r for r in self.hypr.requests if "cursor.move" in r]\
             if self.hypr else []
 
     def __enter__(self):
@@ -121,7 +113,7 @@ class TestAutoOrder(_Iso):
                     b = reg.select()
                     self.assertEqual(b.name if b else None,
                                      expected_auto(set(live)))
-                    # platform shim agrees (Rust parity tests use it)
+                                                                     
                     self.assertEqual(platform.pointer_backend(DRIVE),
                                      expected_auto(set(live)))
 
@@ -185,7 +177,7 @@ class TestPin(_Iso):
 class TestCuaConfig(_Iso):
     def test_timeout_from_cfg_clamped(self):
         def t(v):
-            return pointer.Registry({"cua": {"timeout_ms": v}}) \
+            return pointer.Registry({"cua": {"timeout_ms": v}})\
                 .get("cua").client.timeout_s
         self.assertEqual(t("1500"), 1.5)
         self.assertEqual(t("junk"), 0.8)
@@ -242,12 +234,12 @@ class TestMoveFallthrough(_Iso):
         with Rig(cua_script=self.CUA_FAIL, hypr=False) as r:
             out = pointer.Registry(DRIVE).move(5, 6)
             self.assertTrue(out.ok)
-            self.assertEqual(out.backend, "hyprcursor")  # auto order
+            self.assertEqual(out.backend, "hyprcursor")              
         with Rig(("cua", "ydotool"), cua_script=self.CUA_FAIL,
                  hypr=False) as r:
             out = pointer.Registry(DRIVE).move(5, 6)
             self.assertEqual(out.backend, "ydotool")
-            self.assertEqual(len(r.shell()), 1)  # mousemove only
+            self.assertEqual(len(r.shell()), 1)                  
 
     def test_all_fail_reports_failure(self):
         with Rig(("cua",), cua_script=self.CUA_FAIL, hypr=False):
@@ -289,7 +281,7 @@ class TestClickNoRetry(_Iso):
             self.assertEqual(r.shell(), [])
 
     def test_stale_socket_click_goes_to_next_backend(self):
-        # stale socket: TLY-430 _cua_live False, daemon dead -> auto never picks cua
+                                                                                    
         td = tempfile.TemporaryDirectory()
         t = pathlib.Path(td.name)
         bins = fakes.BinDir(t / "bin")
@@ -352,7 +344,7 @@ class TestCancel(_Iso):
 
 class TestCoordinates(_Iso):
     def test_scale2_coordinates_pass_through_unchanged(self):
-        # logical == desktop frame: registry never rescales
+                                                           
         with Rig() as r:
             pointer.Registry(DRIVE).click(1728, 1080)
             a = r.cua.calls[0]["args"]

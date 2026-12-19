@@ -1,4 +1,3 @@
-"""Offline regressions for verified release-grounding review feedback."""
 import types
 import tomllib
 import unittest
@@ -14,8 +13,8 @@ class ResizeFallback(unittest.TestCase):
         broken_image = types.SimpleNamespace(
             open=mock.Mock(side_effect=ValueError("synthetic decoder failure")))
         for pillow_available in (False, True):
-            with self.subTest(pillow_available=pillow_available), \
-                    mock.patch.object(g, "_PIL_AVAILABLE", pillow_available), \
+            with self.subTest(pillow_available=pillow_available),\
+                    mock.patch.object(g, "_PIL_AVAILABLE", pillow_available),\
                     mock.patch.object(g, "Image", broken_image, create=True):
                 self.assertEqual(shot.letterboxed(),
                                  g.Letterbox.stretched(shot.b64, 1920, 1080,
@@ -40,10 +39,10 @@ class FallbackBudget(unittest.TestCase):
                         raise g.ProviderDown("synthetic timeout")
                     return None
 
-                with self.subTest(spent=spent, down=down), \
+                with self.subTest(spent=spent, down=down),\
                         mock.patch.object(g.time, "monotonic",
-                                          side_effect=lambda: clock.now), \
-                        mock.patch.object(g, "_vlm_locate", side_effect=vlm), \
+                                          side_effect=lambda: clock.now),\
+                        mock.patch.object(g, "_vlm_locate", side_effect=vlm),\
                         mock.patch.object(g, "_jev_locate",
                                           return_value=None) as jev:
                     self.assertIsNone(g._jev(context()))
@@ -53,14 +52,14 @@ class FallbackBudget(unittest.TestCase):
                     jev.assert_not_called()
 
     def test_compatibility_jev_vlm_result_retains_actual_provider_source(self):
-        with mock.patch.object(g, "_vlm_locate", return_value=(100, 120, 0.9)), \
+        with mock.patch.object(g, "_vlm_locate", return_value=(100, 120, 0.9)),\
                 mock.patch.object(g, "_jev_locate") as patches:
             target = g._jev(context())
         self.assertEqual(target.source, "vlm")
         patches.assert_not_called()
 
     def test_unsupported_compatibility_vlm_point_can_fall_through_to_jev(self):
-        with mock.patch.object(g, "_vlm_locate", return_value=(100, 120, 0.0)), \
+        with mock.patch.object(g, "_vlm_locate", return_value=(100, 120, 0.0)),\
                 mock.patch.object(g, "_jev_locate",
                                   return_value=(110, 130, 0.8)) as patches:
             candidate = g._jev(context())
@@ -76,8 +75,8 @@ class FallbackBudget(unittest.TestCase):
             return 100, 120, 0.9
 
         with mock.patch.object(g.time, "monotonic",
-                               side_effect=lambda: clock.now), \
-                mock.patch.object(g, "_vlm_locate", side_effect=late_vlm), \
+                               side_effect=lambda: clock.now),\
+                mock.patch.object(g, "_vlm_locate", side_effect=late_vlm),\
                 mock.patch.object(g, "_jev_locate") as patches:
             result = g._jev(context())
         self.assertIsNone(result)
@@ -93,11 +92,11 @@ class FallbackBudget(unittest.TestCase):
                 return g.Letterbox.stretched("synthetic", 1280, 800,
                                              1920, 1080)
 
-            with self.subTest(spent=spent), \
+            with self.subTest(spent=spent),\
                     mock.patch.object(g.time, "monotonic",
-                                      side_effect=lambda: clock.now), \
+                                      side_effect=lambda: clock.now),\
                     mock.patch.object(shot, "letterboxed",
-                                      side_effect=resize), \
+                                      side_effect=resize),\
                     mock.patch.object(brain, "chat",
                                       return_value={"content": "NONE"}) as chat:
                 self.assertIsNone(g._vlm_locate(shot, "Save", timeout=0.5))
@@ -121,11 +120,11 @@ class FallbackBudget(unittest.TestCase):
                 buffer.write(b"synthetic-crop")
 
         image = types.SimpleNamespace(open=lambda _buffer: FakeImage())
-        with mock.patch.object(g, "_PIL_AVAILABLE", True), \
-                mock.patch.object(g, "Image", image, create=True), \
+        with mock.patch.object(g, "_PIL_AVAILABLE", True),\
+                mock.patch.object(g, "Image", image, create=True),\
                 mock.patch.object(g.time, "monotonic",
-                                  side_effect=lambda: clock.now), \
-                mock.patch.object(g.config, "load_api_key", return_value=""), \
+                                  side_effect=lambda: clock.now),\
+                mock.patch.object(g.config, "load_api_key", return_value=""),\
                 mock.patch.object(g, "_post_json", return_value=None) as post:
             self.assertIsNone(g._jev_locate(
                 "eA==", "Save", "", 6.0, None, {}, 5.0))
@@ -140,8 +139,8 @@ class ProviderOrder(unittest.TestCase):
             ["control", "a11y", "vlm"])
 
     def test_default_keeps_real_elements_first_then_vlm_before_local_pixels(self):
-        # 2026-11-15: jev is the turn router, not a click finder; it is out
-        # of the default chain (a saved [ground] providers can still name it)
+                                                                           
+                                                                             
         self.assertEqual(g.settings({})["providers"],
                          ["control", "a11y", "vlm"])
         self.assertEqual(g.settings({"local": {"enabled": "true"}})["providers"],
@@ -149,7 +148,7 @@ class ProviderOrder(unittest.TestCase):
 
     def test_explicit_vlm_provider_is_not_repeated_inside_jev(self):
         cfg = {"ground": {"providers": "control,a11y,vlm,uitars,jev"}}
-        with mock.patch.object(g, "_vlm_locate", return_value=None) as vlm, \
+        with mock.patch.object(g, "_vlm_locate", return_value=None) as vlm,\
                 mock.patch.object(g, "_jev_locate",
                                   return_value=(100, 120, 0.8)) as patches:
             candidate = g._jev(context(cfg))
@@ -165,13 +164,13 @@ class VlmTargetSupport(unittest.TestCase):
     def test_prompt_does_not_request_the_unsupported_bare_coordinate_form(self):
         shot = context().shot
         with mock.patch.object(shot, "letterboxed",
-                               return_value=SAME), \
+                               return_value=SAME),\
                 mock.patch.object(brain, "chat", return_value={
                     "content": "NONE"}) as chat:
             self.assertIsNone(g._vlm_locate(shot, "Save"))
         prompt = chat.call_args.args[0][0]["content"][0]["text"]
-        # one POINT tag naming the target, with explicit <x>,<y> slots
-        # (never the bare literal template, which models echo back)
+                                                                      
+                                                                   
         self.assertIn("[POINT:<x>,<y>:Save]", prompt)
         self.assertNotIn("[POINT:x,y:Save]", prompt)
         self.assertNotIn("or `(x,y)`", prompt)
@@ -183,9 +182,9 @@ class VlmTargetSupport(unittest.TestCase):
                    "[POINT:100,120:Save] [POINT:200,240:Save]")
         for text in replies:
             shot = context().shot
-            with self.subTest(reply=text), \
+            with self.subTest(reply=text),\
                     mock.patch.object(shot, "letterboxed",
-                                      return_value=SAME), \
+                                      return_value=SAME),\
                     mock.patch.object(brain, "chat", return_value={"content": text}):
                 result = g._vlm_locate(shot, "Save")
             self.assertIsNotNone(result)
@@ -196,7 +195,7 @@ class VlmTargetSupport(unittest.TestCase):
         shot = context().shot
         with mock.patch.object(shot, "letterboxed",
                                return_value=g.Letterbox.stretched(
-                                   "synthetic", 960, 540, 1920, 1080)), \
+                                   "synthetic", 960, 540, 1920, 1080)),\
                 mock.patch.object(brain, "chat", return_value={
                     "content": "[POINT:100,120:Save]"}):
             result = g._vlm_locate(shot, "Save")

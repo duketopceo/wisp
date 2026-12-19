@@ -3,8 +3,7 @@ import { emptyState } from '../src/lane';
 
 type Fn = (...a: never[]) => unknown;
 
-/** A scripted stand-in for the chrome.* calls the lane uses. It records
- *  calls and has no clock, no network and no randomness. */
+
 export class FakeChrome {
   calls: string[] = [];
   tabs = new Map<number, { id: number; url: string; incognito: boolean; windowId: number; status: string }>();
@@ -16,7 +15,7 @@ export class FakeChrome {
   removeFails = new Set<number>();
   incognitoNext = false;
   injected: { tabId: number; func: Fn; args: unknown[] }[] = [];
-  /** answers for injected page functions, by function identity */
+  
   page = new Map<Fn, (args: unknown[], tabId: number) => unknown>();
   groupOf = new Map<number, number>();
   nextGroup = 500;

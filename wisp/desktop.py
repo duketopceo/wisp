@@ -1,11 +1,3 @@
-"""Launcher entry, desktop actions and icon-theme install (plan W27).
-
-`assets/desktop/wisp.desktop` is a template: `@WISPD@` is filled in
-with the installed path, quoted per the Desktop Entry
-spec. `install` is idempotent, backs up a file the user edited, never
-writes in dry-run, and refreshes the desktop/icon caches only when the
-tools exist. Stdlib only.
-"""
 import hashlib
 import pathlib
 import shutil
@@ -16,7 +8,6 @@ _RESERVED = set(' \t\n"\'\\><~|&;$*?#()`')
 
 
 def refuse_links(path: pathlib.Path, *, tree=False) -> None:
-    """Refuse linked installer destinations, including ancestor links."""
     for p in (path, *path.parents):
         if p.is_symlink():
             raise ValueError(f"Unsafe installer destination (symlink): {p}")
@@ -27,15 +18,13 @@ def refuse_links(path: pathlib.Path, *, tree=False) -> None:
 
 
 def exec_arg(s: str) -> str:
-    """One Exec argument, quoted per the Desktop Entry spec (the quote
-    escape and the string-level backslash doubling both applied)."""
     s = s.replace("%", "%%")
     if not any(c in _RESERVED for c in s):
         return s
     out = []
     for c in s:
         if c in '"`$\\':
-            out.append("\\\\" + c)  # \c, then \ doubled for the string layer
+            out.append("\\\\" + c)                                           
         else:
             out.append(c)
     return '"' + "".join(out) + '"'
@@ -50,7 +39,6 @@ def stamp(body: str) -> str:
 
 
 def _managed_pristine(text: str) -> bool:
-    """True when `text` is an untouched file this installer wrote."""
     head, _, body = text.partition("\n")
     return (head.startswith(_MARK)
             and head[len(_MARK):] == hashlib.sha256(body.encode()).hexdigest())
@@ -73,10 +61,6 @@ def _backup_name(p: pathlib.Path) -> pathlib.Path:
 
 def install(src: pathlib.Path, home: pathlib.Path, opt: pathlib.Path,
             dry_run: bool = False, runner=None) -> dict:
-    """Install the desktop file and hicolor icons under `home`.
-
-    `runner` provides `which(name)` and `run(cmd, **kw)` (default: shutil,
-    subprocess). Returns {"written", "backups", "dry_run", "skipped"}."""
     which = runner.which if runner else shutil.which
     run = runner.run if runner else subprocess.run
     written, backups = [], []

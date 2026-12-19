@@ -7,12 +7,7 @@ import "../../../shell-plugin/lib/buddy.js" as Buddy
 import "../../../shell-plugin/lib/companion.js" as Co
 import "../harness"
 
-// U10: the teaching step primitives through the REAL reducer and the REAL
-// OverlayLayer. Every teach_* state fixture draws its primitive; a
-// voice-confirm step shows the chip and no ring; an off-target end leaves the
-// pointer alone and clears marks and chip at once; reduced motion removes
-// the flight and the ring pulse; the ring lands on its point at both output
-// scales; chip and counter text clear 4.5:1 on a light and a dark theme.
+
 TestCase {
   id: tc
   name: "teach"
@@ -49,8 +44,7 @@ TestCase {
     wait(20)
   }
 
-  // the TestCase item starts hidden; effective visibility of the chip needs
-  // its ancestors shown
+  
   function initTestCase() { tc.visible = true }
 
   function cleanup() {
@@ -77,8 +71,7 @@ TestCase {
 
   function marks() { return find("drawRepeater") }
 
-  // ---- fixtures ----
-
+  
   function test_waiting_draws_a_ring_and_a_counter_but_no_chip() {
     make("teach_waiting")
     compare(marks().count, 1)
@@ -153,8 +146,7 @@ TestCase {
     compare(to[0].y2, 9)
   }
 
-  // ---- ending ----
-
+  
   function test_off_target_clears_marks_and_chip_within_a_frame_and_leaves_the_pointer() {
     make("teach_waiting")
     var raw = readJson("teach_waiting")
@@ -166,16 +158,15 @@ TestCase {
     verify(overlay.teachChipItem.shown)
     var before = JSON.stringify(Co.buddyTarget({ points: svc.points, cuaTarget: null, guide: null, status: svc.status }, { x: 0, y: 0 }, "", ""))
     svc.load(readJson("teach_off_target"), {})
-    wait(20)   // one frame at 60 Hz is 16 ms
+    wait(20)   
     compare(marks().count, 0)
     verify(!overlay.teachChipItem.shown)
-    // the daemon stops pointing: no target to fly to, nothing moves the pointer
+    
     compare(Co.buddyTarget({ points: svc.points, cuaTarget: null, guide: null, status: svc.status }, { x: 0, y: 0 }, "", ""), null)
     verify(before !== "null")
   }
 
-  // ---- motion ----
-
+  
   function test_ring_pulses_only_in_full_motion() {
     var modes = { "full": true, "reduced": false, "off": false }
     for (var mode in modes) {
@@ -192,7 +183,7 @@ TestCase {
     done.status = "done"
     svc.load(done, {})
     wait(20)
-    // the ring (kept by its own list) no longer pulses once speech is over
+    
     for (var i = 0; i < marks().count; i++) verify(!marks().itemAt(i).pulsing)
   }
 
@@ -214,12 +205,10 @@ TestCase {
     verify(!Teach.pulses("off"))
   }
 
-  // ---- scale ----
-
+  
   function test_ring_lands_on_its_point_at_scale_1_and_2() {
-    // a scale-2 output hands the layer half the pixels in logical units, and
-    // the daemon's point is in that same logical space: the ring must sit on
-    // the point whatever the layer's logical size is
+    
+    
     var sizes = [[400, 300], [200, 150]]
     var spots = [[100, 80], [50, 40]]
     for (var i = 0; i < sizes.length; i++) {
@@ -238,15 +227,14 @@ TestCase {
     }
   }
 
-  // ---- click-through, contrast ----
-
+  
   function test_the_chip_takes_no_input() {
     make("teach_voice_confirm")
     var chip = overlay.teachChipItem
     verify(!chip.focus)
     verify(!chip.activeFocusOnTab)
-    // no pointer handler exists in the component (test_components checks the
-    // source); the host masks only the pill and the bubble
+    
+    
   }
 
   function test_chip_and_counter_text_clear_4_5_to_1_on_every_theme() {

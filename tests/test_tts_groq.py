@@ -1,6 +1,3 @@
-"""U6: Groq Orpheus talk-back. Every request is stubbed (tts_groq._open);
-the player is a tiny python child that logs when it starts and sleeps
-the WAV's real length. No key, no network, no sound."""
 import io
 import json
 import pathlib
@@ -70,9 +67,6 @@ def http_error(code, body=b"", headers=None):
 
 
 class FakeNet:
-    """Scripted replacement for tts_groq._open. Each call takes the next
-    step: ("ok", ms) | ("err", HTTPError) | ("block",). Past the script,
-    ("ok", 300)."""
 
     def __init__(self, *steps):
         self.steps = list(steps)
@@ -105,7 +99,6 @@ class FakeNet:
 
 
 class _Notices(list):
-    """Stands in for notify.send: records (message, level)."""
 
     def append_notice(self, msg, level="info", **kw):
         self.append((msg, level))
@@ -113,7 +106,6 @@ class _Notices(list):
 
 
 class GroqCase(unittest.TestCase):
-    """Isolated process state, fake player, fake key, ledger in a tmp dir."""
 
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -142,7 +134,7 @@ class GroqCase(unittest.TestCase):
             mock.patch.object(ledger, "ACTIVE", True),
             mock.patch.object(tts_groq, "_state_path",
                               lambda: tmp / "voice_groq.json"),
-            # U7: the one-time notice never reaches a real notifier
+                                                                   
             mock.patch.object(tts_groq, "_notified_path",
                               lambda: tmp / "voice_groq_notified.json",
                               create=True),
@@ -153,8 +145,8 @@ class GroqCase(unittest.TestCase):
         self.addCleanup(speech.stop)
         self.addCleanup(tts_groq.reset)
         self.calls = []
-        # no worker thread may outlive its test: a straggler would call the
-        # next test's stubbed network
+                                                                           
+                                     
         before = set(threading.enumerate())
         self.addCleanup(self._drain, before)
 
@@ -165,7 +157,7 @@ class GroqCase(unittest.TestCase):
             if t.daemon:
                 t.join(5)
 
-    # -- helpers ---------------------------------------------------
+                                                                    
     def cfg(self, **voice):
         v = {"enabled": "true", "provider": "groq", "cmd": self.espeak}
         v.update(voice)
@@ -199,7 +191,7 @@ class GroqCase(unittest.TestCase):
         return out
 
     def spoken(self):
-        return self.slog.read_text().splitlines() \
+        return self.slog.read_text().splitlines()\
             if self.slog.exists() else []
 
     def rows(self):
@@ -275,7 +267,6 @@ class ClassifyTests(unittest.TestCase):
 
 
 class VoiceModeTests(GroqCase):
-    """speech, voice_polish and notify read the one helper."""
 
     def modes(self, value):
         cfg = {"voice": {"enabled": value}}
@@ -301,7 +292,7 @@ class VoiceModeTests(GroqCase):
                     set(got.values()), {want}, (value, with_key, got))
 
     def test_auto_with_no_key_and_espeak_installed_is_off(self):
-        with mock.patch.object(config, "load_env_key", lambda n: ""), \
+        with mock.patch.object(config, "load_env_key", lambda n: ""),\
                 mock.patch.object(platform, "tts_binary",
                                   lambda: "espeak-ng"):
             tts_groq.reset()
@@ -309,7 +300,7 @@ class VoiceModeTests(GroqCase):
             self.assertEqual(speech.backend({"voice": {}})[0], "off")
 
     def test_auto_with_a_key_is_groq(self):
-        with mock.patch.object(config, "load_env_key", lambda n: "k"), \
+        with mock.patch.object(config, "load_env_key", lambda n: "k"),\
                 mock.patch.object(platform, "tts_binary",
                                   lambda: "espeak-ng"):
             tts_groq.reset()
@@ -318,7 +309,7 @@ class VoiceModeTests(GroqCase):
             self.assertEqual(speech.backend(cfg)[0], "groq")
 
     def test_true_with_no_key_is_espeak(self):
-        with mock.patch.object(config, "load_env_key", lambda n: ""), \
+        with mock.patch.object(config, "load_env_key", lambda n: ""),\
                 mock.patch.object(platform, "tts_binary",
                                   lambda: "espeak-ng"):
             tts_groq.reset()
@@ -328,7 +319,7 @@ class VoiceModeTests(GroqCase):
 
     def test_missing_setting_means_auto(self):
         with mock.patch.object(platform, "tts_binary", lambda: None):
-            self.assertTrue(speech.voice_enabled({}))          # key present
+            self.assertTrue(speech.voice_enabled({}))                       
             tts_groq.reset()
             with mock.patch.object(config, "load_env_key", lambda n: ""):
                 self.assertFalse(speech.voice_enabled({}))
@@ -383,8 +374,8 @@ class SynthTests(GroqCase):
         self.assertEqual(rec["until"], self.clock[0] + 3600)
         self.assertFalse(tts_groq.usable(self.cfg()))
         self.clock[0] += 3601
-        self.assertTrue(tts_groq.usable(self.cfg()))     # re-probes itself
-        self.assertEqual(self.rows(), [])                # not billed
+        self.assertTrue(tts_groq.usable(self.cfg()))                       
+        self.assertEqual(self.rows(), [])                            
 
     def test_rate_limit_backoff_honors_retry_after(self):
         self.net(("err", http_error(429, b"{}", {"retry-after": "90"})))
@@ -401,7 +392,7 @@ class SynthTests(GroqCase):
             400, json.dumps(TERMS["body"]).encode())))
         with self.assertRaises(tts_groq.GroqError):
             tts_groq.Fetcher(self.cfg()).synth("Hi.")
-        tts_groq._LAST = None            # a fresh process: only the file
+        tts_groq._LAST = None                                            
         self.assertEqual(tts_groq.last_error()["class"], "terms")
 
     def test_spend_cap_blocks_before_any_request(self):
@@ -420,7 +411,7 @@ class SynthTests(GroqCase):
             with self.assertRaises(tts_groq.GroqError) as cm:
                 tts_groq.Fetcher(self.cfg()).synth("Hi.")
         self.assertEqual(cm.exception.kind, "bad_audio")
-        # Groq billed the 200 response whatever was in it
+                                                         
         self.assertEqual([r["in"] for r in self.rows()], [3])
 
 
@@ -438,7 +429,7 @@ class SpeakerTests(GroqCase):
                          ["Open Settings first.", "Then click Display."])
         self.assertEqual([ms for _, ms in self.played()], [300, 200])
         self.assertEqual([c[0] for c in self.calls], [["p1"], ["p2"]])
-        # timed from the WAV header, not the espeak word estimate
+                                                                 
         self.assertEqual(seen, [300, 200])
         start1, start2 = (t for t, _ in self.played())
         t1, t2 = (c[1] for c in self.calls)
@@ -456,8 +447,8 @@ class SpeakerTests(GroqCase):
             time.sleep(0.02)
         self.assertEqual(len(net.requests), 2)
         self.say(sp, "One here. Two there.")
-        # the second request went out while the first sentence (800 ms)
-        # was still playing
+                                                                       
+                           
         (start1, ms1), _ = self.played()
         self.assertEqual(ms1, 800)
         self.assertLess(net.times[1], start1 + ms1 / 1000 - 0.2)
@@ -492,7 +483,7 @@ class SpeakerTests(GroqCase):
             time.sleep(0.02)
         sp.stop()
         time.sleep(0.4)
-        self.assertEqual(len(self.played()), 1)         # never played #2
+        self.assertEqual(len(self.played()), 1)                          
         self.assertTrue(all(r.closed for r in net.resps))
 
     def test_barge_in_kills_the_player_within_150ms(self):
@@ -516,10 +507,10 @@ class SpeakerTests(GroqCase):
                        ("err", http_error(429, b"{}", {"retry-after": "30"})))
         sp = self.speaker()
         self.say(sp, "One here. Two there. Three more.")
-        self.assertEqual(len(net.requests), 2)           # sentence 3: none
+        self.assertEqual(len(net.requests), 2)                             
         self.assertEqual(len(self.played()), 1)
         self.assertEqual(self.spoken(), ["Two there.", "Three more."])
-        # the next turn is inside the backoff: no request at all
+                                                                
         sp2 = self.speaker()
         self.say(sp2, "Next turn.")
         self.assertEqual(len(net.requests), 2)
@@ -548,15 +539,15 @@ class SpeakerTests(GroqCase):
         self.say(self.speaker(), "One here. Two there. Three more.")
         self.assertEqual(self.spoken(),
                          ["One here.", "Two there.", "Three more."])
-        # requests go out one sentence at a time: the failure of the
-        # first stops the rest before any is sent
+                                                                    
+                                                 
         self.assertEqual(len(net.requests), 1)
         self.assertEqual(self.played(), [])
         self.say(self.speaker(), "Inside the 60 s backoff.")
         self.assertEqual(len(net.requests), 1)
         self.clock[0] += 61
         net.steps = [("ok", 100)]
-        self.say(self.speaker(), "Fresh turn.")                  # retries
+        self.say(self.speaker(), "Fresh turn.")                           
         self.assertEqual(len(net.requests), 2)
         self.assertEqual(len(self.played()), 1)
 
@@ -628,7 +619,7 @@ KEY = "gsk_FAKEKEYSECRET0123456789"
 
 
 class ReviewFixTests(GroqCase):
-    # -- 1: dead air --------------------------------------------------
+                                                                       
     def test_silent_endpoint_hands_over_to_espeak_and_backs_off(self):
         net = self.net(("block",))
         with mock.patch.object(tts_groq, "FIRST_AUDIO_S", 0.3):
@@ -637,7 +628,7 @@ class ReviewFixTests(GroqCase):
             self.assertLess(time.monotonic() - t0, 3)
             self.assertEqual(self.spoken(), ["Hello there."])
             self.assertEqual(tts_groq.last_error()["class"], "net")
-            self.clock[0] += 30                    # inside the 60 s backoff
+            self.clock[0] += 30                                             
             self.say(self.speaker(), "Next turn.")
             self.assertEqual(len(net.requests), 1)
             self.assertIn("Next turn.", self.spoken())
@@ -658,7 +649,7 @@ class ReviewFixTests(GroqCase):
             self.assertEqual(tts_groq.backoff_until(),
                              self.clock[0] + wait if wait else 0.0, step)
 
-    # -- 2: notice delivery -------------------------------------------
+                                                                       
     def _notified(self):
         p = pathlib.Path(self.dir.name) / "voice_groq_notified.json"
         return json.loads(p.read_text()) if p.exists() else []
@@ -676,7 +667,7 @@ class ReviewFixTests(GroqCase):
                 self._fail401()
             self.assertEqual(self._notified(), [], decision)
         tts_groq.reset()
-        self._fail401()                              # now it can show
+        self._fail401()                                               
         self.assertEqual(len(self.notices), 1)
         self.assertEqual(self._notified(), ["auth"])
 
@@ -690,14 +681,14 @@ class ReviewFixTests(GroqCase):
 
         def send(msg, level="info", **kw):
             sent.append(msg)
-            if len(sent) == 1:     # a second failure lands mid-delivery
+            if len(sent) == 1:                                          
                 tts_groq._announce(tts_groq.last_error(), kw.get("cfg"))
             return "sent"
         with mock.patch.object(notify, "send", send):
             self._fail401()
         self.assertEqual(len(sent), 1)
 
-    # -- 3: doctor after recovery -------------------------------------
+                                                                       
     def test_doctor_forgets_the_error_after_a_good_synth(self):
         from test_voice_u7 import voice_rows
         self.net(("err", http_error(429, b"{}", {"retry-after": "30"})),
@@ -713,7 +704,7 @@ class ReviewFixTests(GroqCase):
         self.assertIn("none", voice_rows(self.cfg())["groq last error"])
         self.assertEqual(self._notified(), ["rate_limit"])
 
-    # -- 4/5: speaker edges -------------------------------------------
+                                                                       
     def test_temp_wav_is_removed_when_no_player_after_all(self):
         made = []
         real = speech.SentenceSpeaker._wav_file
@@ -723,7 +714,7 @@ class ReviewFixTests(GroqCase):
             return made[-1]
         self.net(("ok", 100))
         with mock.patch.object(speech.SentenceSpeaker, "_wav_file",
-                               staticmethod(wav)), \
+                               staticmethod(wav)),\
                 mock.patch.object(
                     tts_groq, "player_argv",
                     lambda p: [sys.executable, "-c", "pass"]
@@ -772,7 +763,7 @@ class ReviewFixTests(GroqCase):
                                lambda self: None):
             sp.finish(sentence, on_done=done.set)
             job = sp._order[0].job
-            self.assertTrue(job.finished.wait(10))   # 429 already landed
+            self.assertTrue(job.finished.wait(10))                       
         self.assertFalse(tts_groq.usable(self.cfg()))
         real(sp)
         self.assertTrue(done.wait(20))
@@ -784,7 +775,7 @@ class ReviewFixTests(GroqCase):
         sp = self.speaker()
         item = speech._Item("Hello there.", [])
         sp._order.append(item)
-        sp._groq_off = True            # latched after _prefetch's check
+        sp._groq_off = True                                             
         with mock.patch.object(speech.SentenceSpeaker, "_groq_ok",
                                lambda self: True):
             sp._prefetch()
@@ -801,7 +792,7 @@ class ReviewFixTests(GroqCase):
         self.assertEqual(len(self.notices), 1)
         self.assertIn("rejected the key", self.notices[0][0])
 
-    # -- 6: spend -----------------------------------------------------
+                                                                       
     def test_cancel_mid_read_is_still_billed(self):
         f = tts_groq.Fetcher(self.cfg())
         self.net(("ok", 100))
@@ -814,7 +805,7 @@ class ReviewFixTests(GroqCase):
                 f.synth("Hi there.")
         self.assertEqual([r["in"] for r in self.rows()], [9])
 
-    # -- 7: the key only goes to https, never across a redirect -------
+                                                                       
     def test_plain_http_base_url_never_gets_the_key(self):
         net = self.net(("ok", 100))
         cfg = self.cfg(tts_base_url="http://groq.example.test/v1")
@@ -844,7 +835,7 @@ class ReviewFixTests(GroqCase):
         self.assertTrue(any(isinstance(x, tts_groq._NoRedirect)
                             for x in m.call_args.kwargs["handlers"]))
 
-    # -- 8: the key is never recorded ---------------------------------
+                                                                       
     def test_the_key_appears_in_no_record_notice_or_doctor_row(self):
         from test_voice_u7 import voice_rows
         echo = json.dumps({"error": {"message": "bad key " + KEY}}).encode()

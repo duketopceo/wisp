@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Generate shell-plugin/lib/settings_schema.js from wisp/settings_schema.py.
-
-    python scripts/assets/gen_settings.py          # write the file
-    python scripts/assets/gen_settings.py --check  # exit 1 if it is stale
-
-The Panel settings tab, the settings window and `wispd config` all read the
-schema, so the generated table and validators cannot drift from the
-daemon's check.
-"""
 import json
 import pathlib
 import sys
@@ -15,7 +6,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from wisp import settings_schema as S  # noqa: E402
+from wisp import settings_schema as S              
 
 OUT = ROOT / "shell-plugin" / "lib" / "settings_schema.js"
 

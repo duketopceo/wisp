@@ -1,11 +1,3 @@
-"""Latency measurement from the replay harness (W2).
-
-Runs a fixed set of fixture turns against the fakes (no models, no
-network, no hardware) and extracts one sample per budget path from the
-trace spans and state events. Fakes answer in about a millisecond, so
-these numbers bound the CODE overhead of a path, not model latency: a
-live baseline is still needed for real STT / Jev / brain / UI-TARS time.
-"""
 import json
 import pathlib
 import sys
@@ -15,22 +7,21 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE.parent))
 
-from wisp import telemetry  # noqa: E402
-from harness import runner  # noqa: E402
+from wisp import telemetry              
+from harness import runner              
 
-# fixture -> flags. `offline` fixtures also yield P10; `stop` yields P9.
+                                                                        
 SUITE = [
     ("ask", {}),
     ("act_click_cua", {}),
     ("cancel_mid_act", {}),
-    ("answer_points_timed", {}),   # voice on: the only fixture that yields FV
+    ("answer_points_timed", {}),                                              
     ("brain_down", {"offline": True}),
     ("retired_endpoint_down", {"offline": True}),
 ]
 
 
 def samples(res, offline: bool = False) -> dict:
-    """{path id: ms} for the paths this one turn exercised."""
     sp = {}
     for e in res.trace:
         if e.get("kind") == "span" and isinstance(e.get("ms"),
@@ -58,9 +49,8 @@ def samples(res, offline: bool = False) -> dict:
 
 
 def measure(runs: int = 3, suite=SUITE) -> dict:
-    """{path id: [ms, ...]} over `runs` passes of the suite."""
-    # One throwaway turn — cold import/JIT on loaded CI runners can make the
-    # first P4 sample an order of magnitude slower than steady state.
+                                                                            
+                                                                     
     runner.run_turn(suite[0][0])
     series: dict = {}
     for _ in range(runs):
@@ -82,8 +72,6 @@ def summarize(series: dict) -> dict:
     return out
 
 
-# Shared CI runners are slower and noisier than a desktop, so the gate
-# there allows this multiple of each budget. Locally the budget is exact.
 CI_SCALE = 2.0
 
 
@@ -94,7 +82,6 @@ def ci_scale(env=None) -> float:
 
 
 def check(series: dict, *, budget_scale: float = 1.0) -> list:
-    """Regressions: p50 over the budget, or p90 over 1.5x the budget."""
     bad = []
     for pid, row in summarize(series).items():
         budget = row["budget_p50_ms"] * budget_scale
@@ -109,7 +96,6 @@ def check(series: dict, *, budget_scale: float = 1.0) -> list:
 
 
 def baseline(runs: int = 5) -> dict:
-    """The document committed as docs/baselines/latency-harness.json."""
     import datetime
     series = measure(runs)
     table = telemetry.load_budgets()["paths"]

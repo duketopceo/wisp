@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Write site/costs.json from the owner's own spend ledger.
-
-    python3 scripts/site/costcard.py [--ledger PATH] [--days 30] [--out site/costs.json]
-
-Reads `usage.jsonl` (the ledger `wispd spend` reads) and states what ONE
-person spent: median USD per paid model call, median and maximum USD on a
-day of use, median calls per day. Every item names its source and the date
-window. Local-model rows (usd 0) and unpaid rows are not counted as paid
-calls. It never sends anything anywhere.
-"""
 import argparse
 import datetime as dt
 import json
@@ -21,7 +11,6 @@ sys.path.insert(0, str(ROOT))
 
 
 def card(rows, today, days=30) -> dict:
-    """Pure: ledger rows -> the costs.json dict."""
     start = today - dt.timedelta(days=days)
     paid, per_day = [], {}
     for r in rows:
@@ -68,7 +57,7 @@ def card(rows, today, days=30) -> dict:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("--ledger", default=None)
     ap.add_argument("--days", type=int, default=30)
     ap.add_argument("--out", default=str(ROOT / "site" / "costs.json"))
@@ -77,8 +66,8 @@ def main(argv=None) -> int:
     target = pathlib.Path(a.ledger) if a.ledger else ledger.path()
     data = card(list(ledger._rows(target)), dt.date.today(), a.days)
     base = json.loads((ROOT / "site" / "costs.json").read_text("utf-8"))
-    # keep the code defaults, add the measured numbers after them
-    data["items"] = [i for i in base["items"] if i["kind"] == "repo"] + \
+                                                                 
+    data["items"] = [i for i in base["items"] if i["kind"] == "repo"] +\
         data["items"]
     pathlib.Path(a.out).write_text(
         json.dumps(data, indent=1) + "\n", "utf-8")

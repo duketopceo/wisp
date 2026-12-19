@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""Compose the README images from the real snapshot goldens (W33).
-
-Every tile is a PNG that `scripts/ui/snap.py` rendered from the shipped QML
-components through the real state reducer, on the dark theme. Nothing here
-is drawn or generated: the script pastes goldens unscaled onto a labelled
-sheet.
-
-    python scripts/ui/readme_media.py            write assets/readme/*.png
-    python scripts/ui/readme_media.py --check    exit 1 if the files differ
-
-Output is deterministic for a given set of goldens (bundled Liberation Mono,
-fixed layout, palette quantisation, oxipng when installed). Re-run after
-`snap.py update` and commit the result.
-"""
 import argparse
 import pathlib
 import shutil
@@ -26,7 +12,7 @@ BG = (30, 28, 26)
 FG = (200, 196, 190)
 GAP, PAD, LABEL_H = 16, 20, 18
 
-# name -> (title, rows); a row is a list of (scale, golden id, caption)
+                                                                       
 SHEETS = {
     "companion": ("Companion: orb states, listening pill, confirm card, "
                   "acting in the bar", [
@@ -103,7 +89,7 @@ def compose(name):
 
 def encode(sheet, path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    q = sheet.quantize(colors=128, method=0, dither=0)  # median cut
+    q = sheet.quantize(colors=128, method=0, dither=0)              
     q.save(path, optimize=True)
     if shutil.which("oxipng"):
         subprocess.run(["oxipng", "-q", "--strip", "all", "-o", "4",
@@ -111,7 +97,7 @@ def encode(sheet, path):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
     import tempfile

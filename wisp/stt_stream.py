@@ -1,17 +1,3 @@
-"""Streaming speech-to-text while the hotkey is held (Phase 7 / R8).
-
-The recorder writes a growing 16 kHz mono s16 WAV. While the key is held,
-a worker cuts finished chunks from that file at a quiet moment, so a cut
-lands between words, and transcribes each one as its own request. On
-release only the audio after the last cut still needs transcribing, and
-the texts are joined in order. Short utterances never reach the first
-cut and take the ordinary single-request path.
-
-Any failure (a chunk request fails, the header is not a plain PCM WAV,
-the worker is late) makes `finish` return None and the caller transcribes
-the whole file, so streaming can only save time, never lose speech.
-Hosted providers only: the local whisper.cpp path is untouched.
-"""
 from __future__ import annotations
 
 import array
@@ -27,20 +13,19 @@ import time
 
 RATE = 16000
 SAMPLE_BYTES = 2
-BPS = RATE * SAMPLE_BYTES          # bytes of audio per second
-CHUNK_S = 6.0                      # earliest cut, seconds into a chunk
-SEARCH_S = 2.0                     # look this far past it for a quiet spot
-FRAME_S = 0.1                      # energy window for choosing the cut
-MIN_RMS = 60.0                     # quieter than this is treated as silence
-MIN_TAIL_S = 0.3                   # a shorter remainder is not worth a call
-JOIN_S = 25.0                      # most `finish` waits for the worker
-ABORT_JOIN_S = 0.25                 # discarded audio never waits for a tail
+BPS = RATE * SAMPLE_BYTES                                     
+CHUNK_S = 6.0                                                          
+SEARCH_S = 2.0                                                             
+FRAME_S = 0.1                                                          
+MIN_RMS = 60.0                                                              
+MIN_TAIL_S = 0.3                                                            
+JOIN_S = 25.0                                                          
+ABORT_JOIN_S = 0.25                                                         
 
 _STREAMS: dict[str, "Streamer"] = {}
 
 
 def data_offset(head: bytes) -> int | None:
-    """Offset of the PCM in a canonical 16 kHz mono s16 WAV, or None."""
     if len(head) < 44 or head[:4] != b"RIFF" or head[8:12] != b"WAVE":
         return None
     pos = 12
@@ -76,8 +61,6 @@ def _rms(pcm: bytes) -> float:
 
 
 def quiet_cut(pcm: bytes, lo_s: float, hi_s: float) -> int:
-    """Byte offset (frame aligned) of the quietest FRAME_S window whose
-    centre lies between `lo_s` and `hi_s` seconds into `pcm`."""
     frame = int(RATE * FRAME_S) * SAMPLE_BYTES
     best, best_at = None, int(lo_s * BPS) // 2 * 2
     start = int(lo_s * BPS) // frame * frame
@@ -90,20 +73,19 @@ def quiet_cut(pcm: bytes, lo_s: float, hi_s: float) -> int:
 
 
 class Streamer:
-    """Watch one recording and transcribe its finished chunks."""
 
     def __init__(self, path, proc=None, transcribe_fn=None,
                  chunk_s: float = CHUNK_S, tick_s: float = 0.4,
                  journal=None):
         self.path = pathlib.Path(path)
-        self.proc = proc                  # the recorder; ends the watch
+        self.proc = proc                                                
         self._fn = transcribe_fn
         self.chunk_s = chunk_s
         self.tick_s = tick_s
-        self.texts: list[str] = []        # transcripts of the cut chunks
-        self.langs: list = []             # (words, language) per chunk
-        self.cut = 0                      # PCM bytes already transcribed
-        self.journal = journal            # dictate_history.Journal or None
+        self.texts: list[str] = []                                       
+        self.langs: list = []                                          
+        self.cut = 0                                                     
+        self.journal = journal                                             
         self.failed = False
         self.enabled = True
         self._stop = threading.Event()
@@ -114,10 +96,10 @@ class Streamer:
         self._thread.start()
         return self
 
-    # -- worker ----------------------------------------------------
+                                                                    
     def _transcribe(self, pcm: bytes) -> str:
         if _rms(pcm) < MIN_RMS:
-            return ""                      # silence: nothing to say
+            return ""                                               
         fd, tmp = tempfile.mkstemp(suffix=".wav", prefix="wisp-chunk-")
         try:
             with os.fdopen(fd, "wb") as f:
@@ -139,7 +121,7 @@ class Streamer:
             if stt["provider"] != "openai" or on in ("false", "0", "no", "off"):
                 return None
             self._fn = lambda p: stage_capture._transcribe_openai(p, stt, cfg)
-        for _ in range(50):                # wait for the header to land
+        for _ in range(50):                                             
             try:
                 off = data_offset(self.path.read_bytes()[:4096])
             except OSError:
@@ -181,18 +163,12 @@ class Streamer:
                 self.texts.append(self._transcribe(pcm[:at]))
                 self.cut += at
                 if self.journal is not None:
-                    self.journal.add(self.texts[-1])   # survives a kill
+                    self.journal.add(self.texts[-1])                    
         except Exception:
             self.failed = True
 
-    # -- consumer --------------------------------------------------
+                                                                    
     def abort(self) -> None:
-        """Discard this watch without reading/transcribing the remaining WAV.
-
-        A request already in flight may finish later. The stop flag prevents
-        new chunks; a bounded join keeps cancellation off that request's
-        timeout. Leave the completed-chunk journal recoverable on interruption.
-        """
         with suppress(Exception):
             self._stop.set()
         with suppress(Exception):
@@ -200,14 +176,11 @@ class Streamer:
                 self._thread.join(timeout=ABORT_JOIN_S)
 
     def finish(self) -> str | None:
-        """Transcript of the whole recording, or None when the caller
-        should transcribe the file itself. Call after the recorder has
-        exited and finalized the WAV."""
         try:
             return self._finish()
         finally:
             if self.journal is not None:
-                self.journal.done()        # the text now lives in the turn
+                self.journal.done()                                        
 
     def _finish(self) -> str | None:
         self._stop.set()
@@ -217,7 +190,7 @@ class Streamer:
             if t.is_alive():
                 return None
         if self.failed or not self.enabled or not self.texts:
-            return None                    # nothing streamed: ordinary path
+            return None                                                     
         try:
             data = self.path.read_bytes()
         except OSError:
@@ -237,19 +210,18 @@ class Streamer:
         if not self.langs:
             return text
         from . import lang as _lang
-        # the language of the chunk with the most words (a short chunk
-        # is the least reliable)
+                                                                      
+                                
         return _lang.Transcript(text, max(self.langs)[1])
 
 
 def begin(path, proc) -> "Streamer":
-    """Start watching a recording; replaces any earlier unclaimed watch."""
     _STREAMS.clear()
     journal = None
     try:
         from . import config, dictate_history
         journal = dictate_history.Journal(config.load_config())
-        journal.start()        # an earlier interrupted session is kept
+        journal.start()                                                
     except Exception:
         journal = None
     s = Streamer(path, proc, journal=journal)
@@ -267,7 +239,6 @@ def claim(path) -> "Streamer | None":
 
 
 def discard(path) -> None:
-    """Release an unclaimed watch; never finalize/transcribe cancelled audio."""
     stream = claim(path)
     if stream is not None:
         stream.abort()

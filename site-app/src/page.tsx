@@ -1,4 +1,4 @@
-// Rendered once at build time by build.mjs; the browser receives static HTML.
+
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CostCard, Faq, Features, Footer, Hero, Install, Navbar, Steps, Trust } from "./components/sections/sections";

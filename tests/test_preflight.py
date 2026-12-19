@@ -1,4 +1,3 @@
-"""U1: the shared install/update preflight. Offline; every probe is a seam."""
 import contextlib
 import os
 import pathlib
@@ -8,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import preflight  # noqa: E402
+from wisp import preflight              
 
 GB = 1024 ** 3
 
@@ -64,7 +63,7 @@ class Preflight(unittest.TestCase):
             for home, error in cases:
                 stat = (mock.patch("os.stat", side_effect=error)
                         if error else contextlib.nullcontext())
-                with self.subTest(home=home, error=error), stat, \
+                with self.subTest(home=home, error=error), stat,\
                         mock.patch("shutil.disk_usage",
                                    side_effect=AssertionError("unverified home disk")):
                     try:
@@ -85,12 +84,12 @@ class Preflight(unittest.TestCase):
             alias.symlink_to(home, target_is_directory=True)
             for error in (None, PermissionError(13, "denied"),
                           OSError(5, "I/O error")):
-                with self.subTest(error=error), \
+                with self.subTest(error=error),\
                         mock.patch("os.access", return_value=False,
-                                   side_effect=error) as access, \
+                                   side_effect=error) as access,\
                         mock.patch("shutil.disk_usage",
-                                   return_value=mock.Mock(free=5 * GB)) as disk, \
-                        mock.patch("urllib.request.urlopen") as network, \
+                                   return_value=mock.Mock(free=5 * GB)) as disk,\
+                        mock.patch("urllib.request.urlopen") as network,\
                         mock.patch("subprocess.run") as process:
                     rows = preflight.run(alias, record={}, system="Linux",
                                          machine="aarch64", py=(3, 14, 8),

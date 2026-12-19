@@ -1,5 +1,4 @@
-/* One small calm light on dark. Four status colors only; blue is for the
-   primary action. No glow, no gradients. */
+
 :root {
   color-scheme: dark;
   --bg: #14161a;

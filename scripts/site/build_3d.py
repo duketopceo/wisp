@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Build the guiding-light preview (/light/) and the Wisp mark assets the
-homepage (site-app/) links to, independently of site/."""
 import argparse
 import hashlib
 from html.parser import HTMLParser
@@ -19,17 +17,16 @@ FILES = (
     "vendor/OFL-Newsreader.txt", "vendor/THREEUI-LICENSE.txt",
     "wisp/sim.mjs", "wisp/gl.mjs",
 )
-# The orange flame mark ships from the app icon renders: published path ->
-# repository path. Only what the pages use: the apple-touch-icon (the
-# favicon is site-app/public/favicon.svg and the hero mark is drawn inline).
+                                                                          
+                                                                     
 BRAND = {
     "assets/mark/wisp-512.png": ROOT / "assets/icons/hicolor/512x512/apps/wisp.png",
 }
 ALL = FILES + tuple(BRAND)
 
 IMPORT = re.compile(r"""(?:from\s*|import\s*\(\s*|import\s*)["']([^"']+)["']""")
-# Vendored code is scanned for real import statements only: its strings and
-# comments quote colour-space names and example URLs.
+                                                                           
+                                                     
 VENDOR_IMPORT = re.compile(r"""^(?:import\b.*?|\})\s*from\s*["']([^"']+)["']""", re.M)
 CSS_URL = re.compile(r"""url\(\s*["']?([^"')\s]+)""")
 
@@ -50,7 +47,6 @@ class Resources(HTMLParser):
 
 
 def locate(out, name):
-    """Where an asset lives: the built tree, or its source before a build."""
     if out == SITE and name in BRAND:
         return BRAND[name]
     return out / name
@@ -94,7 +90,7 @@ def build(out):
     if (ROOT.is_relative_to(out) or out.is_relative_to(SITE)
             or SITE.is_relative_to(out)):
         raise SiteError("output must not replace the repository or site source")
-    # Validate the source before deleting any previously built output.
+                                                                      
     problems = check(SITE)
     if problems:
         raise SiteError("; ".join(problems))
@@ -113,7 +109,7 @@ def build(out):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='')
     parser.add_argument("--out", default=str(ROOT / "build/site-3d"))
     args = parser.parse_args()
     try:

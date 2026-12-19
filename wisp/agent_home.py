@@ -1,22 +1,11 @@
-"""Named agents with a folder (B10): a helper you know, not a job number.
-
-"Make me a research helper called Scout" creates
-`<data>/agents/scout/` with an `AGENTS.md` identity, dated `notes/`, an
-`output/` folder, a `tmp/` folder and an `inbox.md` for messages left while
-it was busy. Every run of that agent starts in its folder and gets its
-identity, recent notes and any inbox messages in the prompt, plus the
-contract (ask once with bundled questions, a PROGRESS line at milestones,
-the first sentence of the result is the spoken summary, say "drafted" for
-drafts). "Tell Scout ..." and "what's running" route by name.
-"""
 import json
 import re
 from datetime import datetime, timezone
 
 from . import config, util
 
-PREFIX = "@agent:"          # route detail: PREFIX + json payload
-NOTES_BUDGET = 2000         # chars of recent notes put in a prompt
+PREFIX = "@agent:"                                               
+NOTES_BUDGET = 2000                                                
 MAX_NAME = 24
 
 CONTRACT = (
@@ -55,7 +44,6 @@ def exists(name: str, root=None) -> bool:
 
 
 def known(root=None) -> list:
-    """Display names of the agents that have a folder."""
     out = []
     try:
         for d in sorted(_root(root).iterdir()):
@@ -69,8 +57,6 @@ def known(root=None) -> list:
 
 
 def create(name: str, role: str = "", root=None) -> bool:
-    """Make the agent's folder. False when it already exists (nothing is
-    overwritten)."""
     h = home(name, root)
     ident = h / "AGENTS.md"
     if ident.exists():
@@ -106,7 +92,6 @@ def _recent_notes(h, budget: int) -> str:
 
 
 def leave_message(name: str, text: str, root=None, now=None) -> None:
-    """Queue a message for the agent's next run."""
     h = home(name, root)
     h.mkdir(parents=True, exist_ok=True)
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d %H:%M")
@@ -115,7 +100,6 @@ def leave_message(name: str, text: str, root=None, now=None) -> None:
 
 
 def take_inbox(name: str, root=None) -> str:
-    """The waiting messages, cleared once read."""
     f = home(name, root) / "inbox.md"
     try:
         text = f.read_text().strip()
@@ -126,8 +110,6 @@ def take_inbox(name: str, root=None) -> str:
 
 
 def prompt(name: str, task: str, root=None, now=None) -> str:
-    """The full prompt for one run: identity, contract, recent notes,
-    waiting messages, then the task."""
     h = home(name, root)
     today = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
     try:
@@ -144,8 +126,6 @@ def prompt(name: str, task: str, root=None, now=None) -> str:
     parts.append("Task: " + task.strip())
     return "\n\n".join(parts)
 
-
-# -- speech --------------------------------------------------------------
 
 _CREATE = re.compile(
     r"^\s*(?:(?:hey\s+)?wisp[,\s]+)?(?:please\s+)?"
@@ -174,9 +154,6 @@ _CONTINUE = re.compile(
 
 
 def parse_continue(text: str, pending=None):
-    """The helper name ("" for the latest) for "continue" / "continue
-    Scout" when a restart left an agent interrupted, else None. Plain
-    "continue" is common speech, so it only counts then."""
     m = _CONTINUE.match(text or "")
     if not m:
         return None
@@ -191,8 +168,6 @@ def parse_continue(text: str, pending=None):
 
 
 def parse_create(text: str):
-    """{"name", "role", "task"} for "make me a research helper called
-    Scout", else None."""
     m = _CREATE.match(text or "")
     if not m:
         return None
@@ -202,8 +177,6 @@ def parse_create(text: str):
 
 
 def parse_tell(text: str, names=None):
-    """(name, message) for "tell Scout to ..." when Scout is a known
-    agent, else None."""
     m = _TELL.match(text or "")
     if not m:
         return None
@@ -233,7 +206,6 @@ def decode(detail: str):
 
 
 def route_for(text: str):
-    """(route, detail) when `text` is about a named agent, else None."""
     c = parse_create(text)
     if c:
         return "agent", encode("create", **c)

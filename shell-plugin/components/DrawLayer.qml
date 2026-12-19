@@ -1,26 +1,5 @@
-// DrawLayer: the marks Wisp draws while it speaks: a ring around a spot, an
-// arrow between two spots, a dashed highlight frame. A renderer of
-// state.drawings (layer coordinates, like the beacons): no sockets; the
-// overlay window clips what falls outside. Cursor.drawings bounds each mark
-// to fixed ceilings and every Canvas side is capped at Cursor.DRAW_CANVAS_MAX,
-// so a hostile drawing list cannot allocate an unbounded canvas. Marks live exactly
-// as long as the state list does, so they vanish at once when speech ends.
-// The model follows the list by prefix (Cursor.drawSync), so a mark that is
-// already shown never replays its pen when the list grows.
-//
-// Marks look drawn by a person (lib/ink.js): a wobbly tapered pen stroke in
-// the ember ink with a soft glow that flips light or dark with the screen
-// under the mark (`tone`, sampled from the press-time screenshot), a dashed
-// tinted frame for a region. The pen's pace comes from the spoken time of the
-// mark's sentence (`ms`); when speech stops early every mark is finished at
-// once. Only full motion animates: reduced and off draw the finished mark
-// with no animation frames. An unknown mark kind has no strokes and draws
-// nothing.
-//
-// Teaching steps (lib/teach.js) ride the same layer: the host passes the
-// step's marks as `extra` and they are drawn after state.drawings, through
-// the same ink. A click ring breathes three times in full motion and sits
-// still in reduced and off.
+
+
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../lib/cursor.js" as Cursor
@@ -31,22 +10,21 @@ Item {
   id: root
 
   property var service: null
-  // "" follows the service; fixtures pin a mode
+  
   property string motion: ""
-  // draw records for the current teaching step (Teach.view().marks)
+  
   property var extra: []
 
   readonly property var tk: service ? service.tokens : ({})
   readonly property string motionMode: motion !== "" ? motion : (service ? service.motionMode : "off")
   readonly property var shapes: service ? Cursor.drawings((Array.isArray(service.drawings) ? service.drawings : []).concat(extra)) : []
   readonly property int count: shapeModel.count
-  // speech is over (or stopped): every mark completes this frame
+  
   readonly property bool finishing: service !== null && service.status !== "speaking"
-  // marks still being drawn; zero in reduced and off motion
+  
   property int animating: 0
 
-  // a plain array model would rebuild every delegate when it grows; the
-  // ListModel only appends the new ones (and rebuilds on a new turn)
+  
   ListModel { id: shapeModel }
   property var synced: []
   function syncShapes() {
@@ -89,9 +67,9 @@ Item {
       readonly property var box: Ink.bounds(ink, Cursor.DRAW_PAD)
       readonly property bool pen: Ink.animates(root.motionMode) && !root.finishing
       readonly property bool drawing: penAnim.running
-      // the ring's breathing: full motion only, over once speech is
+      
       readonly property bool pulsing: pulse && Teach.pulses(root.motionMode) && !root.finishing
-      // 0 -> 1 pen progress; a mark that is not animated starts (and stays) done
+      
       property real p: Ink.animates(root.motionMode) ? 0 : 1
       readonly property color inkColor: root.tk.ember
       readonly property color glowColor: tone === "light"
@@ -144,7 +122,7 @@ Item {
           ctx.fillRect(ink.fill.x, ink.fill.y, ink.fill.w, ink.fill.h);
           ctx.globalAlpha = 1;
         }
-        // glow first, then the pen on top
+        
         for (var pass = 0; pass < 2; pass++) {
           for (var i = 0; i < ink.strokes.length; i++) {
             var poly = Ink.partial(ink.strokes[i], ink.fill ? 1 : p);

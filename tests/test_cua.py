@@ -1,6 +1,3 @@
-"""Typed cua-driver client (W8): argv-only CLI wrapper, timeouts,
-typed errors mapped to U7 codes, cancel. Uses the W5 FakeCua (daemon
-socket + `cua-driver call` shim); never touches the real daemon."""
 import json
 import os
 import pathlib
@@ -12,9 +9,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import fakes  # noqa: E402
+import fakes              
 
-from wisp import cancel, cua, errors_codes  # noqa: E402
+from wisp import cancel, cua, errors_codes              
 
 
 class Env:
@@ -56,7 +53,7 @@ class TestCall(unittest.TestCase):
                               "session": "wisp"})
 
     def test_argv_only_no_shell_injection(self):
-        # a hostile string is one JSON argv element, never shell text
+                                                                     
         with Env() as e:
             evil = "a'; touch pwned; echo '"
             cua.Cua().call("get_window_state", {"title": evil})
@@ -81,7 +78,7 @@ class TestCall(unittest.TestCase):
                 cua.Cua().call("--socket", {})
 
     def test_window_helpers(self):
-        with Env(script={"tools": {"default": {"result": {"windows": []}}}}) \
+        with Env(script={"tools": {"default": {"result": {"windows": []}}}})\
                 as e:
             c = cua.Cua()
             c.list_windows()
@@ -144,7 +141,7 @@ class TestErrors(unittest.TestCase):
         self.assertEqual(cm.exception.code, "tool_failed")
 
     def test_malformed_json_lenient_for_actions(self):
-        # click/move trust the exit code: the real driver may print text
+                                                                        
         done = mock.Mock(returncode=0, stdout=b"clicked", stderr=b"")
         with mock.patch("wisp.cancel.run", return_value=done):
             self.assertEqual(cua.Cua().click(1, 2), {})
@@ -187,7 +184,7 @@ class TestAvailable(unittest.TestCase):
             self.assertFalse(cua.Cua().available())
 
     def test_stale_socket_is_not_available(self):
-        # TLY-430: the daemon must answer, a leftover socket file is not
+                                                                        
         with Env({"mode": "stale"}):
             self.assertFalse(cua.Cua().available())
 

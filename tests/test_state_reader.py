@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""state.js: the pure reducer behind WispService.qml (W17).
-
-Runs shell-plugin/lib/state.js under node. Covers contract versioning
-(contract_version, seq, turn_id), diff events, gap and restart handling,
-graceful degradation (bad JSON, missing fields, unknown status or error
-code, newer contract), the 5 s stale flag and reconnect backoff.
-Contract: docs/IPC_CONTRACT.md.
-"""
 import json
 import unittest
 
@@ -26,9 +18,6 @@ def snap(**kw):
 
 
 def run(steps):
-    """Fold a list of ops over initial(); returns the last result.
-    op = ["snap", obj, ms] | ["event", obj, ms] | ["msg", str, ms]
-       | ["offline", ms]"""
     return js("""(function(steps){
       var r = {view: S.initial(), resync: false, ok: true};
       steps.forEach(function(op){
@@ -90,7 +79,7 @@ class TestSnapshot(unittest.TestCase):
     def test_legacy_snapshot_without_additive_fields(self):
         v = run([["snap", {"status": "done", "answer": "hi"}, 5]])["view"]
         self.assertEqual(v["status"], "done")
-        self.assertEqual(v["contractVersion"], 1)  # absent means v1
+        self.assertEqual(v["contractVersion"], 1)                   
         self.assertIsNone(v["seq"])
         self.assertEqual(v["goal"], "")
         self.assertEqual(v["focus"], {})
@@ -171,7 +160,7 @@ class TestEvents(unittest.TestCase):
         v = r["view"]
         self.assertEqual((v["status"], v["transcript"], v["seq"],
                           v["turnId"]), ("deciding", "hello", 6, "t2"))
-        self.assertEqual(v["answer"], "")  # untouched fields survive
+        self.assertEqual(v["answer"], "")                            
         self.assertFalse(r["resync"])
 
     def test_diff_keeps_other_fields(self):
@@ -203,7 +192,7 @@ class TestEvents(unittest.TestCase):
         h = r["view"]["health"]["jev"]
         self.assertFalse(h["ok"])
         self.assertEqual(h["code"], "jev_down")
-        self.assertEqual(r["view"]["seq"], 5)  # events never bump seq
+        self.assertEqual(r["view"]["seq"], 5)                         
 
     def test_spend_field_is_carried_into_the_view(self):
         spend = {"today_usd": 0.5, "cap_usd": 2.0, "month_usd": 3.0,
@@ -315,7 +304,7 @@ class TestStaleAndOffline(unittest.TestCase):
             json.dumps(run(steps)["view"]), now, a))
 
     def test_ping_does_not_hide_a_stuck_turn(self):
-        # a ping proves the socket is up, not that the turn is moving
+                                                                     
         steps = [["snap", snap(status="acting", seq=1), 10000],
                  ["msg", json.dumps({"type": "ping"}), 14000]]
         self.assertTrue(self.stale(steps, 30001))
@@ -395,7 +384,6 @@ class TestReconnect(unittest.TestCase):
 
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestCuaTarget(unittest.TestCase):
-    """cua.target stream event (W21 ghost cursor input; W13 emits it)."""
 
     EV = {"type": "event", "name": "cua.target",
           "data": {"x": 640, "y": 360, "window": "Settings",
@@ -468,7 +456,6 @@ CARD = {"prompt_id": "p7", "prompt": "run close: w1?", "timeout_s": 120}
 
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestConfirmCard(unittest.TestCase):
-    """W25: additive `confirm` object and the UI-side prompt id guard."""
 
     def pending(self, **kw):
         return run([["snap", snap(status="awaiting_choice", seq=2,
@@ -492,15 +479,15 @@ class TestConfirmCard(unittest.TestCase):
                              "remainingS": 0})
 
     def test_card_picks_survive_a_diff_that_empties_choices(self):
-        # the race U1 repairs: a state diff between render and click may
-        # empty `choices`; the card's snapshotted picks must not blank
+                                                                        
+                                                                      
         diff = {"type": "state", "seq": 3, "diff": {"choices": [], "seq": 3}}
         r = run([["snap", snap(status="awaiting_choice", seq=2,
                                choices=["a", "no"], prompt_id="p7",
                                confirm=CARD), 1], ["event", diff, 2]])
         c = r["view"]["confirm"]
         self.assertEqual((c["allow"], c["deny"]), ("a", "no"))
-        # a fresh pick set for the same prompt still wins the snapshot
+                                                                      
         diff = {"type": "state", "seq": 3,
                 "diff": {"choices": ["go", "stop"], "seq": 3}}
         r = run([["snap", snap(status="awaiting_choice", seq=2,
@@ -537,19 +524,16 @@ class TestConfirmCard(unittest.TestCase):
         f = lambda pick, pid: js(
             "S.acceptChoice(%s, %s, %s)" % (json.dumps(v), json.dumps(pick),
                                             json.dumps(pid)))
-        self.assertFalse(f("no", "p6"))          # another prompt's id
-        self.assertFalse(f("no", ""))            # no id at all
-        self.assertFalse(f("maybe", "p7"))       # not offered
+        self.assertFalse(f("no", "p6"))                               
+        self.assertFalse(f("no", ""))                          
+        self.assertFalse(f("maybe", "p7"))                    
         idle = run([["snap", snap(status="acting", seq=3), 2]])["view"]
         self.assertFalse(js("S.acceptChoice(%s, 'no', 'p7')"
-                            % json.dumps(idle)))  # nothing pending now
+                            % json.dumps(idle)))                       
 
 
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestAcceptSuggestion(unittest.TestCase):
-    """acceptChoice for suggestion: picks — they carry no prompt id and
-    the daemon resolves them before the broker, so they must pass the
-    UI gate instead of dying on it (U1)."""
 
     SUGGEST = ["suggestion:automate", "suggestion:not now",
                "suggestion:never"]
@@ -563,7 +547,7 @@ class TestAcceptSuggestion(unittest.TestCase):
                                  choices=self.SUGGEST), 1]])["view"]
         self.assertTrue(self.f(sug, "suggestion:automate"))
         self.assertTrue(self.f(sug, "suggestion:never"))
-        # a pick the card never offered still drops
+                                                   
         self.assertFalse(self.f(sug, "suggestion:later"))
 
     def test_bare_pick_drops_without_a_live_card(self):
@@ -575,9 +559,8 @@ class TestAcceptSuggestion(unittest.TestCase):
         self.assertFalse(self.f(waiting, "suggestion:automate"))
 
     def test_keyed_pick_passes_at_any_time(self):
-        # suggestion:<act>:<key> addresses a suggestions.jsonl row — a
-        # stale key ends in a safe SKIP server-side, so the UI may pass
-        # it regardless of what is on screen (the debug shell's list)
+                                                                      
+                                                                       
         idle = run([["snap", snap(status="idle", seq=2), 1]])["view"]
         self.assertTrue(self.f(idle, "suggestion:automate:abc123"))
         self.assertTrue(self.f(idle, "suggestion:never:zz"))
@@ -589,19 +572,14 @@ class TestAcceptSuggestion(unittest.TestCase):
         idle = run([["snap", snap(status="idle", seq=2), 1]])["view"]
         self.assertFalse(self.f(idle, ""))
         self.assertFalse(self.f(idle, "suggestion:"))
-        self.assertFalse(self.f(idle, "suggestion:automate:"))  # empty key
-        self.assertFalse(self.f(idle, "suggestion::k"))         # empty act
+        self.assertFalse(self.f(idle, "suggestion:automate:"))             
+        self.assertFalse(self.f(idle, "suggestion::k"))                    
         self.assertFalse(self.f(None, "x"))
         self.assertFalse(self.f(idle, 3))
 
 
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestQuestionChoice(unittest.TestCase):
-    """acceptChoice free-text gate (U8): a live question card with no
-    offered picks resolves on ANY non-empty pick — the typed or spoken
-    answer goes through verbatim. The gate is the prompt KIND, so a
-    normal confirm card whose choices list emptied never turns into an
-    unrestricted input."""
 
     def qview(self, **kw):
         kw.setdefault("status", "awaiting_choice")
@@ -617,11 +595,11 @@ class TestQuestionChoice(unittest.TestCase):
                        confirm={"prompt_id": "p9", "prompt": "which file?",
                                 "timeout_s": 60, "kind": "question"})
         self.assertTrue(self.f(v, "the second one"))
-        self.assertFalse(self.f(v, "arbitrary", "p8"))   # another prompt
-        self.assertFalse(self.f(v, ""))                  # empty refused
+        self.assertFalse(self.f(v, "arbitrary", "p8"))                   
+        self.assertFalse(self.f(v, ""))                                 
 
     def test_awaiting_question_entry_alone_opens_free_text(self):
-        # the card may live only in the stream (no confirm block)
+                                                                 
         q = {"id": "a1", "kind": "question", "label": "which file?",
              "status": "awaiting", "target": "", "reason": "",
              "undo_ref": None, "prompt_id": "p9",
@@ -645,10 +623,6 @@ class TestQuestionChoice(unittest.TestCase):
 
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestRunCard(unittest.TestCase):
-    """lib/run.js (U8): the action stream -> the run card — intent, step
-    cursor, in-flight step, outcome, mutation accounting, live question.
-    A settled status or stale heartbeat resolves open entries cancelled
-    so nothing ever ghosts as running."""
 
     def card(self, actions, status="acting", prompt_id="", stale=False,
              intent="", now=0):
@@ -705,8 +679,8 @@ class TestRunCard(unittest.TestCase):
         self.assertEqual(c["mutations"], 1)
         self.assertEqual(c["undoRefs"], ["switch back"])
         self.assertEqual(c["durationS"], 3)
-        # the boundary's verdict IS the run's: a failed step inside a
-        # run the daemon still reported done does not fail the card
+                                                                     
+                                                                   
         recovered = self.card([self.boundary(status="done"),
                                self.ent(2, status="failed")], status="done")
         self.assertEqual(recovered["outcome"], "done")
@@ -723,7 +697,7 @@ class TestRunCard(unittest.TestCase):
         c = self.card(acts, status="acting", stale=True)
         self.assertFalse(c["active"])
         self.assertEqual(c["outcome"], "cancelled")
-        # a dead boundary alone resolves cancelled too
+                                                      
         c = self.card([self.boundary(), self.ent(2, status="done")],
                       status="idle")
         self.assertEqual(c["outcome"], "cancelled")
@@ -736,8 +710,8 @@ class TestRunCard(unittest.TestCase):
                       prompt_id="p9")
         self.assertEqual(c["question"]["text"], "which account?")
         self.assertEqual(c["question"]["options"], ["work", "personal"])
-        # no offered picks -> free-text affordance; wrong prompt id ->
-        # not the live card
+                                                                      
+                           
         q.pop("options")
         c = self.card([self.boundary(), q], status="awaiting_choice",
                       prompt_id="p9")
@@ -747,7 +721,7 @@ class TestRunCard(unittest.TestCase):
         self.assertIsNone(c["question"])
 
     def test_newest_boundary_wins_and_intent_fallbacks(self):
-        # an older run's entries don't pollute the newest run
+                                                             
         old = [{"id": "a0", "kind": "route", "label": "act",
                 "status": "done", "target": "old task", "reason": "",
                 "undoRef": None, "at": "2026-10-10T00:00:00Z"},
@@ -756,23 +730,19 @@ class TestRunCard(unittest.TestCase):
                              self.ent(3, status="in_flight")])
         self.assertEqual(c["key"], "a9")
         self.assertEqual(c["steps"], 1)
-        # act-kind boundary: label wins (minus run:), then target
+                                                                 
         c = self.card([{"id": "a1", "kind": "act",
                         "label": "run: rename shots", "status": "in_flight",
                         "target": "", "reason": "", "undoRef": None,
                         "at": "2026-10-10T01:00:00Z"}])
         self.assertEqual(c["intent"], "rename shots")
-        # no boundary: whole stream is the cluster, intent falls back
+                                                                     
         c = self.card([self.ent(1, status="in_flight")], intent="do it")
         self.assertEqual(c["intent"], "do it")
 
 
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestActionStream(unittest.TestCase):
-    """state.actions (contract v2, U2): the unified lifecycle stream the
-    step display and the demoted confirm card read. Entries normalize to
-    camelCase view fields, cap at the last 50 like the daemon's list,
-    and ride the same snapshot+diff path as every other field."""
 
     def entry(self, i, **kw):
         e = {"id": f"a{i}", "kind": "tool", "label": f"tool{i}",
@@ -827,7 +797,7 @@ class TestActionStream(unittest.TestCase):
         r = run(base + [["event", diff, 2]])
         self.assertEqual([e["id"] for e in r["view"]["actions"]],
                          ["a1", "a2"])
-        # a later diff mutating the same entry lands the new list
+                                                                 
         diff2 = {"type": "state", "seq": 4,
                  "diff": {"actions": [self.entry(1),
                                       self.entry(2, status="done")],
@@ -858,8 +828,8 @@ class TestActionStream(unittest.TestCase):
         self.assertEqual(v["confirm"]["timeoutS"], 120)
 
     def test_stale_awaiting_entry_does_not_hold_a_dead_card(self):
-        # the prompt already resolved elsewhere (prompt_id cleared or
-        # another prompt live) — an unresolved entry can't park a card
+                                                                     
+                                                                      
         entry = self.entry(1, kind="confirm", status="awaiting",
                            options=["y", "n"], prompt_id="p7")
         v = run([["snap", snap(status="acting", seq=2, prompt_id="",
@@ -889,9 +859,6 @@ class TestActionStream(unittest.TestCase):
 
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestActionResult(unittest.TestCase):
-    """actionResult: one-shot action subprocess output ->
-    {ok, error, text}; every refusal path ends in a message, not
-    silence (U1)."""
 
     def ar(self, code, out="", err=""):
         return js("S.actionResult(%d, %s, %s)"
@@ -921,7 +888,7 @@ class TestActionResult(unittest.TestCase):
                          ["status"], "")
 
     def test_raw_daemon_error_reply(self):
-        # an unwrapped daemon reply line ({"ok":false,"error":"x"})
+                                                                   
         r = self.ar(1, '{"ok":false,"error":"stale_prompt"}')
         self.assertEqual(r["error"], "stale_prompt")
 

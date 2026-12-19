@@ -1,4 +1,3 @@
-"""U3: streaming line-per-command parser (wisp/commands.py)."""
 import io
 import json
 import queue
@@ -12,7 +11,6 @@ from wisp.commands import Command, EmptyReply, LineParser, Rejected
 
 
 def feed_chunks(parser, text, step=3):
-    """Feed ACCUMULATED text the way brain.chat_stream does."""
     out = []
     for i in range(step, len(text) + step, step):
         out.extend(parser.feed(text[:i]))
@@ -25,7 +23,7 @@ class Streaming(unittest.TestCase):
         p = LineParser()
         got = feed_chunks(p, text, step=2)
         self.assertEqual([c.verb for c in got], ["click", "press", "type"])
-        self.assertEqual(p.feed(text), [])  # same text again: nothing new
+        self.assertEqual(p.feed(text), [])                                
 
     def test_partial_last_line_waits_for_finish(self):
         p = LineParser()
@@ -64,7 +62,7 @@ class Streaming(unittest.TestCase):
             for _ in range(1):
                 item = p.queue.get()
                 started.set()
-                release.wait(5)  # a slow action
+                release.wait(5)                 
 
         t = threading.Thread(target=slow_consumer, daemon=True)
         t.start()
@@ -97,7 +95,7 @@ class Streaming(unittest.TestCase):
     def test_diverging_text_is_not_reparsed(self):
         p = LineParser()
         p.feed("click 1 2\n")
-        out = p.feed("tap 9 9\nclick 7 7\n")  # not an extension
+        out = p.feed("tap 9 9\nclick 7 7\n")                    
         self.assertEqual(len(out), 1)
         self.assertIsInstance(out[0], Rejected)
         self.assertEqual(p.feed("tap 9 9\nclick 7 7\nclick 8 8\n"), [])

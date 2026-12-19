@@ -1,11 +1,3 @@
-"""Structured social integrations — prefer these over GUI automation.
-
-X: the send path hands X's own `intent/post` composer to the signed-in
-browser pre-filled. Wisp never scripts the Post button — the human
-confirms in the composer window. `post` is a pure preview (safe tier,
-always dry-run); `post_send` is the opt-in mutating tool the
-confirm-gate guards.
-"""
 import shutil
 import subprocess
 import urllib.parse
@@ -18,7 +10,6 @@ def _text(arg: str) -> str:
 
 
 def _open_url(url: str) -> str:
-    """Hand a URL to the user's browser; returns the opener used."""
     for cmd in (["browseros", url], ["xdg-open", url], ["open", url]):
         if shutil.which(cmd[0]):
             subprocess.Popen(cmd, stdout=subprocess.DEVNULL,

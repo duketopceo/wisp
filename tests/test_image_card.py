@@ -1,4 +1,3 @@
-"""B5: image objects in the paper, fetched only from allowed hosts."""
 import io
 import json
 import os
@@ -10,10 +9,10 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from PIL import Image  # noqa: E402
-from wisp import config, note, pipeline, stage_speak  # noqa: E402
-from wisp.tools import imagefetch  # noqa: E402
-from test_stage_speak import StageBase  # noqa: E402
+from PIL import Image              
+from wisp import config, note, pipeline, stage_speak              
+from wisp.tools import imagefetch              
+from test_stage_speak import StageBase              
 
 URL = "https://upload.wikimedia.org/wikipedia/commons/a/ab/Cat.png"
 
@@ -286,12 +285,12 @@ class InATurn(StageBase):
         ctx = self.ctx({"agent": {}})
         started = []
         real = note.NotePad._start_fetches
-        with mock.patch.object(pipeline, "ask_chat", return_value=reply), \
+        with mock.patch.object(pipeline, "ask_chat", return_value=reply),\
                 mock.patch.object(pipeline.speech, "speak",
-                                  return_value=None), \
+                                  return_value=None),\
                 mock.patch.object(note.NotePad, "_start_fetches",
                                   lambda s, parsed, payload: started.append(
-                                      payload)), \
+                                      payload)),\
                 mock.patch.object(imagefetch, "fetch",
                                   side_effect=AssertionError("fetched")):
             stage_speak._answer(ctx)

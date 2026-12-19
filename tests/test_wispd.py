@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Headless unit tests for the wisp package's pure decision logic."""
 import json
 import os
 import pathlib
@@ -12,15 +11,13 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import config, pipeline  # noqa: E402
+from wisp import config, pipeline              
 
 
 def _with_os(os_name):
-    """Pin the platform seam so adapter assertions are host-independent."""
     return mock.patch.dict(os.environ, {"WISP_OS": os_name})
 
 def _user_handler(wispd, *args, **kwargs):
-    """Direct harness calls represent an attributed local user, not TCP."""
     raw = wispd._handler(*args, **kwargs)
     peer = {"pid": os.getpid(), "uid": getattr(os, "getuid", lambda: 0)()}
     return lambda cmd, peer=peer: raw(cmd, peer)
@@ -41,10 +38,10 @@ class TestLoadConfig(unittest.TestCase):
     def test_writes_default_when_missing(self):
         with tempfile.TemporaryDirectory() as td:
             cfg_file = pathlib.Path(td) / "config.toml"
-            # [apps] defaults are host-specific — pin the seam so the
-            # assertion means the same thing on every dev machine.
-            with _with_os("linux"), \
-                 mock.patch.object(config, "CFG_FILE", cfg_file), \
+                                                                     
+                                                                  
+            with _with_os("linux"),\
+                 mock.patch.object(config, "CFG_FILE", cfg_file),\
                  mock.patch.object(config, "CFG_DIR", pathlib.Path(td)):
                 cfg = config.load_config()
             self.assertTrue(cfg_file.exists())
@@ -69,7 +66,7 @@ class TestExecute(unittest.TestCase):
         self.assertTrue(out.startswith("BLOCKED"))
 
     def test_launch_route_not_risk_gated(self):
-        # "open discord" scored risk 1.6 live — launches are never blocked
+                                                                          
         from wisp import tools
         with mock.patch.object(tools, "run", return_value="LAUNCHED"):
             out = pipeline.execute(
@@ -78,8 +75,8 @@ class TestExecute(unittest.TestCase):
         self.assertEqual(out, "LAUNCHED")
 
     def test_unhandled_action_falls_back_to_act_loop(self):
-        # an actionable turn with no usable route/action no longer
-        # dead-ends on SKIP — the act loop gets the transcript
+                                                                  
+                                                              
         from wisp import act
         with mock.patch.object(act, "run_act_loop",
                                return_value="ACTED (1 steps): ok") as r:
@@ -101,52 +98,52 @@ class TestExecute(unittest.TestCase):
         self.assertEqual(out, "ANSWERED")
 
     def test_skips_unknown_app(self):
-        # a name absent from cfg, harness and the generic .desktop catalog
+                                                                          
         out = pipeline.execute(
             self.answers(app="__wisp_test_unknown_app__"), self.cfg)
         self.assertIn("unknown app", out)
 
     def test_skips_missing_binary(self):
         with mock.patch.dict(os.environ, {"WISP_OS": "linux"}):
-            with mock.patch.object(pipeline.shutil, "which", return_value=None), \
+            with mock.patch.object(pipeline.shutil, "which", return_value=None),\
                  mock.patch.object(pipeline.pathlib.Path, "exists",
                                    return_value=False):
                 out = pipeline.execute(self.answers(), self.cfg)
             self.assertIn("not installed", out)
 
     def test_dictation_route_types_transcript(self):
-        # execute delegates to dictate.run; raw mode inserts the
-        # stripped transcript via the type_text fallback chain
+                                                                
+                                                              
         from wisp import dictate, tools
         ans = {"route": {"choice": "dictation"},
                "action": {"choice": ""}, "app": {"choice": "none"},
                "risk": {"score": 1.0}}
         cfg = dict(self.cfg, dictation={"mode": "raw"})
-        with tempfile.TemporaryDirectory() as td, \
+        with tempfile.TemporaryDirectory() as td,\
              mock.patch.object(dictate, "FILE",
-                               pathlib.Path(td) / "d.json"), \
+                               pathlib.Path(td) / "d.json"),\
              mock.patch.object(dictate.platform, "active_window",
-                               return_value={}), \
-             mock.patch.dict("sys.modules", {"wordink": None}), \
+                               return_value={}),\
+             mock.patch.dict("sys.modules", {"wordink": None}),\
              mock.patch.object(tools, "run", return_value="TYPED") as r:
             out = pipeline.execute(ans, cfg, detail="dictate hello there")
         self.assertEqual(out, "INSERTED: hello there")
         r.assert_called_once_with("type_text", "hello there", cfg)
 
     def test_dictation_not_risk_gated(self):
-        # dictation is self-confirming: transcript is the user's own
-        # instruction — high Jev risk score must not block it
+                                                                    
+                                                             
         from wisp import dictate, tools
         ans = {"route": {"choice": "dictation"},
                "action": {"choice": ""}, "app": {"choice": "none"},
                "risk": {"score": 2.0}}
         cfg = dict(self.cfg, dictation={"mode": "raw"})
-        with tempfile.TemporaryDirectory() as td, \
+        with tempfile.TemporaryDirectory() as td,\
              mock.patch.object(dictate, "FILE",
-                               pathlib.Path(td) / "d.json"), \
+                               pathlib.Path(td) / "d.json"),\
              mock.patch.object(dictate.platform, "active_window",
-                               return_value={}), \
-             mock.patch.dict("sys.modules", {"wordink": None}), \
+                               return_value={}),\
+             mock.patch.dict("sys.modules", {"wordink": None}),\
              mock.patch.object(tools, "run", return_value="TYPED") as r:
             out = pipeline.execute(ans, cfg, detail="dictate x")
         self.assertEqual(out, "INSERTED: x")
@@ -161,7 +158,7 @@ class TestExecute(unittest.TestCase):
             "write this down - the thing": "the thing",
             "typesetter is an app": "typesetter is an app",
             "dictated": "dictated",
-            "dictate": "dictate",  # prefix-only → keep original
+            "dictate": "dictate",                               
             "hello world": "hello world",
         }
         for raw, want in cases.items():
@@ -169,27 +166,27 @@ class TestExecute(unittest.TestCase):
 
     def test_launch_uses_lua_dispatcher(self):
         from wisp import hypr
-        with _with_os("linux"), \
-             mock.patch.dict(os.environ, {"WISP_DESKTOP": "hyprland"}), \
+        with _with_os("linux"),\
+             mock.patch.dict(os.environ, {"WISP_DESKTOP": "hyprland"}),\
              mock.patch.object(pipeline.shutil, "which",
-                               return_value="/usr/bin/ghostty"), \
-             mock.patch.object(hypr, "available", return_value=True), \
+                               return_value="/usr/bin/ghostty"),\
+             mock.patch.object(hypr, "available", return_value=True),\
              mock.patch.object(hypr, "run_lua",
-                               return_value=True) as ev, \
+                               return_value=True) as ev,\
              mock.patch.object(pipeline.subprocess, "run") as run:
             out = pipeline.execute(self.answers(), self.cfg)
         self.assertIn("LAUNCHED", out)
         lua = ev.call_args[0][0]
         self.assertIn('hl.dsp.exec_cmd("ghostty")', lua)
-        run.assert_not_called()  # socket eval, never hyprctl
+        run.assert_not_called()                              
 
     def test_launch_fails_fast_when_hypr_down(self):
         from wisp import hypr
-        with _with_os("linux"), \
-             mock.patch.dict(os.environ, {"WISP_DESKTOP": "hyprland"}), \
+        with _with_os("linux"),\
+             mock.patch.dict(os.environ, {"WISP_DESKTOP": "hyprland"}),\
              mock.patch.object(pipeline.shutil, "which",
-                               return_value="/usr/bin/ghostty"), \
-             mock.patch.object(hypr, "available", return_value=False), \
+                               return_value="/usr/bin/ghostty"),\
+             mock.patch.object(hypr, "available", return_value=False),\
              mock.patch.object(pipeline.subprocess, "run") as run:
             out = pipeline.execute(self.answers(), self.cfg)
         self.assertIn("tool_failed", out)
@@ -197,7 +194,6 @@ class TestExecute(unittest.TestCase):
 
 
 class TestCatalogLaunch(unittest.TestCase):
-    """The retroarch regression is catalog-backed, not probability-gated."""
 
     def test_known_app_launch_needs_no_action_confidence(self):
         out = pipeline.fast_route("open retroarch", {"retroarch": {}}, {})
@@ -263,7 +259,7 @@ class TestSttProvider(unittest.TestCase):
                        "base_url": "https://api.groq.com/openai/v1/",
                        "model": "whisper-large-v3-turbo",
                        "key_env": "GROQ_API_KEY"}}
-        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gk-test"}), \
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gk-test"}),\
              mock.patch.object(pipeline.urllib.request, "urlopen",
                                fake_urlopen):
             out = pipeline.transcribe(wav, cfg)
@@ -281,7 +277,6 @@ class TestSttProvider(unittest.TestCase):
             pipeline.transcribe(pathlib.Path("/tmp/x.wav"), cfg)
 
 class TestListenSpans(unittest.TestCase):
-    """U1: the daemon builds press/release spans from the client t0."""
 
     def setUp(self):
         import importlib.machinery
@@ -309,12 +304,12 @@ class TestListenSpans(unittest.TestCase):
             seen["spans"] = spans
             ctl["busy"].clear()
         with mock.patch.object(self.w.pipeline, "record_start",
-                               return_value=rec), \
+                               return_value=rec),\
              mock.patch.object(self.w.pipeline, "record_stop",
-                               return_value="x.wav"), \
-             mock.patch.object(self.w.speech, "stop"), \
-             mock.patch.object(self.w, "_rec_watchdog"), \
-             mock.patch.object(self.w, "_run_listen", fake_run), \
+                               return_value="x.wav"),\
+             mock.patch.object(self.w.speech, "stop"),\
+             mock.patch.object(self.w, "_rec_watchdog"),\
+             mock.patch.object(self.w, "_run_listen", fake_run),\
              mock.patch.object(self.w, "dlog"):
             r1 = self.handle({"cmd": "listen", "phase": "start",
                               "t0": time.time_ns() - 5_000_000})
@@ -351,12 +346,12 @@ class TestListenSpans(unittest.TestCase):
             ctl["busy"].clear()
         before = bus.current_turn()
         with mock.patch.object(self.w.pipeline, "record_start",
-                               return_value=rec), \
+                               return_value=rec),\
              mock.patch.object(self.w.pipeline, "record_stop",
-                               return_value="x.wav"), \
-             mock.patch.object(self.w.speech, "stop"), \
-             mock.patch.object(self.w, "_rec_watchdog"), \
-             mock.patch.object(self.w, "_run_listen", fake_run), \
+                               return_value="x.wav"),\
+             mock.patch.object(self.w.speech, "stop"),\
+             mock.patch.object(self.w, "_rec_watchdog"),\
+             mock.patch.object(self.w, "_run_listen", fake_run),\
              mock.patch.object(self.w, "dlog"):
             handle({"cmd": "listen", "phase": "start"})
             started = bus.current_turn()
@@ -381,9 +376,6 @@ class TestListenSpans(unittest.TestCase):
 
 
 class TestHandlerActionStream(unittest.TestCase):
-    """U2: command-line surfaces are stream events too — a pick, a
-    spoken-style interrupt, a label verdict each land as a terminal
-    entry, so the shell log explains what the daemon did."""
 
     def setUp(self):
         import importlib.machinery
@@ -414,7 +406,7 @@ class TestHandlerActionStream(unittest.TestCase):
 
     def actions(self, kind=None):
         acts = self.bus.snapshot()["actions"]
-        return acts if kind is None else \
+        return acts if kind is None else\
             [a for a in acts if a["kind"] == kind]
 
     def test_a_resolved_pick_lands_done(self):
@@ -440,7 +432,7 @@ class TestHandlerActionStream(unittest.TestCase):
         self.assertEqual(e["label"], "yes")
 
     def test_a_stale_pick_is_a_visible_failed_event(self):
-        broker = self.cancel.PromptBroker()  # nothing pending
+        broker = self.cancel.PromptBroker()                   
         r = self.handle({"broker": broker})(
             {"cmd": "choice", "pick": "yes", "prompt_id": "p9"})
         self.assertFalse(r["ok"])
@@ -477,7 +469,7 @@ class TestHandlerActionStream(unittest.TestCase):
         with mock.patch("wisp.learn.label_last",
                         return_value="SKIP (no completed turn)"):
             r = self.handle()({"cmd": "label", "label": "wrong"})
-        self.assertTrue(r["ok"])  # command ran; the outcome failed
+        self.assertTrue(r["ok"])                                   
         self.assertEqual(self.actions("label")[-1]["status"], "failed")
 
     def test_label_passes_turn_and_types_the_reply(self):
@@ -496,7 +488,7 @@ class TestHandlerActionStream(unittest.TestCase):
             r = self.handle()({"cmd": "label", "label": "correct"})
         self.assertEqual(r["status"], "ok")
 
-    # -- rate_prompt (U2): the daemon asks the panel for a note ----------
+                                                                          
     def _decisions(self, *rows):
         from wisp import config, learn
         d = pathlib.Path(tempfile.mkdtemp())
@@ -533,7 +525,7 @@ class TestHandlerActionStream(unittest.TestCase):
         self.assertIsNone(self.prompt())
 
     def test_stopped_turn_takes_the_note_as_cut_short(self):
-        # the owner can still say what went wrong on a turn they stopped
+                                                                        
         lab = self._decisions({"ts": "t9", "turn": "C3",
                                "result": "CANCELLED (user)"})
         r = self.handle()({"cmd": "label", "label": "incorrect",
@@ -589,11 +581,11 @@ class TestHandlerActionStream(unittest.TestCase):
         self.assertIsNone(self.prompt())
 
     def test_suggestion_pick_resolves_the_card_entry(self):
-        # the card's stream entry resolves by kind when the pick lands
+                                                                      
         self.bus.action_add("suggestion", "try x", status="awaiting",
                             options=["suggestion:not now",
                                      "suggestion:never"])
-        with mock.patch("wisp.suggest._mark"):  # keep the run test-only
+        with mock.patch("wisp.suggest._mark"):                          
             r = self.handle()({"cmd": "choice",
                                "pick": "suggestion:not now"})
         self.assertTrue(r["ok"])
@@ -602,8 +594,8 @@ class TestHandlerActionStream(unittest.TestCase):
                          ("cancelled", "snoozed"))
 
     def test_index_pick_records_the_option_not_dismiss(self):
-        # an index pick resolved against the pending options lands in
-        # the stream as the picked label, never "(dismiss)"
+                                                                     
+                                                           
         broker = self.cancel.PromptBroker()
         out_box = {}
 
@@ -625,8 +617,8 @@ class TestHandlerActionStream(unittest.TestCase):
         self.assertEqual((e["status"], e["label"]), ("done", "beta"))
 
     def test_dictate_correct_failure_carries_an_error_key(self):
-        # contract: an ok:false reply must also carry `error` — shells
-        # read it for the refusal toast
+                                                                      
+                                       
         with mock.patch("wisp.dictate.add_correction",
                         return_value="SKIP (heard and meant are empty)"):
             r = self.handle()({"cmd": "dictate_correct",
@@ -671,7 +663,7 @@ class TestHandlerActionStream(unittest.TestCase):
         self.assertEqual(self.prompt(), {"turn": "B2"})
 
     def test_a_new_typed_turn_takes_the_prompt_down(self):
-        # typed `ask` never passes through status=listening
+                                                           
         self._decisions(*self._rows())
         self.handle()({"cmd": "label", "label": "incorrect"})
         self.assertEqual(self.prompt(), {"turn": "B2"})
@@ -680,9 +672,6 @@ class TestHandlerActionStream(unittest.TestCase):
 
 
 class TestSuggestionRun(unittest.TestCase):
-    """_run_suggestion: interrupt edge-detection (a stale shared latch
-    must not abort the run; a mid-run stop still cancels), terminal
-    transitions clear the prompt surface, busy always releases."""
 
     def setUp(self):
         import importlib.machinery
@@ -709,9 +698,9 @@ class TestSuggestionRun(unittest.TestCase):
         self.w._run_suggestion(self.bus, {"agent": {}}, self.ctl, "do x")
 
     def test_stale_interrupt_latch_does_not_abort_the_run(self):
-        # a leftover `interrupt` from a previous turn's stop is a level,
-        # not an edge — the suggestion run must still execute
-        self.w._interrupt(self.ctl)          # stale latch + seq bump
+                                                                        
+                                                             
+        self.w._interrupt(self.ctl)                                  
         with mock.patch("wisp.act.run_act_loop",
                         return_value="ACTED (1 steps): ok") as run:
             self._run()
@@ -722,16 +711,16 @@ class TestSuggestionRun(unittest.TestCase):
         self.assertEqual(e["status"], "done")
 
     def test_interrupt_during_the_run_cancels_it(self):
-        # an interrupt ARRIVING mid-run (seq edge) cancels the run's
-        # token — observed through `interrupted=`
+                                                                    
+                                                 
         seen = {}
 
         def fake_loop(*a, **kw):
             seen["interrupted"] = kw.get("interrupted")
-            self.w._interrupt(self.ctl)      # the edge mid-run
+            self.w._interrupt(self.ctl)                        
             import time
-            time.sleep(0.3)                  # let the bridge thread fire
-            return "INTERRUPTED (user)" if seen["interrupted"]() \
+            time.sleep(0.3)                                              
+            return "INTERRUPTED (user)" if seen["interrupted"]()\
                 else "ACTED (0 steps): missed the stop"
 
         with mock.patch("wisp.act.run_act_loop", side_effect=fake_loop):
@@ -739,8 +728,8 @@ class TestSuggestionRun(unittest.TestCase):
         self.assertEqual(self.bus.result, "INTERRUPTED (user)")
 
     def test_prompt_surface_cleared_on_terminal(self):
-        # a parked card's fields can't outlive the run — choices,
-        # prompt_id and confirm are cleared on the done transition
+                                                                 
+                                                                  
         with mock.patch("wisp.act.run_act_loop",
                         return_value="ACTED (1 steps): ok"):
             self._run()
@@ -750,7 +739,7 @@ class TestSuggestionRun(unittest.TestCase):
         self.assertIsNone(snap["confirm"])
 
     def test_busy_releases_even_on_error(self):
-        self.ctl["busy"].set()   # dispatch set it before spawning
+        self.ctl["busy"].set()                                    
         with mock.patch("wisp.act.run_act_loop",
                         side_effect=RuntimeError("boom")):
             self._run()
@@ -759,7 +748,6 @@ class TestSuggestionRun(unittest.TestCase):
 
 
 class BargeInTests(unittest.TestCase):
-    """Phase 7 / R8: a press while Wisp is thinking talks over it."""
 
     def setUp(self):
         import importlib.machinery
@@ -788,9 +776,9 @@ class BargeInTests(unittest.TestCase):
 
     def press(self):
         with mock.patch.object(self.w.pipeline, "record_start",
-                               return_value=self.rec), \
-             mock.patch.object(self.w.speech, "stop") as stop, \
-             mock.patch.object(self.w, "_rec_watchdog"), \
+                               return_value=self.rec),\
+             mock.patch.object(self.w.speech, "stop") as stop,\
+             mock.patch.object(self.w, "_rec_watchdog"),\
              mock.patch.object(self.w, "dlog"):
             out = self.handle({"cmd": "listen", "phase": "start"})
         return out, stop
@@ -798,7 +786,7 @@ class BargeInTests(unittest.TestCase):
     def test_press_while_deciding_cancels_it_and_starts_a_new_turn(self):
         turn = self.bus.begin_turn()
         self.bus.turn(turn).transition("deciding", transcript="open it")
-        # the running turn releases busy when its token is cancelled
+                                                                    
         self.token.register_close(self.ctl["busy"].clear)
         out, stop = self.press()
         self.assertTrue(out["ok"])
@@ -834,8 +822,6 @@ class BargeInTests(unittest.TestCase):
 
 
 class BusyVoiceAnswerBindingTests(unittest.TestCase):
-    """A busy-turn spoken answer resolves only the prompt that was live
-    when its recording started (real PromptBroker, mocked STT/TTS)."""
 
     press = BargeInTests.press
 
@@ -876,11 +862,11 @@ class BusyVoiceAnswerBindingTests(unittest.TestCase):
 
     def release(self, text):
         with mock.patch.object(self.w.pipeline, "record_stop",
-                               return_value=b"wav"), \
+                               return_value=b"wav"),\
              mock.patch.object(self.w.pipeline, "transcribe",
-                               return_value=text), \
-             mock.patch.object(self.w.speech, "speak") as speak, \
-             mock.patch.object(self.w._trace, "emit") as emit, \
+                               return_value=text),\
+             mock.patch.object(self.w.speech, "speak") as speak,\
+             mock.patch.object(self.w._trace, "emit") as emit,\
              mock.patch.object(self.w, "dlog"):
             out = self.handle({"cmd": "listen", "phase": "stop"})
         return out, speak, emit

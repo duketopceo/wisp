@@ -1,6 +1,5 @@
-// Every claim on the homepage, in one place. Copy and facts come from the
-// previous homepage (site-3d/index.html), the no-script page (site/) and the
-// README; nothing here is a new feature claim.
+
+
 import costsJson from "../../site/costs.json";
 
 export const REPO = "https://github.com/duketopceo/wisp";

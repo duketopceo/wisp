@@ -1,11 +1,9 @@
-"""Unit-file lint for the shipped scripts/units templates."""
 import configparser
 
 from wisp import svc
 
 
 def lint_unit(text: str, name: str = "") -> list:
-    """Problems with a unit file; [] when clean."""
     cp = configparser.ConfigParser(strict=True, interpolation=None,
                                    delimiters=("=",))
     cp.optionxform = str
@@ -31,7 +29,7 @@ def lint_unit(text: str, name: str = "") -> list:
         p.append("Slice=app.slice is oomd-killable (use session.slice)")
     if "WatchdogSec" in s and s.get("Type") != "notify":
         p.append("WatchdogSec needs Type=notify")
-    if name in svc.LLAMA and s.get("Slice") != "session.slice" \
+    if name in svc.LLAMA and s.get("Slice") != "session.slice"\
             and s.get("ManagedOOMPreference") != "omit":
         p.append("Slice=session.slice or ManagedOOMPreference=omit "
                  "required")

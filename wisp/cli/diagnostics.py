@@ -1,4 +1,3 @@
-"""Private, local-only diagnostic views that do not need a running daemon."""
 from .. import config, growth
 from .registry import CliError, command
 
@@ -21,8 +20,8 @@ def recap(ctx, args):
             config.set_config("growth", "weekly_recap", "false")
             result = {"enabled": False, "reason": "disabled", "card": None, "logs": {}}
         else:
-            # Merely opening the panel must not create a config file or
-            # bootstrap defaults, and must never resolve keys or call IPC.
+                                                                       
+                                                                          
             cfg = config.load_config() if config.CFG_FILE.exists() else {}
             result = growth.weekly_recap(cfg, claim=args.claim)
     except (OSError, ValueError):

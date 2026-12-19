@@ -1,11 +1,9 @@
-//! Generic harness: app catalog from .desktop files + PATH resolution.
-//! Parity with the no-dayflow path of scripts/build_harness.py +
-//! wisp/tools/adapters.py. Writes data_dir/harness.json; pipeline reads it.
+
+
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
-/// Rebuild harness.json generically: every .desktop app with a runnable
-/// Exec binary becomes a launchable entry keyed by lowercase name.
+
 pub fn build() -> Result<String, String> {
     let home = PathBuf::from(std::env::var("HOME").unwrap_or("/tmp".into()));
     let dirs = [
@@ -37,7 +35,7 @@ pub fn build() -> Result<String, String> {
             if name.is_empty() || exec.is_empty() || nodisplay {
                 continue;
             }
-            // strip field codes (%f %u ...)
+            
             let exec: String = exec.split_whitespace()
                 .filter(|t| !t.starts_with('%'))
                 .collect::<Vec<_>>().join(" ");

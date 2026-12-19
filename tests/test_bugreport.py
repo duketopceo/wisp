@@ -1,5 +1,3 @@
-"""B26: `wispd bugreport` carries what a maintainer needs and nothing the
-user said, saw or keeps secret; and the typed-error log behind it."""
 import contextlib
 import io
 import json
@@ -15,7 +13,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import bugreport as br, cli, config, deploy, errlog, trace  # noqa: E402
+from wisp import bugreport as br, cli, config, deploy, errlog, trace              
 
 KEY = "sk-test-SENTINEL-bugreport-91"
 WORDS = "SENTINELWORDS wire the money to account 4471"
@@ -118,7 +116,7 @@ class Report(Sandbox):
         self.assertEqual(len(re.findall(r"^- 20\S+ timeout", text, re.M)), 3)
 
     def test_long_reports_are_not_cut_off(self):
-        # scrub_text caps a string at 500 characters; the report is more
+                                                                        
         text = self.build()
         self.assertGreater(len(text), 1500)
         self.assertIn("## What happened", text)
@@ -165,11 +163,11 @@ class ErrLog(Sandbox):
 class Command(Sandbox):
     def run_cmd(self, *argv):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(config, "load_config", cfg), \
+        with mock.patch.object(config, "load_config", cfg),\
                 mock.patch("wisp.bugreport._probe",
-                           lambda c: {}), \
-                mock.patch.object(trace, "read", lambda **k: events()), \
-                contextlib.redirect_stdout(out), \
+                           lambda c: {}),\
+                mock.patch.object(trace, "read", lambda **k: events()),\
+                contextlib.redirect_stdout(out),\
                 contextlib.redirect_stderr(err):
             code = cli.main(list(argv), host=None)
         return code, out.getvalue(), err.getvalue()

@@ -23,8 +23,7 @@ export interface Snapshot {
   text: string;
 }
 
-// Runs inside the page (chrome.scripting.executeScript serializes it), so
-// it uses nothing from this module's scope.
+
 export function pageSnapshot(epoch: number, rule: Rule): Snapshot {
   const sensitive = (f: Record<string, string>): boolean => {
     if (rule.types.includes(String(f.type || '').toLowerCase())) return true;

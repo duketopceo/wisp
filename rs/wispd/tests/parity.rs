@@ -1,8 +1,5 @@
-//! Parity checks for the file-level contract plus a live-daemon fixture
-//! replay: spawn `wispd daemon`, replay tests/fixtures/ipc_commands.jsonl
-//! over the unix socket, assert the {ok, ...} reply envelope.
-//! One test binary; HOME/XDG env is process-global so daemon-reliant
-//! checks stay in a single test fn.
+
+
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command};
@@ -25,8 +22,8 @@ fn send(sock: &std::path::Path, cmd: &Value) -> Value {
 
 #[cfg(windows)]
 fn send(sock: &std::path::Path, cmd: &Value) -> Value {
-    // Windows transport: daemon binds 127.0.0.1:<ephemeral> and writes
-    // the port to the sock path as plain text (see docs/WINDOWS.md).
+    
+    
     use std::net::TcpStream;
     let port: u16 = std::fs::read_to_string(sock).unwrap()
         .trim().parse().unwrap();
@@ -38,7 +35,7 @@ fn send(sock: &std::path::Path, cmd: &Value) -> Value {
     serde_json::from_str(line.trim()).unwrap()
 }
 
-/// Can we talk to the daemon yet? (connect probe, transport-aware)
+
 #[cfg(unix)]
 fn probe(sock: &std::path::Path) -> bool {
     use std::os::unix::net::UnixStream;
@@ -65,9 +62,8 @@ impl Daemon {
             .join(format!("wispd-parity-{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let sock = tmp.join("wisp/wispd.sock");
-        // The runtime dir is XDG_RUNTIME_DIR on Linux but TMPDIR/TEMP on
-        // macOS/Windows, so override all three or the socket lands
-        // outside the sandbox the test is looking in.
+        
+        
         let child = bin().arg("daemon")
             .env("HOME", &tmp)
             .env("XDG_RUNTIME_DIR", &tmp)
@@ -75,7 +71,7 @@ impl Daemon {
             .env("TEMP", &tmp)
             .spawn().unwrap();
         let d = Daemon(child, sock);
-        // wait for the socket
+        
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline {
             if d.1.exists() {
@@ -96,14 +92,14 @@ impl Drop for Daemon {
 
 #[test]
 fn cli_and_contract() {
-    // unique HOME so the daemon-side paths land in a tmp dir
+    
     let tmp = std::env::temp_dir()
         .join(format!("wispd-test-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
     std::env::set_var("HOME", &tmp);
     std::env::set_var("XDG_RUNTIME_DIR", &tmp);
 
-    // --help/usage path returns nonzero with usage text
+    
     let out = bin().output().unwrap();
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr)
@@ -112,8 +108,8 @@ fn cli_and_contract() {
 
 #[test]
 fn fixture_replay_against_live_daemon() {
-    // The same fixtures the Python contract test validates — wispd-rs
-    // must answer every command with the contract envelope.
+    
+    
     let mut d = Daemon::start();
     let fixtures = concat!(env!("CARGO_MANIFEST_DIR"),
                            "/../../tests/fixtures/ipc_commands.jsonl");
@@ -135,8 +131,8 @@ fn fixture_replay_against_live_daemon() {
                         "unknown-cmd error string: {resp}");
             }
             "listen" =>
-                // busy or ok — a second listen may be refused; either is
-                // contract-conformant. First call may be ok:true.
+                
+                
                 assert!(resp["ok"].is_boolean()),
             "status" => {
                 let st = &resp["state"];
@@ -161,7 +157,7 @@ fn fixture_replay_against_live_daemon() {
             break;
         }
     }
-    // daemon should have exited on stop
+    
     let deadline = Instant::now() + Duration::from_secs(3);
     while Instant::now() < deadline {
         if d.0.try_wait().unwrap().is_some() || !d.1.exists() {
@@ -169,5 +165,5 @@ fn fixture_replay_against_live_daemon() {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    // stop raced or queued behind other conns — acceptable; kill in Drop
+    
 }

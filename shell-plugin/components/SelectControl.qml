@@ -1,7 +1,5 @@
-// Choice setting as a row of options (U3). Labels show underscores as
-// spaces; commit(value) carries the raw option. Click picks an option;
-// with focus, Left/Right/Home/End move the choice and commit it at once
-// (selects save on change). Wraps onto more lines when narrow.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -12,7 +10,7 @@ Flow {
   property var options: []
   property string value: ""
   property string label: ""
-  // option under the pointer, -1 for none; the harness may set it
+  
   property int hoveredIndex: -1
   property bool focused: activeFocus
   signal commit(string value)
@@ -25,7 +23,7 @@ Flow {
     return -1
   }
 
-  // width that fits every option on one line, for the row layout
+  
   readonly property real naturalWidth: {
     var w = 0, n = 0
     for (var i = 0; i < children.length; i++) {
@@ -44,8 +42,7 @@ Flow {
     if (v !== value) commit(v)
   }
 
-  // lay out now, not at the next polish, so a host that reads the
-  // height right after setting the width (the row, the harness) sees it
+  
   onWidthChanged: forceLayout()
   onOptionsChanged: forceLayout()
   Component.onCompleted: forceLayout()
@@ -60,7 +57,7 @@ Flow {
   Accessible.description: current >= 0 ? display(options[current]) : ""
 
   Keys.onPressed: (event) => {
-    // a held arrow would send a write per repeat from a stale value
+    
     if (event.isAutoRepeat) { event.accepted = true; return }
     var i = root.current
     if (event.key === Qt.Key_Right || event.key === Qt.Key_Down) i = Math.min(root.options.length - 1, i + 1)

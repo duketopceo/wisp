@@ -3,10 +3,7 @@ import QtTest
 import "../../../shell-plugin/components"
 import "../harness"
 
-// The REAL OverlayLayer's beacon wiring: the Repeater is fed by a ListModel
-// so a grown points list appends one delegate instead of rebuilding them all
-// (the pure plan lives in tst_cursor.qml). Also guards init seeding: created
-// with points, the model must hold each beacon once.
+
 TestCase {
   id: tc
   name: "beaconSync"
@@ -28,7 +25,7 @@ TestCase {
 
   function pt(x, y, step) { return { x: x, y: y, label: "", step: step } }
 
-  // theme tokens from the dark theme fixture, so the components resolve colors
+  
   function tokens() {
     var x = new XMLHttpRequest()
     x.open("GET", Qt.resolvedUrl("../../fixtures/themes/vantablack/expected.json"), false)
@@ -39,13 +36,13 @@ TestCase {
   function make(points) {
     svc = createTemporaryObject(svcC, tc)
     svc.tokens = tokens()
-    // assigned in JS: a property map would hand over a non-Array list
+    
     svc.points = points
     overlay = createTemporaryObject(overlayC, tc, { service: svc })
     wait(20)
   }
 
-  // overlay first: it must not outlive the service its bindings read
+  
   function cleanup() {
     if (overlay) overlay.destroy()
     if (svc) svc.destroy()

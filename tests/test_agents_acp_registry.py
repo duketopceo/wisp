@@ -1,4 +1,3 @@
-"""U5: ACP process + session records in the task registry (R10, R12, R13, KTD3)."""
 import os
 import pathlib
 import shutil
@@ -12,9 +11,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-from agent_util import reap_tick  # noqa: E402
-from wisp import agents  # noqa: E402
+import shorttmp              
+from agent_util import reap_tick              
+from wisp import agents              
 
 
 class AcpRegistryCase(unittest.TestCase):

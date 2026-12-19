@@ -1,10 +1,3 @@
-"""Can a screenshot be taken right now? A locked session or a desktop with
-no live output has nothing to capture, and a background routine that kept
-trying logged one "screenshot failed" per step all night. `unavailable()`
-names the reason up front; callers skip capture-dependent work and say why
-once (`report_once`). Every probe fails OPEN: if a tool is missing or the
-answer is unreadable the screen is assumed available, so a broken probe
-can never block a real capture."""
 from __future__ import annotations
 
 import json
@@ -56,9 +49,8 @@ def _no_live_output(run) -> bool:
 
 def unavailable(cfg: dict | None = None, run=None, clock=time.monotonic,
                 use_cache: bool = True) -> str:
-    """'' when a capture can proceed, else a short reason."""
     if ((cfg or {}).get("screen", {}) or {}).get("dom_page"):
-        return ""              # a DOM shot needs no compositor output
+        return ""                                                     
     now = clock()
     if run is None and use_cache and now - _cache["at"] < _TTL_S:
         return _cache["why"]
@@ -83,8 +75,6 @@ def is_unavailable(result: str) -> bool:
 
 
 def report_once(why: str, log=None) -> bool:
-    """True the first time `why` is seen since the screen was last
-    available; the caller logs only then. `clear()` re-arms it."""
     if why in _reported:
         return False
     _reported.add(why)
@@ -100,5 +90,4 @@ def clear() -> None:
 
 
 def clear_reported() -> None:
-    """The screen is back: re-arm the once-only report."""
     _reported.clear()

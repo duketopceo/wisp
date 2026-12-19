@@ -1,12 +1,10 @@
-"""Local transcript/catalog rules for the no-model routing fast path."""
 import re
 import time
 
 _RISK = {"launch": 0, "answer": 0, "dictation": 0, "clarify": 0,
          "tool": 1, "agent": 1, "learn": 1, "act": 2}
 
-# -- heuristic ----------------------------------------------------------
-
+                                                                         
 _POLITE = re.compile(
     r"^(?:(?:hey|ok|okay)\s+)?(?:wisp[,:]?\s+)?"
     r"(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?", re.I)
@@ -46,9 +44,8 @@ def _norm(s: str) -> str:
 
 
 def _catalog_app(rest: str, apps: dict) -> str:
-    # A complete installed title can contain deictic/filler words
-    # ("This War of Mine", "The Game"); do not reinterpret those words
-    # as a reference to something on screen before checking the catalog.
+                                                                 
+                                                                      
     exact = _norm(rest or "")
     for name in apps or {}:
         if exact and _norm(name) == exact:
@@ -70,8 +67,6 @@ def _is_compound(rest: str) -> bool:
 
 
 def heuristic(text: str, apps: dict | None = None) -> dict:
-    """Deterministic route from the transcript and the app catalog.
-    -> {route, rule, app, tool, bare_launch}. Never raises."""
     t0 = time.perf_counter()
     out = _heuristic(text or "", apps or {})
     out["ms"] = round((time.perf_counter() - t0) * 1000, 2)
@@ -115,7 +110,6 @@ def _heuristic(text: str, apps: dict) -> dict:
 
 
 def heuristic_answers(h: dict) -> dict:
-    """Typed route answers consumed by the execution stage."""
     conf = 0.95 if h["bare_launch"] else 0.7
     ans = {"route": {"choice": h["route"], "confidence": conf},
            "app": {"choice": h["app"] or "none", "confidence": conf},

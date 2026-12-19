@@ -14,11 +14,11 @@ import { ALL_SITES, WAIT_MAX_MS, checkSteps, hostOf, originPattern, safeUrl } fr
 
 export type LaneApi = Pick<typeof chrome, 'tabs' | 'tabGroups' | 'scripting' | 'permissions'>;
 
-/** What survives a service-worker restart. */
+
 export interface LaneState {
   groups: Record<string, number>;
   tabs: Record<string, number[]>;
-  /** tabId -> why it stayed open. `true` is an older extension's state. */
+  
   kept: Record<string, KeepReason | true>;
   current: Record<string, number>;
   epoch: number;
@@ -41,7 +41,7 @@ export interface LaneEnv {
   api: LaneApi;
   save(state: LaneState): void | Promise<void>;
   log(entry: LogEntry): void;
-  /** The site the lane is waiting for the user to allow, or null. */
+  
   needGrant(site: SiteGrant | null): void;
   sleep(ms: number): Promise<void>;
   grantWaitMs: number;
@@ -73,9 +73,7 @@ export class Lane {
     this.epoch = new Epoch(state.epoch);
   }
 
-  // -- control ---------------------------------------------------------------
-
-  /** Stop: end waits now, close the lane's tabs (kept ones stay). */
+  
   async stop(): Promise<void> {
     this.stopped = true;
     this.wake?.();
@@ -120,8 +118,7 @@ export class Lane {
     return this.env.save(this.state);
   }
 
-  // -- steps -----------------------------------------------------------------
-
+  
   private async runStep(task: string, step: Step): Promise<Record<string, unknown>> {
     const { api } = this.env;
     switch (step.do) {
@@ -196,10 +193,8 @@ export class Lane {
       }
       case 'screenshot': {
         const id = await this.tabOf(task, step);
-        // Chrome captures a tab only for an extension holding <all_urls>
-        // (or activeTab, which a background tab never has), so a
-        // screenshot asks for all sites even when every page was allowed
-        // one by one.
+        
+        
         await this.ensurePattern(ALL_SITES, 'all sites');
         if (this.stopped) throw new StepError('stopped');
         return { png: await this.shot(id) };
@@ -220,7 +215,7 @@ export class Lane {
     }
   }
 
-  /** A tab of this task, its page allowed by the user. */
+  
   private async tabOf(task: string, step: Step): Promise<number> {
     const id = step.tab !== undefined ? Number(step.tab) : this.state.current[task];
     if (!id) throw new StepError('no tab yet: open a page first');
@@ -233,8 +228,7 @@ export class Lane {
     return id;
   }
 
-  /** The proof screenshot. The tab must be showing to be captured, so the
-   *  user's own tab is put back afterwards. */
+  
   private async shot(id: number): Promise<string> {
     const { tabs } = this.env.api;
     const target = await tabs.get(id);
@@ -248,8 +242,7 @@ export class Lane {
     }
   }
 
-  // -- tab group and tabs ------------------------------------------------------
-
+  
   private async ensureGroup(task: string, tabId: number): Promise<void> {
     const { tabs, tabGroups } = this.env.api;
     const existing = this.state.groups[task];
@@ -268,7 +261,7 @@ export class Lane {
       try {
         await this.env.api.tabs.remove(id);
       } catch {
-        // already closed by the user: nothing left to do
+        
       }
     }
     delete this.state.groups[task];
@@ -277,8 +270,7 @@ export class Lane {
     await this.persist();
   }
 
-  /** The tabs a task left open, with the reason each was kept. A tab kept
-   *  before reasons existed reports `''` rather than inventing one. */
+  
   keptTabs(task: string): { tab: number; why: KeepReason | '' }[] {
     return (this.state.tabs[task] ?? [])
       .filter((t) => this.state.kept[String(t)])
@@ -288,7 +280,7 @@ export class Lane {
       });
   }
 
-  /** "2 comparison, 1 later" — the Stop summary's account of what stayed. */
+  
   keptSummary(task: string): string {
     const counts = new Map<string, number>();
     for (const t of this.keptTabs(task)) {

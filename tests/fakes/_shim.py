@@ -1,8 +1,3 @@
-"""Behaviour of the fake executables (runs as a subprocess; stdlib only).
-
-Dispatches on the tool name: cua-driver, hyprctl, notify-send,
-systemctl, ydotool. Config: ``<name>.json`` beside this file. Calls: appended to
-``calls.jsonl`` (one write per line, O_APPEND)."""
 import json
 import os
 import pathlib
@@ -24,9 +19,6 @@ DIR = pathlib.Path(__file__).resolve().parent
 
 
 def _connect_stream(path, timeout=None):
-    """Connect to a fake stream endpoint: AF_UNIX where it exists;
-    on hosts without it (Windows) the endpoint file holds a TCP
-    loopback port instead (see fakes/sockutil.py)."""
     if hasattr(socket, "AF_UNIX"):
         s = socket.socket(socket.AF_UNIX)
         if timeout is not None:
@@ -56,7 +48,6 @@ def _log(name: str, argv: list, **extra) -> None:
 
 
 class _Locked:
-    """Read-modify-write a JSON state file under an flock."""
 
     def __init__(self, name: str, default):
         self.path = DIR / f"{name}.state.json"
@@ -76,8 +67,6 @@ class _Locked:
         _lock_un(self.fh)
         self.fh.close()
 
-
-# -- cua-driver -----------------------------------------------------
 
 def cua_driver(argv: list) -> int:
     cfg = _cfg("cua-driver")
@@ -101,7 +90,7 @@ def cua_driver(argv: list) -> int:
                          f"{e}\n")
         _log("cua-driver", argv, ok=False, down=True)
         return 1
-    s.settimeout(None)  # a hung daemon is the caller's timeout to kill
+    s.settimeout(None)                                                 
     s.sendall((json.dumps({"tool": tool, "args": args}) + "\n").encode())
     buf = b""
     while not buf.endswith(b"\n"):
@@ -123,8 +112,6 @@ def cua_driver(argv: list) -> int:
     sys.stderr.write(f"{rep.get('error', 'E_CUA_FAILED')}\n")
     return 1
 
-
-# -- hyprctl --------------------------------------------------------
 
 def hyprctl(argv: list) -> int:
     rd = os.environ.get("XDG_RUNTIME_DIR", "")
@@ -152,8 +139,6 @@ def hyprctl(argv: list) -> int:
     return 0
 
 
-# -- notification server state (shared by notify-send and gdbus) ----
-
 def _notify_store(title: str, body: str, replaces: int) -> int:
     with _Locked("notify", {"next": 1, "live": {}, "signals": []}) as st:
         nid = replaces or st["next"]
@@ -168,8 +153,6 @@ def _signal(kind: str, args: list, delay_ms: int = 0) -> None:
         st["signals"].append({"kind": kind, "args": args,
                               "at": time.time() + delay_ms / 1000.0})
 
-
-# -- notify-send ----------------------------------------------------
 
 def notify_send(argv: list) -> int:
     cfg = _cfg("notify")
@@ -193,7 +176,7 @@ def notify_send(argv: list) -> int:
                 i += 1
                 val = argv[i] if i < len(argv) else ""
             opts[take[key]] = int(val) if take[key] in (
-                "timeout", "replaces") and val.lstrip("-").isdigit() \
+                "timeout", "replaces") and val.lstrip("-").isdigit()\
                 else val
         elif key in ("-A", "--action"):
             if val is None:
@@ -236,11 +219,7 @@ def notify_send(argv: list) -> int:
     return int(cfg.get("exit", 0))
 
 
-# -- gdbus (org.freedesktop.Notifications, as quickshell serves it) ---
-
 def _parse_gv(text: str):
-    """Tiny GVariant-text parser: strings, ints (optional type tag),
-    bools, arrays, dicts (kept as their text). Enough for Notify args."""
     t = text.strip()
     for tag in ("uint32 ", "int32 ", "uint64 ", "int64 ", "byte ",
                 "@as ", "@a{sv} "):
@@ -324,7 +303,7 @@ def gdbus(argv: list) -> int:
                    "-t"):
             i += 1
         elif not method and a.startswith("-"):
-            pass  # options precede the positional params
+            pass                                         
         else:
             params.append(a)
         i += 1
@@ -376,8 +355,6 @@ def gdbus(argv: list) -> int:
 
 
 def _gdbus_monitor() -> int:
-    """Print signals as `gdbus monitor` does, forever (the caller kills
-    it). Signals are scheduled by `at` so a delayed invoke arrives late."""
     done = 0
     idle_limit = _cfg("notify").get("monitor_idle_s")
     last = time.time()
@@ -404,8 +381,6 @@ def _gdbus_monitor() -> int:
             return 0
         time.sleep(0.02)
 
-
-# -- systemctl ------------------------------------------------------
 
 def _unit(name: str) -> str:
     return name if "." in name else name + ".service"
@@ -466,7 +441,6 @@ def systemctl(argv: list) -> int:
 
 
 def ydotool(argv: list) -> int:
-    """Record the call and succeed: no uinput device behind it."""
     _log("ydotool", argv)
     return 0
 
@@ -481,6 +455,6 @@ def main(name: str) -> int:
 
 
 if __name__ == "__main__":
-    # Windows entry: the .cmd launcher runs this file directly with the
-    # tool name as argv[1] (the shebang launcher imports main() instead).
+                                                                       
+                                                                         
     sys.exit(TOOLS[sys.argv[1]](sys.argv[2:]))

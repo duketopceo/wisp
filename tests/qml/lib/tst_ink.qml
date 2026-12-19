@@ -2,7 +2,7 @@ import QtQuick
 import QtTest
 import "../../../shell-plugin/lib/ink.js" as Ink
 
-// lib/ink.js: strokes, pen timing and luminance. Pure functions.
+
 TestCase {
   name: "ink"
 
@@ -27,7 +27,7 @@ TestCase {
     function withSeed(seed) { return Ink.strokesFor({ kind: "ring", x: 100, y: 100, r: 40, seed: seed }) }
     compare(JSON.stringify(withSeed(7)), JSON.stringify(withSeed(7)))
     verify(JSON.stringify(withSeed(7)) !== JSON.stringify(withSeed(8)))
-    // the seed, not the geometry, decides the wobble
+    
     var moved = Ink.strokesFor({ kind: "ring", x: 100, y: 100, r: 40, seed: 7 })
     compare(JSON.stringify(moved), JSON.stringify(withSeed(7)))
   }
@@ -91,7 +91,7 @@ TestCase {
     compare(Ink.tone(Ink.luminance(245, 245, 240)), "light")
   }
 
-  // dashes per mark are capped, whatever the path length
+  
   function test_dash_count_is_capped_for_a_huge_frame() {
     var hl = Ink.strokesFor({ kind: "hl", x: 0, y: 0, w: 1e12, h: 1, seed: 5 })
     verify(hl.strokes.length > 0)
@@ -104,7 +104,7 @@ TestCase {
     verify(g.strokes.length <= 400)
   }
 
-  // golden values taken from the output before the cap existed
+  
   function test_a_normal_highlight_keeps_its_strokes() {
     var hl = Ink.strokesFor({ kind: "hl", x: 10, y: 20, w: 200, h: 100, seed: 5 })
     compare(hl.strokes.length, 28)
@@ -119,8 +119,7 @@ TestCase {
     compare(Ink.strokesFor({ kind: "dring", x: 300, y: 300, r: 900, seed: 5 }).strokes.length, 275)
   }
 
-  // regression: an uncapped dashed() once built one dash per 22 px of a
-  // 1e12 px path and exhausted memory; extreme and non-finite paths stay small
+  
   function test_astronomic_and_non_finite_paths_stay_bounded() {
     verify(Ink.strokesFor({ kind: "dring", x: 0, y: 0, r: 1e300, seed: 1 }).strokes.length <= 400)
     compare(Ink.dashed([{ x: 0, y: 0 }, { x: Infinity, y: 0 }]).length, 0)

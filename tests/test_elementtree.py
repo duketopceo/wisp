@@ -1,5 +1,3 @@
-"""U7: the ElementTree interface, the AT-SPI implementation (against a
-fake Atspi module, no bus), the fixture format."""
 import pathlib
 import sys
 import unittest
@@ -9,14 +7,12 @@ from types import SimpleNamespace
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from fakes.elementtree import (  # noqa: E402
+from fakes.elementtree import (              
     FakeElementTree, FixtureError, load_fixture)
-from wisp import elementtree as et  # noqa: E402
+from wisp import elementtree as et              
 
 TREES = ROOT / "tests" / "fixtures" / "trees"
 
-
-# -- a fake `gi.repository.Atspi` -------------------------------------------
 
 class Node:
     def __init__(self, name, role, ext=None, states=("showing",), pid=0,
@@ -127,9 +123,8 @@ class Atspi(unittest.TestCase):
             t.find_by_label("x")
 
     def test_no_accessibility_bus_is_unavailable_before_atspi_loads(self):
-        # libatspi aborts the whole process (g_error) when it cannot reach
-        # the accessibility bus; the bus is probed first, so a session
-        # without one (the gauntlet's isolated session) degrades instead
+                                                                          
+                                                                      
         et._BUS_CACHE.clear()
         with mock.patch.object(et, "_bus_probe", return_value=False):
             t = et.AtspiTree(focused=lambda: focus())
@@ -201,7 +196,7 @@ class Shared(unittest.TestCase):
     def test_at_point_returns_the_smallest_non_container(self):
         t = FakeElementTree.from_file(TREES / "settings_dialog.json")
         self.assertEqual(t.at_point(310, 310).label, "Dark mode")
-        self.assertIsNone(t.at_point(150, 400))     # only the big panel
+        self.assertIsNone(t.at_point(150, 400))                         
         self.assertIsNone(FakeElementTree.from_file(
             TREES / "patchy.json").at_point(500, 500))
 

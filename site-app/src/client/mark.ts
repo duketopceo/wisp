@@ -1,17 +1,10 @@
-// The Wisp comet, drawn on a 2D canvas over the SVG still: a soft dot on a slow
-// drift with one tapered tail, leaning toward the pointer while it hovers the
-// stage. Sizes are in units of u (the dot's radius), so the comet scales with
-// the stage and its whole swing stays inside it. The sim steps at a fixed 60 Hz
-// so drift speed does not depend on the display's frame rate.
-//
-// The loop runs only while the stage is on screen and the tab is visible; the
-// first frame is drawn the first time the stage is seen, which is also when
-// onLive fires and the caller can hide the still.
+
+
 const STEP = 1 / 60;
 const CAP = 420;
 const MAX_TAIL = 96;
 const TAU = Math.PI * 2;
-const GLOW = 2.6; // glow radius in u
+const GLOW = 2.6; 
 
 export type Mark = { stop: () => void; recolor: () => void };
 
@@ -72,8 +65,7 @@ export function mountMark(stage: HTMLElement, hooks: { onLive: () => void; onLos
     n++;
   };
 
-  // Walk the history from the newest point, keeping a point whenever it is at
-  // least `gap` from the last kept one, until `len` of path is covered.
+  
   const tail = (len: number, gap: number) => {
     let m = 1, run = 0, lx = x, ly = y;
     tx[0] = x;
@@ -144,7 +136,7 @@ export function mountMark(stage: HTMLElement, hooks: { onLive: () => void; onLos
     guarded(() => {
       ax = w / 2;
       ay = h / 2;
-      for (let i = 0; i < 180; i++) step(); // fill the tail before the first frame
+      for (let i = 0; i < 180; i++) step(); 
       draw();
       hooks.onLive();
     });
@@ -157,10 +149,10 @@ export function mountMark(stage: HTMLElement, hooks: { onLive: () => void; onLos
   }, { rootMargin: "80px" });
   const onVisibility = () => {
     if (document.hidden) return;
-    if (visible && !seen) first(); // the first frame waits for a visible tab
+    if (visible && !seen) first(); 
     run();
   };
-  // A lost 2D context draws nothing and comes back blank: give the still back.
+  
   const onContextLost = (e: Event) => { e.preventDefault(); stop(); hooks.onLost(); };
   const onMove = (e: PointerEvent) => {
     const r = stage.getBoundingClientRect();

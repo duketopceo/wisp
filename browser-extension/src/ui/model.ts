@@ -9,14 +9,11 @@ export interface Headline {
   title: string;
   why: string;
   action?: { id: ActionId; label: string };
-  /** A command the user can run, shown to copy. */
+  
   command?: string;
 }
 
-/**
- * What the panel says first: what changed, what to do next, what is
- * blocked. One place, so every state has a sentence and an action.
- */
+
 export function describe(ui: UiState): Headline {
   if (!ui.consent) {
     return {
@@ -107,7 +104,7 @@ export function describe(ui: UiState): Headline {
   };
 }
 
-/** Roughly 140 characters, whole words where possible. */
+
 export function truncate(s: string, max = 140): string {
   if (s.length <= max) return s;
   return s.slice(0, max - 1).trimEnd() + '\u2026';

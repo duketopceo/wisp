@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""wispd — Wisp: resident voice assistant daemon for Omarchy.
-
-`wispd daemon run` runs the IPC server (systemd user service). `wispd
-trigger` is the push-to-talk client the Hyprland bind executes — it sends
-`listen` to the running daemon, or runs the pipeline inline when no
-daemon is up. The command line itself (`wispd <group> <verb>`, --help,
---json, exit codes, completions, old-name aliases) lives in wisp/cli/;
-this script keeps the daemon, installer and IPC handler it calls into.
-"""
 import datetime
 from contextlib import suppress
 import os
@@ -21,22 +12,21 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from wisp import desktop as _desktop  # noqa: E402
-from wisp import cancel, config, endpoint as _endpoint, ipc, pipeline, speech, state as state_mod, trace as _trace  # noqa: E402
+from wisp import desktop as _desktop              
+from wisp import cancel, config, endpoint as _endpoint, ipc, pipeline, speech, state as state_mod, trace as _trace              
 
-# daemon-scoped handles the rec watchdog needs (set in run_daemon)
+                                                                  
 _DAEMON_ST = None
 _DAEMON_CFG = None
 _DAEMON_CTL = None
 
-_POLL_CMDS = {"task_status", "status"}  # widget pollers — keep out of trace
+_POLL_CMDS = {"task_status", "status"}                                      
 
 
 _DLOG_MAX_BYTES = 2 * 1024 * 1024
 
 
 def dlog(msg: str) -> None:
-    """Human-readable daemon log: ~/.local/share/wisp/wispd.log + journal."""
     now = datetime.datetime.now()
     line = f"{now:%Y-%m-%d %H:%M:%S}.{now.microsecond // 1000:03d} {msg}"
     try:
@@ -58,8 +48,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
         _t0 = time.monotonic()
         from wisp import trace as _trace
         out = _dispatch(c, cmd, peer)
-        # peer is the connecting client's SO_PEERCRED attribution
-        # ({pid, uid}) from ipc._serve — None over TCP or on direct calls
+                                                                 
+                                                                         
         who = ""
         if isinstance(peer, dict) and peer.get("pid") is not None:
             who = f" peer={peer['pid']}:{peer.get('uid', '?')}"
@@ -77,47 +67,45 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             return refused
         if c == "status":
             from wisp import agents
-            agents.reap(cfg)  # zombie + timeout watchdog on each poll
-            # completion notices + task publishing run on the reaper
-            # thread; a poll just refreshes the snapshot
-            st.publish(None, tasks=agents.tasks())  # daemon-level
+            agents.reap(cfg)                                          
+                                                                    
+                                                        
+            st.publish(None, tasks=agents.tasks())                
             return {"ok": True, "state": st.snapshot()}
         if c == "listen":
-            phase = cmd.get("phase", "")  # hold-to-talk: start|stop; empty = toggle
+            phase = cmd.get("phase", "")                                            
             from wisp import handsfree
-            _hf = handsfree.intercept(cfg, phase)   # None unless opted in
+            _hf = handsfree.intercept(cfg, phase)                         
             if _hf is not None:
                 if _hf == "":
                     return {"ok": True, "handsfree": True}
                 phase = _hf
-            # this request's start (client t0 when sent) — the press
-            # origin on a start, the key-up instant on a stop
+                                                                    
+                                                             
             req_sp = _trace.Spans(t0_ns=cmd.get("t0"))
             if phase in ("", "start") and _HEALTH is not None:
-                # refresh endpoint health off the hot path
+                                                          
                 threading.Thread(target=_HEALTH.on_press,
                                  daemon=True).start()
             with ctl["rec_lock"]:
                 if phase == "start" and ctl["rec"] is not None:
-                    # a press while recording is the toggle's second press
-                    # (a lost key-up leaves the recorder open): stop and
-                    # submit. A press right after the start, or during a
-                    # mini capture, is a bounce and is ignored.
+                                                                          
+                                                                        
                     age = time.monotonic() - ctl["rec"].get("t0", 0)
-                    if ctl.get("mini") is not None \
+                    if ctl.get("mini") is not None\
                             or age < _TOGGLE_MIN_S:
                         return {"ok": True, "recording": True}
                     phase = ""
                 if phase == "stop" and ctl["rec"] is None:
                     return {"ok": True, "stopped": True}
                 if ctl["rec"] is not None:
-                    # second press / release: stop capture, run the pipeline
+                                                                            
                     rec = ctl["rec"]
                     ctl["rec"] = None
                     held = time.monotonic() - rec.get("t0", 0)
                     if held < 0.4:
-                        # phantom release or key-repeat bounce — too short to
-                        # mean anything; kill the recorder and settle quietly
+                                                                             
+                                                                             
                         capture_state = (
                             None if ctl.get("mini") is not None else
                             st.turn(ctl.get("turn") or st.current_turn()))
@@ -129,9 +117,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                                 with suppress(Exception):
                                     _drop_speculation(ctl)
                         if ctl.pop("mini", None) is not None:
-                            # mini-capture bounce — the parked turn owns
-                            # the state surface and the turn id; settle
-                            # nothing but the recorder
+                                                                        
+                                                                       
                             return {"ok": True, "stopped": True,
                                     "ignored": True}
                         extra = _tap_chips(cfg, held)
@@ -145,10 +132,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                                 "ignored": True}
                     mini = ctl.pop("mini", None)
                     if mini is not None:
-                        # a press during a parked/running turn captured a
-                        # voice interjection — it answers a pending
-                        # prompt or interrupts; it is not a new turn and
-                        # the running turn keeps its state surface
+                                                                         
+                                                                   
                         try:
                             wav = pipeline.record_stop(rec)
                         except RuntimeError as e:
@@ -164,8 +149,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                                 _drop_speculation(ctl)
                         return {"ok": False, "error": "busy"}
                     tid = ctl.pop("turn", None) or st.current_turn()
-                    # P2: key-up publishes `transcribing` before the
-                    # recorder is signalled and settled
+                                                                    
+                                                       
                     st.turn(tid).transition("transcribing")
                     try:
                         wav = pipeline.record_stop(rec, st.turn(tid))
@@ -187,15 +172,11 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                     if since < _BUSY_BARGE_DEBOUNCE_S:
                         return {"ok": True, "ignored": True, "debounced": True}
                 if ctl["busy"].is_set() and _barge_in(st, ctl):
-                    pass  # the thinking turn is cancelled: fall through
-                    # to a new turn like a first press
+                    pass                                                
+                                                      
                 elif ctl["busy"].is_set():
-                    # a press during a parked or running turn is an
-                    # interjection, not a new turn: voice-answer the
-                    # pending prompt, else listen for a spoken stop.
-                    # No begin_turn, no state churn — the running turn
-                    # owns the surface; a sub-0.4s capture is discarded
-                    # by the phantom check like any bounce.
+                                                                   
+                                                                    
                     broker = ctl.get("broker")
                     snap = broker.pending() if broker is not None else None
                     ctl["mini"] = "choice" if snap else "stop"
@@ -205,23 +186,20 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                         ctl.pop("mini", None)
                         return {"ok": False, "error": str(e)}
                     if snap:
-                        # the prompt this capture is answering: it
-                        # lives and dies with the recorder record
+                                                                  
+                                                                 
                         ctl["rec"]["voice_prompt"] = snap
                     return {"ok": True, "recording": True,
                             "mini": ctl["mini"]}
-                # first press: start open-ended capture; [audio] seconds
-                # is the safety cap, not the length.
-                # a new turn: anything the previous turn still has in
-                # flight (TTS exit callback, level sampler) is stale now
+                                                                        
+                                                    
                 tid = st.begin_turn()
                 ctl["turn"] = tid
                 ctl["interrupt"].clear()
                 ctl["token"] = cancel.CancelToken()
                 th = st.turn(tid)
-                # P1: publish `listening` first; everything slower
-                # (killing TTS, spawning the recorder, speculative
-                # context) comes after
+                                                                  
+                                                                  
                 th.transition("listening", transcript="", result="",
                               answer="", choices=[], points=[], error="",
                               steps=[], guide=None)
@@ -230,7 +208,7 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 _drop_speculation(ctl)
                 try:
                     spec = pipeline.speculative_context(cfg).start()
-                except Exception as e:  # speculation is best-effort
+                except Exception as e:                              
                     dlog(f"speculative context off: {e}")
                     spec = None
                 try:
@@ -250,8 +228,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                                  args=(ctl, secs), daemon=True).start()
                 return {"ok": True, "recording": True}
         if c == "ask":
-            # a typed question (a click on a 3D card part, B13): one
-            # ordinary turn that starts from the text, never over a live one
+                                                                    
+                                                                            
             text = " ".join(str(cmd.get("text", "")).split())[:300]
             if not text:
                 return {"ok": False, "error": "empty"}
@@ -269,10 +247,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                              daemon=True).start()
             return {"ok": True, "asked": True}
         if c == "tap":
-            # lone-Control press/release (or the fallback chord): a double
-            # tap opens the typed composer; the panel gets a stream event.
-            # The submit is an ordinary `ask`, so it is the same turn path
-            # and conversation as a spoken question.
+                                                                          
+                                                                          
             phase = str(cmd.get("phase", ""))
             if phase not in ("down", "up", "open"):
                 return {"ok": False, "error": "bad_phase"}
@@ -280,29 +256,28 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             opened = composer.handle_tap(
                 cfg, phase, talk_held=ctl.get("rec") is not None)
             if opened:
-                # prefetch the screen and window text now, while the
-                # window the question is about still has focus; the
-                # submitted `ask` takes it like a spoken turn does
+                                                                    
+                                                                   
                 _drop_speculation(ctl)
                 try:
                     ctl["spec"] = pipeline.speculative_context(cfg).start()
-                except Exception as e:  # speculation is best-effort
+                except Exception as e:                              
                     dlog(f"speculative context off: {e}")
                 st.emit_event("composer", action="open")
             return {"ok": True, "opened": opened}
         if c == "dev":
-            # dev tuning mode switch: a state file, never config.toml
+                                                                     
             from wisp import devsession
             op = str(cmd.get("op", "status"))
             if op == "on":
                 s = devsession.turn_on()
             elif op == "off":
                 from wisp import devrun
-                devrun.stop()          # a live run ends after its task
+                devrun.stop()                                          
                 s = devsession.turn_off()
             elif op == "status":
                 s = devsession.status()
-                # the gauntlet driver polls the run through this reply
+                                                                      
                 from wisp import devrun
                 return {"ok": True, "dev": s, "run": devrun.last_summary()}
             else:
@@ -340,16 +315,14 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
         if c == "choice":
             pick = cmd.get("pick", "")
             if pick.startswith("suggestion:"):
-                # suggestion card answer — resolve locally, don't wake a
-                # turn's clarify waiter
+                                                                        
+                                       
                 from wisp import suggest
                 out = suggest.resolve_pick(pick, cfg, state=st,
                                            log=dlog)
                 if out.startswith("RUN "):
-                    # approved: run the routine through the act loop,
-                    # fully gated; admission is atomic under rec_lock —
-                    # the rec watchdog admits the same way, so a
-                    # watchdog race can't interleave check and set
+                                                                     
+                                                                       
                     with ctl["rec_lock"]:
                         if ctl["busy"].is_set():
                             return {"ok": False, "error": "busy"}
@@ -362,10 +335,10 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                     return {"ok": True, "result": "automating"}
                 if not ctl["busy"].is_set():
                     st.transition("done", result=out, choices=[],
-                                  suggestion=None, guide=None)  # daemon-level
+                                  suggestion=None, guide=None)                
                 return {"ok": True, "result": out}
             broker = ctl.get("broker")
-            if broker is None:  # no prompt registry (bare test handles)
+            if broker is None:                                          
                 ctl["choice_pick"] = pick
                 ctl["choice_event"].set()
                 state_mod.action_add(st, "choice", pick or "(dismiss)",
@@ -378,25 +351,23 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             except (TypeError, ValueError):
                 out = {"ok": False, "error": "bad_index"}
             else:
-                # resolve the spoken-of label before the offer drains
-                # pending — an index pick must land in the stream as the
-                # option's text, not "(dismiss)"
+                                                                     
+                                                                        
                 pend = broker.pending()
                 out = broker.offer(pick=pick,
                                    prompt_id=cmd.get("prompt_id"),
                                    index=idx)
             label = pick
             if label and pend and not pend.get("options"):
-                # a free-form question's pick IS the typed answer —
-                # the stream records that an answer arrived, not its
-                # content (it can hold a credential)
+                                                                   
+                                                                    
                 label = "(answer)"
-            elif not label and idx is not None and pend \
-                    and pend.get("options") \
+            elif not label and idx is not None and pend\
+                    and pend.get("options")\
                     and 1 <= idx <= len(pend["options"]):
                 label = pend["options"][idx - 1]
-            # the pick itself is a stream event too — the card it
-            # answered resolves on the waiter thread when it wakes
+                                                                 
+                                                                  
             state_mod.action_add(
                 st, "choice", label or "(dismiss)",
                 status="done" if out.get("ok") else "failed",
@@ -404,10 +375,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 else str(out.get("error", "")))
             return out
         if c == "confirm_pause":
-            # U9: the countdown pill's hover holds the confirm clock
-            # (capped in the broker); the daemon republishes the new
-            # deadline. Mutating: marked and unattributed peers never
-            # reach here (ipc.check_peer_authz)
+                                                                    
+                                                                    
             from wisp import confirm as _confirm
             broker = ctl.get("broker")
             if broker is None:
@@ -418,8 +387,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             if pid is None:
                 pend = broker.snapshot()
                 cur = view.get("confirm")
-                if pend is None or not isinstance(cur, dict) \
-                        or cur.get("kind") != "confirm" \
+                if pend is None or not isinstance(cur, dict)\
+                        or cur.get("kind") != "confirm"\
                         or cur.get("prompt_id") != broker.pending_id:
                     return {"ok": False, "error": "bad_request"}
             out = (broker.pause(prompt_id=pid) if cmd.get("paused") is True
@@ -462,15 +431,15 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             }
         if c == "memory":
             from wisp import memory
-            if "body" in cmd:  # GUI whole-doc write — pipes/newlines safe
+            if "body" in cmd:                                             
                 return {"ok": True, "result": memory.edit(
                     cmd.get("target", "memory"), "write",
                     "", cmd.get("body", ""))}
             return {"ok": True,
                     "result": memory.run(cmd.get("arg", ""))}
         if c == "dictate_correct":
-            # a personal dictation correction (heard -> meant) —
-            # cleanup/compose prompts carry the table from here on
+                                                                
+                                                                  
             from wisp import dictate
             result = dictate.add_correction(cmd.get("heard", ""),
                                             cmd.get("meant", ""))
@@ -487,8 +456,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             lab = cmd.get("label", "")
             wrong = lab in ("incorrect", "bad")
             prompt = st.snapshot().get("rate_prompt") or {}
-            # `skip` closes the open note (Esc); a second press of the
-            # wrong hotkey (no turn named) closes it too, writing nothing
+                                                                      
+                                                                         
             if lab == "skip" or (wrong and prompt
                                  and not cmd.get("turn")):
                 st.publish(None, rate_prompt=None)
@@ -506,12 +475,12 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 status="failed" if result.startswith(
                     ("ERROR", "SKIP", "not_found", "not_ratable"))
                 else "done", reason=result)
-            # a wrong rating asks the panel for its optional note; the
-            # note's own save (it carries text) and a new turn close it
+                                                                      
+                                                                       
             rated = got.get("turn", "")
-            if status == "ok" and not wrong and rated \
+            if status == "ok" and not wrong and rated\
                     and prompt.get("turn") == rated:
-                st.publish(None, rate_prompt=None)  # rated good: no note
+                st.publish(None, rate_prompt=None)                       
             if status == "ok" and wrong and rated:
                 if cmd.get("note", ""):
                     if prompt.get("turn") == rated:
@@ -523,8 +492,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 reply["status"] = status
             return reply
         if c == "learn":
-            # weekly proposals were removed; the verb stays in the IPC
-            # contract as a no-op
+                                                                      
+                                 
             return {"ok": True, "result": "nothing to propose"}
         if c == "harness":
             try:
@@ -544,20 +513,20 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                     config.set_config(section, key, str(v))
                 except ValueError as e:
                     return {"ok": False, "error": str(e)}
-            if set_fields:  # live-reload
+            if set_fields:               
                 cfg.clear()
                 cfg.update(config.load_config())
             return {"ok": True, "config": cfg}
         if c == "interrupt":
-            # cancel the in-flight turn only — daemon keeps running
+                                                                   
             _interrupt(ctl)
             _cancel_recording(st, ctl)
             from wisp import handsfree
-            handsfree.interrupted()   # Esc also ends a hands-free session
+            handsfree.interrupted()                                       
             _drop_speculation(ctl)
             tok = ctl.get("token")
             if tok is not None:
-                tok.cancel()  # kills children, closes sockets (U9)
+                tok.cancel()                                       
             speech.stop()
             state_mod.action_add(st, "interrupt", "interrupt",
                                  status="done")
@@ -569,16 +538,16 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             except Exception as e:
                 return {"ok": False, "error": str(e)}
         if c == "captures":
-            # U4: read-only over the peer-cred'd socket — pack list or
-            # one manifest; transcript/state-dump text only via --full
+                                                                      
+                                                                      
             from wisp import packs
             return packs.captures_response(cmd)
         if c == "devlog":
-            # U4: dev tab data, read-only; tail-reads the logs per call
+                                                                       
             from wisp import agents, devlog
             try:
                 out = devlog.build(cfg, n=cmd.get("n"))
-                # a spawned agent reads timings, not what the owner said
+                                                                        
                 tf = (tasks_file if tasks_file is not None
                       else config.TASKS_FILE)
                 if agents.classify_peer(peer, tasks_file=tf).get("marked"):
@@ -587,11 +556,11 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             except Exception as e:
                 return {"ok": False, "error": str(e)}
         if c == "dev_runs":
-            # dev tuning mode reports: read-only over the run stores
+                                                                    
             from wisp import agents, devreport
             try:
                 out = devreport.build(cmd.get("run_id") or None)
-                # a spawned agent reads numbers, not what the owner said
+                                                                        
                 tf = (tasks_file if tasks_file is not None
                       else config.TASKS_FILE)
                 if agents.classify_peer(peer, tasks_file=tf).get("marked"):
@@ -608,27 +577,19 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
 
 
 def _tap_chips(cfg: dict, held: float) -> dict:
-    """{"chips": payload} for a quick tap (B21), else {}. A tap takes no
-    screenshot: only the focused window's class is read."""
     from wisp import chips
     if not chips.is_tap(held):
         return {}
     try:
         app = pipeline.active_window().get("class", "") or ""
         payload = chips.build(cfg, app, seq=int(time.time()))
-    except Exception as e:  # chips are a nicety, never a failed press
+    except Exception as e:                                            
         dlog(f"chips off: {e}")
         return {}
     return {"chips": payload} if payload else {}
 
 
 def _cancel_recording(st, ctl: dict) -> bool:
-    """An interrupt while the talk key is held: no turn token exists yet,
-    so cancelling the token alone left the recorder running and the status
-    on `listening` until release or the [audio] cap (TLY-430: the scribble
-    pad kept the screen for the whole minute). End the capture, drop the
-    speculation and settle idle/cancelled. A mini capture (an interjection
-    during a running turn) belongs to that turn and is left alone."""
     if ctl.get("rec") is None:
         return False
     with ctl["rec_lock"]:
@@ -650,15 +611,12 @@ def _cancel_recording(st, ctl: dict) -> bool:
 
 
 def _drop_speculation(ctl: dict) -> None:
-    """Discard press-time speculative context nobody consumed (W4)."""
     spec = ctl.pop("spec", None)
     if spec is not None:
         spec.cancel()
 
 
 def _choice_cmd(args: list):
-    """`wispd choice` argv -> IPC message, None on a malformed call.
-    `[pick] [--prompt-id ID] [--index N]` (1-based option index)."""
     msg = {"cmd": "choice", "pick": ""}
     it = iter(args)
     for a in it:
@@ -679,28 +637,23 @@ def _choice_cmd(args: list):
 
 
 def _wait_for_choice(ctl: dict, token=None):
-    """Prompt waiter for one turn: `wait(timeout, prompt_id=, options=)`
-    blocks until a matching `choice` arrives (see cancel.PromptBroker)."""
     broker = ctl.get("broker")
     if broker is None:
         broker = ctl["broker"] = cancel.PromptBroker()
     aq = ctl.get("agent_ask")
     if aq is not None:
-        aq.withdraw()   # a turn's prompt outranks a published agent ask
+        aq.withdraw()                                                   
     return broker.waiter(token)
 
 
-_TOGGLE_MIN_S = 1.0   # a second press sooner than this is a bounce
-_BUSY_BARGE_DEBOUNCE_S = 0.1   # ignore stray taps right after a release
+_TOGGLE_MIN_S = 1.0                                                
+_BUSY_BARGE_DEBOUNCE_S = 0.1                                            
 
 
 def _silence_stop(ctl: dict, sampler_stop) -> None:
-    """The speaker finished (speech, then silence): end and submit the
-    open capture exactly like the second press. Ignored when that
-    capture is already over or belongs to a mini capture."""
     with ctl["rec_lock"]:
         rec = ctl["rec"]
-        if rec is None or ctl.get("mini") is not None \
+        if rec is None or ctl.get("mini") is not None\
                 or rec.get("sampler_stop") is not sampler_stop:
             return
     dlog("listen: silence after speech, stopping capture")
@@ -708,29 +661,26 @@ def _silence_stop(ctl: dict, sampler_stop) -> None:
 
 
 def _rec_watchdog(ctl: dict, secs: int) -> None:
-    """Safety cap: auto-stop an open capture after [audio] seconds."""
     ctl["stop"].wait(secs)
     with ctl["rec_lock"]:
         rec = ctl["rec"]
         if rec is None:
             return
         ctl["rec"] = None
-        # admission under the same lock the choice handler uses — a
-        # check-then-set outside it can interleave and run two act
-        # loops on the single-slot prompt broker
+                                                                   
+                                                                  
         admitted = not _DAEMON_CTL["busy"].is_set()
         if admitted:
             _DAEMON_CTL["busy"].set()
             _DAEMON_CTL["busy_since"] = time.monotonic()
-    # mimic a second press: finish capture, hand wav to the pipeline —
-    # state/cfg fetched at call time via the closure the daemon holds
+                                                                      
+                                                                     
     worker_started = False
     try:
         tid = _DAEMON_CTL.pop("turn", None) or _DAEMON_ST.current_turn()
         if not admitted:
-            # a parked suggestion/turn already owns the loop — a second
-            # act loop would clobber the single-slot prompt broker;
-            # the capture is stopped, just never run
+                                                                       
+                                                                   
             pipeline.record_stop(rec, _DAEMON_ST.turn(tid), discard=True)
             dlog("rec watchdog: turn busy — capture discarded")
             _DAEMON_ST.turn(tid).transition(
@@ -746,8 +696,8 @@ def _rec_watchdog(ctl: dict, secs: int) -> None:
         _DAEMON_ST.transition("error", error=str(e))
     finally:
         if admitted and not worker_started:
-            # No worker owns this admission yet. Discard a stopped-but-
-            # unclaimed stream too; record_stop's owned cleanup is one-shot.
+                                                                       
+                                                                            
             with suppress(Exception):
                 pipeline.record_stop(rec, _DAEMON_ST.turn(tid), discard=True)
             with suppress(Exception):
@@ -758,12 +708,6 @@ def _rec_watchdog(ctl: dict, secs: int) -> None:
 
 def _voice_answer(st, cfg: dict, ctl: dict, wav, kind: str,
                   snap: dict | None = None) -> dict:
-    """A mini-capture released during a parked/running turn: transcribe
-    the clip, then resolve the pending prompt (kind=choice) or interrupt
-    on a spoken stop (kind=stop). `snap` is the prompt ({"id",
-    "options"}) pending when recording started: a choice answer binds
-    to it and is dropped if that prompt is no longer the live one.
-    Never a new turn — the running turn owns the state surface."""
     from wisp import voicepick
     try:
         text = (pipeline.transcribe(wav, cfg) or "").strip()
@@ -774,8 +718,8 @@ def _voice_answer(st, cfg: dict, ctl: dict, wav, kind: str,
         broker = ctl.get("broker")
         live = broker.pending() if broker is not None else None
         if snap is None or live != snap:
-            # the prompt the user answered is gone or replaced: never
-            # submit that speech against whatever is pending now
+                                                                     
+                                                                
             _trace.emit(st.current_turn(), "choice_voice_stale", "act", {})
             if voicepick.is_stop(text) and ctl["busy"].is_set():
                 return _spoken_stop(st, ctl, text)
@@ -783,9 +727,8 @@ def _voice_answer(st, cfg: dict, ctl: dict, wav, kind: str,
         pend = snap
         if pend is not None:
             if not pend["options"]:
-                # free-form question (U4 ask_user): the utterance IS
-                # the answer — offer it verbatim, but the stream and
-                # trace carry no copy (it can hold a credential)
+                                                                    
+                                                                    
                 _trace.emit(st.current_turn(), "choice_voice", "act",
                             {"free": True})
                 if text:
@@ -812,12 +755,12 @@ def _voice_answer(st, cfg: dict, ctl: dict, wav, kind: str,
                         else str(out.get("error", "")),
                         target=text[:80])
                     return out
-        # heard but unmappable — or the prompt lapsed mid-capture: a
-        # spoken stop still interrupts rather than echoing back
+                                                                    
+                                                               
         if voicepick.is_stop(text) and ctl["busy"].is_set():
             return _spoken_stop(st, ctl, text)
-        # the card stays up; a spoken nudge is the ack so the miss
-        # isn't silence
+                                                                  
+                       
         speech.speak("didn't catch that", cfg)
         return {"ok": True, "heard": text, "mapped": False}
     if kind == "stop" and ctl["busy"].is_set() and voicepick.is_stop(text):
@@ -828,9 +771,6 @@ def _voice_answer(st, cfg: dict, ctl: dict, wav, kind: str,
 
 
 def _interrupt(ctl: dict) -> None:
-    """Latch the shared interrupt and bump the seq — a set latch alone
-    can't distinguish a fresh stop from a stale one a previous turn
-    left behind, so runs snapshot the seq and cancel on the edge."""
     ctl["interrupt"].set()
     ctl["interrupt_seq"] = ctl.get("interrupt_seq", 0) + 1
 
@@ -839,11 +779,6 @@ BARGE_IN_WAIT_S = 2.0
 
 
 def _barge_in(st, ctl: dict) -> bool:
-    """A press while Wisp is still thinking (deciding, no prompt waiting
-    for an answer) talks over it: cancel that turn, stop any speech, and
-    let the press start a new turn. Acting and parked turns keep the
-    interjection path (voice answer or spoken stop). True once the
-    cancelled turn has released `busy`."""
     if getattr(st, "status", None) != "deciding":
         return False
     broker = ctl.get("broker")
@@ -852,7 +787,7 @@ def _barge_in(st, ctl: dict) -> bool:
     _interrupt(ctl)
     tok = ctl.get("token")
     if tok is not None:
-        tok.cancel()  # kills children, closes sockets
+        tok.cancel()                                  
     speech.stop()
     state_mod.action_add(st, "interrupt", "barge-in", status="done")
     deadline = time.monotonic() + BARGE_IN_WAIT_S
@@ -862,8 +797,6 @@ def _barge_in(st, ctl: dict) -> bool:
 
 
 def _spoken_stop(st, ctl: dict, text: str) -> dict:
-    """A spoken stop on a running turn: cancel the turn's token and
-    latch the shared interrupt, audit the utterance."""
     _interrupt(ctl)
     if ctl.get("token") is not None:
         ctl["token"].cancel()
@@ -880,7 +813,7 @@ def _run_listen(st: state_mod.StateBus, cfg: dict, ctl: dict,
     token = ctl.get("token")
     if token is None:
         token = ctl["token"] = cancel.CancelToken()
-    spec = ctl.pop("spec", None)  # speculative context from the press
+    spec = ctl.pop("spec", None)                                      
     try:
         pipeline.run_listen(cfg, st,
                             wait_for_choice=_wait_for_choice(ctl, token),
@@ -901,26 +834,19 @@ def _run_listen(st: state_mod.StateBus, cfg: dict, ctl: dict,
 
 
 def _run_suggestion(st, cfg, ctl, routine: str) -> None:
-    """Approved suggestion → bounded act loop (all gates apply)."""
     from wisp import act, confirm as _confirm, stage_execute
     tid = st.begin_turn()
     th = st.turn(tid)
-    # the dispatch is a route entry like execute_stage's — the card's
-    # own suggestion entry resolved on the pick, this is the run
+                                                                     
+                                                                
     aid = state_mod.action_add(th, "route", "suggestion",
                                target=routine, status="in_flight")
     try:
         th.transition("acting", transcript="", choices=[],
                       suggestion=None, steps=[],
                       result="automating suggestion")
-        # a suggestion run's ask_user still gets the broker card —
-        # fresh token so a dead turn token can't eat the wait; confirm
-        # stays None so mutating steps skip, not hang. Interrupts
-        # arrive as seq EDGES, not the shared latch's level — a latch
-        # left set by a previous turn's stop must not abort this run,
-        # but a stop mid-run must still kill a parked question. The
-        # bridge exits when the run ends instead of parking on the
-        # latch forever.
+                                                                  
+                                                                      
         stoken = cancel.CancelToken()
         bridge_done = threading.Event()
         seq0 = ctl.get("interrupt_seq", 0)
@@ -940,10 +866,8 @@ def _run_suggestion(st, cfg, ctl, routine: str) -> None:
                                    interrupted=stoken.is_set)
         finally:
             bridge_done.set()
-        # no re-confirm loop; mutating steps skip rather than hang on
-        # a card. Terminal transitions clear the prompt surface — a
-        # cancelled run mid-card must not leave choices/prompt_id/
-        # confirm published.
+                                                                     
+                                                                   
         state_mod.action_set(th, aid,
                              status=stage_execute._dispatch_status(out),
                              reason=out)
@@ -966,12 +890,10 @@ def _run_suggestion(st, cfg, ctl, routine: str) -> None:
         ctl["busy"].clear()
 
 
-_HEALTH = None  # health.HealthRegistry while the daemon runs (U7)
+_HEALTH = None                                                    
 
 
 def _hypr_health() -> dict:
-    """Registry hook for the Hyprland socket (U5). Re-probes, since
-    hypr.health() only reports the last remembered state."""
     from wisp import hypr, platform
     if not platform.uses_hypr():
         return {"ok": True, "code": None, "skipped": True}
@@ -980,11 +902,8 @@ def _hypr_health() -> dict:
 
 
 def _start_keys(st, cfg: dict):
-    """Keyboard submap (W24): Esc/Enter/number keys while a turn acts or
-    waits. Linux/Hyprland only; `[keys] submap = "false"` turns it off.
-    Never fatal: without it the turn is voice and mouse only."""
     from wisp import keys, platform
-    if cfg.get("keys", {}).get("submap", "true") != "true" \
+    if cfg.get("keys", {}).get("submap", "true") != "true"\
             or not platform.uses_hypr():
         return None
     try:
@@ -999,8 +918,6 @@ def _start_keys(st, cfg: dict):
 
 
 def _start_composer_binds(cfg: dict) -> None:
-    """Double-Control composer binds (U1). Linux/Hyprland only; falls back
-    to `[composer] fallback_chord` and never blocks a start."""
     from wisp import composer, hypr, keys, platform
     if not platform.uses_hypr():
         return
@@ -1013,9 +930,6 @@ def _start_composer_binds(cfg: dict) -> None:
 
 
 def _apply_private() -> None:
-    """umask 077 and private data/config folders (wisp/private.py), shared
-    by the daemon and the no-daemon trigger fallback so every path that
-    records runs the same hardening. Never blocks a start."""
     try:
         from wisp import private
         private.apply()
@@ -1025,8 +939,8 @@ def _apply_private() -> None:
 
 def run_daemon(cfg: dict) -> int:
     global _DAEMON_ST, _DAEMON_CFG, _DAEMON_CTL, _HEALTH
-    # one daemon per user: a second start must not touch the first's
-    # socket, state or speech (wisp/instance.py)
+                                                                    
+                                                
     from wisp import instance
     try:
         instance.acquire()
@@ -1034,16 +948,16 @@ def run_daemon(cfg: dict) -> int:
         print(f"wispd: {e}; not starting a second one. "
               "`wispd stop` stops it.", file=sys.stderr)
         return instance.EXIT_RUNNING
-    # transcripts and traces are private to this user: new files are
-    # 0600 and older versions' world-readable ones are tightened
+                                                                    
+                                                                
     _apply_private()
     from wisp import send as _send
-    _send.release_all_cli()  # a SIGKILLed predecessor's held input
+    _send.release_all_cli()                                        
     from wisp import skills, theme, memory as _memory
-    skills.register_tools()  # skill_<name> entries from skills/*/SKILL.md
-    skills.seed()          # bundled dayflow-bridge/self-checkup skills
-    skills.write_index_json()  # panel reads this without spawning IPC
-    theme.emit(cfg)        # theme.json for the QML surfaces
+    skills.register_tools()                                               
+    skills.seed()                                                      
+    skills.write_index_json()                                         
+    theme.emit(cfg)                                         
     constitution = ((cfg.get("memory") or {}).get("constitution") or "").strip()
     dlog(_memory.sync_constitution(constitution or None))
     from wisp import inventory as _inv
@@ -1053,35 +967,35 @@ def run_daemon(cfg: dict) -> int:
              f"{len(inv.get('cli_tools', {}))} cli tools")
     st = state_mod.StateBus()
     from wisp import devsession
-    st.publish(None, dev=devsession.state_field())  # a session can outlive a restart
+    st.publish(None, dev=devsession.state_field())                                   
     ctl = {"stop": threading.Event(), "busy": threading.Event(),
            "interrupt": threading.Event(),
            "choice_event": threading.Event(), "choice_pick": "",
            "broker": cancel.PromptBroker(), "token": None,
            "rec": None, "rec_lock": threading.Lock()}
     _DAEMON_ST, _DAEMON_CFG, _DAEMON_CTL = st, cfg, ctl
-    # U7: background agents' asks ride the same broker and `choice` IPC
+                                                                       
     from wisp import agent_ask as _agent_ask
     ctl["agent_ask"] = _agent_ask.AskQueue(
         st, ctl["broker"], lambda t: speech.speak(t, cfg), st.emit_event,
         busy=ctl["busy"].is_set)
     ctl["agent_ask"].start()
-    # U9: the opencode runtime's ACP processes and sessions
+                                                           
     from wisp import acp_runtime as _acp_runtime, agents as _agents0
     _acp_runtime.set_manager(_acp_runtime.Manager(
         cfg, ask=ctl["agent_ask"], bus=st,
         on_finished=lambda t: _agents0.notify_done(t),
         wispd_path=str(pathlib.Path(__file__).resolve())))
     _acp_runtime.manager().start()
-    # U1: rec/<turn>/ dirs left by a dead run are orphans — the turn
-    # never reached pack-write, so they're discarded, never promoted
+                                                                    
+                                                                    
     from wisp import record as _record
     _dropped = _record.sweep_orphans()
     if _dropped:
         dlog("rec: discarded orphan turn dir(s): "
              + ", ".join(_dropped[:8]))
-    # U4: packs/+shots/ retention also runs at start — a box that sat
-    # idle otherwise keeps everything until the next pack write
+                                                                     
+                                                               
     try:
         from wisp import packs as _packs
         _gone = _packs.maintenance(cfg)
@@ -1092,7 +1006,7 @@ def run_daemon(cfg: dict) -> int:
     except Exception as e:
         dlog(f"packs: maintenance failed: {e}")
     from wisp import ledger as _ledger
-    _ledger.attach(st, cfg)  # publishes `spend` on the state stream
+    _ledger.attach(st, cfg)                                         
     if cfg.get("health", {}).get("enabled", "true") == "true":
         from wisp import brain as _brain, health as _health
         _HEALTH = _health.HealthRegistry(cfg, bus=st)
@@ -1104,8 +1018,8 @@ def run_daemon(cfg: dict) -> int:
         _HEALTH.start()
     server = ipc.Daemon(_handler(st, cfg, ctl), bus=st)
     server.start()
-    # opt-in wake word (B33): the supervisor idles until [wakeword]
-    # enabled is true, so a default install runs no listener at all
+                                                                   
+                                                                   
     from wisp import wakeword as _ww
     threading.Thread(
         target=_ww.supervise, daemon=True, name="wakeword",
@@ -1114,7 +1028,7 @@ def run_daemon(cfg: dict) -> int:
                                    "t0": time.time_ns()}),
               speech.is_speaking, dlog), kwargs={"stop": ctl["stop"]}).start()
     try:
-        # words from a recording that was killed mid-session (B24)
+                                                                  
         from wisp import dictate_history
         kept = dictate_history.recover(cfg)
         if kept:
@@ -1124,7 +1038,7 @@ def run_daemon(cfg: dict) -> int:
         dlog(f"dictation recover failed: {e}")
     _keys = _start_keys(st, cfg)
     _start_composer_binds(cfg)
-    # systemd Type=notify + WatchdogSec: no-ops outside systemd
+                                                               
     from wisp import svc as _svc
     _svc.notify("READY=1\nSTATUS=listening")
     _svc.Watchdog(ctl["stop"], server.healthy).start()
@@ -1139,8 +1053,8 @@ def run_daemon(cfg: dict) -> int:
     _agents.start_reaper(cfg, st, ctl["stop"], on_finished=_agent_done)
     dlog(f"wispd up — socket {config.SOCK_FILE} "
          f"log {config.DATA_DIR / 'wispd.log'}")
-    # sense + suggest threads — opt-in via [sense] enabled; each loop is
-    # single-flight and self-contained, so nothing can run away
+                                                                        
+                                                               
     from wisp import sense, suggest
     if sense.enabled(cfg):
         threading.Thread(target=sense.run,
@@ -1166,12 +1080,12 @@ def run_daemon(cfg: dict) -> int:
         server.stop()
         from wisp import acp_runtime as _acp_stop
         if _acp_stop.manager() is not None:
-            _acp_stop.manager().stop()   # sessions interrupted, scopes killed
+            _acp_stop.manager().stop()                                        
         ctl["agent_ask"].stop()
         st.transition("idle")
         st.close()
         from wisp import bgwriter
-        bgwriter.stop(5)   # flush queued trajectory/recall writes
+        bgwriter.stop(5)                                          
     return 0
 
 
@@ -1184,9 +1098,8 @@ def cmd_trigger(cfg: dict, phase: str = "") -> int:
         print(f"wispd: {resp.get('error')}", file=sys.stderr)
         return 1
     except (ConnectionError, OSError):
-        # No daemon: run the pipeline inline so the bind still works
-        # before the systemd unit is installed/enabled. It records
-        # audio, so it gets the daemon's private setup first.
+                                                                    
+                                                                  
         _apply_private()
         st = state_mod.StateBus()
         try:
@@ -1196,16 +1109,13 @@ def cmd_trigger(cfg: dict, phase: str = "") -> int:
 
 
 def _mirror(src: pathlib.Path, dst: pathlib.Path) -> None:
-    """Copy `src` over `dst`, then delete files `dst` has that `src` no
-    longer does, so a module or QML component removed from the repo stops
-    shipping. Bytecode caches are the interpreter's and stay."""
     shutil.copytree(src, dst, dirs_exist_ok=True)
     for f in sorted(dst.rglob("*"), reverse=True):
         rel = f.relative_to(dst)
         if "__pycache__" in rel.parts or (src / rel).exists():
             continue
         if f.is_symlink():
-            f.unlink()      # a link, never its target
+            f.unlink()                                
         elif f.is_dir():
             if not any(f.iterdir()):
                 f.rmdir()
@@ -1219,7 +1129,6 @@ def _plugin_dir() -> pathlib.Path:
 
 
 def _preflight_install_path(path: pathlib.Path, directory: bool = False) -> None:
-    """Refuse file/directory collisions without deleting existing user content."""
     for parent in reversed(path.parents):
         if parent.exists() and not parent.is_dir():
             raise ValueError(f"Install path conflict: {parent} must be a directory; "
@@ -1241,31 +1150,22 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
                   src: pathlib.Path | None = None,
                   deploy: dict | None = None,
                   plugin: bool = True) -> None:
-    """Copy runtime files to the opt dir, write the trigger shim and
-    service registration, and install the shell plugin directory.
-    `src` is a pre-exported source tree (`install --ref`); `deploy` is
-    its {repo, ref, commit} for the record (default: this checkout).
-    `plugin=False` leaves the shell plugin directory alone: it arrived
-    from the Omarchy marketplace (`omarchy plugin add`, a git checkout
-    that `omarchy plugin update` owns)."""
     src = src or pathlib.Path(__file__).resolve().parent
     opt = config.HOME / ".local" / "opt" / "wisp"
-    # Import everything the install needs before copying over opt: when this
-    # process IS the installed copy, a module first imported after the copy
-    # would be the new version while its already-loaded peers stay old.
+                                                                            
+                                                                           
     from wisp import update as _update
-    from wisp import deploy as _deploy, desktop as _desktop_mod, platform as _platform, svc as _svc  # noqa: F401
+    from wisp import deploy as _deploy, desktop as _desktop_mod, platform as _platform, svc as _svc              
     from wisp import openrouter_sdk as _or_sdk
     plugin = plugin and _update.plugin_managed(config.HOME, opt)
     if src == opt:
-        # invoked via the ~/.local/bin symlink → __file__ resolves to
-        # the installed copy; copytree would self-copy and silently
-        # stay stale. Point the user at the real checkout instead.
+                                                                     
+                                                                   
         print("wispd install must run from the source checkout "
               "(python3 wispd install) — this wispd IS the installed "
               "copy; nothing updated")
         return
-    # Validate mandatory archive inputs before the first HOME mutation.
+                                                                       
     for rel in ("wispd", "wisp", "assets/desktop/wisp.desktop",
                 "scripts/units/wispd.service"):
         if not (src / rel).exists():
@@ -1289,8 +1189,8 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
         _preflight_install_path(
             target, directory=target in (
                 opt, _plugin_dir(), config.HOME / ".config/systemd/user"))
-    # Check the whole destination shape before plugin-mode or any runtime copy.
-    # copytree/copy2 otherwise fail late or redirect a file into an existing dir.
+                                                                               
+                                                                                 
     for rel in ("wisp", "shells", "assets", "bin", "scripts/units",
                 "scripts/cua", "scripts/bootstrap", "docs"):
         if (src / rel).is_dir():
@@ -1312,15 +1212,15 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
         _preflight_install_path(opt / "plugin-files.json")
         for rel in plugin_plan["owned"]:
             _preflight_install_path(_plugin_dir() / rel)
-    # Release metadata is part of the verified archive; validate its shape
-    # before any install writes and retain its source tag/commit.
+                                                                          
+                                                                 
     release_deploy = None
     if (src / "release.json").is_file():
         import json
         import re
         meta = json.loads((src / "release.json").read_text())
         if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?",
-                            str(meta.get("version", ""))) \
+                            str(meta.get("version", "")))\
                 or not re.fullmatch(r"[0-9a-f]{40}", str(meta.get("commit", ""))):
             raise ValueError("Invalid release.json version/commit; nothing installed.")
         release_deploy = {"repo": None, "ref": meta["version"],
@@ -1362,8 +1262,8 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
     if shells_src.is_dir():
         _mirror(shells_src, opt / "shells")
         print(f"installed {opt}/shells")
-    # Retain runtime resources at the paths modules resolve relative to opt.
-    # Do not copy the whole source tree (which could contain local secrets).
+                                                                            
+                                                                            
     for rel in ("assets", "bin", "scripts/units", "scripts/cua",
                 "scripts/bootstrap", "docs"):
         if (src / rel).is_dir():
@@ -1383,8 +1283,8 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
     plugin_src = src / "shell-plugin"
     plugin_dst = _plugin_dir()
     if plugin and plugin_src.is_dir():
-        # Unlike the core package, this directory may contain user additions.
-        # Never prune unowned files or nested user content.
+                                                                             
+                                                           
         for rel in plugin_plan["owned"]:
             target = plugin_dst / rel
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -1406,16 +1306,16 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
     launcher.chmod(0o755)
     print(f"installed {launcher}")
     from wisp import deploy as _deploy, svc
-    # templates come from the tree being installed: the installed copy has
-    # no scripts/, and an exported ref must not get this checkout's units
+                                                                          
+                                                                         
     acts = svc.install_units(config.HOME, local=config.local_enabled(cfg),
                              units_dir=src / "scripts" / "units")
     print(svc.describe(acts))
-    # the hash-locked OpenRouter SDK, in a Wisp-owned venv (KTD12); a
-    # failure here is reported and OpenRouter keeps the urllib path
+                                                                     
+                                                                   
     for line in _or_sdk.ensure_venv(config.HOME, src):
         print(line)
-    # recorded last, so a failed install never claims its commit
+                                                                
     d = deploy or release_deploy or {"repo": src, "ref": None,
                    "commit": _deploy.head_commit(src)}
     _deploy.write(d["repo"], d["ref"], d["commit"])
@@ -1425,17 +1325,11 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
 
 
 def install_bind(cfg: dict, dry_run: bool = False) -> None:
-    """Idempotently add the push-to-talk bind and the rate-wrong bind to
-    ~/.config/hypr/bindings.lua."""
     _install_ptt_bind(cfg, dry_run)
     _install_rate_bind(cfg, dry_run)
 
 
 def _install_rate_bind(cfg: dict, dry_run: bool = False) -> None:
-    """Idempotently add `MOD + ALT + KEY` (default Super+Alt+D): rate
-    the last finished turn wrong and open the panel's note (U2). Omarchy
-    already binds Super+Shift+D (Docker), Super+Ctrl+D and
-    Super+Ctrl+Alt+D; a mod that already holds ALT takes CTRL instead."""
     from wisp import platform
     if not platform.supports_hotkey_install():
         return
@@ -1464,12 +1358,6 @@ def _install_rate_bind(cfg: dict, dry_run: bool = False) -> None:
 
 
 def _install_ptt_bind(cfg: dict, dry_run: bool = False) -> None:
-    """Idempotently add the push-to-talk bind to ~/.config/hypr/bindings.lua.
-    With `dry_run` it prints what it would do and writes nothing.
-
-    Omarchy configures Hyprland in Lua; hyprland.conf is not sourced, so a
-    `bind =` line there is dead. Legacy installs wrote one — strip it.
-    """
     from wisp import platform
     if not platform.supports_hotkey_install():
         print("hotkey install writes a Hyprland bind only — on GNOME/KDE "
@@ -1524,7 +1412,7 @@ def _install_ptt_bind(cfg: dict, dry_run: bool = False) -> None:
         for line in bind.splitlines():
             print(f"  {line}")
         return
-    if old:  # stale toggle-style bind — replace with press/release pair
+    if old:                                                             
         text = "\n".join(l for l in text.splitlines()
                          if "wisp-trigger" not in l
                          and l.strip() != "-- Wisp push-to-talk")
@@ -1537,7 +1425,6 @@ def _install_ptt_bind(cfg: dict, dry_run: bool = False) -> None:
 
 
 def _doctor(cfg: dict) -> int:
-    """Scan everything wispd depends on — the harness/runtime probe."""
     import shutil as _sh
     from wisp import agents, brain, skills
     ok = True
@@ -1555,11 +1442,11 @@ def _doctor(cfg: dict) -> int:
         if rt in found:
             row(rt, found[rt] + mark)
         else:
-            # a missing runtime only fails doctor when it's the
-            # explicitly configured one — auto falls back
+                                                               
+                                                         
             row(rt, f"not on PATH{mark}",
                 good=(rt != chosen or not mark))
-    if cfg.get("brain", {}).get("agent_runtime", "auto") == "auto" \
+    if cfg.get("brain", {}).get("agent_runtime", "auto") == "auto"\
             and not chosen:
         print("  !! agent_runtime=auto but nothing detected")
         ok = False
@@ -1575,7 +1462,7 @@ def _doctor(cfg: dict) -> int:
     from wisp import platform as _plat
     wm = config.whisper_model(cfg)
     stt = config.stt_settings(cfg)["provider"]
-    # whisper.cpp is opt-in; hosted STT needs no local model
+                                                            
     row("whisper model", wm.name, good=stt != "local" or wm.exists())
     row("stt provider", stt)
     for b in ("pw-record", "wtype", "grim"):
@@ -1586,7 +1473,7 @@ def _doctor(cfg: dict) -> int:
     row("answer provider", f"{p['name']}:{p['model']}")
     row("vision", p.get("vision"))
     row("tools", p.get("tools"))
-    key = config.load_env_key(p.get("key_env", "")) \
+    key = config.load_env_key(p.get("key_env", ""))\
         if p.get("key_env") else "n/a"
     row("api key", "set" if key == "set" or (key and key != "n/a")
         else key or "MISSING", good=bool(key))
@@ -1627,9 +1514,6 @@ def _doctor(cfg: dict) -> int:
 
 
 def _models(cfg: dict, args: list) -> int:
-    """`wispd models` shows local endpoint health. `wispd models start`
-    PRINTS the systemctl command for the units behind down endpoints;
-    only `--run` executes it (explicit request, user-scope units)."""
     from wisp import health as _health
     snap = _health.HealthRegistry(cfg).probe_all()
     if not args:
@@ -1667,8 +1551,6 @@ def rebuild_harness() -> int:
 
 
 def _agent_mcp() -> int:
-    """Hidden `wispd agent-mcp`: the MCP stdio bridge OpenCode launches
-    (U8). The session token arrives in WISP_MCP_TOKEN, never argv."""
     from wisp import agent_mcp
     token = os.environ.get("WISP_MCP_TOKEN", "")
     if not token:
@@ -1682,8 +1564,6 @@ def _agent_mcp() -> int:
 
 
 def _nmhost() -> int:
-    """Hidden `wispd nmhost`: the native messaging relay Chrome starts for
-    the Wisp extension. It speaks only the framed protocol on stdio."""
     from wisp.tools import browser_nm
     return browser_nm.main(sys.argv[2:])
 
@@ -1694,12 +1574,12 @@ def main() -> int:
     if sys.argv[1:2] == ["nmhost"]:
         return _nmhost()
     if sys.argv[1:2] == ["release-all"]:
-        # ExecStopPost + daemon start: let up any key or button a killed
-        # daemon left down (wisp/send.py)
+                                                                        
+                                         
         from wisp import send
         return send.release_all_cli()
     from wisp import cli, ledger
-    ledger.ACTIVE = True  # real runs record usage; library use does not
+    ledger.ACTIVE = True                                                
     return cli.main(sys.argv[1:], host=sys.modules[__name__])
 
 

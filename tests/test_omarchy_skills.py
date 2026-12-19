@@ -1,5 +1,3 @@
-"""B16: the Omarchy tutor reads this machine, never a manual, never runs a
-package command, and is absent without the CLI."""
 import contextlib
 import json
 import os
@@ -11,8 +9,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import omarchy_tutor as ot  # noqa: E402
-from wisp import skills, stage_capture, stage_ctx, stage_speak  # noqa: E402
+from wisp import omarchy_tutor as ot              
+from wisp import skills, stage_capture, stage_ctx, stage_speak              
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -121,7 +119,7 @@ class FromTheMachine(Fixture):
         self.assertIn("omarchy theme set <theme-name>: Apply an Omarchy "
                       "theme", t)
         self.assertIn("omarchy theme list", t)
-        self.assertNotIn("omarchy secret", t)          # hidden
+        self.assertNotIn("omarchy secret", t)                  
 
     def test_pointing_hint_and_the_budget(self):
         t = self.text("keybindings theme install package aur menu")
@@ -175,7 +173,7 @@ class Seed(unittest.TestCase):
     def test_seed_is_small_and_has_no_manual_text(self):
         body = (ROOT / "wisp/skills_seed/omarchy/SKILL.md").read_text()
         self.assertLess(len(body), 1500)
-        # headings of the published Omarchy manual: none may appear
+                                                                   
         for h in ("Getting Started", "Making Omarchy Yours", "Hotkeys",
                   "Learn Omarchy", "The Omarchy Manual", "Keyboard Shortcuts",
                   "Advanced"):
@@ -189,7 +187,7 @@ class Seed(unittest.TestCase):
     def seeded(self, path):
         with tempfile.TemporaryDirectory() as td:
             dst = pathlib.Path(td) / "skills"
-            with mock.patch.object(skills, "SKILLS_DIR", dst), \
+            with mock.patch.object(skills, "SKILLS_DIR", dst),\
                     mock.patch.dict(os.environ, {"PATH": path}):
                 skills.seed()
             return (dst / "omarchy" / "SKILL.md").exists()
@@ -245,7 +243,7 @@ class Seed(unittest.TestCase):
             marker.parent.mkdir(parents=True)
             original = "---\nname: self-checkup\n---\nUSER COPY\n"
             marker.write_text(original)
-            with mock.patch.object(skills, "SKILLS_DIR", dst), \
+            with mock.patch.object(skills, "SKILLS_DIR", dst),\
                     mock.patch.dict(os.environ, {"PATH": ""}):
                 skills.seed()
             self.assertEqual(marker.read_text(), original)
@@ -263,8 +261,8 @@ class IntoTheTurn(Fixture):
         def chat(messages, cfg, timeout=0):
             seen["m"] = messages
             return {"content": "Press Super+F1."}
-        with mock.patch("wisp.brain.chat", chat), \
-                mock.patch("wisp.brain.supports_vision", return_value=False), \
+        with mock.patch("wisp.brain.chat", chat),\
+                mock.patch("wisp.brain.supports_vision", return_value=False),\
                 mock.patch("wisp.memory.context_block", return_value=""):
             stage_speak.ask_chat("show keybindings", {},
                                  tutor_text="[omarchy] Super+F1 opens it")
@@ -277,8 +275,8 @@ class IntoTheTurn(Fixture):
         def chat(messages, cfg, timeout=0):
             seen["m"] = messages
             return {"content": "x"}
-        with mock.patch("wisp.brain.chat", chat), \
-                mock.patch("wisp.brain.supports_vision", return_value=False), \
+        with mock.patch("wisp.brain.chat", chat),\
+                mock.patch("wisp.brain.supports_vision", return_value=False),\
                 mock.patch("wisp.memory.context_block", return_value=""):
             stage_speak.ask_chat("hi", {})
         self.assertEqual(len([m for m in seen["m"]
@@ -293,20 +291,20 @@ class IntoTheTurn(Fixture):
         c.text = "how do I change the omarchy theme"
         pl = mock.MagicMock()
         pl.active_window.return_value = {"class": "foot", "title": "t"}
-        with mock.patch.object(stage_capture, "_pl", lambda: pl), \
+        with mock.patch.object(stage_capture, "_pl", lambda: pl),\
                 mock.patch("wisp.tools.adapters.best_catalog",
-                           return_value={}), \
-                mock.patch("wisp.tools.adapters.context", return_value=""), \
+                           return_value={}),\
+                mock.patch("wisp.tools.adapters.context", return_value=""),\
                 mock.patch("wisp.goals.join_or_new",
-                           return_value=({"text": "g"}, False)), \
-                mock.patch("wisp.goals.context_text", return_value=""), \
-                mock.patch("wisp.session.tail", return_value=[]), \
-                mock.patch("wisp.session.as_text", return_value=""), \
-                mock.patch("wisp.memory.context_block", return_value=""), \
+                           return_value=({"text": "g"}, False)),\
+                mock.patch("wisp.goals.context_text", return_value=""),\
+                mock.patch("wisp.session.tail", return_value=[]),\
+                mock.patch("wisp.session.as_text", return_value=""),\
+                mock.patch("wisp.memory.context_block", return_value=""),\
                 mock.patch("wisp.learn.correction_context",
-                           return_value=None), \
-                mock.patch("wisp.docread.context_for", return_value=""), \
-                mock.patch.object(ot, "DEFAULTS_DIR", str(self.defaults)), \
+                           return_value=None),\
+                mock.patch("wisp.docread.context_for", return_value=""),\
+                mock.patch.object(ot, "DEFAULTS_DIR", str(self.defaults)),\
                 mock.patch.object(ot.config, "HOME", self.tmp):
             (self.tmp / ".config" / "hypr").mkdir(parents=True)
             (self.tmp / ".config" / "hypr" / "bindings.lua").write_text(USER)

@@ -1,4 +1,3 @@
-"""Phase 7 / R7: the walkthrough runs end to end and points label-first."""
 import json
 import pathlib
 import sys
@@ -8,7 +7,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import (pointer, stage_execute, stage_route, stage_speak,  # noqa: E402
+from wisp import (pointer, stage_execute, stage_route, stage_speak,              
                   walkthrough as wt, walkthrough_run as wr)
 
 
@@ -16,7 +15,6 @@ _TMP = None
 
 
 def setUpModule():
-    """Never touch the real paused-walkthrough file."""
     global _TMP, _STRICT
     _STRICT = mock.patch.dict("os.environ", {"WISP_STRICT_TEACH": "1"})
     _STRICT.start()
@@ -31,7 +29,6 @@ def tearDownModule():
 
 
 class ClickyBackend(pointer.Backend):
-    """A click-capable backend that fails the test if it is driven."""
     name = "cua"
     drives = True
 
@@ -74,10 +71,10 @@ class PointOnly(unittest.TestCase):
             out = wr.run("g", cfg, sc.state, steps=[step], env=env)
         self.assertEqual(env.pointer.name, "guide")
         self.assertEqual(self.clicky.calls, [])
-        self.assertEqual(sc.said, ["Click Save"])     # still speaks
-        self.assertEqual(sc.published[0][1]["points"][0]["x"], 4)  # points
-        # no cursor or frame source here, so the step waits for the user's
-        # word (U4 voice-confirm) instead of watching a click
+        self.assertEqual(sc.said, ["Click Save"])                   
+        self.assertEqual(sc.published[0][1]["points"][0]["x"], 4)          
+                                                                          
+                                                             
         self.assertTrue(out.startswith("WALKED (0 steps)"), out)
 
     def test_auto_pin_resolves_to_guide_without_a_lookup(self):
@@ -183,15 +180,13 @@ class Snap(unittest.TestCase):
 
 
 class Script:
-    """A scripted desktop: windows[i] is what the user's screen shows
-    on the i-th poll; time advances `dt` per poll."""
 
     def __init__(self, windows, dt=1.0):
         self.windows, self.dt, self.t, self.i = windows, dt, 0.0, 0
         self.said = []
         self.published = []
         self.state = mock.Mock()
-        self.state.transition.side_effect = \
+        self.state.transition.side_effect =\
             lambda status, **kw: self.published.append((status, kw))
 
     def window(self):
@@ -225,7 +220,7 @@ class RunTests(unittest.TestCase):
     def test_three_step_lesson_advances_on_window_change(self):
         sc = Script([W("a"), W("a"), W("b"), W("b"), W("c"), W("c"), W("d")])
         out = self.run_it(sc, ["one", "two", "three"])
-        self.assertEqual(sc.said, ["one", "two", "three"])   # no repeats
+        self.assertEqual(sc.said, ["one", "two", "three"])               
         self.assertTrue(out.startswith("WALKED (3 steps)"), out)
         self.assertEqual(sc.state.method_calls and
                          sc.published[0][0], "speaking")
@@ -304,7 +299,7 @@ class RunTests(unittest.TestCase):
 
     def test_a_walkthrough_never_sends_input(self):
         sc = Script([W("a"), W("b")])
-        with mock.patch("wisp.tools.run") as tools_run, \
+        with mock.patch("wisp.tools.run") as tools_run,\
                 mock.patch("wisp.cua_safety.Guard") as guard:
             self.run_it(sc, ["one"])
         tools_run.assert_not_called()
@@ -331,7 +326,7 @@ class Wiring(unittest.TestCase):
     def test_execute_dispatches_the_walkthrough_route(self):
         answers = {"route": {"choice": "walkthrough"}}
         with mock.patch.object(wr, "run",
-                               return_value="WALKED (1 steps): all done.") \
+                               return_value="WALKED (1 steps): all done.")\
                 as run:
             out = stage_execute.execute(answers, {}, detail="exporting",
                                         initial_image="img",
@@ -365,7 +360,7 @@ class DemonstrateMode(unittest.TestCase):
             ("walkthrough", "demonstrate: export"))
 
     def test_execute_passes_the_mode(self):
-        with mock.patch.object(wr, "run", return_value="WALKED (0 steps): x") \
+        with mock.patch.object(wr, "run", return_value="WALKED (0 steps): x")\
                 as run:
             stage_execute.execute({"route": {"choice": "walkthrough"}}, {},
                                   detail="demonstrate: export",
@@ -375,7 +370,7 @@ class DemonstrateMode(unittest.TestCase):
         self.assertTrue(run.call_args.kwargs["demonstrate"])
 
     def test_every_step_is_spoken_and_pointed_without_waiting(self):
-        sc = Script([W("a")])           # the screen never changes
+        sc = Script([W("a")])                                     
         asked, polled = [], []
         env = sc.env()
         env._window = lambda: polled.append(1) or W("a")
@@ -385,13 +380,13 @@ class DemonstrateMode(unittest.TestCase):
         self.assertEqual(sc.said, ["one", "two", "three"])
         self.assertEqual(len(sc.published), 3)
         self.assertEqual(asked, [])
-        self.assertEqual(polled, [])        # no watching for a click
-        self.assertEqual(sc.i, 0)           # and no waiting
+        self.assertEqual(polled, [])                                 
+        self.assertEqual(sc.i, 0)                           
         self.assertTrue(out.startswith("WALKED (3 steps)"), out)
 
     def test_zero_input_events(self):
         sc = Script([W("a")])
-        with mock.patch("wisp.tools.run") as tools_run, \
+        with mock.patch("wisp.tools.run") as tools_run,\
                 mock.patch("wisp.cua_safety.Guard") as guard:
             wr.run("g", {}, sc.state, steps=steps("one"), env=sc.env(),
                    demonstrate=True)
@@ -413,7 +408,7 @@ class SkillPriming(unittest.TestCase):
             seen["p"] = messages[0]["content"]
             return {"content": '{"steps":[{"say":"go"}]}'}
         sc = Script([window])
-        with mock.patch("wisp.brain.chat", chat), \
+        with mock.patch("wisp.brain.chat", chat),\
                 mock.patch("wisp.brain.supports_vision", return_value=False):
             wr.run("g", {}, sc.state, env=sc.env(), skill_match=skill_match,
                    demonstrate=True)
@@ -454,9 +449,9 @@ class PauseAndResume(unittest.TestCase):
         self.addCleanup(wr.clear_paused)
 
     def stop_after_first_step(self, texts=("one", "two", "three")):
-        sc = Script([W("a")])           # nothing changes: user is stuck
+        sc = Script([W("a")])                                           
         wr.run("make a repo", {}, sc.state, steps=steps(*texts),
-               env=sc.env(), ask=lambda *a: None)    # no answer: stops
+               env=sc.env(), ask=lambda *a: None)                      
         return sc
 
     def test_a_stopped_lesson_is_kept_with_goal_and_steps(self):
@@ -477,13 +472,13 @@ class PauseAndResume(unittest.TestCase):
     def test_continue_resumes_after_the_manual_step_without_repeats(self):
         self.stop_after_first_step()
         sc = Script([W("a"), W("b"), W("b"), W("c"), W("c"), W("d")])
-        with mock.patch.object(wr, "plan", return_value=[]):   # nothing left
+        with mock.patch.object(wr, "plan", return_value=[]):                 
             out = wr.run("", {}, sc.state, env=sc.env(), resume=wr.paused())
         self.assertEqual(sc.said[0], "Picking up where we left off: "
                                      "make a repo.")
-        self.assertEqual(sc.said[1:], ["two", "three"])   # "one" not again
-        self.assertIn("(3 steps)", out)                    # one + two + three
-        self.assertIsNone(wr.paused())                     # finished: cleared
+        self.assertEqual(sc.said[1:], ["two", "three"])                    
+        self.assertIn("(3 steps)", out)                                       
+        self.assertIsNone(wr.paused())                                        
 
     def test_a_finished_lesson_leaves_nothing_to_resume(self):
         sc = Script([W("a"), W("b")])
@@ -492,7 +487,7 @@ class PauseAndResume(unittest.TestCase):
 
     def test_done_steps_survive_a_second_pause(self):
         sc = Script([W("a"), W("b"), W("b"), W("b")])
-        # step one completes (window changes), then the user goes quiet
+                                                                       
         wr.run("g", {}, sc.state, steps=steps("one", "two", "three"),
                env=sc.env(), ask=lambda *a: None)
         data = wr.paused()
@@ -549,14 +544,14 @@ class AskWhatYouHave(unittest.TestCase):
         seen, asked = {}, []
 
         def chat(messages, cfg, timeout=0):
-            seen.setdefault("p", messages[0]["content"])   # the first plan
+            seen.setdefault("p", messages[0]["content"])                   
             return {"content": '{"steps":[{"say":"go"}]}'}
 
         def ask(q, opts=None):
             asked.append((q, opts))
             return answer
         sc = Script([W("a"), W("b")])
-        with mock.patch("wisp.brain.chat", chat), \
+        with mock.patch("wisp.brain.chat", chat),\
                 mock.patch("wisp.brain.supports_vision", return_value=False):
             wr.run("g", {}, sc.state, env=sc.env(), ask=ask,
                    skill_match=lambda c: "", **kw)
@@ -585,8 +580,6 @@ RECT = (0, 0, 20, 20)
 
 
 class Evidence(unittest.TestCase):
-    """U8: a click in the target rectangle, or a window-text change near
-    it, completes the step; a click elsewhere does not."""
 
     def walk(self, label="Save"):
         w = wt.Walkthrough("g", [wt.Step("press save", label=label),
@@ -616,8 +609,8 @@ class Evidence(unittest.TestCase):
         self.assertEqual(r["action"], "step")
 
     def test_unlabelled_step_ignores_unpositioned_text(self):
-        # review #4: a chat line sharing a word with the instruction is
-        # not the target changing
+                                                                       
+                                 
         w = wt.Walkthrough("g", [wt.Step("Click the Send button", label=""),
                                  wt.Step("then close")])
         w.issue_step()
@@ -636,8 +629,8 @@ class Evidence(unittest.TestCase):
         self.assertEqual(w.done_log, ["press save"])
 
     def test_step_poll_reads_text_without_ocr(self):
-        # review #5: the once-a-second poll must not run a window capture
-        # plus tesseract, which can stall the click watch for over a second
+                                                                         
+                                                                           
         seen = {}
 
         def fake_collect(cfg, **kw):
@@ -674,7 +667,6 @@ class Evidence(unittest.TestCase):
         self.assertEqual(r["action"], "wait")
 
     def desk(self, cursor, frames, texts):
-        """A run with a pointer, frames and window text on a script."""
         sc = Script([W("same")])
         calls = {"f": 0, "t": 0}
 
@@ -739,15 +731,15 @@ class HalfwayStart(unittest.TestCase):
             asked.append(q)
             return "already started"
         sc = Script([W("a"), W("b")])
-        with mock.patch("wisp.brain.chat", chat), \
+        with mock.patch("wisp.brain.chat", chat),\
                 mock.patch("wisp.brain.supports_vision", return_value=False):
             out = wr.run("g", {}, sc.state, env=sc.env(), ask=ask,
                          skill_match=lambda c: "")
-        self.assertEqual(asked, [wr.START_QUESTION])      # asked once
+        self.assertEqual(asked, [wr.START_QUESTION])                  
         self.assertGreaterEqual(len(prompts), 2)
         for p in prompts:
             self.assertIn("The user has already started this", p)
-        self.assertIn("1. go", prompts[1])      # done steps are listed
+        self.assertIn("1. go", prompts[1])                             
         self.assertEqual(sc.said, ["go"])
         self.assertTrue(out.startswith("WALKED (1 steps)"), out)
 

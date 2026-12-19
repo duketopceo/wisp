@@ -2,8 +2,7 @@ import QtQuick
 import QtTest
 import "../../../shell-plugin/lib/copy.js" as Copy
 
-// copy.js is generated from wisp/copy.py; these mirror tests/test_copy.py
-// so the JS interpreter of the shared rules cannot drift from Python.
+
 TestCase {
   name: "copy"
 

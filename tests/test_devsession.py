@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Dev tuning mode U1: the session switch (state file, five-run counter,
-`dev` IPC command, `wispd dev on|off|status`, state field, tracing)."""
 import importlib.machinery
 import importlib.util
 import json
@@ -15,8 +13,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-from wisp import config, devsession, ipc, state as state_mod, trace  # noqa: E402
+import shorttmp              
+from wisp import config, devsession, ipc, state as state_mod, trace              
 
 
 def _load_wispd():
@@ -148,8 +146,8 @@ class TestIpc(Base):
         self.handle = WISPD._handler(
             self.st, config._default_cfg_dict(), self.ctl,
             tasks_file=self.dir / "tasks.jsonl")
-        # Direct handler tests represent the local, native-attributed caller.
-        # Missing peer identity intentionally cannot mutate daemon state.
+                                                                             
+                                                                         
         self.peer = {"pid": os.getpid(), "uid": os.getuid()}
 
     def test_dev_is_mutating(self):

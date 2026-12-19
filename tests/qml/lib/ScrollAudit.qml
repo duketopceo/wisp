@@ -1,14 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// QtTest helper: finds content that is taller than
-// its viewport with no way to reach it. audit(viewport) returns a list of
-// problem strings, empty when every overflow is scrollable:
-//   "flickable-no-bar:<name>"  a Flickable whose content is taller than it
-//                              is, with no vertical ScrollBar that can show
-//   "clipped:<name>"           a child outside any Flickable that runs past
-//                              the bottom of the viewport
-// Not a TestCase, so qmltestrunner does not pick it up on its own.
+
 QtObject {
   function isFlickable(item) {
     return typeof item.contentHeight === "number"
@@ -32,7 +25,7 @@ QtObject {
       if (isFlickable(c)) {
         if (c.contentHeight > c.height + 0.5 && !hasBar(c))
           out.push("flickable-no-bar:" + label(c))
-        // what a Flickable holds is its own business; scrolling reaches it
+        
         continue
       }
       if (c.visible && c.height > 0

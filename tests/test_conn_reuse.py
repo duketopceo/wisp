@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""U12: connection reuse for the urllib providers, and the stream timing
-spans. A local fake HTTP/1.1 server on 127.0.0.1 stands in for the
-provider: no real host, no model call."""
 import http.client
 import http.server
 import json
@@ -16,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import brain, cancel, trace  # noqa: E402
+from wisp import brain, cancel, trace              
 
 
 class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
@@ -27,7 +24,7 @@ class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
         super().__init__(*a, **kw)
         self.connections = 0
         self.requests = 0
-        self.closed = threading.Event()      # a client socket hit EOF
+        self.closed = threading.Event()                               
         self.in_hang = threading.Event()
 
     def get_request(self):
@@ -51,7 +48,7 @@ class _H(http.server.BaseHTTPRequestHandler):
 
     def finish(self):
         super().finish()
-        self.server.closed.set()          # this client connection ended
+        self.server.closed.set()                                        
 
     def _chunk(self, data: bytes):
         self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
@@ -62,7 +59,7 @@ class _H(http.server.BaseHTTPRequestHandler):
         srv.requests += 1
         n = int(self.headers.get("Content-Length") or 0)
         self.rfile.read(n)
-        if self.path.endswith("/drop"):     # read it, answer nothing
+        if self.path.endswith("/drop"):                              
             self.close_connection = True
             return
         if self.path.endswith("/json"):
@@ -81,7 +78,7 @@ class _H(http.server.BaseHTTPRequestHandler):
             self._chunk(b": hello\n\n")
             srv.in_hang.set()
             self.connection.settimeout(10)
-            try:                       # blocked until the client goes away
+            try:                                                           
                 while self.connection.recv(1024):
                     pass
             except OSError:
@@ -89,7 +86,7 @@ class _H(http.server.BaseHTTPRequestHandler):
             srv.closed.set()
             self.close_connection = True
             return
-        time.sleep(0.05)               # headers precede the first token
+        time.sleep(0.05)                                                
         self._chunk(sse([{"choices": [{"delta": {"content": "Hel"}}]}]))
         time.sleep(0.05)
         self._chunk(sse([{"choices": [{"delta": {"content": "lo"}}],
@@ -140,7 +137,7 @@ class Reuse(Rig):
                                     timeout=5) as r:
                     for raw in r:
                         if raw.strip() == b"data: [DONE]":
-                            break           # as brain._stream_one does
+                            break                                      
         self.assertEqual(self.srv.connections, 1)
 
     def test_a_connection_is_reused_across_turns(self):
@@ -154,7 +151,7 @@ class Reuse(Rig):
     def test_a_stream_abandoned_mid_body_is_not_reused(self):
         with cancel.bind(cancel.CancelToken()):
             with cancel.urlopen(req(self.base + "/hang"), timeout=5) as r:
-                r.readline()                # headers + one chunk only
+                r.readline()                                          
             self.assertTrue(self.srv.closed.wait(5))
             with cancel.urlopen(req(self.base + "/json"), timeout=5) as r:
                 r.read()
@@ -166,7 +163,7 @@ class Reuse(Rig):
                 r.read()
             for conns in cancel._POOL.values():
                 for c in conns:
-                    c[0].sock.close()       # the idle socket dies
+                    c[0].sock.close()                             
             with cancel.urlopen(req(self.base + "/json"), timeout=5) as r:
                 self.assertEqual(json.loads(r.read()), {"ok": True})
         self.assertEqual(self.srv.requests, 2)
@@ -177,7 +174,7 @@ class Reuse(Rig):
                 r.read()
             with self.assertRaises(Exception):
                 cancel.urlopen(req(self.base + "/drop"), timeout=5)
-        # the POST reached the server once; a second send would be 3
+                                                                    
         self.assertEqual(self.srv.requests, 2)
 
     def test_a_failed_send_on_a_reused_socket_is_retried_once(self):
@@ -228,14 +225,14 @@ class StopStillWorks(Rig):
                 with cancel.bind(tok):
                     with cancel.urlopen(req(self.base + "/json"),
                                         timeout=5) as r:
-                        r.read()             # primes the pool
+                        r.read()                              
                     with cancel.urlopen(req(self.base + "/hang"),
                                         timeout=30) as r:
                         out["first"] = r.readline()
                         r.readline()
                         out["blocked"] = True
-                        r.readline()         # blocks: the server is idle
-            except BaseException as e:  # noqa: BLE001
+                        r.readline()                                     
+            except BaseException as e:                
                 out["exc"] = e
         t = threading.Thread(target=call, daemon=True)
         t.start()
@@ -246,9 +243,9 @@ class StopStillWorks(Rig):
         t.join(3)
         self.assertFalse(t.is_alive(), "the blocked read did not return")
         self.assertLess(time.monotonic() - t0, 2)
-        self.assertEqual(self.srv.connections, 1)        # it WAS reused
+        self.assertEqual(self.srv.connections, 1)                       
         self.assertTrue(out.get("blocked"))
-        # a hard-closed read ends like EOF (brain re-checks the token)
+                                                                      
         self.assertIn(type(out.get("exc")), (type(None), cancel.Cancelled))
         self.assertTrue(self.srv.closed.wait(3), "server never saw EOF")
 
@@ -267,14 +264,14 @@ class StopStillWorks(Rig):
                         r.readline()
                         r.readline()
                         out["blocked"] = True
-                        out["a"] = r.readline()    # blocks
-            except BaseException as e:  # noqa: BLE001
+                        out["a"] = r.readline()            
+            except BaseException as e:                
                 out["exc"] = e
         t = threading.Thread(target=call, daemon=True)
         t.start()
         self.assertTrue(self.srv.in_hang.wait(5))
         time.sleep(0.2)
-        old.cancel()                                # stale stop
+        old.cancel()                                            
         time.sleep(0.3)
         self.assertTrue(t.is_alive(), f"a stale token closed a live call {out}")
         self.assertFalse(self.srv.closed.is_set())
@@ -301,7 +298,7 @@ class Preconnect(Rig):
         with cancel.bind(cancel.CancelToken()):
             with cancel.urlopen(req(self.base + "/json"), timeout=5) as r:
                 r.read()
-        self.assertEqual(self.srv.connections, 1)   # the warm one served it
+        self.assertEqual(self.srv.connections, 1)                           
 
     def test_a_discarded_preconnect_closes_its_socket(self):
         h = cancel.preconnect(self.base + "/v1")
@@ -314,10 +311,10 @@ class Preconnect(Rig):
 class PreconnectedOwnership(Rig):
     def test_close_leaves_a_connection_another_call_took(self):
         h = cancel.preconnect(self.base + "/v1")
-        taken = cancel._pool_take(h.key)        # now in flight elsewhere
+        taken = cancel._pool_take(h.key)                                 
         self.assertIs(taken, h._conn)
         h.close()
-        self.assertIsNotNone(taken.sock)         # not closed under it
+        self.assertIsNotNone(taken.sock)                              
         taken.close()
 
     def test_forget_says_whether_it_removed_the_connection(self):
@@ -347,8 +344,8 @@ class StreamSpans(Rig):
         for name in ("headers_at", "first_token_at", "tokens"):
             self.assertIn(name, got)
             self.assertIsInstance(got[name][0], int)
-        # the server waits 50 ms before the first token, so headers come
-        # first and the first token after them
+                                                                        
+                                              
         self.assertLessEqual(got["headers_at"][0], got["first_token_at"][0])
         self.assertGreaterEqual(got["first_token_at"][0], 40)
         self.assertEqual(got["tokens"][1]["count"], 2)

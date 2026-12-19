@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""B1: "fast" is a number in CI.
-
-A stage slowed on purpose must trip the budget gate. Endpoint stages use
-the replay harness; routing uses the actual local routing span. Both feed
-the same harness samples/budget checks. The unmodified fixture must pass,
-and `wispd eval` shows measured p50 and p90 next to each budget.
-"""
 import copy
 import io
 import json
@@ -23,12 +16,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from wisp import stage_route, telemetry, trace  # noqa: E402
-from harness import latency as hl, runner  # noqa: E402
+from wisp import stage_route, telemetry, trace              
+from harness import latency as hl, runner              
 
 
 def slowed(stage: str, ms: int = 1500) -> dict:
-    """The `ask` fixture with one stage's fake endpoint made slow."""
     fx = copy.deepcopy(runner.load_fixture("ask"))
     ep = fx["endpoints"]
     if stage == "stt":
@@ -49,12 +41,6 @@ def measure_one(fx: dict) -> dict:
 
 
 def measure_slow_local_route(ms: int = 1500) -> dict:
-    """Delay the current local decision boundary inside its real span.
-
-    Routing has no endpoint after Jev retirement. Keep the actual
-    route_stage -> Spans -> replay samples -> budget-check chain instead
-    of pretending a retired server still contributes latency.
-    """
     spans = trace.Spans()
     events = []
     ctx = SimpleNamespace(
@@ -70,7 +56,7 @@ def measure_slow_local_route(ms: int = 1500) -> dict:
         return "act", None
 
     try:
-        with mock.patch.object(trace, "emit", side_effect=emit), \
+        with mock.patch.object(trace, "emit", side_effect=emit),\
              mock.patch.object(stage_route, "fixed_route",
                                side_effect=slow_fixed_route):
             spans.bind(ctx.turn)
@@ -84,8 +70,6 @@ def measure_slow_local_route(ms: int = 1500) -> dict:
 
 
 def measure_trigger_capture(delay_ms: int = 0) -> dict:
-    """The real `screenshot` span around `turn_screenshot`, with a fake
-    capture (no grim, no magick) that takes `delay_ms`."""
     from wisp import stage_capture
     td = tempfile.TemporaryDirectory()
     shot = pathlib.Path(td.name) / "screen.png"
@@ -102,10 +86,10 @@ def measure_trigger_capture(delay_ms: int = 0) -> dict:
     def emit(turn, step, kind, data=None, ms=None):
         events.append({"turn": turn, "step": step, "kind": kind, "ms": ms})
     try:
-        with mock.patch.object(trace, "emit", side_effect=emit), \
-                mock.patch.object(stage_capture, "_pl", lambda: pl), \
+        with mock.patch.object(trace, "emit", side_effect=emit),\
+                mock.patch.object(stage_capture, "_pl", lambda: pl),\
                 mock.patch.object(stage_capture._blank, "blank_reason",
-                                  return_value=""), \
+                                  return_value=""),\
                 mock.patch.object(stage_capture, "_png_b64",
                                   return_value="data:image/png;base64,OK"):
             spans.bind("trigger-capture")
@@ -122,7 +106,6 @@ def measure_trigger_capture(delay_ms: int = 0) -> dict:
 
 
 class TriggerCaptureBudget(unittest.TestCase):
-    """The trigger screenshot has its own budget row (P11)."""
 
     def test_a_fast_capture_passes_p11(self):
         series = measure_trigger_capture(0)
@@ -136,7 +119,6 @@ class TriggerCaptureBudget(unittest.TestCase):
 
 
 class SlowedStageTrips(unittest.TestCase):
-    """Each slowed stage must fail its own path at the exact budget."""
 
     def assertTrips(self, stage: str, pid: str):
         bad = hl.check(measure_one(slowed(stage)), budget_scale=1.0)
@@ -162,7 +144,6 @@ class SlowedStageTrips(unittest.TestCase):
 
 
 def voiced(stage: str = "", ms: int = 0) -> dict:
-    """A fixture turn with the voice on (fake TTS), optionally slowed."""
     fx = copy.deepcopy(runner.load_fixture("answer_points_timed"))
     if stage == "stt":
         fx["endpoints"]["whisper"]["latency_ms"] = ms
@@ -170,7 +151,6 @@ def voiced(stage: str = "", ms: int = 0) -> dict:
 
 
 class FirstVoiceComposite(unittest.TestCase):
-    """U11: key release to first voice, from the existing spans."""
 
     def test_replayed_turn_records_the_composite_and_stages_sum_to_it(self):
         res = runner.run_turn(voiced())
@@ -195,9 +175,9 @@ class FirstVoiceComposite(unittest.TestCase):
 
     def test_a_turn_that_never_speaks_has_no_composite_and_passes(self):
         self.assertIsNone(trace.first_voice({"stt": 400, "route": 80}))
-        series = {"P3": [400], "P4": [80]}      # no FV sample at all
+        series = {"P3": [400], "P4": [80]}                           
         self.assertEqual(hl.check(series, budget_scale=1.0), [])
-        for name in ("brain_down", "ask"):      # offline; voice off
+        for name in ("brain_down", "ask"):                          
             res = runner.run_turn(runner.load_fixture(name))
             self.assertNotIn("FV", hl.samples(res, offline=name == "brain_down"))
 
@@ -230,10 +210,10 @@ class FirstVoiceComposite(unittest.TestCase):
             f = pathlib.Path(td) / "trace.jsonl"
             f.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
             rep = telemetry.trace_baseline(f)
-        self.assertEqual(rep["turns"], 3)          # the stt=0 turn is typed
+        self.assertEqual(rep["turns"], 3)                                   
         c = rep["composite"]
         self.assertEqual((c["n"], c["derived"]), (3, 2))
-        self.assertEqual(c["p50"], 1415)           # 600+400+5+400+10
+        self.assertEqual(c["p50"], 1415)                             
         self.assertEqual(c["p90"], 2400)
         self.assertNotIn("t0", json.dumps(rep))
 
@@ -254,7 +234,7 @@ class GateMargin(unittest.TestCase):
         self.assertEqual(hl.CI_SCALE, 2.0)
 
     def test_the_margin_is_what_separates_a_pass_from_a_fail(self):
-        series = {"P3": [700, 700, 700]}      # budget 600 ms
+        series = {"P3": [700, 700, 700]}                     
         self.assertTrue(hl.check(series, budget_scale=1.0))
         self.assertEqual(hl.check(series, budget_scale=hl.CI_SCALE), [])
 
@@ -283,8 +263,8 @@ class EvalShowsLatency(unittest.TestCase):
     def run_eval(self, *argv):
         buf = io.StringIO()
         from wisp import cli
-        with mock.patch.object(telemetry.trace, "TRACE_FILE", self.trace), \
-                mock.patch("wisp.config.load_config", return_value={}), \
+        with mock.patch.object(telemetry.trace, "TRACE_FILE", self.trace),\
+                mock.patch("wisp.config.load_config", return_value={}),\
                 redirect_stdout(buf):
             code = cli.main(["eval", *argv], host=None)
         return code, buf.getvalue()
@@ -293,9 +273,9 @@ class EvalShowsLatency(unittest.TestCase):
         code, out = self.run_eval()
         self.assertEqual(code, 0)
         line = next(l for l in out.splitlines() if "P3" in l)
-        self.assertIn("300", line)      # p50
-        self.assertIn("500", line)      # p90
-        self.assertIn("600", line)      # budget
+        self.assertIn("300", line)           
+        self.assertIn("500", line)           
+        self.assertIn("600", line)              
         self.assertIn("ok", line)
 
     def test_json_carries_latency_rows(self):

@@ -1,15 +1,8 @@
-"""Which spoken questions need live public information, and whether the
-answer brain may search the web for them.
-
-`needs_web` is a pure text check. A question about what is on the screen
-never matches; a question about the world right now does."""
 import re
 
 from . import brain
 
-# Questions about the screen or the user's own machine are never live
-# lookups, even when they hold a trigger word ("what does current mean
-# here", "the latest message on my screen").
+                                                                     
 _SCREEN = re.compile(
     r"\b(on (my|the) screen|this (button|menu|page|window|tab|error|"
     r"dialog|setting|icon|field|app)|what does this|what is this|"
@@ -34,7 +27,7 @@ _TOPIC = re.compile(
     r"what time is it in|current time in|time in [a-z]+ (right )?now)\b",
     re.I)
 
-# a freshness word counts only beside an information question
+                                                             
 _FRESH = re.compile(
     r"\b(right now|today'?s|tonight'?s|latest|current(ly)?|"
     r"this (morning|evening|week)|breaking)\b", re.I)
@@ -66,8 +59,6 @@ def max_results(cfg: dict) -> int:
 
 
 def web_request(cfg: dict, transcript: str) -> dict | None:
-    """{"max_results": n} when this turn should search, else None. `cfg`
-    is the config the answer call will use."""
     mode = search_mode(cfg)
     if mode == "false" or not needs_web(transcript):
         return None
@@ -76,7 +67,6 @@ def web_request(cfg: dict, transcript: str) -> dict | None:
     return {"max_results": max_results(cfg)}
 
 
-# one system line appended for a search turn
 PROMPT = (
     "Live web results are attached to this turn. Answer the question from "
     "them in one or two spoken sentences. Never read a URL or a source "

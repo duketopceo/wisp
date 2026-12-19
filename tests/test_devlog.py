@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""U4: `devlog` read-only IPC command and `wispd dev turns` verb. Tail-reads
-decisions.jsonl and trace.jsonl, joins stages and labels, reuses
-`wispd eval`'s tally and misses."""
 import io
 import json
 import pathlib
@@ -14,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from wisp import devlog, ipc  # noqa: E402
+from wisp import devlog, ipc              
 
 NOW = datetime(2026, 10, 28, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -92,7 +89,7 @@ class TestTurns(Base):
         self.assertEqual([s["name"] for s in fv["stages"]],
                          ["stt", "context", "route", "first_token", "speech"])
         self.assertEqual(sum(s["ms"] for s in fv["stages"]), 2000)
-        # the composite is an aggregate, not a stage bar of its own
+                                                                   
         self.assertNotIn("first_voice", [s["name"] for s in t["stages"]])
 
     def test_a_turn_that_never_spoke_has_no_first_voice(self):
@@ -184,7 +181,7 @@ class TestLabels(Base):
 
 class TestBigTrace(Base):
     def test_50mb_trace_reads_only_the_tail(self):
-        # old filler first (stale ts), then three real turns at the end
+                                                                       
         old = json.dumps({"ts": "2020-01-01T00:00:00+00:00", "turn": "old",
                           "step": "stt", "kind": "span", "ms": 1,
                           "data": {"pad": "z" * 200}}) + "\n"

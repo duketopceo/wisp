@@ -1,5 +1,5 @@
-//! Named agent spawns: `ori opencode run <task>` detached, tasks.jsonl
-//! registry, tasks/<id>.log. Parity with wisp/agents.py.
+
+
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::Command;
@@ -43,8 +43,7 @@ fn find(name: &str) -> Option<Value> {
     })
 }
 
-/// Daemon-spawned children kept so exited ones can be reaped — a
-/// dropped Child never wait()s, leaving zombies under the daemon.
+
 static PROCS: std::sync::Mutex<Vec<std::process::Child>> =
     std::sync::Mutex::new(Vec::new());
 
@@ -56,7 +55,7 @@ fn reap() {
 }
 
 fn alive(pid: i64) -> bool {
-    // zombies count as dead — otherwise status reports 'running' forever
+    
     if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
         if stat.rsplit(')').next().and_then(|s| s.split_whitespace().next())
             == Some("Z") {
@@ -71,9 +70,7 @@ fn runtime_name(cfg: &crate::config::Cfg) -> String {
         .and_then(|v| v.as_str()).unwrap_or("opencode").to_string()
 }
 
-/// argv for the configured agent runtime, or None when its binary
-/// isn't on PATH (U6: probe → explicit error, not a silent failure).
-/// Parity with wisp/agents.py::_runtime_cmd.
+
 fn runtime_cmd(cfg: &crate::config::Cfg, task: &str, model: &str)
         -> Option<(String, Vec<String>)> {
     let rt = runtime_name(cfg);
@@ -90,7 +87,7 @@ fn runtime_cmd(cfg: &crate::config::Cfg, task: &str, model: &str)
         return None;
     }
     if !model.is_empty() && rt == "opencode" {
-        // parity: --model goes after 'opencode', before 'run'
+        
         argv.splice(1..1, ["--model".into(), model.into()]);
     }
     Some((bin.to_string(), argv))
@@ -134,7 +131,7 @@ pub fn spawn(task: &str, cfg: &crate::config::Cfg) -> String {
     match child {
         Ok(c) => {
             let pid = c.id();
-            PROCS.lock().unwrap().push(c); // reapable via try_wait
+            PROCS.lock().unwrap().push(c); 
             log_line(&json!({"id": name, "name": name, "task": task,
                              "pid": pid, "cmd": cmd_str,
                              "status": "running"}));
@@ -180,7 +177,7 @@ pub fn cancel(name: &str) -> String {
 }
 
 fn libc_kill(pid: i32) {
-    // kill -TERM via sh to avoid a libc dep
+    
     Command::new("kill").args(["-TERM", &pid.to_string()]).output().ok();
 }
 

@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Voice input reliability: toggle press, silence auto-stop, short STT
-prompt, garbage-transcript guard, modest capability copy."""
 import importlib.machinery
 import importlib.util
 import json
@@ -16,8 +14,8 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import endpoint, garbage, pipeline, stage_capture, stage_speak  # noqa: E402
-from wisp import vocab  # noqa: E402
+from wisp import endpoint, garbage, pipeline, stage_capture, stage_speak              
+from wisp import vocab              
 
 GOOD = "show me what you can do"
 BAD = ("What's your setup? of 1st, per, juta, rr. what's your setup "
@@ -146,9 +144,9 @@ class ListenToggleTest(unittest.TestCase):
     def test_silence_stop_only_for_the_live_capture(self):
         ev = object()
         self.ctl["rec"] = {"sampler_stop": ev, "t0": 0}
-        with mock.patch.object(self.w, "_rec_watchdog") as wd, \
+        with mock.patch.object(self.w, "_rec_watchdog") as wd,\
                 mock.patch.object(self.w, "dlog"):
-            self.w._silence_stop(self.ctl, object())     # stale capture
+            self.w._silence_stop(self.ctl, object())                    
             wd.assert_not_called()
             self.w._silence_stop(self.ctl, ev)
             wd.assert_called_once_with(self.ctl, 0)
@@ -185,8 +183,8 @@ class VocabPromptTest(unittest.TestCase):
         harness = d / "harness.json"
         harness.write_text(json.dumps(
             {"apps": {f"app{i}": {} for i in range(300)}}))
-        with mock.patch.object(vocab, "ACTIVITY", act), \
-                mock.patch.object(vocab, "CACHE", d / "v.txt"), \
+        with mock.patch.object(vocab, "ACTIVITY", act),\
+                mock.patch.object(vocab, "CACHE", d / "v.txt"),\
                 mock.patch("wisp.platform.active_window",
                            return_value={"app": focused}):
             return vocab.build(cfg)
@@ -201,9 +199,9 @@ class VocabPromptTest(unittest.TestCase):
         low = [t.lower() for t in terms]
         for core in ("wisp", "omarchy", "hyprland", "openrouter"):
             self.assertIn(core, low)
-        self.assertIn("kdenlive", low)       # focused app, once
+        self.assertIn("kdenlive", low)                          
         self.assertEqual(low.count("kdenlive"), 1)
-        self.assertIn("steam", low)          # most used
+        self.assertIn("steam", low)                     
         self.assertNotIn("junk3", low)
 
     def test_static_prompt_kept_and_vocab_off_is_static_only(self):
@@ -232,10 +230,10 @@ class VocabPromptTest(unittest.TestCase):
         wav = pathlib.Path(tempfile.mkdtemp()) / "a.wav"
         wav.write_bytes(b"RIFFfake")
         with mock.patch.object(vocab, "collect",
-                               return_value=["Wisp", "Omarchy"]), \
-                mock.patch.dict("os.environ", {"GROQ_API_KEY": "k"}), \
+                               return_value=["Wisp", "Omarchy"]),\
+                mock.patch.dict("os.environ", {"GROQ_API_KEY": "k"}),\
                 mock.patch.object(vocab, "CACHE",
-                                  pathlib.Path(tempfile.mkdtemp()) / "v"), \
+                                  pathlib.Path(tempfile.mkdtemp()) / "v"),\
                 mock.patch.object(stage_capture._cancel, "urlopen", fake):
             pipeline.transcribe(wav, {"stt": {"provider": "openai"}})
         self.assertIn(b"Wisp, Omarchy", cap["body"])
@@ -284,8 +282,8 @@ class GarbageGuardTest(unittest.TestCase):
         wav = pathlib.Path(tempfile.mkdtemp()) / "a.wav"
         wav.write_bytes(b"x")
         ctx = self._ctx(wav)
-        with mock.patch.object(pipeline, "transcribe", return_value=BAD), \
-                mock.patch.object(pipeline, "notify"), \
+        with mock.patch.object(pipeline, "transcribe", return_value=BAD),\
+                mock.patch.object(pipeline, "notify"),\
                 mock.patch("wisp.speech.speak") as speak:
             ok = stage_capture.capture_stage(ctx)
         self.assertFalse(ok)
@@ -306,7 +304,7 @@ class GarbageGuardTest(unittest.TestCase):
 class PersonaCopyTest(unittest.TestCase):
     def test_persona_makes_no_file_or_cli_access_claim(self):
         low = stage_speak.PERSONA.lower()
-        # every mention of these must be inside a refusal
+                                                         
         for word in ("file", "terminal", "command line", "system settings"):
             if word in low:
                 self.assertIn("never claim access", low)

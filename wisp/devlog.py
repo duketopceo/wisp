@@ -1,11 +1,3 @@
-"""Dev tab data: one read-only snapshot of the last turns (U4, KTD4).
-
-`build()` tail-reads decisions.jsonl and trace.jsonl (never the whole
-file), joins each turn's stage spans and latest label, and adds the
-`wispd eval` tally, the share of finished turns rated, and the top
-misses by calling the eval functions in `learn`. Nothing is cached:
-every call recomputes. The reply is capped at MAX_BYTES.
-"""
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -16,22 +8,19 @@ DEFAULT_N, MAX_N = 20, 50
 MAX_BYTES = 64 * 1024
 TEXT_CHARS = 120
 BLOCK = 64 * 1024
-# Spans precede their decision line; stop reading the trace once events
-# are this much older than the oldest wanted decision, or after this
-# many bytes, whichever comes first.
+                                                                       
+                                                                    
 TRACE_MARGIN = timedelta(minutes=10)
 TRACE_MAX_BYTES = 8 * 1024 * 1024
-# Spans that are aggregates, not stages of their own.
+                                                     
 _TOTAL_SPAN = "done"
 _AGGREGATE = {"done", "e2e", trace.FIRST_VOICE,
-              # U12 stream detail spans, inside the first_token stage
+                                                                     
               "headers_at", "first_token_at", "tokens"}
 _STEPS = re.compile(r"\((\d+) steps?\)")
 
 
 def tail_lines(path, stats=None, key="bytes"):
-    """Yield the file's lines newest first, reading BLOCK bytes at a
-    time from the end. `stats[key]` counts the bytes read."""
     try:
         f = open(path, "rb")
     except OSError:
@@ -78,8 +67,6 @@ def _ts(s):
 
 
 def _spans(trace_file, want, oldest, stats):
-    """({turn: [(step, ms), ...]}, {turn: {model, provider, ttft_ms, latency_ms}})
-    in emission order for the wanted turns."""
     out = {t: [] for t in want}
     meta = {t: {} for t in want}
     floor = (oldest - TRACE_MARGIN) if oldest else None
@@ -104,7 +91,7 @@ def _spans(trace_file, want, oldest, stats):
         elif kind in ("brain", "act") and ev.get("step") in ("brain_call", "llm_call"):
             data = ev.get("data") or {}
             m = meta[turn_id]
-            # Keep the first LLM call's TTFT/model (since we iterate newest-first, overwrite)
+                                                                                             
             if data.get("model"):
                 m["model"] = data["model"]
             if data.get("provider") or data.get("brain"):
@@ -114,7 +101,7 @@ def _spans(trace_file, want, oldest, stats):
             if data.get("latency_ms") is not None:
                 m["latency_ms"] = data["latency_ms"]
     for v in out.values():
-        v.reverse()          # collected newest first
+        v.reverse()                                  
     return out, meta
 
 
@@ -130,7 +117,7 @@ def _turn(d, spans, lab, meta=None):
         if name == _TOTAL_SPAN:
             total = ms
         elif name not in _AGGREGATE:
-            seen[name] = ms          # a repeated span: the last wins
+            seen[name] = ms                                          
     stages = [{"name": n, "ms": ms} for n, ms in seen.items()]
     if total is None and stages:
         total = sum(s["ms"] for s in stages)
@@ -214,12 +201,10 @@ def build(cfg=None, n=None, decisions_file=None, labels_file=None,
 
 
 def redact(out: dict) -> dict:
-    """The same reply with every transcript, result text and note blanked:
-    what a spawned agent peer may see (timings, labels, gate, miss counts)."""
     turns = [dict(t, transcript="", result="", note="")
              for t in out.get("turns") or []]
-    # a miss's pattern is the result's first words (for dictation, what
-    # the owner said), so it goes too; kind and counts stay
+                                                                       
+                                                           
     misses = [dict(m, examples=[], pattern="")
               for m in out.get("misses") or []]
     return dict(out, turns=turns, misses=misses)

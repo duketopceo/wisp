@@ -1,6 +1,3 @@
-"""scripts/click_probe.py offline: scoring, the page's button table, the
-run loop over a fake rig, the spend file and the CLI. Never launches a
-browser, touches the compositor or calls a model."""
 import contextlib
 import importlib.util
 import io
@@ -16,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 _spec = importlib.util.spec_from_file_location(
     "click_probe", ROOT / "scripts" / "click_probe.py")
 probe = importlib.util.module_from_spec(_spec)
-sys.modules["click_probe"] = probe      # dataclasses resolves its module
+sys.modules["click_probe"] = probe                                       
 _spec.loader.exec_module(probe)
 
 EDP = {"name": "eDP-1", "x": 0, "y": 0, "width": 3456, "height": 2160,
@@ -26,9 +23,6 @@ DP3 = {"name": "DP-3", "x": 1728, "y": 0, "width": 3440, "height": 1440,
 
 
 class FakeRig:
-    """A desktop where every page fills its monitor and `grounder` decides
-    where the model points. A click inside a button's 40px radius
-    reports it in the window title, as targets.html does."""
 
     def __init__(self, grounder, monitors=(EDP, DP3), fullscreen=True,
                  cost=0.0):
@@ -121,7 +115,7 @@ class Scoring(unittest.TestCase):
 
 class Geometry(unittest.TestCase):
     def test_expected_points_use_each_monitors_logical_rect(self):
-        # eDP-1 is 1728x1080 logical, DP-3 3440x1440 at x=1728
+                                                              
         self.assertEqual(probe.expected_point(EDP, 0.5, 0.5), (864, 540))
         self.assertEqual(probe.expected_point(DP3, 0.2, 0.2),
                          (1728 + 688, 288))
@@ -179,7 +173,7 @@ class RunLoop(unittest.TestCase):
     def test_per_run_spend_stop_ends_the_run_early(self):
         fake, rows = self.run_it(perfect, max_usd=0.05,
                                  rig={"cost": 0.02})
-        self.assertEqual(len(rows), 3)       # stops once 3 calls cost .06
+        self.assertEqual(len(rows), 3)                                    
         self.assertEqual(fake.closed, 1)
 
     def test_unknown_monitor_is_an_environment_error(self):
@@ -209,9 +203,9 @@ class SpendFile(unittest.TestCase):
 class Cli(unittest.TestCase):
     def main(self, argv, fake=None):
         out, err = io.StringIO(), io.StringIO()
-        factory = (lambda cfg: fake.rig()) if fake else \
+        factory = (lambda cfg: fake.rig()) if fake else\
             (lambda cfg: self.fail("a live rig was built"))
-        with contextlib.redirect_stdout(out), \
+        with contextlib.redirect_stdout(out),\
                 contextlib.redirect_stderr(err):
             code = probe.main(argv, rig_factory=factory)
         return code, out.getvalue(), err.getvalue()
@@ -267,8 +261,8 @@ class Cli(unittest.TestCase):
         self.assertNotIn("vlm_brain", base["ground"])
 
     def test_model_label_names_the_grounding_brain_not_the_act_brain(self):
-        # a profile's [ground] vlm_brain (no --ground-brain flag) is what
-        # the probe actually grounds with; the rows must say so
+                                                                         
+                                                               
         cfg = {"brain": {"default": "openrouter:meta-llama/llama-4-maverick"},
                "ground": {"vlm_brain": "openrouter:google/gemini-2.5-flash"}}
         self.assertEqual(probe._model_label(cfg, ""),
@@ -287,7 +281,6 @@ ISO = {"HYPRLAND_INSTANCE_SIGNATURE": "ISO_SIG",
 
 
 class Isolated(unittest.TestCase):
-    """`--session isolated` (U3): the instance only, behind the canary."""
 
     def setUp(self):
         import os
@@ -309,7 +302,7 @@ class Isolated(unittest.TestCase):
         def factory(cfg):
             self.cfgs.append(cfg)
             return fake.rig()
-        with contextlib.redirect_stdout(out), \
+        with contextlib.redirect_stdout(out),\
                 contextlib.redirect_stderr(err):
             code = probe.main(
                 ["--session", "isolated", "--isolated-env",
@@ -336,7 +329,7 @@ class Isolated(unittest.TestCase):
                                  canary=(False, "live cursor moved"))
         self.assertEqual(code, 2)
         self.assertIn("canary failed", err)
-        self.assertEqual(self.cfgs, [])             # no rig was built
+        self.assertEqual(self.cfgs, [])                               
 
     def test_missing_env_file_names_the_start_command(self):
         code, _, err = self.main(
@@ -369,13 +362,13 @@ class Isolated(unittest.TestCase):
             seen["wl"] = os.environ["WAYLAND_DISPLAY"]
             return [{"title": "hit:3:1", "at": [0, 0], "size": [10, 10]}]
         popen = mock.Mock()
-        with probe.isolated.applied_env(ISO), \
+        with probe.isolated.applied_env(ISO),\
                 mock.patch.object(shutil, "which",
-                                  return_value="/usr/bin/chromium"), \
-                mock.patch.object(hypr, "available", return_value=True), \
-                mock.patch.object(hypr, "query", side_effect=query), \
-                mock.patch.object(hypr, "run_lua") as run_lua, \
-                mock.patch.object(probe.subprocess, "Popen", popen), \
+                                  return_value="/usr/bin/chromium"),\
+                mock.patch.object(hypr, "available", return_value=True),\
+                mock.patch.object(hypr, "query", side_effect=query),\
+                mock.patch.object(hypr, "run_lua") as run_lua,\
+                mock.patch.object(probe.subprocess, "Popen", popen),\
                 mock.patch.object(probe.tempfile, "mkdtemp",
                                   return_value=self.tmp.name + "/prof"):
             rig = probe.live_rig(probe.isolate_config({}))
@@ -387,7 +380,7 @@ class Isolated(unittest.TestCase):
         self.assertEqual(kw["env"]["DBUS_SESSION_BUS_ADDRESS"],
                          "unix:path=/iso/bus")
         self.assertNotIn("DISPLAY", kw["env"])
-        run_lua.assert_not_called()             # no cursor warp
+        run_lua.assert_not_called()                             
         self.assertEqual(title, "hit:3:1")
         self.assertEqual(seen, {"sig": "ISO_SIG", "wl": "wayland-iso"})
 

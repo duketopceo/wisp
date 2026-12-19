@@ -1,11 +1,10 @@
-"""The stdlib zwlr_virtual_pointer_v1 client, against a fake socket."""
 import os
 import pathlib
 import struct
 import time
 import unittest
 
-import shorttmp  # tests/ is on sys.path (unittest discover -s tests)
+import shorttmp                                                      
 
 from fakes.wayland import FakeWayland, GLOBALS
 from wisp import vpointer
@@ -30,7 +29,7 @@ class VPointerWire(unittest.TestCase):
         vpointer.click(100, 200, (1728, 1080), path=self.path)
         reqs = s.requests
         names = [(o, r) for o, r, _a in reqs]
-        # registry bind of seat + manager, then the pointer is created
+                                                                      
         self.assertEqual(names[0], ("wl_display", "get_registry"))
         binds = [a for o, r, a in reqs if r == "bind"]
         self.assertEqual([b[0] for b in binds],
@@ -44,12 +43,12 @@ class VPointerWire(unittest.TestCase):
         self.assertEqual(kinds[:8], ["motion_absolute", "frame",
                                      "motion_absolute", "frame", "button",
                                      "frame", "button", "frame"])
-        # first the far-corner park (forces a pointer leave/enter), then
-        # the target
+                                                                        
+                    
         self.assertEqual(vp[0][1][1:], (1727, 1079, 1728, 1080))
         self.assertEqual(vp[2][1][1:], (100, 200, 1728, 1080))
-        self.assertEqual(vp[4][1][1:], (BTN_LEFT, 1))     # pressed
-        self.assertEqual(vp[6][1][1:], (BTN_LEFT, 0))     # released
+        self.assertEqual(vp[4][1][1:], (BTN_LEFT, 1))              
+        self.assertEqual(vp[6][1][1:], (BTN_LEFT, 0))               
 
     def test_click_pauses_between_motion_press_and_close(self):
         self.server()
@@ -80,9 +79,9 @@ class VPointerWire(unittest.TestCase):
         vp = [(r, a) for o, r, a in s.requests
               if o == "zwlr_virtual_pointer_v1"]
         axes = [a for r, a in vp if r == "axis_discrete"]
-        self.assertEqual(len(axes), 2)                    # 120px, 60/step
+        self.assertEqual(len(axes), 2)                                    
         self.assertTrue(all(a[1] == vpointer.AXIS_VERTICAL for a in axes))
-        self.assertTrue(all(a[2] == 60 * 256 for a in axes))   # 24.8 fixed
+        self.assertTrue(all(a[2] == 60 * 256 for a in axes))               
         self.assertIn("axis_source", [r for r, _ in vp])
 
     def test_scroll_up_is_negative(self):
@@ -143,8 +142,8 @@ class IsolatedEnv(unittest.TestCase):
                                    "WISP_ISOLATED_SESSION": "1"})
 
     def test_a_process_without_the_session_marker_is_refused(self):
-        # a live daemon merely told isolated_session=true has the live
-        # socket in its env: it must not drive it
+                                                                      
+                                                 
         with self.assertRaises(vpointer.UinputRefused):
             vpointer.isolated_env({"WAYLAND_DISPLAY": "wayland-1",
                                    "XDG_RUNTIME_DIR": "/run/user/1000"})

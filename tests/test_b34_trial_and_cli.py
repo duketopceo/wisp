@@ -1,5 +1,3 @@
-"""B34: the capped trial and the CLI-backed brain are built, off by default,
-and leave the key path unchanged."""
 import json
 import os
 import pathlib
@@ -12,8 +10,8 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts" / "trial_proxy"))
-from wisp import brain, clibrain, config, errors_codes, trial  # noqa: E402
-import proxy  # noqa: E402
+from wisp import brain, clibrain, config, errors_codes, trial              
+import proxy              
 
 TOKEN = "wt_" + "ab" * 16
 MSGS = [{"role": "user", "content": "hi"}]
@@ -76,7 +74,7 @@ class TrialClient(unittest.TestCase):
             {"type": "text", "text": "what is this"},
             {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]}]
         f = pathlib.Path(tempfile.mkdtemp()) / "t"
-        with mock.patch.object(brain, "_post", post), \
+        with mock.patch.object(brain, "_post", post),\
                 mock.patch.object(trial, "TOKEN_FILE", f):
             res = brain.chat(msgs, cfg)
         self.assertEqual(res["content"], "ok")
@@ -202,7 +200,7 @@ class CliBrain(unittest.TestCase):
                                             ".credentials")):
                 touched.append(str(file))
             return real_open(file, *a, **k)
-        with mock.patch("builtins.open", spy), \
+        with mock.patch("builtins.open", spy),\
                 mock.patch.object(pathlib.Path, "read_text",
                                   lambda self, *a, **k: touched.append(str(self))
                                   if any(s in str(self) for s in
@@ -253,7 +251,7 @@ class CliBrain(unittest.TestCase):
 
         def runner(argv, **kw):
             return subprocess.CompletedProcess(argv, 0, "via chain", "")
-        with mock.patch("wisp.cancel.run", runner), \
+        with mock.patch("wisp.cancel.run", runner),\
                 mock.patch("shutil.which", lambda b: "/usr/bin/" + b):
             res = brain.chat(MSGS, cfg)
         self.assertEqual((res["content"], res["provider"]), ("via chain", "cli"))

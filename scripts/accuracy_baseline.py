@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Read normalized accuracy trials and print a report; never edit the input."""
 from __future__ import annotations
 
 import argparse
@@ -43,12 +42,11 @@ def _timestamp(value: str) -> str:
 
 
 def _validate_record(row, fields: dict, line: int) -> None:
-    """Validate the small exported record schema without extra dependencies."""
     if not isinstance(row, dict) or row.keys() != fields.keys():
         raise ValueError(f"line {line}: expected exactly {', '.join(fields)}")
     for name, spec in fields.items():
         value = row[name]
-        invalid = ("const" in spec and value != spec["const"]) \
+        invalid = ("const" in spec and value != spec["const"])\
             or ("enum" in spec and value not in spec["enum"])
         kind = spec.get("type")
         if kind == "string":
@@ -98,8 +96,8 @@ def import_baseline(path: Path, imported_at: str) -> dict:
         verified = sum(row["verified"] is True for row in rows)
         times = sorted(row["elapsed_ms"] for row in rows)
         low, high = times[(count - 1) // 2], times[count // 2]
-        # Latencies are nonnegative: this midpoint cannot overflow like
-        # (low + high) / 2 when both finite values approach float limits.
+                                                                       
+                                                                         
         median_ms = low + (high - low) / 2
         kinds.append({
             "kind": kind, "trials": count, "acted": acted,
@@ -130,7 +128,7 @@ def import_baseline(path: Path, imported_at: str) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='')
     parser.add_argument("source", type=Path, nargs="?")
     parser.add_argument("--imported-at")
     parser.add_argument("--schema", action="store_true",

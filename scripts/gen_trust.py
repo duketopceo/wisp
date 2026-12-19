@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""Generate docs/TRUST.md: what leaves your machine, from the code.
-
-    python3 scripts/gen_trust.py            # write docs/TRUST.md
-    python3 scripts/gen_trust.py --check    # exit 1 when the page is stale
-
-The page is built from two things that cannot drift apart:
-
-1. a scan of the source (Python string constants, Rust, QML and JS) for
-   every host name Wisp's code can name, and
-2. the entries below, one per host, saying what it gets, who holds the key
-   and what you control.
-
-A host the scan finds with no entry here fails `tests/test_trust.py` with
-the host name, so a new outbound destination cannot ship unexplained, and
-an entry whose host is gone from the code fails it too. The test also
-regenerates the page and fails on any difference.
-"""
 import argparse
 import ast
 import pathlib
@@ -37,13 +20,13 @@ URL = re.compile(
     r"https?://((?:[a-z0-9-]+\.)+[a-z]{2,})(?=[/:?\s\"'<>]|$)", re.I)
 LOOPBACK = re.compile(r"(?:https?://)?(127\.0\.0\.1|localhost|\[::1\])", re.I)
 
-# Payload classes, in the words the page uses.
+                                              
 AUDIO = "audio"
 SHOT = "screenshot"
 TEXT = "text"
 NONE = "nothing of yours"
 
-# Hosts Wisp contacts. Keys must equal the host the scan finds.
+                                                               
 HOSTS = {
     "openrouter.ai": dict(
         what="Answer model, router and decision calls, the vision fallback "
@@ -147,9 +130,7 @@ HOSTS = {
                 "models off."),
 }
 
-# Names the code mentions that Wisp does not send anything to: a browser
-# is opened to them for you, or the text only appears in a message, a
-# comment, a header label or an XML namespace.
+                                                                        
 MENTIONS = {
     "github.com": "Release downloads for `wispd update` (the same GET as "
                   "api.github.com above) and the project address Wisp "
@@ -207,7 +188,7 @@ MENTIONS = {
                   "No request is made by this lookup.",
 }
 
-# What stays on this machine, and for how long.
+                                               
 STORES = (
     ("session.jsonl", "Recent turns: what you said, the route, the reply.",
      "Not trimmed automatically. Delete the file any time."),
@@ -303,9 +284,6 @@ def _walk(root: pathlib.Path):
 
 
 def _strings(path: pathlib.Path):
-    """Text to search, and whether a bare host name counts (Python
-    strings only; in QML and JS a `a.b` is a property, so only a URL
-    counts)."""
     text = path.read_text(errors="replace")
     if path.suffix == ".py" or path.name == "wispd":
         try:
@@ -314,7 +292,7 @@ def _strings(path: pathlib.Path):
             yield text, False
             return
         for n in ast.walk(tree):
-            if isinstance(n, ast.Constant) and isinstance(n.value, str) \
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)\
                     and len(n.value) < 600:
                 yield n.value, True
     else:
@@ -322,7 +300,6 @@ def _strings(path: pathlib.Path):
 
 
 def scan(root: pathlib.Path = ROOT) -> dict:
-    """{host: sorted source files naming it}. Loopback is left out."""
     found: dict = {}
     for p in _walk(root):
         rel = str(p.relative_to(root))
@@ -333,18 +310,14 @@ def scan(root: pathlib.Path = ROOT) -> dict:
 
 
 def unexplained(found: dict) -> list:
-    """Hosts the code names that have no entry."""
     return [h for h in found if h not in HOSTS and h not in MENTIONS]
 
 
 def stale_entries(found: dict) -> list:
-    """Entries for hosts the code no longer names."""
     return [h for h in list(HOSTS) + list(MENTIONS) if h not in found]
 
 
 def problems(root: pathlib.Path = ROOT) -> list:
-    """Human-readable problems with the host list: a host the code names
-    with no entry, or an entry for a host the code no longer names."""
     found = scan(root)
     out = [f"host {h} is named in the code ({', '.join(found[h][:3])}) "
            f"but has no entry in scripts/gen_trust.py"
@@ -468,7 +441,7 @@ def render(found: dict) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("--check", action="store_true",
                     help="exit 1 when docs/TRUST.md is not up to date")
     a = ap.parse_args(argv)

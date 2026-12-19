@@ -1,4 +1,3 @@
-"""U5e dev trace — emit/read roundtrip, schema, disable, rotation."""
 import json
 import pathlib
 import tempfile
@@ -26,7 +25,7 @@ class TraceTest(unittest.TestCase):
         evs = trace.read(self.f)
         self.assertEqual(len(evs), 1)
         ev = evs[0]
-        self.assertEqual(set(ev), SCHEMA_KEYS)  # parity: Rust emits same
+        self.assertEqual(set(ev), SCHEMA_KEYS)                           
         self.assertEqual(ev["turn"], "t1")
         self.assertEqual(ev["step"], "listen_start")
         self.assertEqual(ev["ms"], 12)
@@ -83,7 +82,6 @@ class TraceTest(unittest.TestCase):
 
 
 class FakeClock:
-    """Monotonic + wall clocks the test advances by hand (ns)."""
     def __init__(self):
         self.mono = 1_000_000_000_000
         self.wall = 1_700_000_000_000_000_000
@@ -112,10 +110,10 @@ class SpansTest(unittest.TestCase):
                                                  kind="span")}
 
     def test_press_is_listening_publish_minus_client_t0(self):
-        t0 = self.clk.wall            # client stamped the keypress
-        self.clk.advance_ms(7)        # key-to-daemon latency
+        t0 = self.clk.wall                                         
+        self.clk.advance_ms(7)                               
         sp = self._spans(t0_ns=t0)
-        self.clk.advance_ms(13)       # daemon publishes listening
+        self.clk.advance_ms(13)                                   
         sp.record("press", sp.t0)
         sp.bind("tA")
         ev = self._span_events()["press"]
@@ -133,8 +131,8 @@ class SpansTest(unittest.TestCase):
         self.assertEqual(ev["data"]["t0_source"], "daemon")
 
     def test_implausible_client_t0_falls_back_to_daemon(self):
-        for bad in (self.clk.wall + 5_000_000_000,      # future
-                    self.clk.wall - 120_000_000_000,    # two minutes old
+        for bad in (self.clk.wall + 5_000_000_000,              
+                    self.clk.wall - 120_000_000_000,                     
                     "garbage", 0):
             sp = self._spans(t0_ns=bad)
             self.assertEqual(sp.t0_source, "daemon", bad)
@@ -152,7 +150,7 @@ class SpansTest(unittest.TestCase):
     def test_release_offsets_use_release_t0(self):
         sp = self._spans()
         sp.bind("tA")
-        self.clk.advance_ms(3000)                   # user speaks
+        self.clk.advance_ms(3000)                                
         sp.set_release(self.clk.wall)
         self.clk.advance_ms(4)
         sp.record("release", sp.rel0)
@@ -223,7 +221,7 @@ class LatencyReportTest(unittest.TestCase):
 
     def test_p50_p90_nearest_rank_and_miss_marker(self):
         from wisp import telemetry
-        for i in range(10):          # press 10..100 ms, budget p50 25
+        for i in range(10):                                           
             self._turn(f"t{i}", {"press": (i + 1) * 10})
         rep = telemetry.latency_report(trace_file=self.f)
         row = {r["id"]: r for r in rep["rows"]}["P1"]
@@ -244,7 +242,7 @@ class LatencyReportTest(unittest.TestCase):
 
     def test_p90_beyond_1_5x_budget_is_a_miss_even_if_p50_passes(self):
         from wisp import telemetry
-        vals = [10] * 8 + [100, 100]    # p50 10 ok, p90 100 > 1.5 * 25
+        vals = [10] * 8 + [100, 100]                                   
         for i, v in enumerate(vals):
             self._turn(f"t{i}", {"press": v})
         row = {r["id"]: r for r in telemetry.latency_report(
@@ -258,8 +256,8 @@ class LatencyReportTest(unittest.TestCase):
                           "first_token": 300})
         rows = {r["id"]: r for r in telemetry.latency_report(
             trace_file=self.f)["rows"]}
-        self.assertEqual(rows["P4"]["p50"], 150)    # context + route
-        self.assertEqual(rows["E2E"]["p50"], 1050)  # key up -> 1st token
+        self.assertEqual(rows["P4"]["p50"], 150)                     
+        self.assertEqual(rows["E2E"]["p50"], 1050)                       
         self.assertEqual(rows["E2E"]["verdict"], "ok")
 
     def test_since_filters_old_turns(self):
@@ -282,7 +280,7 @@ class LatencyReportTest(unittest.TestCase):
         import io, contextlib
         self._turn("t1", {"press": 10})
         buf = io.StringIO()
-        with mock.patch.object(trace, "TRACE_FILE", self.f), \
+        with mock.patch.object(trace, "TRACE_FILE", self.f),\
              contextlib.redirect_stdout(buf):
             rc = trace.main(["--latency", "--since", "24h"])
         self.assertEqual(rc, 0)

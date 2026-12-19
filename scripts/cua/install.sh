@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Install the pinned cua-driver for wisp (user scope, no sudo, idempotent).
-#
-#   scripts/cua/install.sh [--dry-run]
-#
-# Reads scripts/cua/PIN (override: CUA_PIN_FILE), downloads the pinned
-# release for this architecture, verifies its sha256, and only then places
-# it at ~/.local/share/cua-driver/cua-driver. Writes the systemd --user
-# unit from scripts/cua/cua-driver.service, then daemon-reload + enable
-# --now. A checksum mismatch aborts before anything is written.
-# --dry-run prints the plan and touches nothing (no network, no systemctl).
-# Exit: 0 ok, 1 failure (incl. checksum), 2 usage.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -50,7 +39,6 @@ case "$SHA" in
 esac
 [ "${#SHA}" -eq 64 ] || die "PIN sha256 for $ARCH is not 64 hex chars"
 
-# sha256sum is GNU coreutils; macOS ships `shasum` (perl) instead.
 if command -v sha256sum >/dev/null 2>&1; then
   sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 elif command -v shasum >/dev/null 2>&1; then
@@ -69,7 +57,6 @@ have_binary() {
 }
 unit_current() { [ -f "$UNIT_DST" ] && cmp -s "$UNIT_SRC" "$UNIT_DST"; }
 
-# Refuse archives with absolute paths, `..` members or links.
 check_members() {
   local names kinds
   names="$(tar -tzf "$1")" || return 1
@@ -130,8 +117,6 @@ else
     die "extracted cua-driver does not match CUA_BIN_SHA256_$ARCH; refusing to install"
   fi
   [ -e "$BIN" ] && REPLACED=1
-  # a running driver holds its binary open: copying over it fails with
-  # "Text file busy", so stop it first (it is restarted below)
   if [ "$REPLACED" -eq 1 ] && command -v systemctl >/dev/null; then
     systemctl --user stop cua-driver.service 2>/dev/null || true
   fi
@@ -146,8 +131,6 @@ if [ ! -e "$LINK" ] && [ ! -L "$LINK" ]; then
   ln -s "$BIN" "$LINK"
   echo "linked $LINK"
 elif [ "$(readlink -f "$LINK")" != "$(readlink -f "$BIN")" ]; then
-  # another install owns the name on PATH; leave it, but say so: wispd
-  # doctor reads the version of the cua-driver on PATH
   echo "note: $LINK points to $(readlink -f "$LINK"), not the pinned driver." >&2
   echo "      the service runs $BIN; to use it on PATH too: ln -sfn \"$BIN\" \"$LINK\"" >&2
 fi
@@ -165,7 +148,6 @@ fi
 if command -v systemctl >/dev/null; then
   [ "$CHANGED" -eq 1 ] && systemctl --user daemon-reload
   systemctl --user enable --now cua-driver.service
-  # a replaced binary needs a restart to take effect
   [ "$REPLACED" -eq 1 ] && systemctl --user restart cua-driver.service
 else
   echo "systemctl not found: start the service yourself" >&2

@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Voice answers to pending prompts — wisp/voicepick.py plus the wispd
-mini-capture wiring.
-
-Fakes only: transcribe/record are mocked, no audio, no live daemon, no
-paid calls.
-"""
 import importlib.machinery
 import importlib.util
 import os
@@ -18,7 +12,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import cancel, voicepick  # noqa: E402
+from wisp import cancel, voicepick              
 
 
 class MapPickTest(unittest.TestCase):
@@ -29,7 +23,7 @@ class MapPickTest(unittest.TestCase):
         return voicepick.map_pick(
             text, self.CONFIRM if options is None else options)
 
-    # -- binary confirm cards --------------------------------------
+                                                                    
     def test_affirmations_pick_the_yes_side(self):
         for u in ("yes", "yeah", "yep", "do it", "go ahead", "allow",
                   "confirm", "sure, go for it", "okay"):
@@ -44,10 +38,10 @@ class MapPickTest(unittest.TestCase):
         self.assertEqual(self.pick("don't go ahead"), 1)
 
     def test_affirm_against_nonconfirm_falls_through(self):
-        # "yes" on a 3-way card is not a confirmation answer
+                                                            
         self.assertIsNone(self.pick("yes", self.APPS))
 
-    # -- ordinals and digits ---------------------------------------
+                                                                    
     def test_ordinals_and_digits(self):
         self.assertEqual(self.pick("the second one", self.APPS), 1)
         self.assertEqual(self.pick("first", self.APPS), 0)
@@ -61,23 +55,22 @@ class MapPickTest(unittest.TestCase):
     def test_ordinal_works_on_confirm_cards_too(self):
         self.assertEqual(self.pick("the first option"), 0)
 
-    # -- U3 card shapes ---------------------------------------------
+                                                                     
     TRIPLE = ["run close: w1 — yes", "always", "no"]
     HANDOFF = ["needs you: sign in — done", "cancel"]
 
     def test_three_option_confirm_card(self):
-        # the U3 session-grant middle pick: yes/no still map to the
-        # ends, "always" binds the middle by label
+                                                                   
+                                                  
         self.assertEqual(self.pick("yes", self.TRIPLE), 0)
         self.assertEqual(self.pick("no", self.TRIPLE), 2)
         self.assertEqual(self.pick("always", self.TRIPLE), 1)
-        # the session wildcard never binds by ordinal/digit — an
-        # incidental "second" must not widen one approval into every
-        # gated call; the card stays up
+                                                                
+                                                                    
         self.assertIsNone(self.pick("the second one", self.TRIPLE))
         self.assertIsNone(self.pick("2", self.TRIPLE))
-        # nor by label overlap — a stray "always" mid-sentence is not a
-        # grant
+                                                                       
+               
         self.assertIsNone(self.pick("always delete it", self.TRIPLE))
 
     def test_handoff_done_cancel(self):
@@ -86,14 +79,14 @@ class MapPickTest(unittest.TestCase):
         self.assertEqual(self.pick("cancel", self.HANDOFF), 1)
         self.assertEqual(self.pick("no", self.HANDOFF), 1)
 
-    # -- label overlap ----------------------------------------------
+                                                                     
     def test_option_text_overlap(self):
         self.assertEqual(self.pick("open firefox", self.APPS), 0)
         self.assertEqual(self.pick("godot please", self.APPS), 2)
         self.assertEqual(self.pick("use app:slack", self.APPS), 1)
 
     def test_overlap_ignores_short_words(self):
-        # 'it', 'go', 'no' must never bind through overlap
+                                                          
         self.assertIsNone(self.pick("go for it", self.APPS))
         self.assertIsNone(self.pick("no", self.APPS))
 
@@ -106,7 +99,7 @@ class MapPickTest(unittest.TestCase):
         self.assertIsNone(self.pick("yes", []))
         self.assertIsNone(voicepick.map_pick("yes", None))
 
-    # -- is_stop -----------------------------------------------------
+                                                                      
     def test_is_stop(self):
         for u in ("stop", "cancel", "never mind", "wait", "abort",
                   "no wait hold on"):
@@ -125,8 +118,6 @@ def _load_wispd():
 
 
 class VoiceAnswerWiringTest(unittest.TestCase):
-    """A press while a turn is parked records a mini-capture and offers
-    the mapped pick to the live broker — never a new turn."""
 
     def setUp(self):
         self.w = _load_wispd()
@@ -143,7 +134,6 @@ class VoiceAnswerWiringTest(unittest.TestCase):
         self.handle = lambda cmd, peer=peer: handle(cmd, peer)
 
     def _park(self, options):
-        """Open a prompt like a waiting turn does; return the got-box."""
         box = {}
         th = threading.Thread(
             target=lambda: box.__setitem__(
@@ -158,15 +148,14 @@ class VoiceAnswerWiringTest(unittest.TestCase):
         self.fail("prompt never went pending")
 
     def _mini_turn(self, text="yes"):
-        """Drive the press→release cycle as if the user spoke `text`."""
         self.ctl["busy"].set()
         with mock.patch.object(self.w.pipeline, "record_start",
                                return_value={"t0": time.monotonic() - 1,
                                              "proc": None,
                                              "sampler_stop":
-                                             threading.Event()}) as rs, \
+                                             threading.Event()}) as rs,\
              mock.patch.object(self.w.pipeline, "record_stop",
-                               return_value=pathlib.Path("/tmp/x.wav")), \
+                               return_value=pathlib.Path("/tmp/x.wav")),\
              mock.patch.object(self.w.pipeline, "transcribe",
                                return_value=text):
             press = self.handle({"cmd": "listen"})
@@ -202,7 +191,7 @@ class VoiceAnswerWiringTest(unittest.TestCase):
         self.assertTrue(rel["ok"])
         self.assertFalse(rel["mapped"])
         self.assertEqual(self.ctl["broker"].pending_id, "p42")
-        # the waiter is still parked — an IPC click still resolves it
+                                                                     
         self.assertEqual(
             self.ctl["broker"].offer(index=1, prompt_id="p42"),
             {"ok": True})
@@ -210,8 +199,8 @@ class VoiceAnswerWiringTest(unittest.TestCase):
 
     def test_prompt_timing_out_during_capture_is_not_an_error(self):
         _, th = self._park(["deploy — yes", "no"])
-        # the turn side of the broker resolves first (its own timeout or
-        # a UI click); by release there is nothing pending
+                                                                        
+                                                          
         self.ctl["broker"].offer(index=1, prompt_id="p42")
         th.join(2)
         _, rel, _ = self._mini_turn("yes")
@@ -221,24 +210,24 @@ class VoiceAnswerWiringTest(unittest.TestCase):
     def test_mini_release_does_not_start_a_normal_turn(self):
         self._park(["deploy — yes", "no"])
         self.ctl["busy"].set()
-        with mock.patch.object(self.w.threading, "Thread") as t, \
+        with mock.patch.object(self.w.threading, "Thread") as t,\
              mock.patch.object(self.w.pipeline, "record_start",
                                return_value={"t0": time.monotonic() - 1,
                                              "proc": None,
                                              "sampler_stop":
-                                             threading.Event()}), \
+                                             threading.Event()}),\
              mock.patch.object(self.w.pipeline, "record_stop",
-                               return_value=pathlib.Path("/tmp/x.wav")), \
+                               return_value=pathlib.Path("/tmp/x.wav")),\
              mock.patch.object(self.w.pipeline, "transcribe",
                                return_value="yes"):
             self.handle({"cmd": "listen"})
             self.handle({"cmd": "listen"})
-        # _run_listen must never be spawned for a mini-capture
+                                                              
         for c in t.call_args_list:
             self.assertIsNot(c.kwargs.get("target"), self.w._run_listen)
 
     def test_spoken_stop_cancels_the_running_turn(self):
-        self.ctl["busy"].set()  # a turn is running, no prompt pending
+        self.ctl["busy"].set()                                        
         press, rel, _ = self._mini_turn("stop stop stop")
         self.assertEqual(press["mini"], "stop")
         self.assertEqual(rel["result"], "interrupted")
@@ -271,7 +260,7 @@ class VoiceAnswerWiringTest(unittest.TestCase):
     def test_stt_failure_is_a_clean_error(self):
         self._park(["deploy — yes", "no"])
         with mock.patch.object(self.w.pipeline, "transcribe",
-                               side_effect=RuntimeError("no stt")), \
+                               side_effect=RuntimeError("no stt")),\
              mock.patch.object(self.w.pipeline, "record_stop",
                                return_value=pathlib.Path("/tmp/x.wav")):
             self.ctl["mini"] = "choice"
@@ -284,9 +273,6 @@ class VoiceAnswerWiringTest(unittest.TestCase):
 
 
 class ContinuityTest(unittest.TestCase):
-    """U4: a question wisp logged last turn rides into this turn's
-    router context, so 'yes do it' resolves against 'wisp: asked:'
-    instead of starting blind."""
 
     def test_asked_question_reaches_jev_context(self):
         from wisp import memory as mem, pipeline, session as sess
@@ -296,8 +282,8 @@ class ContinuityTest(unittest.TestCase):
         tf = d / "trace.jsonl"
         st = state_mod.StateBus(state_file=d / "state.json")
         captured = {}
-        # session.tail's default path binds config.SESSION_FILE at
-        # def-time — feed the turns in directly instead
+                                                                  
+                                                       
         turns = [{"transcript": "check the deployment",
                   "result": "ASK_USER which account?"},
                  {"transcript": "should I fix the connection first",
@@ -308,27 +294,27 @@ class ContinuityTest(unittest.TestCase):
             return "deploying"
         cfg = {"audio": {"seconds": "0"}, "agent": {},
                "brain": {"router": "chat"}}
-        with mock.patch.object(trace, "TRACE_FILE", tf), \
-             mock.patch.object(sess, "tail", return_value=turns), \
+        with mock.patch.object(trace, "TRACE_FILE", tf),\
+             mock.patch.object(sess, "tail", return_value=turns),\
              mock.patch.object(pipeline, "transcribe",
-                               return_value="yes do it"), \
+                               return_value="yes do it"),\
              mock.patch.object(pipeline, "capture_screen",
-                               return_value=None), \
+                               return_value=None),\
              mock.patch.object(pipeline, "execute",
-                               return_value="ANSWERED"), \
-             mock.patch.object(pipeline, "ask_chat", side_effect=answer), \
+                               return_value="ANSWERED"),\
+             mock.patch.object(pipeline, "ask_chat", side_effect=answer),\
              mock.patch.object(pipeline, "active_window",
-                               return_value={}), \
-             mock.patch.object(pipeline, "notify"), \
+                               return_value={}),\
+             mock.patch.object(pipeline, "notify"),\
              mock.patch.object(pipeline.speech, "speak",
-                               return_value=None), \
-             mock.patch.object(mem, "context_block", return_value=""), \
+                               return_value=None),\
+             mock.patch.object(mem, "context_block", return_value=""),\
              mock.patch.object(pipeline, "log_decision"):
             trace.reset_cache()
             rc = pipeline.run_listen(cfg, st, wav=d / "x.wav")
             trace.reset_cache()
         self.assertEqual(rc, 0)
-        # both ASK_USER spellings render as conversation, not jargon
+                                                                    
         self.assertIn("wisp: asked: which account?",
                       captured["context"])
         self.assertIn("wisp: asked: fix the connection first?",

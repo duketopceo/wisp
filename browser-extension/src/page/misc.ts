@@ -1,4 +1,4 @@
-// Small functions injected into the page. Each stands alone.
+
 
 export function pageWait(text: string, selector: string): boolean {
   if (selector && document.querySelector(selector)) return true;

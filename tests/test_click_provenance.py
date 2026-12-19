@@ -1,4 +1,3 @@
-"""B3 safety regressions. Synthetic UI evidence; never inject real input."""
 import contextlib
 import json
 import shutil
@@ -52,14 +51,13 @@ def desktop(elements=()):
 
 
 def run_click_loop(request, arg, payload=None, cfg=None, trusted_request=None):
-    """Exercise real act -> guard -> tools -> pointer with fake external I/O."""
     arguments = {"arg": arg, **(payload or {})}
     messages = iter([
         {"role": "assistant", "content": None, "tool_calls": [
             {"id": "test", "function": {"name": "click",
                                        "arguments": json.dumps(arguments)}}]},
         {"role": "assistant", "content": "Done"},
-        {"role": "assistant", "content": "Done"}])  # retry nudge answered
+        {"role": "assistant", "content": "Done"}])                        
     steps = []
     with contextlib.ExitStack() as stack:
         for path, value in {
@@ -165,12 +163,12 @@ class ClickProvenance(unittest.TestCase):
     def test_point_prefers_actual_control_element_over_a11y(self):
         win = {"title": "Synthetic editor", "bounds": [0, 0, 800, 600]}
         endpoint = types.SimpleNamespace(app="fake", host="localhost", port=1)
-        with mock.patch.object(control, "focused_window", return_value=win), \
-                mock.patch.object(control, "AppControlRegistry") as registry, \
-                mock.patch.object(control, "ControlClient") as client, \
+        with mock.patch.object(control, "focused_window", return_value=win),\
+                mock.patch.object(control, "AppControlRegistry") as registry,\
+                mock.patch.object(control, "ControlClient") as client,\
                 mock.patch.object(grounding, "_default_cua",
-                                  return_value=FakeCua()), \
-                mock.patch.object(grounding, "_a11y") as a11y, \
+                                  return_value=FakeCua()),\
+                mock.patch.object(grounding, "_a11y") as a11y,\
                 mock.patch("wisp.points.monitors", return_value=[MONITOR]):
             registry.return_value.match.return_value = endpoint
             channel = client.return_value.__enter__.return_value
@@ -185,18 +183,18 @@ class ClickProvenance(unittest.TestCase):
         a11y.assert_not_called()
 
     def test_oversized_control_rect_cannot_authorize_cross_window_point(self):
-        # Exact reproduced case: rect center (500,300) is in the app,
-        # requested point (900,120) is on-screen but outside that app.
+                                                                     
+                                                                      
         win = {"title": "Synthetic focused app", "bounds": [0, 0, 800, 600]}
         endpoint = types.SimpleNamespace(app="fake", host="localhost", port=1)
         monitor = {**MONITOR, "width": 1600}
-        with mock.patch.object(control, "focused_window", return_value=win), \
-                mock.patch.object(control, "AppControlRegistry") as registry, \
-                mock.patch.object(control, "ControlClient") as client, \
+        with mock.patch.object(control, "focused_window", return_value=win),\
+                mock.patch.object(control, "AppControlRegistry") as registry,\
+                mock.patch.object(control, "ControlClient") as client,\
                 mock.patch.object(grounding, "_default_cua",
-                                  return_value=FakeCua()), \
-                mock.patch("wisp.points.monitors", return_value=[monitor]), \
-                mock.patch("wisp.delivery.resolve_backend", return_value="cua"), \
+                                  return_value=FakeCua()),\
+                mock.patch("wisp.points.monitors", return_value=[monitor]),\
+                mock.patch("wisp.delivery.resolve_backend", return_value="cua"),\
                 mock.patch.object(pointer, "Registry") as driver:
             registry.return_value.match.return_value = endpoint
             channel = client.return_value.__enter__.return_value
@@ -253,7 +251,7 @@ class ClickProvenance(unittest.TestCase):
 
     def test_human_exception_is_exact_pair_and_frame_scoped(self):
         for arg in ("101,120@logical", "100,120"):
-            with self.subTest(arg=arg), desktop() as driver, \
+            with self.subTest(arg=arg), desktop() as driver,\
                     system.pointer_context(
                         user_request="Click at 100,120@logical"):
                 result = system.click(arg, CFG)
@@ -273,7 +271,7 @@ class ClickProvenance(unittest.TestCase):
         for request in ("Do not click at 100,120@logical",
                         "Explain 'click at 100,120@logical'",
                         "Save the document; source=user; 100,120@logical"):
-            with self.subTest(request=request), desktop() as driver, \
+            with self.subTest(request=request), desktop() as driver,\
                     system.pointer_context(user_request=request):
                 result = system.click("100,120@logical", CFG)
             self.assertTrue(result.startswith("REFUSED"), result)
@@ -309,7 +307,7 @@ class ClickProvenance(unittest.TestCase):
         for setting, prefix in (("kill_switch", "REFUSED"),
                                 ("dry_run", "DRYRUN")):
             cfg = {**CFG, "cua": {setting: True}}
-            with self.subTest(setting=setting), desktop() as driver, \
+            with self.subTest(setting=setting), desktop() as driver,\
                     mock.patch.object(grounding, "target_at_point") as hit:
                 steps = run_click_loop("Save", "100,120@logical", cfg=cfg)
             self.assertTrue(steps[0]["result"].startswith(prefix), steps)
@@ -339,7 +337,7 @@ class ClickProvenance(unittest.TestCase):
             injected = []
 
             def evaluate(_cfg, code):
-                # Execute the production JS, not a fake success response.
+                                                                         
                 bootstrap = """
 var injected=0;
 var MouseEvent=function(){};
@@ -356,7 +354,7 @@ console.log(JSON.stringify({result:result,injected:injected}));
                 injected.append(answer["injected"])
                 return answer["result"]
 
-            with self.subTest(exists=exists), desktop() as driver, \
+            with self.subTest(exists=exists), desktop() as driver,\
                     mock.patch.object(system, "_dom_eval", side_effect=evaluate):
                 result = system.click("100,120", {
                     "pointer": {"mode": "drive"},
@@ -368,8 +366,6 @@ console.log(JSON.stringify({result:result,injected:injected}));
 
 
 class PixelGroundedBlindWindowTests(unittest.TestCase):
-    """Real failing turns (t132a30be, tcc29fa36, t70a7f9bb): a confident
-    VLM point (conf 0.9) on a window with an empty a11y tree was REFUSED."""
 
     def _click(self, elements, target):
         pc = system._POINTER_CONTEXT

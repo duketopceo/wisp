@@ -1,11 +1,8 @@
-"""First module `unittest discover` imports (sorted order): installs the
-hermetic environment before any other test module imports `wisp`, and guards
-that the suite can never again point at the real home or runtime dir."""
 import os
 import unittest
 from pathlib import Path
 
-import hermetic  # tests/hermetic.py (tests/ is on sys.path under discover)
+import hermetic                                                            
 
 hermetic.install()
 

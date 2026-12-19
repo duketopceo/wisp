@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""U15: the offline latency bench is deterministic, fast, and catches a
-slowed settle frame or a lane that regressed to a model call."""
 import json
 import pathlib
 import subprocess
@@ -12,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import bench_speed as bs  # noqa: E402
+import bench_speed as bs              
 
 
 class BenchSpeedTest(unittest.TestCase):
@@ -69,8 +67,6 @@ class BenchSpeedTest(unittest.TestCase):
             return bs.run()["scenarios"][name]
 
     def test_every_scenario_plan_follows_the_lane(self):
-        """Forcing a different lane changes the plan and model-call count of
-        EVERY scenario, not just instant."""
         real = bs.run()["scenarios"]
         for name in bs.SCENARIOS:
             with self.subTest(name):
@@ -103,9 +99,9 @@ class BenchSpeedTest(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             p = pathlib.Path(d) / "p.json"
-            self.assertEqual(bs.decider_ms(p), 800)          # absent
+            self.assertEqual(bs.decider_ms(p), 800)                  
             p.write_text("not json")
-            self.assertEqual(bs.decider_ms(p), 800)          # corrupt
+            self.assertEqual(bs.decider_ms(p), 800)                   
             p.write_text('{"p50_ms": 650}')
             self.assertEqual(bs.decider_ms(p), 650)
 

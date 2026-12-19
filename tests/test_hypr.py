@@ -1,8 +1,3 @@
-"""Hyprland socket layer + bind registry (backend U5).
-
-A fake Hyprland serves the request socket (.socket.sock, one request per
-connection, reply then close) and the event socket (.socket2.sock). Nothing
-here touches the live session or spawns hyprctl."""
 import json
 import os
 import pathlib
@@ -19,9 +14,9 @@ from unittest import mock
 import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from fakes.hypr import FakeHypr, ok_handler  # noqa: E402,F401
-from hypr_util import reset_binds  # noqa: E402
-from wisp import hypr, platform, realinput  # noqa: E402
+from fakes.hypr import FakeHypr, ok_handler                   
+from hypr_util import reset_binds              
+from wisp import hypr, platform, realinput              
 from wisp.tools import desktop
 
 FIXTURE = json.loads((pathlib.Path(__file__).parent / "fixtures"
@@ -29,19 +24,11 @@ FIXTURE = json.loads((pathlib.Path(__file__).parent / "fixtures"
 INJECT = '"); hl.dsp.exec_cmd("rm -rf ~'
 
 
-# FakeHypr / ok_handler live in tests/fakes/hypr.py and are
-# re-exported here for the tests below and test_pointer_precedence.
-
-# Hyprland only exists on Linux — the socket tests need AF_UNIX, which
-# Windows Python lacks. Skip (don't fail) there; the pure-builder
-# classes below still run everywhere.
 needs_unix = unittest.skipUnless(
     hasattr(socket, "AF_UNIX"),
     "Hyprland socket tests need AF_UNIX (absent on Windows)")
 
 
-# --- tiny Lua string-literal tokenizer: proves payloads stay inside one
-# literal. Returns (skeleton-with-literals-masked, [decoded literals]).
 _ESC = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"', "'": "'",
         "a": "\a", "b": "\b", "f": "\f", "v": "\v"}
 
@@ -169,7 +156,7 @@ class TestBuilders(unittest.TestCase):
                 hypr.bind_lua("wisp:1", "SUPER + X", "x"),
                 hypr.unbind_lua("wisp:1"), hypr.clear_stale_lua()]
         for o in outs:
-            self.assertNotRegex(o, r"\bdispatch ")  # legacy "dispatch exec"
+            self.assertNotRegex(o, r"\bdispatch ")                          
         for fn, args in [(platform.focus_cmds, ("a",)),
                          (platform.close_cmds, ("a",)),
                          (platform.workspace_cmds, (2,)),
@@ -194,9 +181,8 @@ class TestTransport(unittest.TestCase):
     def test_large_chunked_reply_reassembled(self):
         big = json.dumps([{"i": i, "pad": "x" * 50} for i in range(2000)])
         with FakeHypr(lambda r: big) as f:
-            # reassembly, not latency, is under test: the fake paces
-            # ~40 chunks with sleeps, which a loaded macOS runner can
-            # stretch past the default 300 ms deadline
+                                                                    
+                                                                     
             got = hypr.query("clients", timeout=5)
         self.assertEqual(len(got), 2000)
 
@@ -233,7 +219,7 @@ class TestTransport(unittest.TestCase):
         self.assertLess(took, 0.6)
 
     def test_no_socket_is_unavailable(self):
-        with tempfile.TemporaryDirectory() as td, \
+        with tempfile.TemporaryDirectory() as td,\
              mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": td,
                                           "HYPRLAND_INSTANCE_SIGNATURE": "none"}):
             with self.assertRaises(hypr.HyprError) as cm:
@@ -242,7 +228,7 @@ class TestTransport(unittest.TestCase):
 
     def test_stale_socket_file_is_unavailable(self):
         with FakeHypr() as f:
-            f.srv.close()  # file remains, nobody listening
+            f.srv.close()                                  
             with self.assertRaises(hypr.HyprError) as cm:
                 hypr.query("activewindow")
         self.assertEqual(cm.exception.code, "unavailable")
@@ -255,8 +241,8 @@ class TestTransport(unittest.TestCase):
                 self.assertEqual(hypr.query("activewindow")["class"], "foot")
 
     def test_no_subprocess_for_queries(self):
-        with FakeHypr() as f, \
-             mock.patch("subprocess.run") as run, \
+        with FakeHypr() as f,\
+             mock.patch("subprocess.run") as run,\
              mock.patch("subprocess.Popen") as popen:
             hypr.query("activewindow")
             hypr.eval_lua("return 1")
@@ -267,8 +253,8 @@ class TestTransport(unittest.TestCase):
 @needs_unix
 class TestProbeAndTools(unittest.TestCase):
     def setUp(self):
-        # a leftover armed+yielded realinput watch (module-level
-        # state) must not fail the pointer dispatch below
+                                                                
+                                                         
         realinput._stop_for_test()
 
     def test_probe_ok(self):
@@ -278,7 +264,7 @@ class TestProbeAndTools(unittest.TestCase):
         self.assertIn("eval return 1", f.requests)
 
     def test_failed_probe_publishes_hypr_unavailable(self):
-        with tempfile.TemporaryDirectory() as td, \
+        with tempfile.TemporaryDirectory() as td,\
              mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": td,
                                           "HYPRLAND_INSTANCE_SIGNATURE": "x"}):
             hypr.reset()
@@ -292,12 +278,12 @@ class TestProbeAndTools(unittest.TestCase):
             self.assertFalse(hypr.probe())
 
     def test_focus_tool_fails_without_spawning_hyprctl(self):
-        with tempfile.TemporaryDirectory() as td, \
+        with tempfile.TemporaryDirectory() as td,\
              mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": td,
                                           "HYPRLAND_INSTANCE_SIGNATURE": "x",
                                           "WISP_OS": "linux",
-                                          "WISP_DESKTOP": "hyprland"}), \
-             mock.patch("subprocess.run") as run, \
+                                          "WISP_DESKTOP": "hyprland"}),\
+             mock.patch("subprocess.run") as run,\
              mock.patch("subprocess.Popen") as popen:
             hypr.reset()
             out = desktop.focus("firefox")
@@ -307,21 +293,21 @@ class TestProbeAndTools(unittest.TestCase):
         popen.assert_not_called()
 
     def test_focus_tool_sends_eval_over_socket(self):
-        with FakeHypr(ok_handler) as f, \
+        with FakeHypr(ok_handler) as f,\
              mock.patch.dict(os.environ, {"WISP_OS": "linux",
-                                          "WISP_DESKTOP": "hyprland"}), \
+                                          "WISP_DESKTOP": "hyprland"}),\
              mock.patch("subprocess.run") as run:
             out = desktop.focus("firefox")
         self.assertEqual(out, "FOCUSED firefox")
         evals = [r for r in f.requests if r.startswith("eval ")]
-        self.assertEqual(len(evals), 2)  # probe + focus
+        self.assertEqual(len(evals), 2)                 
         self.assertIn('class:^firefox', evals[-1])
         run.assert_not_called()
 
     def test_focus_no_match_warning_is_skip(self):
         h = lambda r: ("warning: hl.focus: window not found"
                        if "focus" in r else ok_handler(r))
-        with FakeHypr(h) as f, \
+        with FakeHypr(h) as f,\
              mock.patch.dict(os.environ, {"WISP_OS": "linux",
                                           "WISP_DESKTOP": "hyprland"}):
             out = desktop.focus("nope")
@@ -330,25 +316,25 @@ class TestProbeAndTools(unittest.TestCase):
     def test_clients_and_active_window_and_monitors_via_socket(self):
         h = lambda r: {"j/clients": '[{"class": "a"}]'}.get(
             r, FIXTURE.get(r, "ok"))
-        with FakeHypr(h) as f, \
+        with FakeHypr(h) as f,\
              mock.patch.dict(os.environ, {"WISP_OS": "linux",
-                                          "WISP_DESKTOP": "hyprland"}), \
+                                          "WISP_DESKTOP": "hyprland"}),\
              mock.patch("subprocess.run") as run:
             self.assertEqual(desktop.clients(), [{"class": "a"}])
             self.assertEqual(platform.active_window(),
                              {"class": "foot", "title": "~",
-                              "monitor": None})  # fixture has no geometry
+                              "monitor": None})                           
             self.assertEqual(platform.monitors()[0]["name"], "eDP-1")
         run.assert_not_called()
 
     def test_pointer_move_uses_eval(self):
         from wisp.tools import system
         cfg = {"pointer": {"mode": "drive", "backend": "auto"}}
-        with FakeHypr(ok_handler) as f, \
+        with FakeHypr(ok_handler) as f,\
              mock.patch.dict(os.environ, {"WISP_OS": "linux",
-                                          "WISP_DESKTOP": "hyprland"}), \
+                                          "WISP_DESKTOP": "hyprland"}),\
              mock.patch.object(platform, "pointer_backend",
-                               return_value="ydotool"), \
+                               return_value="ydotool"),\
              mock.patch("subprocess.run") as run:
             out = system.move("5,6@logical", cfg)
         self.assertEqual(out, "MOVED(5,6)")
@@ -363,7 +349,7 @@ class TestEvents(unittest.TestCase):
         self.assertEqual(hypr.parse_event("workspace>>2"), ("workspace", "2"))
         self.assertEqual(hypr.parse_event("activewindow>>foot,~"),
                          ("activewindow", "foot,~"))
-        # data may itself contain >>
+                                    
         self.assertEqual(hypr.parse_event("custom>>a>>b"), ("custom", "a>>b"))
         self.assertEqual(hypr.parse_event("submap>>"), ("submap", ""))
         self.assertIsNone(hypr.parse_event(""))
@@ -380,7 +366,7 @@ class TestEvents(unittest.TestCase):
                                    ("activewindow", "foot,~"),
                                    ("focusedmon", "eDP-1,1"),
                                    ("title", "café")])
-        self.assertEqual(got[4][1], "x")  # invalid utf-8 tolerated
+        self.assertEqual(got[4][1], "x")                           
 
     def test_stream_stop_event(self):
         stop = threading.Event()
@@ -438,14 +424,14 @@ class TestBindRegistry(unittest.TestCase):
 
     def test_lone_only_when_asked_and_malformed_still_rejected(self):
         with self.assertRaises(ValueError):
-            hypr.parse_chord("CONTROL")          # not lone: needs a key
+            hypr.parse_chord("CONTROL")                                 
         for bad in ("", "FOO", 'CONTROL"); x() --', "CTRL + ALT",
                     "CTRL + X + "):
             with self.assertRaises(ValueError):
                 hypr.parse_chord(bad, lone=True)
 
     def test_bind_registers_lone_control_pair(self):
-        with FakeHypr(self.binds_handler()) as f, \
+        with FakeHypr(self.binds_handler()) as f,\
              mock.patch("atexit.register"):
             reset_binds()
             hypr.bind("CONTROL", "t down", lone=True, non_consuming=True)
@@ -464,13 +450,13 @@ class TestBindRegistry(unittest.TestCase):
                 hypr.parse_chord(bad)
 
     def test_bind_then_unbind_one_create_one_remove(self):
-        with FakeHypr(self.binds_handler()) as f, \
+        with FakeHypr(self.binds_handler()) as f,\
              mock.patch("atexit.register"):
             reset_binds()
             h = hypr.bind("SUPER + CTRL + F9", "wisp-trigger start")
             self.assertTrue(h.startswith("wisp:"))
             hypr.unbind(h)
-            hypr.unbind(h)  # idempotent: no second remove
+            hypr.unbind(h)                                
         ev = self.evals(f)
         creates = [e for e in ev if "hl.bind(" in e]
         removes = [e for e in ev if "hl.unbind(" in e]
@@ -482,27 +468,27 @@ class TestBindRegistry(unittest.TestCase):
 
     def test_unbind_lua_only_touches_registered_chord(self):
         lua = hypr.unbind_lua("wisp:abc")
-        # chord is looked up in the Wisp table, never taken from the caller
+                                                                           
         self.assertNotIn("SUPER", lua)
         self.assertIn("wisp_binds", lua)
 
     def test_clash_detected_against_existing_binds(self):
-        with FakeHypr(self.binds_handler()) as f, \
+        with FakeHypr(self.binds_handler()) as f,\
              mock.patch("atexit.register"):
             reset_binds()
             with self.assertRaises(hypr.HyprError) as cm:
-                hypr.bind("SUPER + D", "x")  # SUPER+D exists (modmask 64)
+                hypr.bind("SUPER + D", "x")                               
             self.assertEqual(cm.exception.code, "bind_clash")
             with self.assertRaises(hypr.HyprError):
-                hypr.bind("super + d", "x")  # case-insensitive
+                hypr.bind("super + d", "x")                    
         self.assertEqual([e for e in self.evals(f) if "hl.bind(" in e], [])
 
     def test_non_clash_other_mods_and_other_submap(self):
-        with FakeHypr(self.binds_handler()) as f, \
+        with FakeHypr(self.binds_handler()) as f,\
              mock.patch("atexit.register"):
             reset_binds()
-            hypr.bind("SUPER + SHIFT + D", "x")   # different mods
-            hypr.bind("SUPER + CTRL + H", "x")    # 'h' bind is in a submap
+            hypr.bind("SUPER + SHIFT + D", "x")                   
+            hypr.bind("SUPER + CTRL + H", "x")                             
         self.assertEqual(len([e for e in self.evals(f) if "hl.bind(" in e]), 2)
 
     def test_wisp_own_second_bind_same_chord_is_clash(self):
@@ -523,7 +509,7 @@ class TestBindRegistry(unittest.TestCase):
         self.assertEqual(cm.exception.code, "bind_clash")
 
     def test_bind_injection_in_action(self):
-        with FakeHypr(self.binds_handler()) as f, \
+        with FakeHypr(self.binds_handler()) as f,\
              mock.patch("atexit.register"):
             reset_binds()
             hypr.bind("SUPER + CTRL + F8", INJECT)
@@ -542,8 +528,6 @@ class TestBindRegistry(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("lua"), "lua not installed")
     def test_registry_semantics_in_real_lua(self):
-        """Run the emitted Lua against a stub `hl`: foreign chords survive
-        clear_stale, Wisp chords go, unbind(handle) removes only its own."""
         stub = ("calls = {}\nhl = {bind = function(k) "
                 "calls[#calls+1] = 'bind ' .. k end, unbind = function(k) "
                 "calls[#calls+1] = 'unbind ' .. k end, dsp = {exec_cmd = "
@@ -566,12 +550,12 @@ class TestBindRegistry(unittest.TestCase):
         self.assertEqual(out[1], "SUPER + Q")
 
     def test_removed_on_exit(self):
-        with FakeHypr(self.binds_handler()) as f, \
+        with FakeHypr(self.binds_handler()) as f,\
              mock.patch("atexit.register") as reg:
             reset_binds()
             h1 = hypr.bind("SUPER + CTRL + F6", "a")
             h2 = hypr.bind("SUPER + CTRL + F7", "b")
-            reg.assert_called_once_with(hypr.shutdown)  # registered once
+            reg.assert_called_once_with(hypr.shutdown)                   
             hypr.shutdown()
             hypr.shutdown()
         removes = [e for e in self.evals(f) if "hl.unbind(" in e]
@@ -579,13 +563,13 @@ class TestBindRegistry(unittest.TestCase):
         self.assertEqual(hypr._binds, {})
 
     def test_shutdown_survives_dead_hyprland(self):
-        with FakeHypr(self.binds_handler()) as f, \
+        with FakeHypr(self.binds_handler()) as f,\
              mock.patch("atexit.register"):
             reset_binds()
             hypr.bind("SUPER + CTRL + F6", "a")
-            f.handler = lambda r: None  # compositor hangs
+            f.handler = lambda r: None                    
             t = time.monotonic()
-            hypr.shutdown()  # must not raise
+            hypr.shutdown()                  
             self.assertLess(time.monotonic() - t, 1.0)
 
 

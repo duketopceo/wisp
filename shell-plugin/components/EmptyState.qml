@@ -1,8 +1,5 @@
-// Empty state: one sentence and one command, no illustration. `tab` is
-// one of now, agents, memory, settings, activity; the text comes from the
-// copy table. A settings-window page sets `textKey` to its page state
-// (ui.page.loading, offline, stale, error) and, for offline and error,
-// `action` to a button label that emits act() (Retry).
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 

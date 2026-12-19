@@ -1,12 +1,5 @@
-//! Newline-delimited JSON IPC — contract v1.
-//! One JSON object per connection; {"ok":bool,...} reply envelope.
-//!
-//! Transport per OS:
-//!   linux/macos → unix socket at `sock` path (AF_UNIX on Windows is
-//!                 avoided — Python parity uses the same TCP path)
-//!   windows     → 127.0.0.1 TCP; the chosen ephemeral port is written
-//!                 to `sock` (a plain file) so clients discover it.
-//!                 Same protocol, so fixture replay is identical.
+
+
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
@@ -96,8 +89,7 @@ mod imp {
     }
 }
 
-/// TCP loopback + port-file transport — used on Windows, and the code
-/// path is exercised on Linux by `tcp_roundtrip` below.
+
 #[cfg_attr(unix, allow(dead_code))]
 mod tcp {
     use super::*;
@@ -150,7 +142,7 @@ mod tcp {
         c.write_all(
             (serde_json::to_string(cmd).unwrap() + "\n").as_bytes())
             .map_err(|e| e.to_string())?;
-        // signal end-of-request so read_to_string terminates
+        
         c.shutdown(std::net::Shutdown::Write).ok();
         let mut buf = String::new();
         c.read_to_string(&mut buf).map_err(|e| e.to_string())?;
@@ -172,8 +164,7 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicBool;
 
-    /// The Windows transport path — exercised on Linux so fixture
-    /// replay semantics are proven on the exact code that ships.
+    
     #[test]
     fn tcp_roundtrip() {
         let dir = std::env::temp_dir()

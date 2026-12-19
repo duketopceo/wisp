@@ -1,6 +1,5 @@
-// Shared setup for the browser e2e: a fixture web server, wispd's lane in
-// Python, and Chromium with the built extension and the real native host.
-// No network beyond 127.0.0.1; nothing here depends on the clock.
+
+
 import { spawn, spawnSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -35,7 +34,7 @@ export function serveFixtures() {
   });
 }
 
-/** A scratch home whose XDG dirs the Python side and the browser share. */
+
 export function scratch() {
   const root = mkdtempSync(join(tmpdir(), 'wispe2e-'));
   const dirs = {
@@ -51,8 +50,7 @@ export function scratch() {
   return { ...dirs, env: { ...process.env, HOME: dirs.home, XDG_RUNTIME_DIR: dirs.run, XDG_DATA_HOME: dirs.data, XDG_CONFIG_HOME: join(dirs.home, '.config') }, remove: () => rmSync(root, { recursive: true, force: true }) };
 }
 
-/** wispd browser install-host, run for real, then placed where Chromium
- *  looks for a user-level host in this profile. */
+
 export function installHost(s) {
   const r = spawnSync('python3', [join(repo, 'wispd'), 'browser', 'install-host', '--dev', '--browser', 'chromium'], { env: s.env, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`install-host failed: ${r.stderr}`);
@@ -93,7 +91,7 @@ export async function startLane(s) {
   };
 }
 
-/** `hosts`: 'site' (127.0.0.1 only) or 'all' (every site, for screenshots). */
+
 export async function launchBrowser(s, hosts = 'site') {
   const extDir = extDirs[hosts];
   const ctx = await chromium.launchPersistentContext(s.profile, {
@@ -112,7 +110,7 @@ export async function openPanel(ctx) {
   return page;
 }
 
-/** The titles of the open tabs, and the active one, as the browser sees them. */
+
 export const tabInfo = (panel) =>
   panel.evaluate(async () => {
     const tabs = await chrome.tabs.query({});

@@ -1,26 +1,3 @@
-"""Turn-scoped action recording via cua-driver (U1).
-
-`Recorder` wraps one act-loop run: it mints the stable `wisp` session
-label (`start_session` is idempotent — an idle-expired label is simply
-re-minted) and starts a session-filtered `start_recording` into
-`~/.local/share/wisp/rec/<turn-id>/` (mode 0700). The driver writes one
-`turn-NNNNN/` per dispatched action tool — `action.json` carrying the
-tool, args, `action_truth` and monotonic/epoch stamps — read-only calls
-are never recorded. Because *every* dispatched tool earns a dir
-(`move_cursor` included), a step is attributed to its dir by matching
-tool + args + timestamp, never by "newest dir" (an interleaved move
-would steal the next click's attribution).
-
-The session label idle-expires at ~300 s (docs/research/
-cua-sessions-cursor.md). Each cua call refreshes the TTL, so the label
-only risks lapsing when a run goes 5 min without dispatching (a parked
-confirm card, a slow model reply) — `ensure()` re-mints it before a
-dispatch once it's older than RENEW_AFTER_S, and re-arms the recording
-in case the dead session took it down.
-
-A driver outage degrades to `record_unavailable` trace events — the
-turn proceeds unrecorded; nothing here raises into the act loop.
-"""
 import json
 import os
 import pathlib
@@ -35,16 +12,16 @@ from . import trace as _trace
 SESSION = cua.SESSION
 REC_DIR = config.DATA_DIR / "rec"
 
-CTRL_TIMEOUT_S = 5.0      # start/stop/status round-trips
-SESSION_TTL_S = 300.0     # documented idle expiry
-RENEW_AFTER_S = 240.0     # re-mint with this much idle time elapsed
-MATCH_WAIT_S = 1.5        # the turn dir can lag the dispatch reply
+CTRL_TIMEOUT_S = 5.0                                     
+SESSION_TTL_S = 300.0                             
+RENEW_AFTER_S = 240.0                                               
+MATCH_WAIT_S = 1.5                                                 
 MATCH_POLL_S = 0.05
-_TS_SKEW_S = 2.0          # tolerate a couple seconds of clock skew
+_TS_SKEW_S = 2.0                                                   
 _TURN_RE = re.compile(r"^turn-\d{5}$")
-# epoch-second keys the driver is known to write in action.json
+                                                               
 _TS_KEYS = ("ts", "epoch")
-_MS_KEYS = ("ms", "mono_ms", "mono")   # driver-side monotonic millis
+_MS_KEYS = ("ms", "mono_ms", "mono")                                 
 
 
 def _client(client=None, timeout_s: float = CTRL_TIMEOUT_S) -> cua.Cua:
@@ -55,31 +32,23 @@ def _client(client=None, timeout_s: float = CTRL_TIMEOUT_S) -> cua.Cua:
 
 
 def mint(client=None) -> dict:
-    """`start_session{session:"wisp"}` — idempotent; revives an
-    expired/ended label. The label is daemon-global, so one-shot
-    `cua-driver call` transports all share it."""
     return _client(client).call("start_session", {"session": SESSION},
                                 strict=False, timeout=CTRL_TIMEOUT_S)
 
 
 def status(client=None) -> dict:
-    """`get_recording_state{session:"wisp"}` — {recording: bool, ...}."""
     return _client(client).call("get_recording_state",
                                 {"session": SESSION},
                                 timeout=CTRL_TIMEOUT_S)
 
 
 def begin(turn: str, client=None) -> "Recorder":
-    """Create + start the run's Recorder. Always returns — on failure
-    the recorder is inert (`active` False) and the run goes unrecorded."""
     rec = Recorder(turn, client=client)
     rec.start()
     return rec
 
 
 def _action_ts(action: dict) -> float | None:
-    """Epoch seconds for the recorded action, from whichever stamp the
-    driver wrote (seconds or milliseconds)."""
     for k in _TS_KEYS:
         v = action.get(k)
         if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -88,9 +57,6 @@ def _action_ts(action: dict) -> float | None:
 
 
 def _action_ms(action: dict) -> float | None:
-    """Driver-side monotonic milliseconds — same host, same monotonic
-    clock as `time.monotonic()` in this process, so it is the honest
-    this-dispatch watermark _scan compares `since_mono` against."""
     for k in _MS_KEYS:
         v = action.get(k)
         if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -107,8 +73,6 @@ def _read_action(path: pathlib.Path) -> dict | None:
 
 
 def _coord_ok(recorded, want) -> bool:
-    """args.x/y filter: only a parseable mismatch disqualifies the dir —
-    a driver that doesn't echo coords still matches on tool+ts."""
     if want is None or recorded is None:
         return True
     try:
@@ -118,13 +82,11 @@ def _coord_ok(recorded, want) -> bool:
 
 
 class Recorder:
-    """One act run's recording lifecycle: start → per-dispatch keepalive
-    (`ensure`) + attribution (`match_turn`) → `stop` on any exit."""
 
     def __init__(self, turn: str, client=None, output_dir=None):
         self.turn = turn
-        self._client = client      # None -> built lazily, inside a try
-        self.dir = pathlib.Path(output_dir) if output_dir \
+        self._client = client                                          
+        self.dir = pathlib.Path(output_dir) if output_dir\
             else pathlib.Path(REC_DIR) / turn
         self.session = SESSION
         self.started = False
@@ -138,7 +100,7 @@ class Recorder:
             self._client = _client()
         return self._client
 
-    # -- lifecycle -----------------------------------------------------
+                                                                        
     @property
     def active(self) -> bool:
         return self.started and not self._dead
@@ -159,8 +121,8 @@ class Recorder:
                 "start_recording",
                 {"session": self.session, "output_dir": str(self.dir)},
                 strict=False, timeout=CTRL_TIMEOUT_S)
-        # Exception, not CuaError: a cancelled turn raises Cancelled out
-        # of cancel.run — recording is never worth breaking the run for
+                                                                        
+                                                                       
         except Exception as e:
             self._unavailable("start", e)
             return False
@@ -176,31 +138,21 @@ class Recorder:
         return r
 
     def touch(self) -> None:
-        """A session-labeled dispatch just went out — it slides the
-        driver-side idle TTL, so the local keepalive stamp follows."""
         self._touched = time.monotonic()
 
     def ensure(self) -> None:
-        """Re-mint the session label before a dispatch when it's about
-        to idle-expire; the mint revives an ended/expired label, and the
-        re-issued start_recording re-arms a recording the dead session
-        took down (the re-issue is harmless when one is already live —
-        REFUSED just means keep going). Never raises. The mint gets one
-        bounded retry (F19): a transient transport hiccup must not mark
-        the recorder dead for the rest of the turn; a real outage still
-        does."""
         if not self.active:
             return
         if time.monotonic() - self._touched < RENEW_AFTER_S:
             return
         err = None
-        for attempt in range(2):            # mint + one bounded retry
+        for attempt in range(2):                                      
             try:
                 self._mint()
                 err = None
                 break
             except _cancel.Cancelled:
-                raise                       # user interrupt: never retry
+                raise                                                    
             except Exception as e:
                 err = e
                 if attempt == 0:
@@ -215,13 +167,9 @@ class Recorder:
                 {"session": self.session, "output_dir": str(self.dir)},
                 strict=False, timeout=CTRL_TIMEOUT_S)
         except Exception:
-            pass   # already recording / re-arm is best-effort
+            pass                                              
 
     def stop(self) -> None:
-        """stop_recording on run end — all exits (normal, interrupt,
-        error) land here from the act loop's finally. Runs UNBOUND from
-        the turn's cancel token — teardown must still reach the daemon
-        when the turn was cancelled. Never raises."""
         if not self.started:
             return
         self.started = False
@@ -234,22 +182,10 @@ class Recorder:
             self._unavailable("stop", e)
         self._emit("record", {"state": "stop", "dir": str(self.dir)})
 
-    # -- attribution ---------------------------------------------------
+                                                                        
     def match_turn(self, cua_tool: str, x=None, y=None,
                    since: float = 0.0, wait_s: float = MATCH_WAIT_S,
                    poll_s: float = MATCH_POLL_S, since_mono=None):
-        """(dir, action.json dict) for the action this step dispatched.
-
-        The dir can lag the dispatch reply, so poll briefly. A dir
-        matches on tool name + x/y (when both sides carry them) + an
-        epoch ts no older than `since`; each dir is claimed at most
-        once so a repeated identical call can't re-attribute it.
-        `since_mono` (dispatch-time time.monotonic()) is the F11
-        watermark: a dir whose driver-side monotonic `ms` predates
-        this dispatch was written for an EARLIER action — tool+coords
-        matching must never attribute it to this one (e.g. a dir that
-        landed too late for its own step's bounded wait).
-        """
         if not self.active:
             return None
         deadline = time.monotonic() + wait_s
@@ -275,7 +211,7 @@ class Recorder:
             if a is None or a.get("tool") != cua_tool:
                 continue
             args = a.get("args") or {}
-            if not _coord_ok(args.get("x"), x) \
+            if not _coord_ok(args.get("x"), x)\
                     or not _coord_ok(args.get("y"), y):
                 continue
             ts = _action_ts(a)
@@ -283,13 +219,13 @@ class Recorder:
                 continue
             if since_mono is not None:
                 ms = _action_ms(a)
-                if ms is not None \
+                if ms is not None\
                         and ms < since_mono * 1000.0 - _TS_SKEW_S * 1000.0:
-                    continue    # F11: written for an earlier dispatch
+                    continue                                          
             return d, a
         return None
 
-    # -- trace ---------------------------------------------------------
+                                                                        
     def _emit(self, step: str, data: dict) -> None:
         try:
             _trace.emit(self.turn, step, "rec", data)
@@ -302,9 +238,6 @@ class Recorder:
 
 
 def sweep_orphans(root=None) -> list:
-    """Discard every `rec/<turn>/` left by a dead run at daemon start —
-    an orphan never reached pack-write, so it is never promoted.
-    Returns the dropped entry names; emits a trace event per drop."""
     root = pathlib.Path(root if root is not None else REC_DIR)
     dropped = []
     try:
@@ -312,8 +245,8 @@ def sweep_orphans(root=None) -> list:
     except OSError:
         return dropped
     for p in kids:
-        # orphan DIRECTORIES only — a stray file here isn't a turn
-        # record and may be a future pack marker; leave it alone
+                                                                  
+                                                                
         if not p.is_dir() or p.is_symlink():
             continue
         try:
@@ -330,9 +263,6 @@ def sweep_orphans(root=None) -> list:
 
 
 def probe(cfg: dict | None = None) -> dict:
-    """`wispd doctor` capability row: can this box record cua turns?
-    -> {ok, skipped, detail}. An absent driver reports `skipped`
-    (nothing to record), not a failure."""
     from . import probes_cua
     try:
         st = probes_cua.CuaProbe(cfg).check(version=False)

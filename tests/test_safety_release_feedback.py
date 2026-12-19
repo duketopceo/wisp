@@ -1,4 +1,3 @@
-"""Release feedback regressions; no live desktop, drivers or network."""
 import pathlib
 import tempfile
 import unittest
@@ -79,9 +78,9 @@ class AutoGuide(unittest.TestCase):
                 elif blocking == "rolling_limit":
                     guard.limiter.record("firefox")
                 runner = mock.Mock(return_value="SHOULD NOT INJECT")
-                # Real Registry/CuaBackend selection: native binaries absent,
-                # Cua available. No driver or network operation is dispatched.
-                with mock.patch.object(platform, "_which", return_value=None), \
+                                                                             
+                                                                              
+                with mock.patch.object(platform, "_which", return_value=None),\
                         mock.patch.object(platform, "_cua_live", return_value=True):
                     self.assertEqual(delivery.resolve_backend(cfg, "click"), "cua")
                     out = guard.run("click", "10,20@logical", runner)
@@ -106,7 +105,7 @@ class AutoGuide(unittest.TestCase):
                "cua": {"dry_run": "true", "delivery": "background"}}
         guard = self.guard(cfg)
         click_runner = mock.Mock()
-        with mock.patch.object(platform, "_which", return_value=None), \
+        with mock.patch.object(platform, "_which", return_value=None),\
                 mock.patch.object(platform, "_cua_live", return_value=True):
             self.assertEqual(delivery.resolve_backend(cfg, "click"), "cua")
             click_out = guard.run("click", "10,20@logical", click_runner)

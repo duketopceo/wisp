@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Owned icon, bar-glyph and mark set (DESIGN-v2 3.2 A2-A6, 5.6; plan U6).
-
-Sources: assets/icons/src/*.svg and assets/brand/mark.svg, compiled by
-scripts/assets/build_icons.py into shell-plugin/lib/icons.js.
-"""
 import json
 import pathlib
 import re
@@ -15,13 +10,13 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts" / "assets"))
 
-import build_icons  # noqa: E402
+import build_icons              
 
 ICONS_JS = ROOT / "shell-plugin" / "lib" / "icons.js"
 A3 = ["bar-idle", "bar-listening", "bar-thinking", "bar-acting",
       "bar-needs-you", "bar-error", "bar-offline"]
-# The UI icons the surfaces draw (tests/test_unused.py keeps every source
-# referenced).
+                                                                         
+              
 A4 = ["mic", "stop", "check", "cross", "undo", "talk", "act", "agent",
       "guide", "connect", "history", "settings", "warning", "thumb-up",
       "thumb-down"]

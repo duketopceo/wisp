@@ -8,7 +8,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import stage_capture, stt_audio, stt_hallucination, turn_router  # noqa: E402
+from wisp import stage_capture, stt_audio, stt_hallucination, turn_router              
 
 
 class SttHallucinationTests(unittest.TestCase):
@@ -115,7 +115,6 @@ class SttAudioTrimTests(unittest.TestCase):
 
 
 class U8DbfsTests(unittest.TestCase):
-    """The 8-bit level helper behind the steady-noise endpoint."""
 
     def test_centre_128_is_digital_silence(self):
         self.assertEqual(stage_capture._u8_dbfs(bytes([128] * 800)), -90.0)
@@ -129,7 +128,7 @@ class U8DbfsTests(unittest.TestCase):
         self.assertEqual(stage_capture._u8_dbfs(w), -90.0)
 
     def test_real_signal_reads_its_level_regardless_of_offset(self):
-        # square wave +-64 around 128 and around 90: both -6 dBFS
+                                                                 
         for centre in (128, 90):
             w = bytes(centre + (64 if i % 2 else -64) for i in range(800))
             self.assertAlmostEqual(stage_capture._u8_dbfs(w), -6.02,
@@ -140,7 +139,6 @@ class U8DbfsTests(unittest.TestCase):
 
 
 class SilenceGateCaptureTests(unittest.TestCase):
-    """R17: near-silent audio never reaches cloud STT."""
 
     def _wav(self, amp: int, secs: float = 1.0) -> pathlib.Path:
         import random
@@ -171,7 +169,7 @@ class SilenceGateCaptureTests(unittest.TestCase):
     def test_silent_clip_skips_transcription_and_says_heard_nothing(self):
         from wisp import pipeline
         ctx = self._ctx(self._wav(10))
-        with mock.patch.object(pipeline, "transcribe") as tr, \
+        with mock.patch.object(pipeline, "transcribe") as tr,\
                 mock.patch.object(pipeline, "notify") as note:
             ok = stage_capture.capture_stage(ctx)
         self.assertFalse(ok)
@@ -184,15 +182,15 @@ class SilenceGateCaptureTests(unittest.TestCase):
     def test_silent_clip_releases_the_stream_watch(self):
         from wisp import pipeline, stt_stream
         wav = self._wav(10)
-        with mock.patch.object(pipeline, "transcribe"), \
-                mock.patch.object(pipeline, "notify"), \
+        with mock.patch.object(pipeline, "transcribe"),\
+                mock.patch.object(pipeline, "notify"),\
                 mock.patch.object(stt_stream, "discard") as disc:
             stage_capture.capture_stage(self._ctx(wav))
         disc.assert_called_once_with(wav)
 
     def test_soft_speech_between_minus_60_and_minus_55_transcribes(self):
         from wisp import pipeline
-        ctx = self._ctx(self._wav(65))      # about -59 dBFS RMS
+        ctx = self._ctx(self._wav(65))                          
         with mock.patch.object(pipeline, "transcribe",
                                return_value="turn it down") as tr:
             ok = stage_capture.capture_stage(ctx)
@@ -224,13 +222,13 @@ class TranscribeStreamAbortTests(unittest.TestCase):
         wav = pathlib.Path("/tmp/orig.wav")
         trimmed = pathlib.Path("/tmp/trim.wav")
         stream = mock.Mock()
-        with mock.patch.object(stage_capture, "_stt_tail_trim", return_value=True), \
+        with mock.patch.object(stage_capture, "_stt_tail_trim", return_value=True),\
              mock.patch("wisp.stt_audio.prepare_for_stt",
-                        return_value=(trimmed, {"tail_quiet": False}, trimmed)), \
-             mock.patch("wisp.stt_stream.claim", return_value=stream) as claim, \
-             mock.patch("wisp.warm.claim"), \
+                        return_value=(trimmed, {"tail_quiet": False}, trimmed)),\
+             mock.patch("wisp.stt_stream.claim", return_value=stream) as claim,\
+             mock.patch("wisp.warm.claim"),\
              mock.patch.object(
-                 stage_capture, "_transcribe_openai", return_value="ok"), \
+                 stage_capture, "_transcribe_openai", return_value="ok"),\
              mock.patch.object(
                  stage_capture, "_postprocess_transcript",
                  return_value=("ok", {})):

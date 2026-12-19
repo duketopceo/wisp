@@ -1,4 +1,3 @@
-"""Agents and memory: task, memory, suggest, label, context."""
 import argparse
 import os
 import base64
@@ -19,9 +18,8 @@ def _grep_arg(p):
     p.add_argument("--grep", metavar="TEXT", default="",
                    help="only runs whose task text, name or learned line "
                         "contains TEXT (short: -g)")
-    # -g is registered separately and hidden: argparse renders an aliased
-    # option with a metavar differently on 3.11 and 3.13, which broke the
-    # help golden across Python versions.
+                                                                         
+                                                                         
     p.add_argument("-g", dest="grep", metavar="TEXT", help=argparse.SUPPRESS)
 
 
@@ -39,8 +37,8 @@ def task_list(ctx, a):
             for n, t in sorted(ts.items(),
                                key=lambda kv: kv[1].get("ts", ""))]
     if want:
-        # the point of the index: find a past run by its subject or by what
-        # it worked out, not by remembering the slug
+                                                                           
+                                                    
         rows = [r for r in rows
                 if want in (r["task"] + " " + r["name"]).lower()
                 or want in r["learned"].lower()]
@@ -154,8 +152,8 @@ def task_run(ctx, a):
     rid = (getattr(a, "routine", "") or "").strip()
     if rid:
         from .. import routines
-        if os.environ.get("INVOCATION_ID"):   # started by a systemd timer
-            routines.wait_until_online(ctx.cfg)   # e.g. right after a wake
+        if os.environ.get("INVOCATION_ID"):                               
+            routines.wait_until_online(ctx.cfg)                            
         try:
             r = ctx.send({"cmd": "agent", "routine_id": rid})
         except CliError as e:
@@ -164,7 +162,7 @@ def task_run(ctx, a):
             r = routines.run_routine(rid, ctx.cfg)
         if r.get("deferred"):
             msg = r.get("result") or "Routine not run: no network."
-            return ctx.emit({"result": msg}, msg)   # not a failure
+            return ctx.emit({"result": msg}, msg)                  
         if not r.get("ok"):
             msg = r.get("result") or r.get("error") or "Routine did not run."
             raise CliError("E_FAILED", msg, "wispd task list",
@@ -290,7 +288,6 @@ def _walk_show(i: int, n: int, t: dict) -> None:
 
 
 def _walk_ask() -> tuple:
-    """One line: a key, then an optional note. EOF quits."""
     import sys
     while True:
         print("  label? c correct, x incorrect, s skip, q quit "
@@ -312,10 +309,6 @@ def _walk_ask() -> tuple:
          {"turns": "list", "labelled": "list", "gate": "dict"},
          args=_walk_args)
 def label_walk(ctx, a):
-    """The owner's labelling pass for the eval gate. Shows each turn's
-    request, result, reply and recorded steps (never a judge or verifier
-    verdict) and writes the owner's key through the same path as
-    `wispd label set --turn`."""
     from .. import learn, session, trajectories
     from .learning import _write_label
     cfg = config.load_config()
@@ -342,8 +335,8 @@ def label_walk(ctx, a):
         if key == "s":
             continue
         label = _WALK_KEYS[key]
-        # a note keeps the daemon from opening the Panel's rating-note
-        # prompt for this (often old) turn, as `dev review` does
+                                                                      
+                                                                
         ok, text = _write_label(ctx, label, t["turn"], note or "label walk")
         if not ok:
             print(f"  not labelled: {text}")

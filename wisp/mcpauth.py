@@ -1,15 +1,3 @@
-"""wispd connect — OAuth onboarding for the Strata connector suite.
-
-BrowserOS runs a Klavis Strata gateway locally (connector_mcp_servers
-exposes ~45 OAuth services: Gmail, GitHub, Slack, Notion, Linear,
-Jira, Calendar, Drive, Salesforce, Figma…). `connect` asks the gateway
-for a service's status; when it returns an authUrl we open the browser
-and poll until the user finishes the sign-in, then register the
-service in ~/.config/wisp/mcp.json so inventory + mcp_call see it.
-
-Calls route back through the gateway: mcp_call 'gmail send {...}' →
-browseros execute_action {server_name, action_name, params}.
-"""
 import json
 import time
 
@@ -18,16 +6,12 @@ from . import config
 WISP_MCP = config.HOME / ".config/wisp/mcp.json"
 POLL_S, WAIT_S = 5, 240
 
-# Browsers that may carry the OAuth flow, preference order. Launching the
-# binary while the browser runs opens a tab in the existing profile — the
-# user's logged-in session. xdg-open/open are deliberately absent: the
-# system default can be a chooser (Junction) or the BrowserOS agent
-# browser, and an OAuth flow there authenticates the wrong profile.
+                                                                         
 _PERSONAL_BROWSERS = (
     "chromium", "firefox", "google-chrome-stable", "brave",
     "zen-browser", "vivaldi-stable", "microsoft-edge-stable",
 )
-# hyprctl client `class` -> binaries that class can map to.
+                                                           
 _CLASS_TO_BINS = {
     "chromium": ("chromium",),
     "chromium-browser": ("chromium",),
@@ -44,7 +28,7 @@ _CLASS_TO_BINS = {
     "microsoft-edge": ("microsoft-edge-stable", "microsoft-edge"),
 }
 
-# user-facing alias -> (connector enum name, strata action name)
+                                                                
 _ALIASES = {}
 
 
@@ -85,7 +69,6 @@ def _canonical(name: str) -> tuple | None:
 
 
 def list_connectors(cfg: dict) -> str:
-    """connector_mcp_servers with no server_name → inventory/status."""
     url = _browseros_url()
     if not url:
         return "SKIP (browseros MCP not found — run wispd inventory)"
@@ -94,9 +77,6 @@ def list_connectors(cfg: dict) -> str:
 
 
 def list_connectors_json(cfg: dict) -> list:
-    """Machine-readable catalog for the panel: every known service with
-    a registered flag from ~/.config/wisp/mcp.json (cheap — the gateway
-    status call is per-service and slow, so the UI merges these)."""
     if not _ALIASES:
         _build_aliases()
     try:
@@ -115,7 +95,6 @@ def list_connectors_json(cfg: dict) -> list:
 
 
 def status(name: str, cfg: dict) -> dict:
-    """{'connected': bool, 'auth_url': str|None, 'raw': str}"""
     canon = _canonical(name)
     if not canon:
         return {"connected": False, "auth_url": None,
@@ -131,8 +110,8 @@ def status(name: str, cfg: dict) -> dict:
     except Exception as e:
         return {"connected": False, "auth_url": None,
                 "raw": f"gateway unreachable: {type(e).__name__}: {e}"}
-    # gateway replies with a JSON record: {"connected": bool,
-    # "authUrl": "...", "proxy": {...}}
+                                                             
+                                       
     try:
         rec = json.loads(out[out.index("{"):])
         if isinstance(rec, dict):
@@ -148,7 +127,6 @@ def status(name: str, cfg: dict) -> dict:
 
 
 def register(name: str) -> None:
-    """Persist 'name' as a wisp-owned MCP entry routing via strata."""
     key = name.strip().lower().replace(" ", "-")
     try:
         data = json.loads(WISP_MCP.read_text())
@@ -163,10 +141,6 @@ def register(name: str) -> None:
 
 
 def _running_browser_bins() -> list:
-    """Binaries of personal browsers with a live window, focused first.
-
-    Reads hyprctl client classes; agent browsers (browseros*) and
-    choosers (Junction) are not in the map, so they never win."""
     import shutil
     import subprocess
     from . import platform as _platform
@@ -190,7 +164,7 @@ def _running_browser_bins() -> list:
         pass
     found = []
     for cls in classes:
-        # chrome-<app>__-Default windows are Chrome PWAs — same profile
+                                                                       
         key = "chrome" if cls.startswith("chrome-") else cls
         for b in _CLASS_TO_BINS.get(key, ()):
             if shutil.which(b) and b not in found:
@@ -199,15 +173,13 @@ def _running_browser_bins() -> list:
 
 
 def _open_auth_url(url: str) -> str:
-    """Open the OAuth URL for the user. Returns 'browser' | 'clipboard'
-    | 'failed'. Never xdg-open (see _PERSONAL_BROWSERS)."""
     import os
     import shutil
     import subprocess
     from . import platform as _platform
     cand = []
     env = (os.environ.get("BROWSER") or "").split(":")[0].strip()
-    if env and "xdg" not in env and "junction" not in env.lower() \
+    if env and "xdg" not in env and "junction" not in env.lower()\
             and "browseros" not in env.lower():
         cand.append(env)
     cand.extend(_running_browser_bins())
@@ -235,12 +207,6 @@ def connect(name: str, cfg: dict,
             wait_s: int = WAIT_S,
             peer: dict | None = None,
             tasks_file=None) -> str:
-    """Full connect flow. Returns a human-readable result string.
-
-    U1/R2: OAuth granting is human-only. Invocations from inside a marked
-    spawned-agent scope (or carrying WISP_TASK_ID) refuse before touching
-    the gateway or browser.
-    """
     import os
     from . import agents
     tf = tasks_file if tasks_file is not None else config.TASKS_FILE

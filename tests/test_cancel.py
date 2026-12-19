@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Cancellable turns and prompt ids (backend U9).
-
-Everything runs against loopback fakes and throwaway shell scripts; no
-audio is played (the TTS command is a script that appends to a log), no
-paid call is made and no live service is touched.
-"""
 import http.client
 import importlib.machinery
 import importlib.util
@@ -25,11 +19,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import fakes  # noqa: E402
-from wisp import act, brain, cancel, config, pipeline, speech, tools  # noqa: E402
+from harness import fakes              
+from wisp import act, brain, cancel, config, pipeline, speech, tools              
 
-# U4: unfaked loop calls reach a live cua-driver's recording + pack
-# write; the pack seam is stubbed module-wide (its suite is elsewhere)
+                                                                   
 _WRITE_PACK = None
 
 
@@ -48,8 +41,8 @@ def _alive(pid: int) -> bool:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    try:  # a zombie still answers kill(0)
-        return pathlib.Path(f"/proc/{pid}/stat").read_text() \
+    try:                                  
+        return pathlib.Path(f"/proc/{pid}/stat").read_text()\
             .rsplit(")", 1)[1].split()[0] != "Z"
     except OSError:
         return False
@@ -66,9 +59,9 @@ class CancelTokenTest(unittest.TestCase):
     def test_cancel_sets_flag_once_and_check_raises(self):
         tok = cancel.CancelToken()
         self.assertFalse(tok.cancelled)
-        tok.check()  # no raise
+        tok.check()            
         tok.cancel()
-        tok.cancel()  # idempotent
+        tok.cancel()              
         self.assertTrue(tok.cancelled)
         with self.assertRaises(cancel.Cancelled) as cm:
             tok.check()
@@ -156,13 +149,12 @@ class CancelRunTest(unittest.TestCase):
         self.assertFalse(_alive(int(pidfile.read_text())))
 
     def test_timeout_still_raises_timeout_expired(self):
-        with cancel.bind(cancel.CancelToken()), \
+        with cancel.bind(cancel.CancelToken()),\
                 self.assertRaises(subprocess.TimeoutExpired):
             cancel.run(["sleep", "5"], timeout=0.2)
 
 
 class WhisperCliCancelTest(unittest.TestCase):
-    """Cancel during STT kills the whisper-cli subprocess."""
 
     def test_cancel_during_local_stt_kills_whisper_cli(self):
         d = pathlib.Path(tempfile.mkdtemp())
@@ -177,9 +169,9 @@ class WhisperCliCancelTest(unittest.TestCase):
         tok = cancel.CancelToken()
         _after(0.15, tok.cancel)
         t = time.monotonic()
-        with mock.patch.object(config, "WHISPER_BIN", fake), \
+        with mock.patch.object(config, "WHISPER_BIN", fake),\
                 mock.patch.object(config, "whisper_model",
-                                  return_value=model), \
+                                  return_value=model),\
                 cancel.bind(tok), self.assertRaises(cancel.Cancelled):
             pipeline.transcribe(wav, {"stt": {"provider": "local"}})
         self.assertLess(time.monotonic() - t, 0.4)
@@ -200,7 +192,7 @@ class HttpCancelTest(unittest.TestCase):
                 brain.chat_stream([{"role": "user", "content": "hi"}],
                                   cfg, on_delta=lambda _: None)
             self.assertLess(time.monotonic() - t, 0.4)
-            time.sleep(1.0)  # let the fake finish and observe socket closure
+            time.sleep(1.0)                                                  
             self.assertTrue(srv.peer_closed,
                             "the fake never saw the client hang up")
 
@@ -208,14 +200,14 @@ class HttpCancelTest(unittest.TestCase):
         d = pathlib.Path(tempfile.mkdtemp())
         wav = d / "a.wav"
         wav.write_bytes(b"RIFF" + b"\0" * 64)
-        with fakes.FakeWhisper({"transcript": "x", "latency_ms": 600}) \
+        with fakes.FakeWhisper({"transcript": "x", "latency_ms": 600})\
                 as srv:
             tok = cancel.CancelToken()
             _after(0.1, tok.cancel)
             cfg = {"stt": {"provider": "openai", "base_url": srv.url,
                            "model": "m", "key_env": "WISP_U9_KEY"}}
             t = time.monotonic()
-            with mock.patch.dict(os.environ, {"WISP_U9_KEY": "k"}), \
+            with mock.patch.dict(os.environ, {"WISP_U9_KEY": "k"}),\
                     cancel.bind(tok), self.assertRaises(cancel.Cancelled):
                 pipeline.transcribe(wav, cfg)
             self.assertLess(time.monotonic() - t, 0.4)
@@ -320,7 +312,7 @@ class BrainStreamCancelTest(unittest.TestCase):
 
     def test_uncancelled_stream_is_unchanged(self):
         script = {"responses": [{"chunks": ["Hi ", "there."]}]}
-        with fakes.FakeBrain(script) as srv, \
+        with fakes.FakeBrain(script) as srv,\
                 cancel.bind(cancel.CancelToken()):
             out = brain.chat_stream([{"role": "user", "content": "x"}],
                                     _brain_cfg(srv.url),
@@ -345,16 +337,16 @@ class ActCancelTest(unittest.TestCase):
 
         def fake_run(name, arg, cfg, harness=None):
             ran.append(name)
-            tok.cancel()          # user hits stop during the first step
+            tok.cancel()                                                
             return "OK"
         msgs = iter([{"role": "assistant", "content": None,
                       "tool_calls": [self._call("recall", "a"),
                                      self._call("recall", "b")]},
                      {"role": "assistant", "content": "done"}])
         with mock.patch.object(act, "_post",
-                               side_effect=lambda m, c: next(msgs)), \
-                mock.patch.object(tools, "run", fake_run), \
-                mock.patch.object(act, "_gate", return_value=None), \
+                               side_effect=lambda m, c: next(msgs)),\
+                mock.patch.object(tools, "run", fake_run),\
+                mock.patch.object(act, "_gate", return_value=None),\
                 cancel.bind(tok):
             out = act.run_act_loop("do two things", self.CFG)
         self.assertEqual(ran, ["recall"])
@@ -368,7 +360,7 @@ class ActCancelTest(unittest.TestCase):
             raise cancel.Cancelled()
         _after(0.1, tok.cancel)
         t = time.monotonic()
-        with mock.patch.object(act, "_post", slow_post), \
+        with mock.patch.object(act, "_post", slow_post),\
                 cancel.bind(tok):
             out = act.run_act_loop("x", self.CFG)
         self.assertLess(time.monotonic() - t, 0.4)
@@ -382,8 +374,8 @@ class ActCancelTest(unittest.TestCase):
                      {"role": "assistant", "content": "done"}])
         t = time.monotonic()
         with mock.patch.object(act, "_post",
-                               side_effect=lambda m, c: next(msgs)), \
-                mock.patch.object(act, "_gate", return_value=None), \
+                               side_effect=lambda m, c: next(msgs)),\
+                mock.patch.object(act, "_gate", return_value=None),\
                 cancel.bind(tok):
             out = act.run_act_loop("sleepy", self.CFG)
         self.assertLess(time.monotonic() - t, 0.5)
@@ -500,29 +492,27 @@ class PromptIdTest(unittest.TestCase):
         self.assertLess(out["t"] - t, 0.3)
 
     def test_second_waiter_is_refused_not_overwritten(self):
-        # the broker is single-slot: a second concurrent wait must
-        # fail fast instead of overwriting the parked prompt and
-        # cross-delivering picks between two turns
+                                                                  
+                                                                
         b = cancel.PromptBroker()
         th, out = self._wait_in_thread(b, prompt_id="p1")
         pick = b.waiter()(0.05, prompt_id="p9", options=self.OPTS)
-        self.assertIsNone(pick)          # refused immediately
-        self.assertEqual(b.pending_id, "p1")  # the parked prompt stands
+        self.assertIsNone(pick)                               
+        self.assertEqual(b.pending_id, "p1")                            
         b.offer(pick="app:discord", prompt_id="p1")
         th.join(2)
         self.assertEqual(out["pick"], "app:discord")
 
     def test_always_pick_requires_the_prompt_id(self):
-        # the wildcard grant is only resolvable by a client that read
-        # the live card — a bare same-UID 'always' pick can't mint a
-        # session-wide ("*","*") approval
+                                                                     
+                                                                    
         b = cancel.PromptBroker()
         opts = ["close it — yes", "always", "no"]
         th, out = self._wait_in_thread(b, options=opts)
-        r = b.offer(pick="always")          # no prompt_id
+        r = b.offer(pick="always")                        
         self.assertEqual((r["ok"], r["error"]),
                          (False, "prompt_id_required"))
-        self.assertTrue(th.is_alive())      # the card stays up
+        self.assertTrue(th.is_alive())                         
         r = b.offer(pick="always", prompt_id="p1")
         self.assertEqual(r, {"ok": True})
         th.join(2)
@@ -532,7 +522,7 @@ class PromptIdTest(unittest.TestCase):
         b = cancel.PromptBroker()
         opts = ["close it — yes", "always", "no"]
         th, out = self._wait_in_thread(b, options=opts)
-        r = b.offer(index=2)                # bare index pick of always
+        r = b.offer(index=2)                                           
         self.assertEqual((r["ok"], r["error"]),
                          (False, "prompt_id_required"))
         r = b.offer(index=2, prompt_id="p1")
@@ -570,10 +560,6 @@ class WispdWiringTest(unittest.TestCase):
         proc.wait(timeout=2)
 
     def test_interrupt_while_recording_ends_the_capture_and_settles_idle(self):
-        """TLY-430: an interrupt during the held talk key used to be a
-        no-op (no token yet), so status stayed `listening` (and the
-        scribble pad kept the screen) until the 60 s cap. It stops the
-        recorder and settles idle/cancelled."""
         import tempfile
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
@@ -627,31 +613,26 @@ class WispdWiringTest(unittest.TestCase):
         self.assertIsNone(f(["--index", "two"]))
 
     def test_suggestion_pick_resolves_before_the_broker(self):
-        """suggestion: picks carry no prompt_id — the daemon resolves
-        them locally (never reaches the prompt broker), and the reply
-        carries the daemon's own words for the surface ack (U1)."""
         from wisp import suggest
         with tempfile.TemporaryDirectory() as td:
             with mock.patch.object(
                     suggest, "SUGGESTIONS_FILE",
-                    pathlib.Path(td) / "suggestions.jsonl"), \
+                    pathlib.Path(td) / "suggestions.jsonl"),\
                  mock.patch.object(
                     suggest, "NEVER_FILE", pathlib.Path(td) / "never.json"):
                 r = self.handle({"cmd": "choice",
                                  "pick": "suggestion:never:k9"})
                 self.assertTrue(r["ok"])
                 self.assertIn("never suggest", r["result"])
-                # no live suggestion record -> the act reports a SKIP
-                # instead of guessing at a routine
+                                                                     
+                                                  
                 r = self.handle({"cmd": "choice",
                                  "pick": "suggestion:automate:missing"})
                 self.assertTrue(r["ok"])
                 self.assertIn("SKIP", r["result"])
-        self.assertFalse(self.ctl["broker"].pending_id)  # broker untouched
+        self.assertFalse(self.ctl["broker"].pending_id)                    
 
     def test_ipc_log_line_carries_peer_attribution(self):
-        """ipc._serve hands SO_PEERCRED {pid, uid} to the handler; the
-        dlog line attributes the command when it has them (U1)."""
         with mock.patch.object(self.w, "dlog") as dl:
             self.handle({"cmd": "bogus-cmd"}, {"pid": 4321, "uid": 1000})
             self.handle({"cmd": "bogus-cmd"}, None)
@@ -663,7 +644,6 @@ class WispdWiringTest(unittest.TestCase):
 
 
 class SentenceSpeakerTest(unittest.TestCase):
-    """TTS starts per completed sentence while the answer streams."""
 
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
@@ -671,8 +651,8 @@ class SentenceSpeakerTest(unittest.TestCase):
         script = self.dir / "fake-tts"
         script.write_text(
             "#!/bin/sh\n"
-            # macOS date(1) has no %N; keep timestamps dumb — ordering
-            # tests only need monotonic speak order, not wall-clock ns.
+                                                                      
+                                                                       
             f'printf "0|%s\\n" "$(cat)" >> {self.log}\n'
             f'echo $$ >> {self.dir}/pids\n'
             f'exec sleep "${{FAKE_TTS_SLEEP:-0.05}}"\n')
@@ -708,7 +688,7 @@ class SentenceSpeakerTest(unittest.TestCase):
         text = "It is half past three. Take an umbrella. Bye"
         sp.feed("It is half")
         self.assertEqual(self._spoken(), [])
-        sp.feed("It is half past three.")      # no trailing space yet
+        sp.feed("It is half past three.")                             
         self.assertEqual(self._spoken(), [])
         sp.feed("It is half past three. Take")
         rows = self._wait_spoken(1)
@@ -795,8 +775,6 @@ class SentenceSpeakerTest(unittest.TestCase):
 
 
 class StreamingTtsThroughAskChatTest(unittest.TestCase):
-    """Real brain stream -> sentence speaker: audio starts before the
-    stream ends."""
 
     def test_first_sentence_audio_precedes_the_last_chunk(self):
         d = pathlib.Path(tempfile.mkdtemp())
@@ -809,7 +787,7 @@ class StreamingTtsThroughAskChatTest(unittest.TestCase):
         chunks = ["It is ", "half past ", "three. ", "Take ", "an ",
                   "umbrella ", "please."]
         with fakes.FakeBrain({"responses": [{"chunks": chunks,
-                                             "chunk_delay_ms": 80}]}) \
+                                             "chunk_delay_ms": 80}]})\
                 as srv:
             cfg = _brain_cfg(srv.url)
             cfg["voice"] = {"enabled": "true", "cmd": f"{script} {{text}}"}

@@ -1,5 +1,3 @@
-"""Model-facing text for act loop v3: the system prompt and each turn's
-user message. These are instructions to the model, not UI words."""
 
 SYSTEM_V3 = """You are Wisp's hands on a Linux desktop. Complete the \
 user's task by replying with commands, one per line, and nothing else.
@@ -43,8 +41,6 @@ EMPTY_NUDGE = ("Your reply had no commands. Reply with one command per "
 
 
 def user_text(task: str, table: str, feedback: list, first: bool) -> str:
-    """The turn's text part: the task on turn one, then the feedback
-    lines, then the fenced element table (already framed as data)."""
     parts = []
     if first:
         parts.append(task)

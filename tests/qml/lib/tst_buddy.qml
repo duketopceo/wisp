@@ -2,10 +2,7 @@ import QtQuick
 import QtTest
 import "../../../shell-plugin/lib/buddy.js" as Buddy
 
-// Buddy model: follow spring, flight, dwell/return tail, status modes,
-// entry delay, label edge flip, waveform and spinner. Expected values come
-// from the plan's Clacky constants table (offset +35,+25, flight
-// 0.35 + d/700 clamped to 0.7 s, dwell 4 s, return 1.4 s), not from the lib.
+
 TestCase {
   name: "buddy"
 
@@ -20,7 +17,7 @@ TestCase {
     for (var k in over) i[k] = over[k]
     return i
   }
-  // step `seconds` of wall time at `hz`; returns { m, frames:[view...] }
+  
   function run(m, i, seconds, hz) {
     var n = Math.round(seconds * hz), frames = []
     for (var k = 0; k < n; k++) {
@@ -31,7 +28,7 @@ TestCase {
   }
   function near(a, b, tol, msg) { verify(Math.abs(a - b) <= tol, (msg || "") + " " + a + " vs " + b) }
 
-  // follow from rest at (0,0) toward pointer (100,100)
+  
   function resting() { return Buddy.init({ phase: "follow", live: true, placed: true, entryT: 5, x: 0, y: 0 }) }
 
   function test_follow_converges_and_overshoots() {
@@ -55,7 +52,7 @@ TestCase {
     compare(m.x, 135); compare(m.y, 125)
   }
 
-  // a buddy parked at the pointer offset, shown, ready to fly
+  
   function atPointer() {
     var m = Buddy.step(Buddy.init(), inp("listening"), 1 / 60)
     return run(m, inp("listening"), 1, 60).m
@@ -83,8 +80,8 @@ TestCase {
     var tgt = aim(135 + 400, 125, "t")
     var i = inp("speaking", undefined, tgt)
     m = Buddy.step(m, i, 1 / 1000)
-    var dur = 0.7   // 0.35 + 400/700 clamps to 0.7
-    // advance to half the flight
+    var dur = 0.7   
+    
     m = Buddy.step(m, i, dur / 2 - 1 / 1000)
     near(m.x, 135 + 200, 1)
     near(m.y, 125 - Math.min(0.22 * 400, 90) / 2, 1)
@@ -157,7 +154,7 @@ TestCase {
     var fly = inp("speaking", undefined, aim(900, 600, "Old"))
     m = run(m, fly, 0.2, 60).m
     compare(m.phase, "flying")
-    // the turn ends while airborne, then a new turn starts
+    
     m = Buddy.step(m, inp("done", undefined, null), 1 / 60)
     m = Buddy.step(m, inp("listening", { x: 50, y: 60 }), 1 / 60)
     compare(m.phase, "follow")
@@ -177,7 +174,7 @@ TestCase {
   function test_label_flips_at_right_and_bottom_edges() {
     var inner = run(heldAt(500, 500), inp("speaking", undefined, aim(500, 500, "Save")), 1, 60).m
     var l0 = Buddy.view(inner, { screen: screen, pill: { w: 120, h: 24 }, motion: "full" }).label
-    near(l0.x, 510, 0.01)                 // left edge at +10 px
+    near(l0.x, 510, 0.01)                 
     verify(l0.y > 500, "below the target")
     var l1 = Buddy.view(run(heldAt(1910, 500), inp("speaking", undefined, aim(1910, 500, "Save")), 1, 60).m,
       { screen: screen, pill: { w: 120, h: 24 }, motion: "full" }).label
@@ -203,7 +200,7 @@ TestCase {
     compare(mode("bogus"), "hidden")
   }
 
-  // every daemon status reads one short label from shared copy
+  
   function test_state_label_is_short_for_every_status() {
     var all = Buddy.LIVE.concat(["idle", "offline"])
     for (var k = 0; k < all.length; k++) {
@@ -220,7 +217,7 @@ TestCase {
     compare(Buddy.view(m, { screen: screen, motion: "full" }).state.text, "your call")
   }
 
-  // reduced motion: no flight, no return, no swell, no label pop
+  
   function test_reduced_motion_never_animates_movement() {
     var i = inp("speaking", undefined, aim(800, 500, "Save"), { motion: "reduced" })
     var m = Buddy.step(Buddy.init(), i, 1 / 60)
@@ -258,7 +255,7 @@ TestCase {
     for (var k = 0; k < 5; k++) verify(low[k] >= 3 && low[k] <= 4.5, "bar " + k + " " + low[k])
     var hi = Buddy.waveHeights(1, 0, "full")
     for (k = 0; k < 5; k++) { verify(hi[k] <= 14.5); verify(hi[2] >= hi[k]) }
-    near(Buddy.waveHeights(1, 0, "reduced")[2], 13, 0.0001)   // no wobble
+    near(Buddy.waveHeights(1, 0, "reduced")[2], 13, 0.0001)   
   }
 
   function test_spinner_revolution() {
@@ -298,8 +295,7 @@ TestCase {
     compare(Buddy.layerPointer(null, b), null)
   }
 
-  // no pointer sample yet (pointer on another output, socket failing):
-  // a live target still gets the buddy, placed straight on it
+  
   function test_live_target_without_pointer_places_on_target() {
     var r = run(Buddy.init(), inp("acting", null, aim(400, 300, "Save")), 0.6, 60)
     var v = r.frames[r.frames.length - 1]
@@ -310,8 +306,7 @@ TestCase {
     compare(v.label.text, "Save")
   }
 
-  // ...and with still no pointer to return to, the tail ends in place
-  // rather than flying back to a made-up spot
+  
   function test_release_without_pointer_hides_without_return_flight() {
     var r = run(Buddy.init(), inp("acting", null, aim(400, 300, "Save")), 0.6, 60)
     r = run(r.m, inp("done", null, null), 4.2, 60)
@@ -320,8 +315,7 @@ TestCase {
     compare(r.m.phase, "hidden")
   }
 
-  // a second target in the same turn, still with no pointer, also lands
-  // directly rather than flying in from a made-up spot
+  
   function test_second_target_without_pointer_lands_directly() {
     var r = run(Buddy.init(), inp("acting", null, aim(400, 300, "Save")), 0.6, 60)
     r = run(r.m, inp("acting", null, null), 4.2, 60)

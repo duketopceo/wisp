@@ -4,9 +4,7 @@ import "../../../shell-plugin/lib/whatsnew.js" as W
 import "../../../shell-plugin/components"
 import "../harness"
 
-// What's-new card (B26): lib/whatsnew.js parse and argv, and WhatsNewCard
-// against the harness FixtureService: the headline lines are shown, the
-// dismiss and link chips emit their signals, and nothing shows without a card.
+
 TestCase {
   name: "whatsnew"
   width: 400

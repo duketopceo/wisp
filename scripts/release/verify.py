@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Verify a Linux archive, preview it and install only into a temporary HOME.
-
-This is a trusted-code regression check, not a sandbox for hostile Python code.
-No Rust binary, daemon, desktop command, model or real host service runs.
-"""
 import argparse
 import hashlib
 import json
@@ -37,8 +32,7 @@ REQUIRED = {
 }
 MAX_BYTES = 400 * 1024 * 1024
 
-# Run the real extracted entrypoint, not an import from the checkout. -I/-B
-# ignores user site/PYTHONPATH and bytecode; the hook is set before app imports.
+                                                                           
 PREVIEW = r"""
 import os, pathlib, runpy, sys
 root = pathlib.Path(sys.argv[1])
@@ -88,12 +82,12 @@ def extract_verified(args, dest):
         seen, total = set(), 0
         for member in tf.getmembers():
             path = pathlib.PurePosixPath(member.name)
-            if path.is_absolute() or ".." in path.parts or "\\" in member.name \
+            if path.is_absolute() or ".." in path.parts or "\\" in member.name\
                     or path.as_posix() != member.name:
                 raise ValueError(f"unsafe archive member: {member.name}")
             if member.name in seen or not member.isfile():
                 raise ValueError(f"duplicate or non-regular archive member: {member.name}")
-            if len(path.parts) < 2 or path.parts[0] != prefix \
+            if len(path.parts) < 2 or path.parts[0] != prefix\
                     or excluded(pathlib.Path(*path.parts[1:])):
                 raise ValueError(f"unexpected archive member: {member.name}")
             seen.add(member.name)
@@ -118,11 +112,11 @@ def extract_verified(args, dest):
         raise ValueError("payload inventory does not match extracted files")
     for name, expected in inventory.items():
         path = files[name]
-        if hashlib.sha256(path.read_bytes()).hexdigest() != expected["sha256"] \
-                or path.stat().st_size != expected["size"] \
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected["sha256"]\
+                or path.stat().st_size != expected["size"]\
                 or path.stat().st_mode & 0o777 != expected["mode"]:
             raise ValueError(f"payload inventory mismatch: {name}")
-    if json.loads(files["shell-plugin/manifest.json"].read_text())["version"] \
+    if json.loads(files["shell-plugin/manifest.json"].read_text())["version"]\
             != args.version.removeprefix("v"):
         raise ValueError("plugin version does not match release")
     return root, meta, len(inventory)
@@ -130,7 +124,7 @@ def extract_verified(args, dest):
 
 def run_cli(root, home, mode):
     (home / ".config" / "wisp").mkdir(parents=True, exist_ok=True)
-    # Avoid the CLI's default-config creation; this smoke is strictly read-only.
+                                                                                
     (home / ".config" / "wisp" / "config.toml").write_text(
         '[local]\nenabled = "false"\n', encoding="utf-8")
     (home / "bin").mkdir(exist_ok=True)
@@ -155,7 +149,6 @@ def run_cli(root, home, mode):
 
 
 def verify_install(root, home, metadata):
-    """Check actual installed bytes/resources, not just the archive preview."""
     opt = home / ".local" / "opt" / "wisp"
     runtime_trees = ("wisp", "shells", "scripts", "assets", "bin")
     expected = {p.relative_to(root).as_posix(): p
@@ -172,7 +165,7 @@ def verify_install(root, home, metadata):
                          + ", ".join(sorted(missing)[:20])
                          + f" ({len(missing)} total)")
     deploy = json.loads((opt / "deploy.json").read_text())
-    if deploy.get("ref") != metadata["version"] \
+    if deploy.get("ref") != metadata["version"]\
             or deploy.get("commit") != metadata["commit"]:
         raise ValueError("isolated install deploy version/commit mismatch")
     launcher = home / ".local" / "bin" / "wispd"
@@ -194,7 +187,7 @@ def verify_install(root, home, metadata):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='')
     for flag in ("archive", "sha256", "version", "commit"):
         parser.add_argument(f"--{flag}", required=True)
     parser.add_argument("--target", choices=TARGETS, required=True)

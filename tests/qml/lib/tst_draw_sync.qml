@@ -4,10 +4,7 @@ import "../../../shell-plugin/components"
 import "../../../shell-plugin/lib/companion.js" as Co
 import "../harness"
 
-// The REAL OverlayLayer's draw wiring: the DrawLayer repeater is fed by a
-// ListModel so a grown drawings list appends one delegate instead of
-// rebuilding them all (the pure plan lives in tst_cursor.qml), a cleared list
-// removes every shape, and drawings never touch beacons or the buddy target.
+
 TestCase {
   id: tc
   name: "drawSync"
@@ -41,7 +38,7 @@ TestCase {
   function make(drawings, points) {
     svc = createTemporaryObject(svcC, tc)
     svc.tokens = tokens()
-    // assigned in JS: a property map would hand over a non-Array list
+    
     svc.drawings = drawings
     svc.points = points || []
     overlay = createTemporaryObject(overlayC, tc, { service: svc })

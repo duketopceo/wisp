@@ -1,11 +1,5 @@
-//! Platform seam — every OS-specific shell-out routes through here so
-//! `wispd` can carry macOS (U7) / Windows (U8) / generic-Linux (U9)
-//! adapters without call-site edits. Commands are argv vectors; the
-//! Linux table is byte-for-byte what the code did before this seam
-//! existed, so behaviour can't drift.
-//!
-//! Detection is `std::env::consts::OS` with a `WISP_OS` override so
-//! adapters are unit-testable on any host.
+
+
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::Command;
@@ -13,8 +7,7 @@ use std::process::Command;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Os { Linux, MacOS, Windows }
 
-/// Linux desktop/compositor — detected once per call. `WISP_DESKTOP`
-/// env override mirrors WISP_OS (tests, forced fallbacks).
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Desktop { Hyprland, Gnome, Kde, X11, Unknown }
 
@@ -60,14 +53,11 @@ pub fn current() -> Os {
     }
 }
 
-// ── runtime dirs ────────────────────────────────────────────────────
 
-/// (config, data, runtime) — format/contents identical across OSes,
-/// only the roots move.
 pub fn dirs(home: &std::path::Path) -> (PathBuf, PathBuf, PathBuf) {
     dirs_for(current(), home)
 }
-/// Desktop adapter for the current host — only probed on Linux.
+
 fn desk() -> Desktop {
     if current() == Os::Linux { desktop() } else { Desktop::Unknown }
 }
@@ -98,18 +88,13 @@ fn dirs_for(os: Os, home: &std::path::Path) -> (PathBuf, PathBuf, PathBuf) {
     }
 }
 
-// ── commands (argv) ─────────────────────────────────────────────────
 
-/// Microphone capture → WAV at `out`. macOS uses the built-in
-/// `afrecord` (brew `sox` fallback); Windows uses `sox -t waveaudio`.
-/// `None` → caller degrades gracefully ("no recorder found").
 pub fn record_cmd(out: &std::path::Path, seconds: Option<i64>)
                   -> Option<Command> {
     record_cmd_for(current(), out, seconds)
 }
-/// seconds: Some(n) → self-terminating capture; None → open-ended
-/// toggle capture (caller stops via SIGINT — recorders finalize the
-/// WAV header on it).
+
+
 fn record_cmd_for(os: Os, out: &std::path::Path,
                   seconds: Option<i64>) -> Option<Command> {
     Some(match os {
@@ -175,7 +160,7 @@ fn record_cmd_for(os: Os, out: &std::path::Path,
     })
 }
 
-/// Full-screen PNG at `out`.
+
 pub fn screenshot_cmd(out: &std::path::Path) -> Option<Command> {
     screenshot_cmd_for(current(), desk(), out)
 }
@@ -183,8 +168,8 @@ fn screenshot_cmd_for(os: Os, dt: Desktop,
                       out: &std::path::Path) -> Option<Command> {
     Some(match os {
         Os::Linux => {
-            // hyprland/wlroots: grim; gnome: gnome-screenshot;
-            // kde: spectacle; x11: maim (ImageMagick import fallback)
+            
+            
             let bin: &str = match dt {
                 Desktop::Hyprland | Desktop::Unknown => "grim",
                 Desktop::Gnome => "gnome-screenshot",
@@ -194,7 +179,7 @@ fn screenshot_cmd_for(os: Os, dt: Desktop,
             let mut c = if crate::tools::which(bin) {
                 Command::new(bin)
             } else {
-                // generic fallbacks in PATH order
+                
                 let mut c2 = None;
                 for b in ["grim", "gnome-screenshot", "spectacle",
                           "maim"] {
@@ -238,9 +223,7 @@ fn screenshot_cmd_for(os: Os, dt: Desktop,
     })
 }
 
-/// Type `text` into the focused window. macOS: System Events
-/// keystroke (needs Accessibility permission); long text is chunked
-/// by the caller's caller? No — one shot, osascript handles it.
+
 pub fn type_text_cmd(text: &str) -> Option<Command> {
     type_text_cmd_for(current(), desk(), text)
 }
@@ -248,8 +231,8 @@ fn type_text_cmd_for(os: Os, dt: Desktop,
                      text: &str) -> Option<Command> {
     Some(match os {
         Os::Linux => {
-            // hyprland/wlroots: wtype; portal-safe: ydotool (uinput);
-            // x11: xdotool. Unknown: try all three in that order.
+            
+            
             let bins: &[&str] = match dt {
                 Desktop::Hyprland => &["wtype", "ydotool"],
                 Desktop::X11 => &["xdotool"],
@@ -262,8 +245,8 @@ fn type_text_cmd_for(os: Os, dt: Desktop,
                 "ydotool" => c.args(["type", "--", text]),
                 _ => c.args(["type", "--clearmodifiers", "--", text]),
             };
-            // systemd-launch daemons have an empty Environment — wtype
-            // silently fails without the Wayland socket name
+            
+            
             if *b == "wtype" && std::env::var("WAYLAND_DISPLAY").is_err() {
                 let rd = std::env::var("XDG_RUNTIME_DIR")
                     .unwrap_or_else(|_| "/tmp".into());
@@ -295,12 +278,12 @@ fn type_text_cmd_for(os: Os, dt: Desktop,
     })
 }
 
-/// Speak `text` (child proc is killed on barge-in — caller tracks pid).
+
 #[cfg_attr(not(test), allow(dead_code))]
 fn tts_cmd_for(os: Os, text: &str, voice_cmd: &str) -> Option<Command> {
     if !voice_cmd.is_empty() {
-        // config override wins on every OS: "{text}" placeholder or
-        // appended arg (parity with existing voice.cmd semantics)
+        
+        
         let mut c = Command::new("sh");
         if voice_cmd.contains("{text}") {
             c.args(["-c", &voice_cmd.replace("{text}", &text
@@ -339,9 +322,7 @@ fn tts_cmd_for(os: Os, text: &str, voice_cmd: &str) -> Option<Command> {
     })
 }
 
-/// Live mic level sampler — emits unsigned-8 PCM (200 Hz, mono) on
-/// stdout for `amplitude_sampler`. macOS: sox only (afrecord can't
-/// stream raw); `None` → level stays 0 (graceful degradation).
+
 pub fn sampler_cmd(seconds: Option<i64>) -> Option<Command> {
     sampler_cmd_for(current(), seconds)
 }
@@ -378,8 +359,7 @@ fn sampler_cmd_for(os: Os, seconds: Option<i64>) -> Option<Command> {
     })
 }
 
-/// Default TTS binary on this OS (`None` → TTS unavailable; caller
-/// falls back to text-only). `voice.cmd` config overrides this.
+
 pub fn tts_binary() -> Option<&'static str> {
     tts_binary_for(current())
 }
@@ -393,12 +373,11 @@ fn tts_binary_for(os: Os) -> Option<&'static str> {
         Os::MacOS => {
             if crate::tools::which("say") { Some("say") } else { None }
         }
-        Os::Windows => None, // SAPI goes through tts_argv (needs args)
+        Os::Windows => None, 
     }
 }
 
-/// TTS argv when no voice.cmd override — `(prog, args)` so the caller
-/// can append/pid-track. Windows uses PowerShell SAPI.
+
 pub fn tts_argv(msg: &str) -> Option<(String, Vec<String>)> {
     if let Os::Windows = current() {
         let bin = ps_bin()?;
@@ -411,7 +390,7 @@ pub fn tts_argv(msg: &str) -> Option<(String, Vec<String>)> {
     tts_binary().map(|b| (b.to_string(), vec![msg.to_string()]))
 }
 
-/// Desktop notification.
+
 pub fn notify_cmd(title: &str, body: &str) -> Option<Command> {
     notify_cmd_for(current(), title, body)
 }
@@ -440,10 +419,7 @@ fn notify_cmd_for(os: Os, title: &str, body: &str) -> Option<Command> {
     })
 }
 
-// ── window management ───────────────────────────────────────────────
 
-/// hyprctl command with HYPRLAND_INSTANCE_SIGNATURE discovery —
-/// moved here from tools.rs so non-Linux builds don't carry it.
 fn hypr_cmd(args: &[String]) -> Command {
     let mut c = Command::new("hyprctl");
     c.args(args);
@@ -466,7 +442,7 @@ fn ps(script: &str) -> Command {
     c
 }
 
-/// Windows shell: inbox powershell.exe or cross-platform pwsh.
+
 #[cfg_attr(not(test), allow(dead_code))]
 fn ps_bin() -> Option<&'static str> {
     for b in ["powershell", "pwsh"] {
@@ -534,7 +510,7 @@ fn focus_cmds_for(os: Os, dt: Desktop, class: &str) -> Vec<Command> {
                     }]
                 } else { vec![] }
             }
-            Desktop::Gnome => vec![], // no wm api on wayland
+            Desktop::Gnome => vec![], 
         },
         Os::MacOS => {
             let mut c = Command::new("open");
@@ -550,7 +526,7 @@ fn focus_cmds_for(os: Os, dt: Desktop, class: &str) -> Vec<Command> {
     }
 }
 
-/// Commands to close `class` (empty = active window).
+
 pub fn close_cmds(class: &str) -> Vec<Command> {
     close_cmds_for(current(), desk(), class)
 }
@@ -573,7 +549,7 @@ fn close_cmds_for(os: Os, dt: Desktop, class: &str) -> Vec<Command> {
                 }
             }
             Desktop::Kde | Desktop::X11 => {
-                // wmctrl: -c by name, or xdotool close active window
+                
                 if class.is_empty() {
                     if crate::tools::which("xdotool") {
                         let mut c = Command::new("xdotool");
@@ -608,9 +584,7 @@ fn close_cmds_for(os: Os, dt: Desktop, class: &str) -> Vec<Command> {
     }
 }
 
-/// Switch to workspace `n` (1-based). macOS: Ctrl+<n> key codes
-/// (18..29 are the number-row key codes; works with stock Mission
-/// Control bindings).
+
 pub fn workspace_cmds(n: i64) -> Vec<Command> {
     workspace_cmds_for(current(), desk(), n)
 }
@@ -632,14 +606,14 @@ fn workspace_cmds_for(os: Os, dt: Desktop, n: i64) -> Vec<Command> {
             Desktop::X11 => {
                 if crate::tools::which("wmctrl") {
                     let mut c = Command::new("wmctrl");
-                    c.args(["-s", &(n - 1).to_string()]); // 0-based
+                    c.args(["-s", &(n - 1).to_string()]); 
                     vec![c]
                 } else { vec![] }
             }
             Desktop::Gnome => vec![],
         },
         Os::MacOS => {
-            // key codes: 1→18 2→19 3→20 4→21 5→23 6→22 7→26 8→28 9→25
+            
             let codes = [18, 19, 20, 21, 23, 22, 26, 28, 25];
             let Some(&code) = codes.get((n - 1) as usize) else {
                 return vec![];
@@ -654,10 +628,7 @@ fn workspace_cmds_for(os: Os, dt: Desktop, n: i64) -> Vec<Command> {
     }
 }
 
-/// Did a wm command actually do something? Linux: Hyprland `eval`
-/// replies "ok" (legacy dispatch exits 0 but prints nothing — treat
-/// clean exit as ok only when stdout is silent, matching dsp()).
-/// macOS/Windows: exit status is authoritative.
+
 pub fn wm_ok(o: &std::process::Output) -> bool {
     match current() {
         Os::Linux => String::from_utf8_lossy(&o.stdout).contains("ok")
@@ -666,7 +637,7 @@ pub fn wm_ok(o: &std::process::Output) -> bool {
     }
 }
 
-/// `hyprctl dispatch exec` for launching — needs the same eval path.
+
 pub fn launch_exec_cmds(cmdline: &str) -> Vec<Command> {
     launch_exec_cmds_for(current(), desk(), cmdline)
 }
@@ -679,7 +650,7 @@ fn launch_exec_cmds_for(os: Os, dt: Desktop,
                 hypr_cmd(&["dispatch".into(), "exec".into(),
                            cmdline.into()]),
             ],
-            // non-hyprland: detached spawn — no wm involvement
+            
             _ => {
                 let mut c = Command::new("setsid");
                 c.args(["sh", "-c", cmdline]);
@@ -699,9 +670,7 @@ fn launch_exec_cmds_for(os: Os, dt: Desktop,
     }
 }
 
-/// Monitor rects for point normalization — `[{x,y,width,height,scale}]`
-/// in *logical* coords (grim-screenshot space is physical px; on macOS
-/// screencapture PNGs are also physical px, so scale still applies).
+
 pub fn monitors() -> Vec<Value> {
     monitors_for(current(), desk())
 }
@@ -721,8 +690,8 @@ fn monitors_for(os: Os, dt: Desktop) -> Vec<Value> {
                     _ => vec![],
                 }
             }
-            // KDE/X11: xrandr "W x H+X+Y" (no fractional scale → 1).
-            // GNOME Wayland: no cheap CLI — [] (scale-1 pass-through).
+            
+            
             Desktop::Kde | Desktop::X11 => {
                 if !crate::tools::which("xrandr") { return vec![]; }
                 let out = crate::util::run_timeout(
@@ -730,7 +699,7 @@ fn monitors_for(os: Os, dt: Desktop) -> Vec<Value> {
                 match out {
                     Ok(Some(o)) if o.status.success() => {
                         let txt = String::from_utf8_lossy(&o.stdout);
-                        // lines: `NAME connected ... WxH+X+Y ...`
+                        
                         txt.lines().filter(|l| l.contains(" connected"))
                             .filter_map(|l| {
                                 l.split_whitespace().find(|t|
@@ -759,9 +728,8 @@ fn monitors_for(os: Os, dt: Desktop) -> Vec<Value> {
             Desktop::Gnome => vec![],
         },
         Os::MacOS => {
-            // system_profiler gives physical px + Retina factor is
-            // inferred as scale 2 for "Retina" displays — approximation;
-            // AX/NSScreen is the precise path (documented residual).
+            
+            
             let out = crate::util::run_timeout(
                 Command::new("system_profiler")
                     .args(["SPDisplaysDataType", "-json"]), 8);
@@ -824,7 +792,7 @@ fn monitors_for(os: Os, dt: Desktop) -> Vec<Value> {
                         .unwrap_or(Value::Null);
                     match v {
                         Value::Array(a) => a,
-                        Value::Object(_) => vec![v], // single screen
+                        Value::Object(_) => vec![v], 
                         _ => vec![],
                     }
                 }
@@ -834,7 +802,7 @@ fn monitors_for(os: Os, dt: Desktop) -> Vec<Value> {
     }
 }
 
-/// Human guidance for the missing perms/tools on this OS (error text).
+
 pub fn missing_deps_hint() -> &'static str {
     missing_deps_hint_for(current())
 }
@@ -852,10 +820,7 @@ fn missing_deps_hint_for(os: Os) -> &'static str {
 mod tests {
     use super::*;
 
-    // All platform behavior is exercised through the *_for(os, ...)
-    // variants — no env mutation, so these never race the parallel
-    // contract test that reads config dirs.
-
+    
     #[test]
     fn macos_dirs() {
         let (c, d, r) = dirs_for(Os::MacOS, std::path::Path::new("/u/l"));
@@ -873,10 +838,8 @@ mod tests {
 
     #[test]
     fn linux_cmds_unchanged() {
-        // the Linux table must stay byte-for-byte what the old inline
-        // code built — guards the seam against silent behavior drift.
-        // Binaries may be absent (CI runner): assert program when
-        // present, never panic on None.
+        
+        
         if let Some(rec) = record_cmd_for(Os::Linux,
                 std::path::Path::new("/t/u.wav"), Some(5)) {
             assert!(["pw-record", "arecord"].contains(&(
@@ -890,8 +853,8 @@ mod tests {
 
     #[test]
     fn macos_cmds() {
-        // cmds exist only when the binary is on PATH — assert either
-        // the right program or graceful None (never a panic)
+        
+        
         if let Some(shot) = screenshot_cmd_for(Os::MacOS, Desktop::Hyprland, std::path::Path::new("/t/s.png")) {
             assert_eq!(shot.get_program(), "screencapture");
         }
@@ -905,8 +868,8 @@ mod tests {
             std::path::Path::new("/t/u.wav"), Some(5));
         let _ = sampler_cmd_for(Os::MacOS, Some(5));
         assert_eq!(tts_binary_for(Os::Windows), None);
-        // SAPI argv path: powershell exists on CI windows runners but
-        // not here — just ensure no panic either way
+        
+        
         let _ = crate::platform::tts_argv("hi");
         if ps_bin().is_some() {
             assert!(screenshot_cmd_for(Os::Windows, Desktop::Hyprland, std::path::Path::new("/t/s.png")).is_some());
@@ -933,11 +896,11 @@ mod tests {
         assert_eq!(f[0].get_program(), "open");
         let c = close_cmds_for(Os::MacOS, Desktop::Hyprland, "");
         assert_eq!(c[0].get_program(), "osascript");
-        assert!(workspace_cmds_for(Os::MacOS, Desktop::Hyprland, 10).is_empty()); // 1..=9
+        assert!(workspace_cmds_for(Os::MacOS, Desktop::Hyprland, 10).is_empty()); 
         let w = workspace_cmds_for(Os::MacOS, Desktop::Hyprland, 3);
         assert_eq!(w[0].get_program(), "osascript");
-        // Windows never gets hyprctl/wm tools; powershell may or may not
-        // exist on the host, so assert intent not emptiness.
+        
+        
         assert!(focus_cmds_for(Os::Windows, Desktop::Hyprland, "x")
             .iter().all(|c| c.get_program() != "hyprctl"));
     }
@@ -951,7 +914,7 @@ mod tests {
     }
 }
 
-/// Focused window as {class,title} JSON — {} when unsupported/empty.
+
 pub fn active_window() -> Value {
     match current() {
         Os::Linux => {

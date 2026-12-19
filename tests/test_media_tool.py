@@ -1,5 +1,3 @@
-"""TLY-430: Omarchy-native media tool — native controls before any
-pixel click or key press."""
 import pathlib
 import sys
 import unittest
@@ -7,8 +5,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
-from wisp import delivery, policy, tools  # noqa: E402
-from wisp.tools import media  # noqa: E402
+from wisp import delivery, policy, tools              
+from wisp.tools import media              
 
 
 class Runner:

@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Owner-run decider probe (U5): latency and valid-JSON rate on labelled frames.
-
-    python scripts/decider_probe.py --cases frames.json [--repeat 3]
-    python scripts/decider_probe.py --dry-run
-
-`--cases` is a JSON list of {"question": "step_done"|"needs_replan"|"risk",
-"table": "<element table text>", "label": true|false, "goal": "", "step": "",
-"frame": "<data: URL or empty>"}. It asks the configured decider model (real
-calls, real spend, owner's key) and prints p50, p95 and the valid-JSON rate,
-plus the share of answers on the labelled side of 0.5.
-
-Owner gate (plan R8): p50 at or below 800 ms and at least 95% valid JSON.
-
-Never run it in CI: it exits 2 when CI is set. `--dry-run` swaps in a fake
-model so the report can be checked without a key or a network.
-"""
 
 from __future__ import annotations
 
@@ -84,13 +68,13 @@ def report(r: dict) -> str:
 
 def _fake_chat(messages, cfg, tools=None, timeout=60, web=False):
     text = json.dumps(messages)
-    p = 0.9 if ("Delete" in text or "error" in text or "Save" in text) \
+    p = 0.9 if ("Delete" in text or "error" in text or "Save" in text)\
         else 0.1
     return {"content": json.dumps({"p": p}), "usage": {}}
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("--cases", help="labelled frames, a JSON list")
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--dry-run", action="store_true",
@@ -104,8 +88,8 @@ def main(argv=None) -> int:
     if a.dry_run:
         cfg = {"decider": {"enabled": "true", "timeout_s": "2.5"},
                "brain": {"default": "openrouter:fake/model"}}
-        with mock.patch.object(brain, "chat", _fake_chat), \
-                mock.patch.object(brain, "budget_ok", return_value=True), \
+        with mock.patch.object(brain, "chat", _fake_chat),\
+                mock.patch.object(brain, "budget_ok", return_value=True),\
                 mock.patch("wisp.trace.emit"):
             r = run_cases(_DRY_CASES, cfg, a.repeat)
         print(report(r))

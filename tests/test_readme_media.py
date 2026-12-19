@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""W33: README images exist, are real files, and stay inside a size budget."""
 import pathlib
 import re
 import struct
@@ -8,14 +7,13 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts" / "ui"))
-import readme_media  # noqa: E402
+import readme_media              
 README = ROOT / "README.md"
 MEDIA = ROOT / "assets" / "readme"
 BUDGET = 250 * 1024
 IMG = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")
-# `<picture>` heroes are HTML, not markdown images: src/srcset carry the
-# light/dark pair, and GitHub's #gh-…-mode-only fragment is not part of the
-# file name.
+                                                                        
+                                                                           
 PIC = re.compile(r'(?:src|srcset)="(assets/readme/[^"\s]+)"')
 MODE_FRAGMENT = re.compile(r"#gh-(?:dark|light)-mode-only$")
 LINK = re.compile(r"\]\((assets/readme/[^)\s]+\.mp4)\)")
@@ -58,8 +56,8 @@ class ReadmeMedia(unittest.TestCase):
             self.assertGreaterEqual(h, 200, rel)
 
     def test_svg_heroes_are_valid_vectors(self):
-        # A dark/light `<picture>` pair may ship as SVG: it must parse and
-        # declare a viewBox wide enough to fill the README column.
+                                                                          
+                                                                  
         import xml.etree.ElementTree as ET
         for rel in linked():
             if not rel.endswith(".svg"):
@@ -79,8 +77,8 @@ class ReadmeMedia(unittest.TestCase):
                           "a hero video needs its poster image")
 
     def test_sheets_come_from_current_snapshot_scenes(self):
-        # Each README sheet is composed from goldens that snap.py still
-        # renders, and is shown in the README.
+                                                                       
+                                              
         for name, (_title, rows) in readme_media.SHEETS.items():
             for row in rows:
                 for scale, gid, _cap in row:
@@ -89,9 +87,8 @@ class ReadmeMedia(unittest.TestCase):
             self.assertIn(f"assets/readme/{name}.png", linked())
 
     def test_sheets_have_the_layout_of_their_goldens(self):
-        # Layout only: the committed sheets are palette-quantised and their
-        # captions depend on the FreeType build, so pixels are not compared
-        # here. `scripts/ui/readme_media.py --check` is the exact comparison.
+                                                                           
+                                                                           
         try:
             readme_media._pil()
         except ImportError:

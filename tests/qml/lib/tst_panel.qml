@@ -4,11 +4,7 @@ import "../../../shell-plugin/lib/settings.js" as S
 import "../../../shell-plugin/components"
 import "../harness"
 
-// Panel body (one-surface U2): the page scrolls under a fixed header, a
-// hidden tab adds no height, scroll resets on a tab switch, the keys
-// scroll; the Quick tab lists every quick field and writes once through
-// configSet; "Open settings" from every tab and the health summary; the
-// offline, read-failed and failed-write states; banners only on Now.
+
 Item {
   id: root
   width: 480
@@ -57,7 +53,7 @@ Item {
       waitForRendering(body)
     }
 
-    // Column layout runs at polish time: let it settle after a switch
+    
     function show(t) {
       body.tab = t
       waitForRendering(body)
@@ -119,7 +115,7 @@ Item {
         n++
       }
       verify(n >= 10)
-      compare(row("hotkey.key"), null)   // not a quick field
+      compare(row("hotkey.key"), null)   
     }
 
     function test_toggle_writes_once_through_config_set() {
@@ -140,9 +136,9 @@ Item {
       show(3)
       tap(findChild(body, "healthSummary"))
       compare(opens.count, 5)
-      // the summary opens the Health page (one-surface U3)
+      
       compare(opens.signalArguments[4][0], "health")
-      // a screen reader's press runs the same action
+      
       findChild(body, "healthSummaryArea").Accessible.pressAction()
       compare(opens.count, 6)
       compare(opens.signalArguments[5][0], "health")

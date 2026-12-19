@@ -1,6 +1,5 @@
-// Adapted from launch-ui (MIT, Copyright (c) 2024 Mikolaj Dobrucki):
-// components/ui/button.tsx and link-button.tsx. Radix Slot dropped: the page
-// is rendered once at build time, so links and buttons are plain elements.
+
+
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 

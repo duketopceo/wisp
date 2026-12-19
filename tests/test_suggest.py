@@ -1,9 +1,3 @@
-"""Suggestion miner tests, runnable as their own discover pattern.
-
-The miner cases live in test_sense.py; this module re-exports them so
-`-p test_suggest.py` exercises suggest.mine/resolve_pick alongside the
-H6 etiquette policy smoke checks below.
-"""
 import unittest
 
 import test_sense

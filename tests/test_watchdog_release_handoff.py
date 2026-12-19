@@ -1,8 +1,3 @@
-"""AS1: watchdog owns admission until a worker successfully accepts it.
-
-Only daemon functions are loaded. All processes, audio, threads, locks, state
-and streaming boundaries are fake; real capture cleanup stays exercised.
-"""
 import ast
 from contextlib import suppress
 import pathlib
@@ -14,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import pipeline, stage_capture, stt_stream, voice_polish  # noqa: E402
+from wisp import pipeline, stage_capture, stt_stream, voice_polish              
 
 
 class WatchdogReleaseHandoff(unittest.TestCase):

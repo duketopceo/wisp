@@ -1,10 +1,3 @@
-"""A box with nothing on it: `wispd install` works, no local-model units
-appear, keys read as missing, and a turn says so (hosted-install U4).
-
-Every run is a subprocess in the hermetic temp HOME from cli_env.py with
-PATH cut to shims plus a real `git` — no API keys, no omaseal, and
-hyprctl/systemctl stubbed. Nothing touches the real home.
-"""
 import json
 import os
 import pathlib
@@ -14,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import cli_env  # noqa: E402
+import cli_env              
 
 BIND_HEAD = ('-- Wisp push-to-talk (Super + D)\n'
              'o.bind("SUPER + D", "Wisp push-to-talk (hold)", '
@@ -96,10 +89,10 @@ class CleanBoxTest(unittest.TestCase):
         self.assertEqual(e.run(["install"])[0], 0)
         lines = self.rate_lines(e)
         self.assertEqual(len(lines), 1, lines)
-        # Super+Shift+D is Omarchy's Docker bind
+                                                
         self.assertIn('"SUPER + ALT + D"', lines[0])
         self.assertIn("/.local/bin/wispd label set incorrect", lines[0])
-        # idempotent: a second install adds nothing
+                                                   
         self.assertEqual(e.run(["install"])[0], 0)
         self.assertEqual(len(self.rate_lines(e)), 1)
         self.assertEqual(
@@ -120,7 +113,7 @@ class CleanBoxTest(unittest.TestCase):
         (cfg / "config.toml").write_text(
             '[hotkey]\nmod = "ALT"\nkey = "f"\n')
         self.assertEqual(e.run(["install"])[0], 0)
-        # a mod that already holds ALT takes CTRL
+                                                 
         self.assertIn('"ALT + CTRL + F"', self.rate_lines(e)[0])
 
     def test_unrelated_super_d_bind_still_warns(self):

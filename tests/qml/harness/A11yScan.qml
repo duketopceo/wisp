@@ -1,14 +1,5 @@
-// Accessibility scan for the construction-rule tests (one-surface U7).
-// controls(root) walks the visual item tree and returns every visible,
-// enabled interactive item: it takes Tab focus, it is an editable text
-// input, or its Accessible.role is one a person presses or edits.
-// unnamed(root) returns those whose Accessible.name is empty, as
-// readable descriptions. focusable(item) says whether the focus-ring rule
-// applies: a control that takes Tab focus must show it. A role-only
-// control (a Panel tab, a sidebar row in a list that holds the focus) is
-// pressed or picked without taking focus, so it needs a name only.
-// "Interactive" is decided by focus and role, not by MouseArea presence,
-// so hover-only areas are not counted.
+
+
 import QtQuick
 
 QtObject {
@@ -57,7 +48,7 @@ QtObject {
         + (where ? where.objectName : "(root)")
   }
 
-  // descriptions of the controls in `list` with no accessible name
+  
   function nameless(list) {
     var bad = []
     for (var i = 0; i < list.length; i++)

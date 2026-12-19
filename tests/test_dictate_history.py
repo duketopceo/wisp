@@ -1,4 +1,3 @@
-"""B24: dictated words are never lost, never invented."""
 import json
 import os
 import pathlib
@@ -12,7 +11,7 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from wisp import dictate, dictate_history as H, stt_stream as S  # noqa: E402
+from wisp import dictate, dictate_history as H, stt_stream as S              
 
 
 class Base(unittest.TestCase):
@@ -116,11 +115,11 @@ class TestNothingInvented(unittest.TestCase):
             self.assertEqual(got, kept)
 
     def test_near_silent_tap_inserts_nothing_and_asks_no_model(self):
-        with mock.patch.object(dictate, "_chat") as chat, \
-                mock.patch.object(dictate, "insert") as ins, \
-                mock.patch.object(dictate, "_focused", return_value={}), \
+        with mock.patch.object(dictate, "_chat") as chat,\
+                mock.patch.object(dictate, "insert") as ins,\
+                mock.patch.object(dictate, "_focused", return_value={}),\
                 mock.patch.object(dictate, "_maybe_correction",
-                                  return_value=None), \
+                                  return_value=None),\
                 mock.patch.object(H, "FILE", pathlib.Path(
                     tempfile.mkdtemp()) / "h.jsonl"):
             for t in ("um", "you", "Thank you."):
@@ -133,15 +132,15 @@ class TestNothingInvented(unittest.TestCase):
 class TestFailedInsert(Base):
     def run_dictate(self, insert_result, text="remember to call mom"):
         with mock.patch.object(dictate, "insert",
-                               return_value=insert_result), \
+                               return_value=insert_result),\
                 mock.patch.object(dictate, "_focused",
-                                  return_value={"class": "firefox"}), \
+                                  return_value={"class": "firefox"}),\
                 mock.patch.object(dictate, "_maybe_correction",
-                                  return_value=None), \
+                                  return_value=None),\
                 mock.patch.object(dictate, "_read",
-                                  return_value={"corrections": {}}), \
-                mock.patch.object(dictate, "_seen"), \
-                mock.patch.object(dictate, "_send_ok", return_value=False), \
+                                  return_value={"corrections": {}}),\
+                mock.patch.object(dictate, "_seen"),\
+                mock.patch.object(dictate, "_send_ok", return_value=False),\
                 mock.patch.object(dictate, "_chat",
                                   return_value={"content": text}):
             return dictate.run(text, self.cfg)
@@ -163,9 +162,9 @@ class TestFailedInsert(Base):
         self.run_dictate(("", "SKIP (no insert path)"))
         rec = H.get(0, failed_only=True)
         with mock.patch.object(dictate, "insert",
-                               return_value=("typed", "")) as ins, \
+                               return_value=("typed", "")) as ins,\
                 mock.patch.object(dictate, "_focused",
-                                  return_value={"class": "firefox"}), \
+                                  return_value={"class": "firefox"}),\
                 mock.patch.object(dictate.cua_safety, "Guard"):
             out = dictate.retry(rec, self.cfg)
         self.assertTrue(out.startswith("INSERTED: remember to call mom"))
@@ -176,9 +175,9 @@ class TestFailedInsert(Base):
     def test_retry_into_a_terminal_never_sends_newlines(self):
         rec = {"ts": "t", "text": "ls\nrm file"}
         with mock.patch.object(dictate, "insert",
-                               return_value=("typed", "")) as ins, \
+                               return_value=("typed", "")) as ins,\
                 mock.patch.object(dictate, "_focused",
-                                  return_value={"class": "kitty"}), \
+                                  return_value={"class": "kitty"}),\
                 mock.patch.object(dictate.cua_safety, "Guard"):
             dictate.retry(rec, {})
         self.assertEqual(ins.call_args[0][0], "ls rm file")
@@ -192,10 +191,10 @@ class TestFailedInsert(Base):
         for prior, want in (("MY CLIP", ([ "wl-copy"], b"MY CLIP")),
                             (None, (["wl-copy", "--clear"], b""))):
             calls.clear()
-            with mock.patch("shutil.which", return_value="/x"), \
+            with mock.patch("shutil.which", return_value="/x"),\
                     mock.patch.object(dictate, "_clip_get",
-                                      return_value=prior), \
-                    mock.patch.object(dictate._cancel, "run", fake_run), \
+                                      return_value=prior),\
+                    mock.patch.object(dictate._cancel, "run", fake_run),\
                     mock.patch.object(dictate, "_input",
                                       return_value="SKIP (no key tool)"):
                 self.assertFalse(dictate._paste("my dictation", {}))
@@ -219,18 +218,18 @@ class TestLongSession(Base):
             n["i"] += 1
             return f"chunk{n['i']}"
         path = self.dir / "u.wav"
-        path.write_bytes(S.wav_bytes(tone(11 * 60)))    # minute 11
+        path.write_bytes(S.wav_bytes(tone(11 * 60)))               
         s = S.Streamer(path, transcribe_fn=fn, chunk_s=58.0, tick_s=0.001,
                        journal=H.Journal({})).start()
         for _ in range(2000):
-            # Quiet-boundary selection makes chunk lengths variable. Ten
-            # visible transcripts do not guarantee ten minutes were committed.
+                                                                        
+                                                                              
             if len(s.texts) >= 10 and s.cut / S.BPS >= 10 * 58 - 5:
                 break
             time.sleep(0.01)
-        s._stop.set()                  # the process dies: no finish()
+        s._stop.set()                                                 
         s._thread.join(5)
-        self.assertGreaterEqual(s.cut / S.BPS, 10 * 58 - 5)   # >= ~10 min
+        self.assertGreaterEqual(s.cut / S.BPS, 10 * 58 - 5)               
         self.assertTrue(H.JOURNAL.exists())
         self.assertEqual(stat.S_IMODE(os.stat(H.JOURNAL).st_mode), 0o600)
         text = H.recover({})
@@ -246,8 +245,8 @@ class TestLongSession(Base):
         path.write_bytes(S.wav_bytes(tone(14)))
         s = S.Streamer(path, transcribe_fn=lambda p: "word", chunk_s=6.0,
                        tick_s=0.001, journal=H.Journal({})).start()
-        # the streamer appends to `texts` first and journals the chunk a
-        # moment later, so wait for the journal itself, not the text
+                                                                        
+                                                                    
         for _ in range(300):
             if s.texts and H.JOURNAL.exists():
                 break

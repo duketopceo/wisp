@@ -1,4 +1,3 @@
-"""Settings and onboarding data: config, theme, connect, sync, inventory."""
 import json
 
 from .. import config, settings_schema
@@ -25,8 +24,6 @@ def config_show(ctx, a):
 
 
 def set_key(ctx, key: str, value: str):
-    """Set one config key through the daemon (live reload), or straight
-    in config.toml when no daemon is running. Raises CliError."""
     section, _, name = key.rpartition(".")
     if not section or not name:
         raise CliError("E_USAGE", "Config keys must look like "
@@ -53,7 +50,7 @@ def set_key(ctx, key: str, value: str):
 def _set_args(p):
     p.add_argument("key", help="section.key, for example audio.seconds")
     p.add_argument("value")
-    # the key table comes from the settings schema, never hand written
+                                                                      
     p.epilog = settings_schema.help_table() + "\n\n" + p.epilog
 
 
@@ -66,7 +63,7 @@ def config_set(ctx, a):
     text = f"{a.key} = {a.value}"
     if a.key == "wakeword.enabled" and a.value.strip().lower() == "true":
         from .. import wakeword
-        text += "\n" + wakeword.plan(ctx.cfg)    # say what it listens to
+        text += "\n" + wakeword.plan(ctx.cfg)                            
     return ctx.emit({"key": a.key, "value": a.value}, text)
 
 
@@ -137,7 +134,7 @@ def config_preset(ctx, a):
          ["wispd config keys", "wispd config keys --json"],
          {"keys": "list", "categories": "list"})
 def config_keys(ctx, a):
-    # grouped by category in the settings window's order
+                                                        
     return ctx.emit(
         {"keys": [f.as_dict() for f in settings_schema.ordered()],
          "categories": list(settings_schema.CATEGORIES)},
@@ -220,7 +217,7 @@ def theme_css(ctx, a):
 def connect_list(ctx, a):
     from .. import mcpauth
     if ctx.legacy and ctx.json:
-        # old `wispd connect --list --json`: the bare catalog the panel reads
+                                                                             
         print(json.dumps(mcpauth.list_connectors_json(ctx.cfg)))
         return 0
     return ctx.emit({"connectors": mcpauth.list_connectors_json(ctx.cfg)},

@@ -1,24 +1,4 @@
 #!/usr/bin/env python3
-"""Record a demo clip from a real Wisp turn, the same way every time.
-
-    python3 scripts/demo/record.py --dry-run draw-and-teach
-    python3 scripts/demo/record.py draw-and-teach --out build/demo
-    python3 scripts/demo/record.py draw-and-teach --out build/demo --publish
-
-A script (scripts/demo/scripts/<name>.md) lists the keys, speech and capture
-commands. The harness starts `wf-recorder`, drives the real daemon with
-`wispd trigger start|stop`, then checks the script's `proof:` line against
-the decision log: a demo that did not do what it claims fails and writes
-nothing. Before anything is encoded the whole-screen blanker (B9) rules are
-applied to the video itself, and every text artefact is scrubbed. Nothing
-here uploads, posts or sends anything: the output is files in --out.
-
-Script format: `key: value` header lines, then `## steps` and `## captions`.
-Steps: `show <text>`, `human <secs> <text>` (you do this), `say <secs>
-"<words>"` (hold the talk key for secs; with --tts the words are spoken by
-espeak-ng into the default output, otherwise speak them yourself), `wait
-<secs>`, `run wispd ...` (only wispd is allowed).
-"""
 import argparse
 import json
 import os
@@ -46,8 +26,6 @@ HOME_PATH = re.compile(r"/(?:home|Users)/[^/\s\"':]+")
 class DemoError(Exception):
     pass
 
-
-# -- script parsing ---------------------------------------------------------
 
 def load(name_or_path) -> dict:
     p = pathlib.Path(name_or_path)
@@ -124,10 +102,7 @@ def _step(body: str, name: str) -> dict:
     raise DemoError(f"{name}: bad step {body!r}")
 
 
-# -- proof ------------------------------------------------------------------
-
 def parse_proof(spec: str) -> list:
-    """`a.b=x && c~y && d>=3` -> [(path, op, value)]."""
     out = []
     for part in spec.split("&&"):
         m = re.fullmatch(r"\s*([A-Za-z0-9_.]+)\s*(>=|=|~)\s*(.+?)\s*", part)
@@ -161,7 +136,6 @@ def _holds(rec, cond) -> bool:
 
 
 def proof_ok(spec: str, records) -> tuple:
-    """(ok, why): at least one decision record satisfies every condition."""
     conds = parse_proof(spec)
     for rec in records:
         if all(_holds(rec, c) for c in conds):
@@ -186,8 +160,6 @@ def decisions_since(path, since_epoch: float) -> list:
             out.append(rec)
     return out
 
-
-# -- plan (what the dry run prints) -----------------------------------------
 
 def plan(script: dict, out_dir, tts=False) -> list:
     out = pathlib.Path(out_dir)
@@ -219,8 +191,6 @@ def plan(script: dict, out_dir, tts=False) -> list:
     return lines
 
 
-# -- redaction ---------------------------------------------------------------
-
 def scrub_text(s: str) -> str:
     s = HOME_PATH.sub("~", str(s))
     home = os.path.expanduser("~")
@@ -234,9 +204,6 @@ def leaks(text: str) -> list:
 
 
 def drawbox_filter(timeline, bbox, size) -> str:
-    """ffmpeg filter that blacks out each sampled sensitive rect for the
-    second it was seen. `timeline` is [(t_seconds, [(x, y, w, h), ...])];
-    bbox is the captured logical area, size the video (w, h)."""
     from wisp import redact
     parts = []
     for i, (t, rects) in enumerate(timeline):
@@ -252,8 +219,6 @@ def drawbox_filter(timeline, bbox, size) -> str:
 
 
 def ocr_findings(frames, ocr=None) -> list:
-    """Frames whose text shows a home path or a token. Needs tesseract;
-    without it returns None (the caller says it was not checked)."""
     exe = shutil.which("tesseract")
     if ocr is None and not exe:
         return None
@@ -267,8 +232,6 @@ def ocr_findings(frames, ocr=None) -> list:
             out.append((str(f), hit))
     return out
 
-
-# -- README hero ---------------------------------------------------------------
 
 HERO_START, HERO_END = "<!-- hero:start -->", "<!-- hero:end -->"
 
@@ -285,8 +248,6 @@ def patch_readme(text: str, name: str, title: str) -> str:
     b = text.index(HERO_END) + len(HERO_END)
     return text[:a] + hero_block(name, title) + text[b:]
 
-
-# -- the real run --------------------------------------------------------------
 
 def _need(*tools):
     miss = [t for t in tools if not shutil.which(t)]
@@ -427,7 +388,7 @@ def write_captions(script, out) -> list:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("script", nargs="?", help="script name or path")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--dry-run", action="store_true",

@@ -1,13 +1,3 @@
-"""Deterministic click harness: the real capture path (stage_capture ->
-`_normalize_shot` -> grounding) on the real two-monitor layout, with a
-fake model that answers exactly right for whatever image it is handed.
-Zero math error expected: every miss here is a mapping bug, never model
-error. Offline: no grim, no compositor, no network.
-
-Layout (Luke's desk): eDP-1 3456x2160 @ scale 2 at logical (0,0), DP-3
-3440x1440 @ scale 1 at logical (1728,0). grim composites every output at
-the highest scale (2), so the raw canvas is 10336x2880.
-"""
 import io
 import pathlib
 import shutil
@@ -18,11 +8,11 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import config, grounding as g, points, stage_capture  # noqa: E402
-from wisp import verify  # noqa: E402
+from wisp import config, grounding as g, points, stage_capture              
+from wisp import verify              
 
 try:
-    from PIL import Image  # noqa: E402
+    from PIL import Image              
 except ImportError:
     Image = None
 
@@ -38,7 +28,6 @@ LAYOUT = [EDP, DP3]
 
 
 def _png_file(path, w, h):
-    """A flat PNG of the given size (cheap to write, cheap to resize)."""
     Image.new("RGB", (w, h), (30, 30, 30)).save(path, format="PNG")
 
 
@@ -48,17 +37,12 @@ def png_size(path) -> tuple:
 
 
 def raw_canvas_size(mons) -> tuple:
-    """What grim writes for the whole layout: the logical bbox at the
-    highest output scale."""
     smax = max(float(m.get("scale", 1) or 1) for m in mons)
     _, _, w, h = points.logical_bbox(mons)
     return round(w * smax), round(h * smax)
 
 
 class Oracle:
-    """A model that is exactly right for the image it sees. `region` is
-    the logical rect (x, y, w, h) that image shows, uniformly scaled to
-    the image size, so the answer is the target's pixel in that image."""
 
     def __init__(self, target_logical, region, source="vlm"):
         self.target = target_logical
@@ -76,9 +60,6 @@ class Oracle:
 
 
 class Harness(unittest.TestCase):
-    """Run the REAL capture_screen (grim command swapped for a copy of a
-    synthetic raw canvas) so `_normalize_shot` rewrites the image
-    exactly as in production, then ground through the real chain."""
 
     mons = LAYOUT
 
@@ -94,7 +75,7 @@ class Harness(unittest.TestCase):
         src = self.tmp / "grim-raw.png"
         _png_file(src, w, h)
         per_out = {}
-        for m in mons:       # `grim -o NAME` is that output's own pixels
+        for m in mons:                                                   
             f = self.tmp / f"grim-{m['name']}.png"
             _png_file(f, m["width"], m["height"])
             per_out[m["name"]] = f
@@ -136,8 +117,6 @@ class Harness(unittest.TestCase):
 @_need_pil
 @_need_magick
 class NormalizedShot(Harness):
-    """stage_capture normalized the shot to logical size: image pixels ==
-    logical coords minus the shot origin."""
 
     def test_shot_really_is_normalized(self):
         self.patched()
@@ -160,7 +139,7 @@ class NormalizedShot(Harness):
 
         def half_res(ctx):
             w, h = ctx.shot.width, ctx.shot.height
-            tw, th = w // 2, h // 2           # the model saw a half image
+            tw, th = w // 2, h // 2                                       
             seen["size"] = (tw, th)
             return g.Candidate((1828 - 0) * tw / 5168, 50 * th / 1440,
                                0.9, "vlm", size=(tw, th))
@@ -182,8 +161,6 @@ class NormalizedShot(Harness):
 
 @_need_pil
 class RawShot(Harness):
-    """No magick: the shot is the raw grim canvas (max-scale, whole
-    layout) and keeps the uniform scale path."""
 
     def _raw(self, mons=None):
         mons = self.mons if mons is None else mons
@@ -202,9 +179,6 @@ class RawShot(Harness):
 
 
 def vlm_chat(target_name, point_in_view, seen):
-    """A `brain.chat` that behaves like a perfect pointing model: given
-    the image it was sent (whatever letterboxing did to it), answer with
-    the pixel `point_in_view(sent_w, sent_h)` it computed independently."""
     def chat(messages, cfg, timeout=None):
         url = messages[0]["content"][1]["image_url"]["url"]
         raw = g.base64.b64decode(url.split(",", 1)[1])
@@ -230,7 +204,7 @@ class Letterboxing(unittest.TestCase):
         self.assertEqual((lb.pad_x, lb.pad_y), (0, 98))
         im = Image.open(io.BytesIO(g.base64.b64decode(lb.b64)))
         self.assertEqual(im.size, (1366, 768))
-        self.assertEqual(im.getpixel((600, 10)), (0, 0, 0))      # padding
+        self.assertEqual(im.getpixel((600, 10)), (0, 0, 0))               
         self.assertEqual(im.getpixel((600, 384)), (200, 200, 200))
 
     def test_a_point_in_the_padded_image_maps_back_exactly(self):
@@ -258,7 +232,7 @@ class Letterboxing(unittest.TestCase):
         lb = self.shot(1366, 768).letterboxed()
         self.assertFalse(lb.padded)
         self.assertEqual((lb.width, lb.height), (1366, 768))
-        lb = self.shot(1728, 1080).letterboxed()      # 16:10 -> 1280x800
+        lb = self.shot(1728, 1080).letterboxed()                         
         self.assertEqual((lb.width, lb.height), (1280, 800))
         self.assertFalse(lb.padded)
 
@@ -305,14 +279,14 @@ class PerOutputGrounding(Harness):
         t = self.run_ground((2000, 100), (100, 100), None, oracle)
         self.assertLands((1828, 50), t)
         self.assertEqual(self.captured, ["DP-3"])
-        self.assertEqual(oracle.seen, [(3440, 1440)])   # one monitor only
+        self.assertEqual(oracle.seen, [(3440, 1440)])                     
 
     def test_target_only_on_the_other_monitor_is_found_second(self):
         def only_on_dp3(ctx):
             if ctx.shot.output != "DP-3":
                 return None
             return Oracle((1828, 50), self.region("DP-3"))(ctx)
-        # focus + cursor both on eDP-1: DP-3 is the fallback pass
+                                                                 
         t = self.run_ground((100, 100), (100, 100), None, only_on_dp3)
         self.assertLands((1828, 50), t)
         self.assertEqual(self.captured[:2], ["eDP-1", "DP-3"])
@@ -328,8 +302,8 @@ class PerOutputGrounding(Harness):
 
     def test_end_to_end_letterboxed_model_on_the_ultrawide(self):
         self.patched()
-        # a perfect model: the DP-3 view is 3440x1440 logical shown at
-        # `k` with a top pad; the button is 100,50 logical into it
+                                                                      
+                                                                  
         def where(w, h):
             k = min(w / 3440.0, h / 1440.0)
             return ((w - 3440 * k) / 2 + 100 * k,
@@ -342,17 +316,17 @@ class PerOutputGrounding(Harness):
                 monitors=LAYOUT, cua=object(),
                 providers={"vlm": g.PROVIDERS["vlm"]},
                 focus=lambda: (2000, 100), cursor=lambda: None)
-        self.assertEqual(seen[0][:2], (1366, 768))      # never squashed
-        self.assertLands((1828, 50), t, tol=3)          # model px = 2.5 px
+        self.assertEqual(seen[0][:2], (1366, 768))                      
+        self.assertLands((1828, 50), t, tol=3)                             
         self.assertEqual(self.captured, ["DP-3"])
 
     def test_per_output_capture_leaves_the_turns_shot_origin_alone(self):
         self.patched()
-        points.SHOT_ORIGIN = (0, 0)       # the turn screenshot's origin
+        points.SHOT_ORIGIN = (0, 0)                                     
         oracle = Oracle((1828, 50), self.region("DP-3"))
         self.run_ground((2000, 100), (100, 100), None, oracle)
         self.assertEqual(self.captured, ["DP-3"])
-        self.assertEqual(points.SHOT_ORIGIN, (0, 0))   # not DP-3's (1728,0)
+        self.assertEqual(points.SHOT_ORIGIN, (0, 0))                        
 
     def test_pinned_output_is_the_only_capture(self):
         self.patched()
@@ -367,8 +341,6 @@ class PerOutputGrounding(Harness):
 
 @_need_pil
 class RawPerOutput(Harness):
-    """No magick: `grim -o` pixels are that output's own scale, not the
-    layout's max scale."""
 
     def raw(self, mons_entry):
         buf = io.BytesIO()
@@ -402,10 +374,8 @@ class RawPerOutput(Harness):
 
 
 class OneCanvasModel(unittest.TestCase):
-    """U2: grounding.convert, points.to_logical and verify._frame_rect
-    all read grim's raw canvas the same way."""
 
-    # (name, logical point, raw canvas pixel under the uniform model)
+                                                                     
     CASES = [("eDP-1", (864, 540), (1728, 1080)),
              ("DP-3", (1828, 50), (3656, 100)),
              ("DP-3 far edge", (5000, 1400), (10000, 2800))]
@@ -417,7 +387,7 @@ class OneCanvasModel(unittest.TestCase):
                 t = points.to_logical([{"x": px[0], "y": px[1]}], LAYOUT)[0]
                 self.assertEqual(c, logical)
                 self.assertEqual((t["x"], t["y"]), logical)
-                # a 10x10 logical rect centred there lands on the same px
+                                                                         
                 box = verify._frame_rect(
                     (logical[0] - 5, logical[1] - 5, 10, 10), LAYOUT)
                 self.assertEqual((box[0] + box[2] // 2,
@@ -425,7 +395,7 @@ class OneCanvasModel(unittest.TestCase):
                 self.assertEqual(box[2:], [20, 20])
 
     def test_dead_space_maps_off_screen_and_is_rejected(self):
-        # below eDP-1 (1080 logical tall), left of DP-3 (x < 1728)
+                                                                  
         px = (200, 2700)
         lx, ly = g.convert(*px, "shot", LAYOUT)
         self.assertEqual((lx, ly), (100, 1350))

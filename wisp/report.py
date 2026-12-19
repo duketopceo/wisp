@@ -1,12 +1,3 @@
-"""Opt-in error reporting to GlitchTip (Sentry-compatible), W16.
-
-Off unless `[report] dsn` is set (a plain DSN or an `omaseal://svc/acct`
-ref). Only typed error codes are reported, with a scrubbed context: no
-transcripts, screenshots, typed text, env values, tokens or home paths.
-Sending is stdlib-only, on a background thread, rate limited, deduped,
-and queued offline in a bounded JSONL. Nothing here raises into the
-pipeline.
-"""
 import json
 import os
 import pathlib
@@ -23,13 +14,13 @@ from . import config
 
 QUEUE_FILE = config.DATA_DIR / "report_queue.jsonl"
 QUEUE_MAX = 50
-PER_CODE_BURST = 3        # token bucket capacity per code
-PER_CODE_REFILL = 3       # tokens regained per hour
+PER_CODE_BURST = 3                                        
+PER_CODE_REFILL = 3                                 
 GLOBAL_PER_HOUR = 20
 DEDUPE_SECS = 300
 TIMEOUT = 3
 
-# keys whose values are never sent, at any depth
+                                                
 DROP_KEYS = frozenset((
     "transcript", "text", "typed", "typed_text", "screenshot", "screenshots",
     "image", "images", "frame", "audio", "wav", "prompt", "message",
@@ -72,8 +63,6 @@ def scrub_text(s: str) -> str:
 
 
 def scrub(obj, _key: str = "", _depth: int = 0):
-    """Recursively scrub JSON-able context. Unknown types become their
-    type name, never their repr."""
     if _depth > 6:
         return "[deep]"
     k = _key.lower()
@@ -93,13 +82,10 @@ def scrub(obj, _key: str = "", _depth: int = 0):
     return type(obj).__name__
 
 
-# -- DSN ------------------------------------------------------------------
-
 def parse_dsn(dsn: str):
-    """-> (envelope_url, public_key, host) or None."""
     try:
         u = urllib.parse.urlsplit(dsn.strip())
-        if u.scheme not in ("http", "https") or not u.username \
+        if u.scheme not in ("http", "https") or not u.username\
                 or not u.hostname:
             return None
         parts = u.path.strip("/").split("/")
@@ -129,8 +115,6 @@ def _num(cfg, key, default):
         return default
 
 
-# -- reporter -------------------------------------------------------------
-
 class Reporter:
     def __init__(self, cfg: dict | None = None, queue_file=None,
                  clock=time.time, sync: bool = False):
@@ -144,9 +128,9 @@ class Reporter:
         self.global_cap = _num(cfg, "global_per_hour", GLOBAL_PER_HOUR)
         self.dedupe = _num(cfg, "dedupe_secs", DEDUPE_SECS)
         self._lock = threading.Lock()
-        self._buckets = {}     # code -> (tokens, ts)
-        self._sent = []        # global timestamps in the last hour
-        self._seen = {}        # (code, fp) -> ts
+        self._buckets = {}                           
+        self._sent = []                                            
+        self._seen = {}                          
         self._parsed = None
         try:
             self._parsed = parse_dsn(resolve_dsn(cfg))
@@ -164,7 +148,7 @@ class Reporter:
         except OSError:
             return 0
 
-    # -- policy
+               
     def _allow(self, code: str, fp: str) -> bool:
         now = self._clock()
         with self._lock:
@@ -186,7 +170,7 @@ class Reporter:
             self._sent.append(now)
             return True
 
-    # -- event
+              
     def build_event(self, code: str, exc=None, context=None) -> dict:
         etype = type(exc).__name__ if exc is not None else code
         ev = {
@@ -206,7 +190,6 @@ class Reporter:
         return ev
 
     def capture(self, code: str, exc=None, context=None) -> bool:
-        """Queue-or-send one error. True when accepted. Never raises."""
         try:
             if not self.enabled:
                 return False
@@ -226,7 +209,7 @@ class Reporter:
         except Exception:
             return False
 
-    # -- transport
+                  
     def envelope(self, ev: dict) -> bytes:
         head = {"event_id": ev["event_id"],
                 "sent_at": time.strftime("%Y-%m-%dT%H:%M:%SZ",
@@ -270,12 +253,11 @@ class Reporter:
             except OSError:
                 lines = []
             lines.append(json.dumps(ev, separators=(",", ":")))
-            lines = lines[-self.queue_max:]   # drop oldest
+            lines = lines[-self.queue_max:]                
             self.queue_file.parent.mkdir(parents=True, exist_ok=True)
             self.queue_file.write_text("\n".join(lines) + "\n")
 
     def flush(self, limit: int = 10) -> int:
-        """Send queued events (oldest first); stop at first failure."""
         sent = 0
         with self._lock:
             try:
@@ -304,8 +286,6 @@ class Reporter:
         return sent
 
 
-# -- module-level entry point ----------------------------------------------
-
 _reporter = None
 _rlock = threading.Lock()
 
@@ -330,8 +310,6 @@ def reset() -> None:
 
 
 def capture(code: str, exc=None, context=None) -> bool:
-    """Called from the pipeline when a turn ends in error. No-op and no
-    network unless `[report] dsn` is configured."""
     try:
         return get().capture(code, exc, context)
     except Exception:
@@ -339,8 +317,6 @@ def capture(code: str, exc=None, context=None) -> bool:
 
 
 def status(cfg: dict) -> tuple:
-    """(on: bool, queue_depth: int) for doctor. Never resolves omaseal
-    refs: a ref or plain DSN string present counts as configured."""
     raw = (cfg.get("report", {}) or {}).get("dsn", "").strip()
     if not raw:
         return False, 0

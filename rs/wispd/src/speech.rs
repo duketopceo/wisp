@@ -1,16 +1,11 @@
-//! Spoken replies (TTS) with barge-in — parity with wisp/speech.py.
-//! speak() records the TTS pid and spawns a waiter thread that owns the
-//! Child (reaps it on exit, then fires on_done). stop() kills by pid —
-//! the waiter still reaps, so no zombies.
-//! voice.cmd overrides the binary: whitespace-split argv, `{text}`
-//! placeholder replaced by the message (else appended as last arg).
+
 
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 use crate::config::Cfg;
 
-// live TTS pid; the Child itself is owned by the waiter thread
+
 static PROC: Mutex<Option<u32>> = Mutex::new(None);
 
 fn argv(msg: &str, cmd: &str) -> Option<(String, Vec<String>)> {
@@ -50,7 +45,7 @@ fn speak_cmd(msg: &str, cmd: &str,
         }
     }
     std::thread::spawn(move || {
-        let _ = child.wait(); // reaps — also after a stop() kill
+        let _ = child.wait(); 
         let mut g = PROC.lock().unwrap();
         if *g == Some(pid) {
             *g = None;
@@ -73,7 +68,7 @@ pub fn speak(msg: &str, cfg: &Cfg,
 
 pub fn stop() {
     if let Some(pid) = PROC.lock().unwrap().take() {
-        // SIGTERM via kill(1); the waiter thread reaps the child
+        
         let _ = Command::new("kill").arg(pid.to_string()).status();
     }
 }
@@ -102,18 +97,18 @@ mod tests {
 
     #[test]
     fn barge_in_and_override() {
-        // single test fn: PROC is process-global
+        
         let (_d, script) = sleep_script();
 
         stop();
         assert!(speak_cmd("hi", &script, None));
         assert!(PROC.lock().unwrap().is_some());
-        // placeholder substitution + replace kills the previous proc
+        
         assert!(speak_cmd("hi", &format!("{script} {{text}}"), None));
-        // barge-in: stop clears tracking; waiter reaps
+        
         stop();
         assert!(PROC.lock().unwrap().is_none());
-        // on_done fires on natural exit
+        
         let (tx, rx) = mpsc::channel();
         let dir2 = std::env::temp_dir()
             .join(format!("wisp-tts-fast-{}", std::process::id()));

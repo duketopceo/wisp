@@ -1,8 +1,5 @@
-// Beacon: a pin that marks a point the guide wants you to see, numbered by
-// step. States: landing (one spring overshoot, halo ring), holding, fading
-// (after 8 s; the host drops it on the next turn). The life cycle runs as
-// one finite animation, so an idle beacon costs nothing. Motion off starts
-// in holding and never fades on its own.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/motion.js" as Motion
@@ -14,7 +11,7 @@ Item {
   property var service: null
   readonly property real ts: service ? service.textScale : 1
   property int index: 1
-  // "" runs landing -> holding -> fading; fixtures pin a state
+  
   property string forceState: ""
   property string motion: ""
 

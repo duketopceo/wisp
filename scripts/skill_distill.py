@@ -1,27 +1,4 @@
 #!/usr/bin/env python3
-"""Distill an app's UI into a wisp SKILL.md (spike/lfm-local).
-
-Two inputs, same idea as the shipped app-skill files used by
-menu-bar assistant apps: walk an app's screens, describe each, then
-merge the descriptions into one progressive-disclosure skill any
-brain can use in-context.
-
-    # from a crawl directory: images + optional <img>.txt notes
-    python scripts/skill_distill.py perplexity-app \
-        --crawl ~/shots/perplexity \
-        --app "Perplexity web app (perplexity.ai)"
-
-    # or an explicit manifest jsonl: {"image": "...", "note": "...", "page": "..."}
-    python scripts/skill_distill.py perplexity-app --spec crawl.jsonl
-
-Writes ~/.local/share/wisp/skills/<slug>/SKILL.md (or --out DIR).
-The distilling brain is `--provider` (default the local lfm lane —
-screenshots stay on the box; use openrouter:* for better prose at a
-paid call per capture + one merge call).
-
-Requires nothing but a reachable provider. The result is a draft —
-review before trusting it: a wrong control name teaches wrong points.
-"""
 import argparse
 import base64
 import json
@@ -33,7 +10,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import brain, config  # noqa: E402
+from wisp import brain, config              
 
 SKILLS_DIR = config.DATA_DIR / "skills"
 
@@ -79,7 +56,6 @@ def _data_url(path: pathlib.Path) -> str:
 
 
 def captures_from(crawl: pathlib.Path, spec: pathlib.Path | None) -> list:
-    """[{image, page, note}] — images only are mandatory."""
     rows = []
     if spec:
         for line in spec.read_text().splitlines():
@@ -116,9 +92,6 @@ _TEMPLATE_ECHO = re.compile(r"^##\s+\w[^\n]*—", re.M)
 
 
 def _assemble_fallback(app: str, parts: list, tools_note: str) -> str:
-    """Deterministic merge when the brain echoes the template instead
-    of merging — small local models do this. Screens/Controls come
-    straight from the captures; reasoning sections stay honestly empty."""
     screens = [re.sub(r"^###\s*", "", p).split("\n", 1)[0].strip()
                for p in parts]
     body = [
@@ -151,8 +124,6 @@ def merge(app: str, parts: list, spec: str, timeout: float,
 def frontmatter(slug: str, app: str, hosts: list | None = None,
                 classes: list | None = None, asks: list | None = None,
                 provenance: str = "distilled", draft: bool = True) -> str:
-    """Whitelist-only frontmatter — app skills are doc skills; `tool:`
-    and foreign schema keys never reach the file."""
     lines = ["---", f"name: {slug}",
              f"description: UI map and workflows for {app} — "
              f"use when the user is in {app} or asks how to do "
@@ -171,7 +142,7 @@ def frontmatter(slug: str, app: str, hosts: list | None = None,
 
 
 def main(argv: list) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("slug", help="skill dir name, e.g. perplexity-app")
     ap.add_argument("--crawl", type=pathlib.Path,
                     help="directory of screenshots (+ .txt notes)")
@@ -210,7 +181,7 @@ def main(argv: list) -> int:
         t0 = time.monotonic()
         try:
             d = describe(cap, a.provider, a.timeout)
-        except Exception as e:                        # noqa: BLE001
+        except Exception as e:                                      
             print(f"  {cap['image'].name}: FAILED {e}", file=sys.stderr)
             continue
         parts.append(f"### {cap.get('page') or cap['image'].name}\n{d}")

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""U8: the send boundary and held-input safety (R11, AE4)."""
 import os
 import pathlib
 import stat
@@ -11,7 +10,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import cancel, send  # noqa: E402
+from wisp import cancel, send              
 
 
 class _Base(unittest.TestCase):
@@ -40,9 +39,8 @@ class _Base(unittest.TestCase):
 
 class SendBoundary(_Base):
     def test_cancel_between_plan_and_send_posts_nothing(self):
-        """AE4: queued, stop pressed, no backend call."""
         tok = cancel.CancelToken()
-        queued = lambda: send.send(self.backend, "type", "hi",  # noqa: E731
+        queued = lambda: send.send(self.backend, "type", "hi",              
                                    token=tok)
         tok.cancel()
         out = queued()
@@ -60,13 +58,13 @@ class SendBoundary(_Base):
     def test_three_queued_after_stop_all_stopped(self):
         tok = cancel.CancelToken()
         gen = send.generation()
-        send.bump()                       # a stop
+        send.bump()                               
         outs = [send.send(self.backend, i, gen=gen, token=tok)
                 for i in range(3)]
         self.assertEqual([o.reason for o in outs],
                          ["stopped_before_send"] * 3)
         self.assertEqual(self.calls, [])
-        # a new queue after the stop sends
+                                          
         self.assertTrue(send.send(self.backend, 9, gen=send.generation(),
                                   token=tok).sent)
 
@@ -81,7 +79,7 @@ class SendBoundary(_Base):
         gen = send.generation()
         w = realinput.Watch(devices=[])
         w._armed.set()
-        w._flag_yield()                   # what the evdev loop does
+        w._flag_yield()                                             
         out = send.send(self.backend, "click", gen=gen,
                         token=cancel.CancelToken())
         self.assertFalse(out.sent)
@@ -117,7 +115,7 @@ class HeldInput(_Base):
         with send.pinned():
             self.assertTrue(send.send(calls.append, 1,
                                       token=cancel.CancelToken()).sent)
-            send.bump()                      # real input / stop mid-dispatch
+            send.bump()                                                      
             out = send.send(calls.append, 2, token=cancel.CancelToken())
         self.assertFalse(out.sent)
         self.assertEqual(calls, [1])
@@ -141,7 +139,7 @@ class HeldInput(_Base):
         self.assertEqual(self.released, [rel])
 
     def test_hard_kill_cleared_by_release_all_on_next_start(self):
-        # a daemon died holding shift: only held.json remains
+                                                             
         send._write([{"id": "shift", "release": send.key_release_argv(42),
                       "deadline": time.time() + 99}])
         self.assertEqual(len(send.held()), 1)
@@ -180,7 +178,6 @@ class HeldInput(_Base):
 
 
 class ToolPaths(_Base):
-    """AE4 end to end: the real type and key tools stop before sending."""
 
     def _run(self, fn, *a):
         from unittest import mock
@@ -188,11 +185,11 @@ class ToolPaths(_Base):
         ran = []
         tok = cancel.CancelToken()
         with mock.patch.object(system._cancel, "run",
-                               side_effect=lambda *x, **k: ran.append(x)), \
+                               side_effect=lambda *x, **k: ran.append(x)),\
                 mock.patch("wisp.platform.type_text_cmd",
-                           return_value=["wtype", "-"]), \
+                           return_value=["wtype", "-"]),\
                 mock.patch.object(system._vp, "is_isolated",
-                                  return_value=False), \
+                                  return_value=False),\
                 mock.patch("wisp.gauntlet.keystroke_guard",
                            return_value=""):
             with cancel.bind(tok):

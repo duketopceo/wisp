@@ -4,14 +4,12 @@ import "../../../shell-plugin/components"
 import "../../../shell-plugin/lib/scribble.js" as S
 import "../harness"
 
-// Scribble to ask: lib/scribble.js (pure) and the real sl: only a drag
-// while listening draws, the strokes go up, and they are gone the moment
-// listening ends.
+
 TestCase {
   id: tc
   name: "scribble"
   when: windowShown
-  visible: true     // the pointer only reaches visible items
+  visible: true     
   width: 400
   height: 300
 
@@ -55,8 +53,7 @@ TestCase {
     mouseRelease(sl, x1, y1)
   }
 
-  // ---- lib/scribble.js ----
-
+  
   function test_a_point_is_kept_only_after_it_moves_far_enough() {
     var p = S.begin(10, 10)
     compare(S.extend(p, 11, 11), p)
@@ -106,8 +103,7 @@ TestCase {
     compare(b.x, 5); compare(b.w, 20); compare(b.y, 3); compare(b.h, 6)
   }
 
-  // ---- the sl ----
-
+  
   function test_a_drag_while_listening_draws_and_reports() {
     make("listening")
     drag(50, 50, 250, 150)
@@ -147,7 +143,7 @@ TestCase {
     drag(50, 50, 250, 150)
     sl.active = false
     sl.active = true
-    // the empty payload tells the daemon to forget the old strokes
+    
     compare(sent[sent.length - 1].strokes.length, 0)
     compare(sl.strokes.length, 0)
   }

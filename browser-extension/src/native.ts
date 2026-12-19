@@ -1,7 +1,7 @@
 import { PROTOCOL, parseFromHost } from './protocol';
 import type { Command, FromHost, ToHost } from './protocol';
 
-/** The part of chrome.runtime.Port the link uses. */
+
 export interface Port {
   postMessage(message: unknown): void;
   disconnect(): void;
@@ -27,7 +27,7 @@ export interface LinkHandlers {
 
 export const BACKOFF_MS = [500, 1000, 2000, 4000, 8000];
 
-/** Why a connection attempt failed, from Chrome's lastError text. */
+
 export function explain(lastError: string | undefined): { code: string; message: string } {
   const m = lastError ?? '';
   if (/not found/i.test(m)) {
@@ -39,12 +39,7 @@ export function explain(lastError: string | undefined): { code: string; message:
   return { code: 'host_exited', message: 'The Wisp native host stopped.' };
 }
 
-/**
- * One native messaging connection to wispd. It connects only when told to
- * (the user's consent), says hello, and reconnects a few times with
- * back-off when the link drops. After the last attempt it stops and says
- * why, so a Wisp that is not running costs nothing.
- */
+
 export class NativeLink {
   private port: Port | null = null;
   private state: LinkState = { kind: 'off' };
@@ -65,7 +60,7 @@ export class NativeLink {
     return this.state;
   }
 
-  /** The user has agreed: connect, and keep reconnecting a few times. */
+  
   start(): void {
     this.wanted = true;
     this.attempts = 0;
@@ -73,7 +68,7 @@ export class NativeLink {
     this.open();
   }
 
-  /** The user withdrew consent, or pressed Disconnect. */
+  
   stop(): void {
     this.wanted = false;
     this.cancelTimer();
@@ -84,7 +79,7 @@ export class NativeLink {
         p.postMessage({ t: 'bye' } satisfies ToHost);
         p.disconnect();
       } catch {
-        // the port was already gone
+        
       }
     }
     this.set({ kind: 'off' });

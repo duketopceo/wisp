@@ -1,11 +1,3 @@
-"""Hermetic wispd CLI runner for tests (W19).
-
-Runs the real `wispd` script as a subprocess inside a temp HOME/XDG tree
-with PATH cut down to the system dirs, so nothing can reach the live
-daemon, Hyprland, audio, notifications or any model service. A fake IPC
-daemon (the real `ipc.Daemon` with a canned handler) can be started on
-the temp socket; every command it receives is recorded in `.ipc`.
-"""
 import base64
 import json
 import os
@@ -19,8 +11,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import shorttmp  # noqa: E402
-from wisp import ipc  # noqa: E402
+import shorttmp              
+from wisp import ipc              
 
 
 def canned(cmd: dict) -> dict:
@@ -66,7 +58,7 @@ class CliEnv:
         self._want_daemon = daemon
         self._daemon = None
         self.env = {
-            # empty shim dir only: no notify-send, systemctl, hyprctl...
+                                                                        
             "PATH": path if path is not None else str(self.home / "bin"),
             "HOME": str(self.home),
             "XDG_CONFIG_HOME": str(self.home / ".config"),
@@ -78,13 +70,13 @@ class CliEnv:
             "http://127.0.0.1:9/x", "NO_COLOR": "1", "COLUMNS": "80",
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONIOENCODING": "utf-8",
-            # UTF-8 mode: file I/O and stdio default to utf-8 — the
-            # wisp config/ledgers carry non-ASCII (arrows, dashes).
+                                                                   
+                                                                   
             "PYTHONUTF8": "1",
         }
         if os.name == "nt":
-            # Winsock init and home resolution die without these
-            # (WinError 10106 / RuntimeError home); PATH stays shim-only.
+                                                                
+                                                                         
             for k in ("SystemRoot", "WINDIR", "COMSPEC", "APPDATA",
                       "LOCALAPPDATA", "TEMP", "TMP", "HOMEDRIVE",
                       "HOMEPATH", "PATHEXT"):
@@ -99,17 +91,14 @@ class CliEnv:
         self.calls = self.home / "shim-calls.log"
 
     def shim(self, name: str, body: str = "", code: int = 0):
-        """PATH shim `name`: appends its argv to shim-calls.log, runs
-        `body` (shell) and exits `code`. Nothing real is ever started."""
         f = self.home / "bin" / name
         f.write_text("#!/bin/sh\necho \"" + name + " $*\" >> \""
                      + str(self.calls) + "\"\n" + body + "\nexit "
                      + str(code) + "\n")
         f.chmod(0o755)
         if os.name == "nt":
-            # .cmd is the executable form on Windows. A non-empty body
-            # is POSIX shell: run it through bash (Git Bash) when found,
-            # else the shim just logs and exits.
+                                                                      
+                                                                        
             if body and (bash := shutil.which("bash")):
                 (self.home / "bin" / f"{name}.sh").write_text(
                     body + "\nexit " + str(code) + "\n")
@@ -143,7 +132,7 @@ class CliEnv:
 
     def start_daemon(self, handler=canned):
         def h(cmd, peer=None):
-            # t0 is a wall-clock stamp: not part of the transcript
+                                                                  
             self.ipc.append({k: v for k, v in cmd.items() if k != "t0"})
             return handler(cmd)
         sock = self.home / "run" / "wisp" / "wispd.sock"
@@ -179,7 +168,7 @@ class CliEnv:
 
 B64 = base64.b64encode(b"line one\nline two").decode()
 
-# name, legacy argv, canonical argv (None = same), daemon?, seed tasks?
+                                                                       
 SCENARIOS = [
     ("status", ["status"], None, True, False),
     ("status_default", [], ["status"], True, False),

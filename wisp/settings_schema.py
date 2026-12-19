@@ -1,63 +1,30 @@
-"""The settings schema (W28): one table for every surface.
-
-Each field is declared once: key, kind, default, range or choices,
-description, section, the widget a surface draws for it, and the UI
-metadata every surface shares: category (which page of the settings
-window it lives on), a copy key for its label and one for its help line,
-a unit, and a `quick` flag for the Panel's few quick settings. From that
-table come
-
-  - `wispd config set --help` / `wispd config keys` (help_table, as_dict),
-  - the daemon-side check in config.set_config (problem, message),
-  - shell-plugin/lib/settings_schema.js, written by
-    scripts/assets/gen_settings.py (the Panel field table and validators).
-
-tests/test_settings_schema.py fails when any of them drifts. Keys that are
-not in the table (provider sections, apps) stay writable: only the
-characters TOML cannot hold are refused for them.
-
-Values are strings, as config.toml stores them. Kinds:
-  usd     non-negative decimal, blank means no cap
-  int     whole number inside [min, max]
-  bool    "true" or "false"
-  choice  one of `choices`
-  text    free text without the characters TOML cannot hold; an optional
-          `pattern` (a regular expression, whole value) narrows it
-  secret  status only: the surfaces show whether a credential is set, the
-          table never holds a value and `config set` refuses a write
-"""
 import dataclasses
 import re
 
-# characters the flat TOML writer cannot hold inside a value
+                                                            
 BAD_CHARS = '"\\#\n'
 USD_MAX = 100000
 
-# problem codes; the Panel shows the copy string ui.err.<code>
+                                                              
 ERROR_CODES = ("unknown", "chars", "number", "range", "choice", "format")
 
 _WIDGET = {"usd": "number", "int": "number", "bool": "toggle",
            "choice": "choice", "text": "text", "secret": "status"}
 KINDS = tuple(_WIDGET)
 
-# Settings window config categories, in sidebar order. A key with no
-# user-facing home lives under advanced. Titles are copy strings
-# "set.cat.<id>".
+                                                                    
 CATEGORIES = ("voice", "pointer", "agents", "models", "budget",
               "connectors", "advanced")
 
-# Settings window pages that are not config categories (one-surface U3):
-# the management pages before the categories and the Status group after
-# them. They show daemon state, files and one-shot reads, not editable
-# keys. `tasks` is the background-agents page (`agents` is a category).
+                                                                        
 MANAGE_PAGES = ("home", "activity", "memory", "tasks")
 STATUS_PAGES = ("health", "spend", "audit", "binds")
 PAGES = MANAGE_PAGES + STATUS_PAGES
-# every sidebar entry in order; `wispd settings --category` takes any of
-# them and the window opens the first when given none
+                                                                        
+                                                     
 SIDEBAR = MANAGE_PAGES + CATEGORIES + STATUS_PAGES
 
-# key -> category. Every schema key must appear here (tests enforce it).
+                                                                        
 _CATEGORY = {
     "hotkey.mod": "voice", "hotkey.key": "voice",
     "audio.seconds": "voice", "chips.enabled": "voice",
@@ -98,7 +65,7 @@ _CATEGORY = {
     "verify.region_px": "advanced", "teach.turn_budget": "advanced",
 }
 
-# key -> unit shown next to a number field
+                                          
 _UNIT = {
     "budget.daily_usd": "USD", "budget.monthly_usd": "USD",
     "agents.act_max_usd": "USD", "dev.judge_cap_usd": "USD",
@@ -131,12 +98,12 @@ class Field:
     min: int | None = None
     max: int | None = None
     choices: tuple = ()
-    quick: bool = False          # shown in the Panel's quick settings
-    label: str = ""              # copy key; blank means set.<key>.label
-    category: str = ""           # settings window page (CATEGORIES)
-    unit: str = ""               # shown beside a number field
-    pattern: str = ""            # text kind: regex the whole value matches
-    hint: str = ""               # text kind: the shape, for help text
+    quick: bool = False                                               
+    label: str = ""                                                     
+    category: str = ""                                              
+    unit: str = ""                                            
+    pattern: str = ""                                                      
+    hint: str = ""                                                    
 
     def __post_init__(self):
         object.__setattr__(self, "section", self.key.split(".")[0])
@@ -167,7 +134,7 @@ class Field:
         return ", ".join(self.choices)
 
     def as_dict(self) -> dict:
-        # a secret row carries no value, not even a default
+                                                           
         return {"key": self.key, "kind": self.kind,
                 "default": "" if self.kind == "secret" else self.default,
                 "description": self.description, "section": self.section,
@@ -177,9 +144,6 @@ class Field:
                 "help": self.help_key, "unit": self.unit}
 
     def js_dict(self) -> dict:
-        """The field row in shell-plugin/lib/settings_schema.js: the shape
-        the Panel always read (key, group, kind, label, widget, min, max,
-        options) plus the metadata the settings window reads."""
         d = {"key": self.key, "group": self.section, "kind": self.kind,
              "label": self.label_key, "widget": self.widget,
              "category": self.category, "help": self.help_key,
@@ -448,16 +412,11 @@ def field(key: str) -> Field | None:
 
 
 def ordered() -> list:
-    """Every field grouped by category in CATEGORIES order, schema order
-    inside a category. What `config keys` and the settings window list."""
     rank = {c: i for i, c in enumerate(CATEGORIES)}
     return sorted(FIELDS, key=lambda f: rank[f.category])
 
 
 def problem(key: str, raw) -> str:
-    """"" when `raw` may be written to `key`, else an error code from
-    ERROR_CODES. A key outside the table only has its characters checked
-    (so provider sections stay writable)."""
     v = "" if raw is None else str(raw).strip()
     if any(c in v for c in BAD_CHARS):
         return "chars"
@@ -486,7 +445,6 @@ def problem(key: str, raw) -> str:
 
 
 def message(key: str, raw) -> str:
-    """The E_BAD_CONFIG sentence for a rejected value ("" when fine)."""
     code = problem(key, raw)
     if not code:
         return ""
@@ -510,8 +468,6 @@ def message(key: str, raw) -> str:
 
 
 def help_table() -> str:
-    """The `wispd config keys` text, also appended to `config set --help`.
-    Grouped by category in the settings window's order."""
     lines = ["Settings (value, default, range):"]
     width = max(len(f.key) for f in FIELDS)
     cat = None

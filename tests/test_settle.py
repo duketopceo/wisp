@@ -1,4 +1,3 @@
-"""U4: settle watches frames for change-then-quiet, from synthetic frames."""
 import pathlib
 import subprocess
 import sys
@@ -7,8 +6,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from wisp import settle  # noqa: E402
-import frames as fr  # noqa: E402
+from wisp import settle              
+import frames as fr              
 
 
 class Clock:
@@ -38,8 +37,6 @@ def source(seq):
 def wait_settled(frame, timeout, *, sleep, clock, check=None,
                  window_s=settle.SETTLE_WINDOW_S,
                  threshold=settle.SETTLE_DIFF):
-    """True when the screen changed and settled within `timeout`; False
-    when it never changed or never stopped changing."""
     watch = settle.SettleWatch(frame, window_s=window_s, threshold=threshold)
     end = clock() + timeout
     while True:
@@ -77,7 +74,7 @@ class Wait(unittest.TestCase):
         seq = [fr.BLANK, fr.BLANK, fr.MENU] + [fr.MENU] * 20
         got, t = self.run_wait(seq)
         self.assertTrue(got)
-        # changed at the third poll (0.6 s), then quiet for the full window
+                                                                           
         self.assertGreaterEqual(t, 0.6 + settle.SETTLE_WINDOW_S)
         self.assertLess(t, 0.6 + settle.SETTLE_WINDOW_S + 2 * settle.SETTLE_POLL_S)
 
@@ -106,7 +103,6 @@ class Wait(unittest.TestCase):
 
 
 class WaitChanged(unittest.TestCase):
-    """U4: bounded wait for any changed frame after an action."""
 
     def run_wait(self, frames, timeout=1.5, baseline=fr.BLANK):
         c = Clock()

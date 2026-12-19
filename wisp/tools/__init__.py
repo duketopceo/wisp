@@ -1,36 +1,3 @@
-"""Toolbelt: named tools Jev can route to, each with a risk tier and
-autonomy metadata.
-
-Risk tiers (the blast-radius vocabulary the denylist, allow_shell and
-Jev's risk gate still speak):
-  safe        — read-only/launch; executes immediately
-  interactive — reversible desktop I/O (click, type, scroll, key,
-                workspace); executes without prompting — the agent must
-                act, not ask. The denylist still applies to text-bearing
-                args so `type_text "rm -rf ~"` can't slip through.
-  mutating    — irreversible-ish state changes (close, cancel, memory,
-                skill edits, MCP calls); confirm-once per (tool, app)
-  shell       — arbitrary command; always needs per-call confirmation
-                and is subject to the denylist
-
-Autonomy tiers (wisp/policy.py — when a step asks a human, U3/KTD9):
-  T0 observe/navigate      — never confirms
-  T1 reversible local      — runs confirm-free, renders in-flight + undo
-  T2 irreversible/external — confirms at batched checkpoints
-  T3 human-only            — pauses the run for a handoff ("needs you")
-
-Risk → autonomy mapping for entries carrying no meta (dynamic skill_*
-tools, callers that hand-register a bare 3-tuple):
-  safe → T0 · interactive → T1 · mutating → T2 · shell → T2
-
-Every static entry declares its meta as the fourth tuple element —
-{"tier", "reversible", "external"}: the declared T-tier the policy
-consults, whether a user can take the effect back, and whether it
-reaches outside this machine. `memory`, `mcp_call` and `skill_manage`
-declare their worst case; the policy refines per call (a `memory add`
-is T1, an mcp read is T0, an OAuth/credential call is T3). The lint in
-tests/test_policy.py fails when an entry lacks it.
-"""
 from .. import element_actions
 from . import browser, desktop, mcpclient, media, social, system
 
@@ -38,17 +5,15 @@ RISK = {"safe": 0, "interactive": 1, "mutating": 2, "shell": 3}
 
 AUTONOMY_TIERS = ("T0", "T1", "T2", "T3")
 
-# risk tier → autonomy tier for entries with no declared meta
+                                                             
 RISK_AUTONOMY = {"safe": "T0", "interactive": "T1",
                  "mutating": "T2", "shell": "T2"}
 
-# hard refusals — checked before any confirmation prompt
+                                                        
 SHELL_DENYLIST = ("rm -rf /", "rm -rf ~", "rm -rf $HOME", "mkfs",
                   "dd if=", ":(){ ", "shutdown", "reboot")
 
-# interactive tools whose arg carries user-bound text/keystrokes —
-# denylist applies so a prompt-free tier can't type destruction into a
-# terminal
+                                                                  
 TEXT_INPUT = {"type_text", "key", "type_el"}
 
 REGISTRY = {
@@ -97,7 +62,7 @@ REGISTRY = {
                 "(inspect only — its pixels are not the click "
                 "coordinate space)",
                 {"tier": "T0", "reversible": True,
-                 "external": False}),  # wired in wisp/observe.py (U5)
+                 "external": False}),                                 
     "type_text": (system.type_text, "interactive",
                   "type text into the focused window",
                   {"tier": "T1", "reversible": True, "external": False}),
@@ -180,7 +145,7 @@ REGISTRY = {
                      {"tier": "T0", "reversible": True, "external": False}),
     "agent_spawn": (None, "safe", "spawn a named ori opencode agent",
                     {"tier": "T1", "reversible": True,
-                     "external": False}),  # wired in wisp.agents
+                     "external": False}),                        
     "task_status": (None, "safe", "report a named agent's status",
                     {"tier": "T0", "reversible": True,
                      "external": False}),
@@ -218,7 +183,7 @@ REGISTRY = {
                  "option'; the pick or spoken answer comes back as the "
                  "tool result",
                  {"tier": "T0", "reversible": True,
-                     "external": False}),  # wired in the act loop (U4)
+                     "external": False}),                              
     "memory_save": (None, "safe",
                     "save this run's job memory — the goal, the user's "
                     "rules in their words, what done means, where "
@@ -229,17 +194,12 @@ REGISTRY = {
 }
 
 
-# registry entries whose executor lives outside REGISTRY[0] — the
-# dispatch in run() owns these names (ask_user's lives in the act
-# loop, not here); tool_schemas must not drop them.
 EXTERN = frozenset({"agent_spawn", "task_status", "task_cancel",
                     "memory", "recall", "skill_manage", "skill_view",
                     "memory_read", "skill_list", "ask_user", "observe",
                     "memory_save"})
 
-# loop-internal backchannels the model can call inside a run but that
-# have no route-level executor — Jev must never route to them (run()
-# could only answer SKIP)
+                                                                     
 LOOP_ONLY = frozenset({"ask_user"})
 
 
@@ -248,23 +208,17 @@ def get(name: str):
 
 
 def meta_of(name: str) -> dict:
-    """The declared autonomy meta for a static entry
-    ({"tier","reversible","external"}); {} for dynamic entries —
-    policy maps their risk tier instead."""
     entry = REGISTRY.get(name)
     if entry is not None and len(entry) > 3:
         return entry[3]
     return {}
 
 
-# tools offered only while their feature is on: name -> cfg predicate
 def _v3(cfg) -> bool:
-    """Element tools need the element table only the v3 act loop shows."""
-    return str(((cfg or {}).get("act") or {}).get("engine", "")).strip() \
+    return str(((cfg or {}).get("act") or {}).get("engine", "")).strip()\
         == "v3"
 
 
-# act-loop v3 only: never a Jev route, never in the v2 tool schemas
 V3_ONLY = frozenset({"press_el", "type_el", "focus_el"})
 
 CONDITIONAL = {"browser": browser.enabled,
@@ -277,18 +231,11 @@ def _offered(name: str, cfg) -> bool:
 
 
 def describe() -> dict:
-    """Criteria text for Jev's tool question — routable tools only;
-    LOOP_ONLY entries are advertised in tool_schemas but can't be
-    dispatched as a route."""
     return {name: e[2] for name, e in REGISTRY.items()
             if name not in LOOP_ONLY and name not in V3_ONLY}
 
 
 def tool_schemas(cfg: dict | None = None) -> list:
-    """OpenAI-style tool definitions derived from the registry — one
-    string arg per tool. Derived, not static, so new tools appear in the
-    act loop automatically. A CONDITIONAL tool (the browser lane) is left
-    out unless `cfg` turns it on."""
     out = []
     for name, e in REGISTRY.items():
         fn, tier, desc = e[0], e[1], e[2]
@@ -317,17 +264,15 @@ def tool_schemas(cfg: dict | None = None) -> list:
 
 def risk_of(name: str) -> str:
     if name in system.BLOCKED_INPUT:
-        return "safe"   # blocked gestures never inject — never gate them
+        return "safe"                                                    
     if name.startswith("skill_"):
         from .. import skills
-        return skills.tier_of(name)  # dynamic — skills can appear mid-session
+        return skills.tier_of(name)                                           
     entry = REGISTRY.get(name)
     return entry[1] if entry else "shell"
 
 
 def run(name: str, arg: str, cfg: dict, harness: dict | None = None) -> str:
-    """Execute a tool by name. Confirm-gating happens in the pipeline
-    before run() is called — this is the bare executor."""
     import time as _time
     from .. import trace as _trace
     _t = _time.monotonic()
@@ -355,8 +300,8 @@ def _run_inner(name: str, arg: str, cfg: dict,
         from .. import memory
         return memory.run(arg)
     if name == "memory_save":
-        # per-job memory (§2 of the Clicky transfer): the run's own
-        # file, whole-replace; WISP_OUT_DIR names the job folder
+                                                                   
+                                                                
         from .. import job_memory
         import os as _os
         out_dir = _os.environ.get("WISP_OUT_DIR") or ""
@@ -387,7 +332,7 @@ def _run_inner(name: str, arg: str, cfg: dict,
     if name.startswith("skill_"):
         from .. import skills
         out = skills.run_tool(name, arg)
-        return out if out is not None \
+        return out if out is not None\
             else f"SKIP (tool {name!r} unavailable)"
     entry = REGISTRY.get(name)
     if entry is None or entry[0] is None:
@@ -407,14 +352,13 @@ def _run_inner(name: str, arg: str, cfg: dict,
     if fn is system.shell:
         from .. import gauntlet
         if gauntlet.is_gauntlet(cfg):
-            # a gauntlet run never reaches the owner's shell: rsh in the
-            # sandbox, or a refusal
+                                                                        
+                                   
             return gauntlet.rsh_run(arg, cfg)
         from .. import safe_shell
         if safe_shell.classify(arg):
-            # a read-only or create-only line runs as argv, never through
-            # a shell; the gate let it through without allow_shell on the
-            # same classification
+                                                                         
+                                                                         
             return safe_shell.run(arg, cfg)
     return fn(arg)
 

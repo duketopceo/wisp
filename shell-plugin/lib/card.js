@@ -1,20 +1,14 @@
 .pragma library
 
-// Image cards (B5). Pure functions: which picture of the paper to show, how
-// big the card is, and where it goes. A card sits on calm screen space and
-// never over the thing being named: placement avoids every mark, beacon and
-// target rectangle (and the answer bubble) and picks the free corner or
-// edge farthest from them.
 
-var MAX_W = 280          // picture box inside the card
+var MAX_W = 280          
 var MAX_H = 200
-var PAD = 8              // card padding
-var SOURCE_H = 20        // the source line under the picture
-var MARGIN = 24          // distance from the layer's edge
-var CLEAR = 24           // breathing room around what is avoided
+var PAD = 8              
+var SOURCE_H = 20        
+var MARGIN = 24          
+var CLEAR = 24           
 
-// First paper image that is stored locally, or null. The note payload's
-// image objects carry {status, local, source, host, w, h} (wisp/note.py).
+
 function imageOf(note) {
   var objs = note && Array.isArray(note.objects) ? note.objects : []
   for (var i = 0; i < objs.length; i++) {
@@ -33,8 +27,7 @@ function fileUrl(path) {
   return "file://" + encodeURI(String(path)).replace(/#/g, "%23").replace(/\?/g, "%3F")
 }
 
-// "upload.wikimedia.org/wikipedia/.../Cat.png" for the source line: the
-// address without its scheme, middle elided when long.
+
 function sourceLine(source, max) {
   var s = String(source || "").replace(/^https?:\/\//, "")
   var n = max === undefined ? 44 : max
@@ -43,8 +36,7 @@ function sourceLine(source, max) {
   return s.slice(0, keep) + "..." + s.slice(s.length - keep)
 }
 
-// Card size for a picture: fit inside MAX_W x MAX_H keeping the aspect; an
-// unknown size gets the full box.
+
 function cardSize(img) {
   var w = img && img.w > 0 ? img.w : MAX_W
   var h = img && img.h > 0 ? img.h : MAX_H
@@ -55,8 +47,7 @@ function cardSize(img) {
 
 function rect(x, y, w, h) { return { x: x, y: y, w: w, h: h } }
 
-// Rectangles the card must stay off: beacons (x,y is the pin's tip), the
-// drawings' boxes, the buddy's click target and the bubble.
+
 function avoidRects(beacons, drawings, target, bubble) {
   var out = []
   var b = Array.isArray(beacons) ? beacons : []
@@ -87,7 +78,7 @@ function gap(a, b) {
   return Math.sqrt(dx * dx + dy * dy)
 }
 
-// Candidate spots: four corners, then the middle of each side.
+
 function spots(layerW, layerH, size) {
   var l = MARGIN, t = MARGIN
   var r = layerW - size.w - MARGIN, b = layerH - size.h - MARGIN
@@ -100,9 +91,7 @@ function spots(layerW, layerH, size) {
   ]
 }
 
-// Where the card goes: the spot that overlaps nothing in `avoid` (grown by
-// CLEAR) and is farthest from it; if every spot overlaps something, the one
-// that overlaps least. Always inside the layer.
+
 function place(layerW, layerH, size, avoid) {
   var cand = spots(layerW, layerH, size), best = null
   var grown = (avoid || []).map(function (a) { return rect(a.x - CLEAR, a.y - CLEAR, a.w + 2 * CLEAR, a.h + 2 * CLEAR) })

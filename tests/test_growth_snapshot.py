@@ -1,4 +1,3 @@
-"""B31: offline scoreboard, GET-only acquisition and secret-free output."""
 import contextlib
 import importlib.util
 import io
@@ -30,9 +29,9 @@ class GrowthSnapshotTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out, err = io.StringIO(), io.StringIO()
             args = ["--fixture", str(FIXTURE), "--output-dir", d]
-            with patch("subprocess.run", side_effect=AssertionError("no process")), \
-                 patch("socket.socket", side_effect=AssertionError("no network")), \
-                 patch.dict(os.environ, {"GH_TOKEN": "env-secret-never-emit"}), \
+            with patch("subprocess.run", side_effect=AssertionError("no process")),\
+                 patch("socket.socket", side_effect=AssertionError("no network")),\
+                 patch.dict(os.environ, {"GH_TOKEN": "env-secret-never-emit"}),\
                  contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 self.assertEqual(module.main(args), 0)
                 target = Path(d) / "growth-2026-10-30.json"
@@ -86,10 +85,10 @@ class GrowthSnapshotTest(unittest.TestCase):
                     value = raw["repository"]
             return SimpleNamespace(returncode=0, stdout=json.dumps(value), stderr="")
 
-        with tempfile.TemporaryDirectory() as d, \
-             patch("subprocess.run", side_effect=gh), \
+        with tempfile.TemporaryDirectory() as d,\
+             patch("subprocess.run", side_effect=gh),\
              patch("socket.socket", side_effect=AssertionError("no direct network")):
-            with contextlib.redirect_stdout(io.StringIO()) as out, \
+            with contextlib.redirect_stdout(io.StringIO()) as out,\
                  contextlib.redirect_stderr(io.StringIO()) as err:
                 code = module.main(["--repo", "duketopceo/wisp", "--date",
                                     "2026-10-30", "--output-dir", d])

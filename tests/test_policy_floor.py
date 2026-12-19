@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Name floor (U7, R10, KTD5): a risky element, dialog or grounding-target
-name forces a confirm whatever the tier says. The floor only adds asks."""
 import json
 import pathlib
 import sys
@@ -9,7 +7,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import platform, policy  # noqa: E402
+from wisp import platform, policy              
 
 FIX = json.loads((pathlib.Path(__file__).parent / "fixtures"
                   / "risky_names.json").read_text(encoding="utf-8"))
@@ -71,7 +69,7 @@ class Floor(unittest.TestCase):
     def test_delete_selected_asks_ae3(self):
         asked, out = _asks("#4", _ctx({"#4": {"name": "Delete selected"}}))
         self.assertTrue(asked)
-        self.assertIsNone(out)  # yes -> runs
+        self.assertIsNone(out)               
 
     def test_close_in_delete_dialog_asks(self):
         asked, _ = _asks("#2", _ctx({"#2": {
@@ -106,8 +104,6 @@ class Floor(unittest.TestCase):
         self.assertFalse(asked)
 
     def test_v3_element_args_reach_the_floor(self):
-        """The v3 loop's own element args (from _sig_tool) must ask on a
-        risky row, bare N included (review P0)."""
         from wisp import commands
         from wisp.actloop import turn
         rows = [{"n": 3, "name": "Delete account",
@@ -128,7 +124,7 @@ class Floor(unittest.TestCase):
         with mock.patch.object(policy, "_to_logical", return_value=None):
             asked, _ = _asks("640,480", _ctx(rows))
         self.assertTrue(asked)
-        # screenshot px at half scale land on the logical row
+                                                             
         with mock.patch.object(policy, "_to_logical",
                                return_value=(640, 480)):
             asked, _ = _asks("320,240", _ctx(rows))
@@ -185,7 +181,7 @@ class NeverRelaxes(unittest.TestCase):
         self.assertTrue(c.prompts)
 
     def test_floor_never_turns_hard_stop_into_run(self):
-        # element resolves to a safe name, but the arg is itself a hard stop
+                                                                            
         self.assertEqual(policy.hard_stop("click", "delete"), "irreversible")
         c = Confirm(False)
         out = policy.gate("click", "delete", {}, c,

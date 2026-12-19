@@ -1,4 +1,3 @@
-"""W10: CuaProbe state table, doctor lines, CLI registry entries."""
 import contextlib
 import io
 import json
@@ -12,16 +11,15 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from wisp import health, probes_cua  # noqa: E402
-from wisp.cli import registry  # noqa: E402
-from cli_env import CliEnv  # noqa: E402
-import shorttmp  # noqa: E402
+from wisp import health, probes_cua              
+from wisp.cli import registry              
+from cli_env import CliEnv              
+import shorttmp              
 
 PIN = "0.33.1"
 
 
 class Rig:
-    """Everything the probe touches, injected."""
 
     def __init__(self, **cua):
         self.td = shorttmp.TemporaryDirectory()
@@ -67,7 +65,7 @@ class States(unittest.TestCase):
         self.assertIn("install", s["fix"])
 
     def test_installed_not_running(self):
-        s = self.state()   # no socket file
+        s = self.state()                   
         self.assertEqual(s["state"], "installed_not_running")
         self.assertFalse(s["ok"])
         self.assertEqual(s["code"], "cua_down")
@@ -112,7 +110,7 @@ class States(unittest.TestCase):
         self.r.kill.write_text("")
         s = self.state()
         self.assertEqual(s["state"], "kill_switch_on")
-        self.assertTrue(s["ok"])    # intentional, not a fault
+        self.assertTrue(s["ok"])                              
         self.assertTrue(s["kill"])
 
     def test_kill_switch_config(self):
@@ -254,8 +252,8 @@ class CliEntries(unittest.TestCase):
                               "--help"], capture_output=True, text=True,
                              env={"COLUMNS": "80", "PATH": "/usr/bin"})
         self.assertEqual(out.returncode, 0, out.stderr)
-        # Prefer content checks over a soft line-count bump: globals and
-        # the cua group must stay on the top-level help surface.
+                                                                        
+                                                                
         self.assertIn("--json", out.stdout)
         self.assertIn("cua", out.stdout)
         self.assertLessEqual(len(out.stdout.splitlines()), 60)
@@ -314,7 +312,7 @@ class CliEntries(unittest.TestCase):
             code, out, err = env.run(["cua", "status", "--json"])
             data = json.loads(out)["data"]
             self.assertEqual(data["state"], "absent")
-            # W22: the Panel's Health section reads these
+                                                         
             self.assertEqual(set(data) >= {"fix", "kill", "dry_run",
                                            "version"}, True)
             self.assertFalse(data["kill"])

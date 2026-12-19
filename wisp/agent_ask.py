@@ -1,18 +1,3 @@
-"""Daemon-level ask queue (U7, KTD12).
-
-A background agent can ask the user something (a question, or a
-permission Wisp's policy marks risky) with no turn running. Items wait
-in a FIFO. A pump thread offers the head to the shared
-`cancel.PromptBroker` only when no turn holds it, publishes
-`awaiting_choice` with a `prompt_id` and `source: "agent:<name>"`,
-speaks the ask, and waits. The normal `choice` IPC answers it.
-
-A turn keeps priority: `withdraw()` (called where a turn takes the
-broker) pulls a published ask back and re-queues it at the head with
-the same text; it is offered again once the daemon is idle. Every item
-has a deadline: a permission expires to `REJECT`, a question to
-`None`. Every ending emits `task_question` with the outcome.
-"""
 import threading
 import time
 
@@ -52,16 +37,12 @@ def spoken(item: _Item) -> str:
 
 
 def options_for(item: _Item):
-    """Option labels offered on the broker; None = free-text answer."""
     if item.kind == "permission":
         return [ALLOW, NO]
     return item.choices or None
 
 
 class AskQueue:
-    """`state` is a State/StateBus, `broker` the daemon's PromptBroker,
-    `speak(text)` the speech path, `emit(name, **data)` the event bus.
-    `busy()` is true while a turn runs; `clock` must be the broker's."""
 
     def __init__(self, state, broker, speak, emit, clock=time.monotonic,
                  busy=lambda: False, poll=0.05):
@@ -70,7 +51,7 @@ class AskQueue:
         self._clock, self._busy, self._poll = clock, busy, poll
         self._cv = threading.Condition()
         self._queue: list = []
-        self._run = None        # {"item", "token", "withdrawn", "done"}
+        self._run = None                                                
         self._stop = threading.Event()
         self._thread = None
 
@@ -97,9 +78,6 @@ class AskQueue:
         return item
 
     def withdraw(self) -> None:
-        """A turn is about to take the broker: pull a published ask back
-        (re-queued at the head by the pump) and return once the slot is
-        free."""
         with self._cv:
             run = self._run
             if run is None:
@@ -108,8 +86,7 @@ class AskQueue:
         run["token"].cancel()
         run["done"].wait(2)
 
-    # -- pump ----------------------------------------------------------
-
+                                                                        
     def _ready(self) -> bool:
         if self._busy() or self._broker.pending_id:
             return False
@@ -149,7 +126,7 @@ class AskQueue:
             try:
                 self._speak(said)
             except Exception:
-                pass    # still answerable on the panel, still expires
+                pass                                                  
             wait = self._broker.waiter(run["token"])
             pick = wait(max(0.0, item.deadline - self._clock()),
                         prompt_id=item.pid, options=opts)
@@ -158,8 +135,8 @@ class AskQueue:
             if snap.get("prompt_id") == item.pid:
                 clear = {"choices": [], "prompt_id": "", "source": "",
                          "confirm": None}
-                # a withdrawn ask leaves the status to the turn that
-                # took the slot; otherwise restore what it replaced
+                                                                    
+                                                                   
                 self._state.transition(
                     snap["status"] if run["withdrawn"] else prev, **clear)
             with self._cv:
@@ -185,7 +162,7 @@ class AskQueue:
         except Exception:
             pass
         try:
-            # the answer text can hold a credential: outcome only
+                                                                 
             self._emit("task_question", helper=item.helper,
                        kind=item.kind, outcome=outcome,
                        prompt_id=item.pid)

@@ -1,5 +1,4 @@
-// A ref is "<epoch>:<index>". Each snapshot starts a new epoch, and every
-// ref from an older one is refused here and again inside the page.
+
 
 export type RefParse =
   | { ok: true; epoch: number; index: number }

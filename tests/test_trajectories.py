@@ -1,4 +1,3 @@
-"""Episodic act-loop memory: record, retrieve, inject."""
 import json
 import pathlib
 import tempfile
@@ -79,8 +78,8 @@ class TrajTest(unittest.TestCase):
         self.assertTrue(hits[0]["corrected"])
 
     def test_label_joins_via_decision_transcript(self):
-        # production path: label.ref is the *decision* ts, not the
-        # trajectory ts — bridge through decisions.jsonl transcript
+                                                                  
+                                                                   
         r = self._rec(steps=[{"tool": "launch", "arg": "a",
                               "result": "ok"},
                              {"tool": "type_text", "arg": "b",

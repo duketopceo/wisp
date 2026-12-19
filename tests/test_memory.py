@@ -1,5 +1,3 @@
-"""U5b: curated memory — add/replace/remove round-trips, bound
-enforcement, frozen-snapshot injection."""
 import io
 import contextlib
 import tempfile
@@ -61,7 +59,7 @@ class MemoryTest(unittest.TestCase):
 
     def test_write_replaces_body_keeps_head(self):
         memory.run("memory|add|old fact")
-        # GUI path — body arg carries the full post-header text
+                                                               
         out = memory.edit("memory", "write", "", "- a\n- b\n")
         self.assertTrue(out.startswith("OK"))
         text = self.mf.read_text()
@@ -70,8 +68,8 @@ class MemoryTest(unittest.TestCase):
         self.assertTrue(text.lstrip().startswith("#"))
 
     def test_write_keeps_one_header_when_the_body_carries_it(self):
-        # the settings window edits the whole file, header included;
-        # saving it unchanged must not stack a second header
+                                                                    
+                                                            
         memory.edit("memory", "write", "", "- a\n")
         whole = self.mf.read_text()
         for _ in range(2):
@@ -79,7 +77,7 @@ class MemoryTest(unittest.TestCase):
         text = self.mf.read_text()
         self.assertEqual(text.count("# Memory"), 1, text)
         self.assertIn("- a", text)
-        # blank or whitespace-only lines before the header do not hide it
+                                                                         
         memory.edit("memory", "write", "", "  \n\n# Memory\n\n- b\n")
         text = self.mf.read_text()
         self.assertEqual(text.count("# Memory"), 1, text)
@@ -188,8 +186,8 @@ class MemoryTest(unittest.TestCase):
         self.assertEqual(list(self.mf.iterdir()), [])
 
     def test_sync_unterminated_region_fails_without_writing(self):
-        # A begin marker with no end would swallow every line after it; the
-        # sync must refuse rather than persist that loss.
+                                                                           
+                                                         
         original = "# Memory\n\n- keep me\n- also keep\n" + memory._SYNC_BEGIN + "\n- managed\n"
         self.mf.write_text(original, encoding="utf-8")
         const = self.tmp / "constitution.md"

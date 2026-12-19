@@ -1,10 +1,3 @@
-"""Deploy record and git-ref export for `wispd install`.
-
-`install_files` writes `~/.local/opt/wisp/deploy.json` (source repo, ref,
-commit, time); `wispd status` reads it back. `export_ref` unpacks a ref of
-a source repo into a temp dir with `git archive`, so the repo's working
-tree and index are never touched.
-"""
 import io
 import json
 import os
@@ -21,7 +14,6 @@ def record_path() -> pathlib.Path:
 
 
 def read() -> dict | None:
-    """The recorded deploy, or None when absent or unreadable."""
     try:
         rec = json.loads(record_path().read_text())
     except (OSError, ValueError):
@@ -41,7 +33,7 @@ def write(repo, ref, commit) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(rec, indent=1) + "\n")
-    os.replace(tmp, p)  # `status` never reads a half-written record
+    os.replace(tmp, p)                                              
 
 
 def _git(repo, *args) -> subprocess.CompletedProcess:
@@ -50,7 +42,6 @@ def _git(repo, *args) -> subprocess.CompletedProcess:
 
 
 def head_commit(repo) -> str | None:
-    """HEAD of a checkout, or None when `repo` is not a git checkout."""
     try:
         r = _git(repo, "rev-parse", "--verify", "HEAD")
     except (OSError, subprocess.TimeoutExpired):
@@ -59,8 +50,6 @@ def head_commit(repo) -> str | None:
 
 
 def export_ref(repo, ref, dest) -> str:
-    """Unpack `ref` of `repo` into `dest`; return its full commit hash.
-    Raises ValueError with a user-facing message on any failure."""
     try:
         r = _git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}")
     except (OSError, subprocess.TimeoutExpired) as e:

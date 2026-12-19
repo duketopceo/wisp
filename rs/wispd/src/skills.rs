@@ -1,6 +1,5 @@
-//! Self-authored skills — skills/*/SKILL.md (parity with wisp/skills.py).
-//! skill_manage / skill_view tools; index_text() injected into brain
-//! calls; `tool:`+`tier:` frontmatter registers skill_<name> entries.
+
+
 use crate::config;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -30,15 +29,14 @@ fn frontmatter(text: &str) -> HashMap<String, String> {
 }
 
 pub fn index_text() -> String {
-    // one line per described skill, sorted by dir (parity: index())
+    
     index().into_iter()
         .filter(|(_, d)| !d.is_empty())
         .map(|(n, d)| format!("- {n}: {d}"))
         .collect::<Vec<_>>().join("\n")
 }
 
-/// Names + descriptions sorted by directory (parity with index() in
-/// wisp/skills.py) — basis for both `list` and `index_text`.
+
 fn index() -> Vec<(String, String)> {
     let mut out = Vec::new();
     if let Ok(rd) = std::fs::read_dir(dir()) {
@@ -58,7 +56,7 @@ fn index() -> Vec<(String, String)> {
     out
 }
 
-/// skill_<name> entries for the tool registry (tool_schemas/describe).
+
 pub fn tool_entries() -> Vec<(String, &'static str, String)> {
     let mut out = Vec::new();
     if let Ok(rd) = std::fs::read_dir(dir()) {
@@ -202,8 +200,7 @@ fn tier_of(fm: &HashMap<String, String>) -> &'static str {
     }
 }
 
-/// skill_<name> dispatch: run the skill's declared `tool:` script.
-/// Returns None when no such skill tool exists.
+
 pub fn run_skill_tool(name: &str, arg: &str) -> Option<(String, &'static str)> {
     let skill = name.strip_prefix("skill_")?;
     let fm = skill_meta(name)?;
@@ -244,8 +241,7 @@ pub fn skill_tier(name: &str) -> &'static str {
     skill_meta(name).map(|fm| tier_of(&fm)).unwrap_or("shell")
 }
 
-/// Minimal shlex: whitespace-split honoring single/double quotes
-/// (parity with Python shlex.split for skill script args).
+
 fn split_args(arg: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();

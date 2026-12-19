@@ -1,24 +1,3 @@
-"""cua-driver health probe (W10).
-
-`CuaProbe.check()` classifies the driver into one state; `register()`
-plugs it into the HealthRegistry as the `cua` hook. Read only: it looks
-for the binary, stats and connects to the socket (nothing is sent), and
-runs `cua-driver --version` at most once per binary file.
-
-State table, first match wins:
-
-  absent                 no cua-driver on PATH           not ok  cua_absent
-  installed_not_running  binary, no socket file          not ok  cua_down
-  socket_unresponsive    socket file, connect refused    not ok  cua_unresponsive
-  version_mismatch       running version != PIN          not ok  cua_version
-  kill_switch_on         running, kill switch armed      ok (intentional)
-  dry_run                running, `[cua] dry_run`        ok (intentional)
-  running                everything fine                 ok
-
-Driver faults outrank the safety modes: a kill switch on a dead driver
-still reads as a dead driver. Kill switch and dry-run are deliberate
-operator choices, so they stay `ok` and only change the label.
-"""
 import os
 import pathlib
 import re
@@ -48,8 +27,6 @@ _VER = re.compile(r"\d+\.\d+\.\d+(?:[-+.\w]*)?")
 
 
 def read_pin(path=None) -> str | None:
-    """CUA_VERSION from scripts/cua/PIN (WISP_CUA_PIN overrides the path);
-    None when the file is not shipped next to this install."""
     p = pathlib.Path(path or os.environ.get("WISP_CUA_PIN") or PIN_FILE)
     try:
         for line in p.read_text().splitlines():
@@ -71,7 +48,7 @@ def _connect(path) -> bool:
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(0.5)
     try:
-        s.connect(str(path))     # connect only; nothing is sent
+        s.connect(str(path))                                    
         return True
     except OSError:
         return False
@@ -100,13 +77,13 @@ class CuaProbe:
         self.cfg = cfg or {}
         self.pin = read_pin() if pin == "__default__" else pin
         self._which = which
-        self.socket = pathlib.Path(socket_path) if socket_path \
+        self.socket = pathlib.Path(socket_path) if socket_path\
             else default_socket()
-        self.kill_path = pathlib.Path(kill_path) if kill_path \
+        self.kill_path = pathlib.Path(kill_path) if kill_path\
             else cua_safety.kill_default_path()
         self._version_fn = version_fn
         self._connect = connect_fn
-        self._vcache: dict = {}    # (binary, mtime) -> version
+        self._vcache: dict = {}                                
 
     def _binary(self):
         try:
@@ -129,9 +106,6 @@ class CuaProbe:
         return self._vcache[key]
 
     def check(self, version: bool = True) -> dict:
-        """-> {state, ok, code, fix, binary, socket, version, pin, kill,
-        dry_run}. Never raises. `version=False` skips running the binary
-        (a cached version is still used)."""
         s = cua_safety.settings(self.cfg)
         kill = bool(s["kill"] or self.kill_path.exists())
         out = {"state": "absent", "ok": False, "code": None, "fix": None,
@@ -151,7 +125,7 @@ class CuaProbe:
                 state = "running"
             if state == "running":
                 out["version"] = self._installed_version(binary, version)
-                if self.pin and out["version"] \
+                if self.pin and out["version"]\
                         and out["version"] != self.pin:
                     state = "version_mismatch"
                 elif kill:
@@ -167,7 +141,6 @@ class CuaProbe:
         return out
 
     def hook(self) -> dict:
-        """HealthRegistry hook: {"ok", "code", + detail fields}."""
         try:
             r = self.check()
         except Exception:
@@ -179,9 +152,6 @@ class CuaProbe:
 
 def register(registry, cfg: dict, probe: CuaProbe | None = None,
              force: bool = False) -> CuaProbe | None:
-    """Register `cua` with a HealthRegistry. Skipped (None) when cua is
-    neither installed nor the selected pointer backend, so machines
-    without it never show a permanently red row."""
     probe = probe or CuaProbe(cfg)
     wanted = (cfg or {}).get("pointer", {}).get("backend") == "cua"
     if not (force or wanted or probe._binary()):

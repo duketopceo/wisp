@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""Speech provider metric harness (U13). Fakes by default; no network.
-
-    python scripts/voice_provider_eval.py                 # fake provider
-    python scripts/voice_provider_eval.py --json
-    python scripts/voice_provider_eval.py --provider groq --live   # spends
-
-Runs a provider over WAV fixtures (STT) and a few sentences (TTS) and
-reports the same fields for any provider, fake or real:
-
-    stt_ms        wall time of transcribe()          (the `stt` span)
-    tts_start_ms  wall time until synth() returns audio
-                  (the `tts_start` span; the real path is not streamed
-                  yet, so this is first audio = whole sentence)
-
-U11's composite (key release to first audible audio) is not on master
-when this is written, so the composite is not reported; the two spans
-above are the same ones U11 builds it from.
-"""
 from __future__ import annotations
 
 import argparse
@@ -45,8 +27,6 @@ def pct(xs: list, q: float):
 
 def run(provider, wavs: list, sentences=SENTENCES, clock=time.monotonic,
         price: dict | None = None) -> dict:
-    """One report for `provider`. `clock` returns seconds. `price` holds
-    {"tts_usd_per_1k_chars", "stt_usd_per_audio_min"} (None = unknown)."""
     price = price or {}
     stt, tts, errors, audio_s, chars = [], [], 0, 0.0, 0
     if provider.caps.stt:
@@ -55,7 +35,7 @@ def run(provider, wavs: list, sentences=SENTENCES, clock=time.monotonic,
             t = clock()
             try:
                 provider.transcribe(data)
-            except Exception:   # noqa: BLE001 - counted, not raised
+            except Exception:                                       
                 errors += 1
                 continue
             stt.append((clock() - t) * 1000)
@@ -65,13 +45,13 @@ def run(provider, wavs: list, sentences=SENTENCES, clock=time.monotonic,
             t = clock()
             try:
                 provider.synth(s)
-            except Exception:   # noqa: BLE001
+            except Exception:                 
                 errors += 1
                 continue
             tts.append((clock() - t) * 1000)
             chars += len(s)
     cost = None
-    if price.get("stt_usd_per_audio_min") is not None and \
+    if price.get("stt_usd_per_audio_min") is not None and\
             price.get("tts_usd_per_1k_chars") is not None:
         cost = round(audio_s / 60 * price["stt_usd_per_audio_min"]
                      + chars / 1000 * price["tts_usd_per_1k_chars"], 6)
@@ -85,7 +65,6 @@ def run(provider, wavs: list, sentences=SENTENCES, clock=time.monotonic,
 
 
 def wav_seconds(data: bytes) -> float:
-    """Duration of a 16-bit mono 16 kHz WAV from its byte size."""
     return max(0, len(data) - 44) / 32000
 
 
@@ -113,7 +92,7 @@ def main(argv=None) -> int:
             return 2
         from wisp import config, voice_provider
         provider = voice_provider.GroqProvider(config.load_config())
-        price = None            # from docs, not measured: see the note
+        price = None                                                   
     else:
         sys.path.insert(0, str(ROOT / "tests"))
         from fakes.voice import FakeClock, FakeProvider

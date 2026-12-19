@@ -1,20 +1,3 @@
-"""FakeSet: build the fakes a replay fixture declares.
-
-Fixture block (all optional)::
-
-    "fakes": {
-      "cua":       {"mode": "live", "tools": {"click": {"ok": false,
-                                              "error": "E_CUA_REFUSED"}}},
-      "hypr":      {"replies": {"j/activewindow": {"class": "foot"}},
-                    "events": ["workspace>>2"]},
-      "notify":    {},
-      "systemctl": {"units": {"llama-local.service": "inactive"}},
-      "ydotool":   {}
-    }
-
-``{}`` means "default behaviour"; omitting a key means that fake is not
-installed (its binary is simply absent from the turn's PATH).
-"""
 import pathlib
 
 from .bins import BinDir
@@ -84,8 +67,6 @@ class FakeSet:
         return out
 
     def env(self) -> dict:
-        """Env additions for the turn child. PATH is ONLY the fake bin
-        dir: no real binary is reachable."""
         e = {"PATH": str(self.bins.path)}
         if self.hypr:
             e.update(self.hypr.env())

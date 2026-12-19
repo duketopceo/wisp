@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Adapter catalog tests."""
 import pathlib
 import sys
 import unittest
@@ -7,7 +6,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp.tools import adapters  # noqa: E402
+from wisp.tools import adapters              
 
 
 class CatalogTest(unittest.TestCase):

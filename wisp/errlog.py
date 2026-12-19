@@ -1,10 +1,3 @@
-"""Typed errors, kept locally for `wispd bugreport`.
-
-One line per turn that ended in an error: the time, the closed-set error
-code (wisp/errors_codes.py) and the exception's type name. Never the
-message, the transcript or anything the exception carried. Bounded, 0600,
-and read by nothing that sends it anywhere.
-"""
 import json
 from datetime import datetime, timezone
 
@@ -15,7 +8,6 @@ KEEP = 200
 
 
 def record(code: str, exc=None, path=None) -> None:
-    """Append one entry. Never raises."""
     path = path or FILE
     rec = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
            "code": str(code or "internal")[:40],
@@ -38,8 +30,6 @@ def _trim(path) -> None:
 
 
 def recent(n: int = 10, path=None) -> list:
-    """The last `n` entries, newest last. Unreadable or corrupt lines are
-    skipped."""
     path = path or FILE
     try:
         lines = path.read_text().splitlines()

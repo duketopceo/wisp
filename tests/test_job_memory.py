@@ -1,6 +1,3 @@
-"""Per-job memory (§2 of the Clicky transfer): one small file per run
-that the model writes and re-reads every step — MEMORY.md stays global
-(who the user is), this is what one piece of work must not forget."""
 
 import pathlib
 import tempfile
@@ -39,7 +36,7 @@ class JobMemoryTest(unittest.TestCase):
 
     def test_job_dir_is_the_task_dir_not_data_dir(self):
         self.assertEqual(jm.job_dir(self.out), self.out.parent)
-        # a named agent's output/ behaves the same
+                                                  
         agent_out = self.out.parent.parent / "agents" / "scout" / "output"
         self.assertEqual(jm.job_dir(agent_out), agent_out.parent)
 
@@ -68,9 +65,6 @@ class JobMemoryTest(unittest.TestCase):
 
 
 class ActLoopSpliceTest(unittest.TestCase):
-    """The reminder rides immediately before every model call, read
-    from disk at injection time — a save mid-run is visible on the very
-    next step, and nothing in the stored history can summarise it."""
 
     def setUp(self):
         self.out = pathlib.Path(tempfile.mkdtemp()) / "run-1" / "out"
@@ -81,11 +75,11 @@ class ActLoopSpliceTest(unittest.TestCase):
         from wisp import brain as brain_mod
         cfg = {"brain": {"provider": "fake", "name": "fake",
                          "tools": "true", "model": "m"}}
-        with mock.patch.object(act, "_post", fake_post), \
+        with mock.patch.object(act, "_post", fake_post),\
              mock.patch.object(brain_mod, "provider",
                                return_value={"name": "fake", "model": "m",
                                              "vision": "false",
-                                             "tools": "true"}), \
+                                             "tools": "true"}),\
              mock.patch.dict("os.environ", {"WISP_OUT_DIR": str(self.out)}):
             return act.run_act_loop("do the thing", cfg, out_dir=str(self.out))
 
@@ -100,14 +94,14 @@ class ActLoopSpliceTest(unittest.TestCase):
         def fake_post(messages, cfg):
             seen.append([m.get("content") for m in messages])
             if len(seen) == 1:
-                # the loop itself dispatches this through the tool path
-                # (env-patched WISP_OUT_DIR), so the file really writes
+                                                                       
+                                                                       
                 return {"content": "", "tool_calls": [save_call]}
-            # a plain text reply with no tool call ends the run
+                                                               
             return {"content": "done: the fix landed", "tool_calls": []}
 
         self._run_loop(fake_post)
-        # step 2's injected messages carry the memory as a fresh user message
+                                                                             
         second = seen[1]
         self.assertTrue(any("goal: the lidar fix" in (c or "")
                             for c in second))

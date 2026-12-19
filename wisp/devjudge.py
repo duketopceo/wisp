@@ -1,29 +1,11 @@
-"""Dev tuning mode: the task judge (U3).
-
-After each task of a run, one privacy-vetted screenshot (the end of the
-turn only) plus the goal and the step list go to a cheap vision model.
-It answers strict JSON, `{"outcome": success|stopped|incomplete|
-wrong_tries, "reason": "..."}`; anything else is `unjudged`.
-
-The call goes through a run-only provider, `orcheval`: a copy of the
-config whose one provider carries the eval key reference
-(`omaseal://openrouter/orchestral`) and has no fallback, so the judge can
-never bill the owner's default key. The provider name tags every ledger
-row as eval spend. A per-run cap (`[dev] judge_cap_usd`, default $1)
-stops further judging; the rest of the run is marked `unjudged`.
-
-A judge label is a run-store field only. It is never written to
-labels.jsonl; the owner's own confirm or flip does that (devreport).
-"""
 import copy
 import json
 import re
 
 
 PROVIDER = "orcheval"
-# the omaseal ref first, then the env var `orch` injects: a headless
-# gauntlet run has no unlocked keyring, but its daemon env carries the
-# eval key. The default key's keyring entry is never in this list.
+                                                                    
+                                                                      
 EVAL_KEY = "omaseal://openrouter/orchestral,OPENROUTER_API_KEY"
 DEFAULT_MODEL = "google/gemini-2.5-flash"
 DEFAULT_CAP_USD = 1.0
@@ -48,8 +30,6 @@ _SYSTEM = (
 
 
 def settings(cfg: dict) -> dict:
-    """{model, cap_usd} from `[dev]`. A cap that is not a number falls
-    back to the default; 0 judges nothing."""
     d = (cfg or {}).get("dev") or {}
     model = str(d.get("judge_model") or "").strip() or DEFAULT_MODEL
     try:
@@ -62,8 +42,6 @@ def settings(cfg: dict) -> dict:
 
 
 def judge_cfg(cfg: dict, model: str) -> dict:
-    """A copy of `cfg` whose only brain is the eval provider. The
-    owner's config object is never changed."""
     c = copy.deepcopy(cfg or {})
     c[f"brain.{PROVIDER}"] = {
         "kind": "openai_compat", "base_url": "https://openrouter.ai/api/v1",
@@ -75,9 +53,6 @@ def judge_cfg(cfg: dict, model: str) -> dict:
 
 
 def capture():
-    """The end-of-turn screenshot, through the same privacy-vetted path
-    every capture uses (a sensitive window is blanked or no shot is
-    taken). A data URL, or None / blank.Blind."""
     from . import stage_capture
     return stage_capture._vetted_b64()
 
@@ -99,7 +74,6 @@ def _messages(goal: str, steps: list, shot: str) -> list:
 
 
 def parse(text: str) -> dict | None:
-    """Strict JSON out of the reply: {outcome, reason} or None."""
     m = re.search(r"\{[^{}]*\}", text or "", re.S)
     if not m:
         return None
@@ -133,7 +107,6 @@ def _unjudged(reason: str, model=None, cost=0.0) -> dict:
 
 
 class Judge:
-    """One run's judge: its model, its spend and its cap."""
 
     def __init__(self, cfg: dict):
         st = settings(cfg)
@@ -143,12 +116,11 @@ class Judge:
         self.capped = False
 
     def judge(self, goal: str, steps: list) -> dict:
-        """{outcome, reason, model, cost_usd}. Never raises."""
         if self.spent >= self.cap:
             self.capped = True
             return _unjudged("cap")
-        # the owner's [agent] screenshots = false keeps the screen off
-        # the network for the judge too
+                                                                      
+                                       
         if str(self.cfg.get("agent", {}).get("screenshots", "true")
                ).lower() != "true":
             return _unjudged("screenshots off")

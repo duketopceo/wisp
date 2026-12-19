@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""W29: service hygiene. Unit-file lint, `wispd install` units under a fake
-HOME with a stub systemctl, sd_notify against a fake NOTIFY_SOCKET, and
-`wispd doctor` service rows against fake systemctl/journalctl/ps. Nothing
-here touches the live user manager."""
 import configparser
 import json
 import os
@@ -21,9 +17,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-from unit_lint import lint_unit  # noqa: E402
-from wisp import svc  # noqa: E402
+import shorttmp              
+from unit_lint import lint_unit              
+from wisp import svc              
 
 UNITS = ROOT / "scripts" / "units"
 LLAMAS = ["llama-local", "llama-jev", "llama-uitars"]
@@ -92,7 +88,7 @@ class TestUnitLint(unittest.TestCase):
     @unittest.skipUnless(__import__("shutil").which("systemd-analyze"),
                          "systemd-analyze missing")
     def test_systemd_analyze_verify_exit_recorded(self):
-        # read-only; the exit code is logged for the PR, only crashes fail
+                                                                          
         r = subprocess.run(
             ["systemd-analyze", "--user", "verify",
              *map(str, sorted(UNITS.glob("*.service")))],
@@ -103,7 +99,6 @@ class TestUnitLint(unittest.TestCase):
 
 
 def stub_systemctl(bindir: pathlib.Path, show: dict | None = None):
-    """Executable stub: records argv, answers `show` from JSON."""
     log = bindir / "systemctl.log"
     cfg = bindir / "systemctl.json"
     cfg.write_text(json.dumps(show or {}))
@@ -146,11 +141,10 @@ class Env:
 
     def calls(self):
         p = self.bin / "systemctl.log"
-        return [json.loads(l) for l in p.read_text().splitlines()] \
+        return [json.loads(l) for l in p.read_text().splitlines()]\
             if p.exists() else []
 
     def fake_exes(self):
-        """llama wrappers present so their units are installable."""
         d = self.home / ".local" / "bin"
         d.mkdir(parents=True, exist_ok=True)
         for n in ("llama-local", "llama-jev", "llama-uitars"):
@@ -180,7 +174,7 @@ class TestInstall(unittest.TestCase):
             acts = svc.install_units(e.home, local=True)
             self.assertTrue(all(a["action"] == "unchanged" for a in acts))
             self.assertEqual({p.name for p in e.unit_dir.iterdir()}, before)
-            self.assertEqual(len(e.calls()), n_calls)   # no reload
+            self.assertEqual(len(e.calls()), n_calls)              
 
     def test_modified_unit_backed_up(self):
         with Env() as e:
@@ -197,7 +191,7 @@ class TestInstall(unittest.TestCase):
                              "[Service]\nExecStart=/mine\n")
             self.assertEqual(live.read_text(),
                              svc.render("llama-local", e.home))
-            # second run: nothing to back up again
+                                                  
             again = {a["name"]: a for a in svc.install_units(e.home, local=True)}
             self.assertEqual(again["llama-local"]["action"], "unchanged")
             self.assertEqual(len(list(e.unit_dir.glob(
@@ -250,7 +244,7 @@ class TestInstall(unittest.TestCase):
         with Env() as e:
             stub_systemctl(e.bin)
             e.fake_exes()
-            with mock.patch.object(config, "HOME", e.home), \
+            with mock.patch.object(config, "HOME", e.home),\
                  mock.patch("wisp.platform.current", return_value="linux"):
                 w.install_files()
             for n in svc.LLAMA:
@@ -270,7 +264,7 @@ class TestInstall(unittest.TestCase):
         return w
 
     def test_install_prunes_owned_runtime_but_preserves_unowned_plugin_files(self):
-        # Core runtime is mirrored; an untracked plugin addition is not ours.
+                                                                             
         from wisp import config
         w = self.installer()
         with Env() as e:
@@ -286,7 +280,7 @@ class TestInstall(unittest.TestCase):
             for f in stale + [cache, addition]:
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_text("old\n")
-            with mock.patch.object(config, "HOME", e.home), \
+            with mock.patch.object(config, "HOME", e.home),\
                  mock.patch("wisp.platform.current", return_value="linux"):
                 w.install_files()
             for f in stale:
@@ -294,7 +288,7 @@ class TestInstall(unittest.TestCase):
             self.assertEqual(addition.read_text(), "old\n")
             self.assertTrue((plugin / "components" / "Buddy.qml").exists())
             self.assertTrue((opt / "wisp" / "config.py").exists())
-            # bytecode caches are the interpreter's, not ours to sweep
+                                                                      
             self.assertTrue(cache.exists())
 
     def test_install_refuses_arbitrary_plugin_symlink_before_writes(self):
@@ -317,7 +311,7 @@ class TestInstall(unittest.TestCase):
             opt.mkdir(parents=True)
             sentinel = opt / "untouched"
             sentinel.write_text("installed content\n")
-            with mock.patch.object(config, "HOME", e.home), \
+            with mock.patch.object(config, "HOME", e.home),\
                     mock.patch("wisp.platform.current", return_value="linux"):
                 with self.assertRaisesRegex(ValueError, "symlink"):
                     w.install_files()
@@ -357,7 +351,7 @@ class TestNotify(unittest.TestCase):
             env = {"NOTIFY_SOCKET": path, "WATCHDOG_USEC": "600000"}
             self.assertTrue(svc.notify("READY=1", environ=env))
             self.assertEqual(s.recv(256), b"READY=1")
-            self.assertLess(svc.watchdog_interval(env), 0.3)   # < 0.6s/2
+            self.assertLess(svc.watchdog_interval(env), 0.3)             
             stop = threading.Event()
             wd = svc.Watchdog(stop, lambda: True, environ=env)
             wd.start()
@@ -368,8 +362,8 @@ class TestNotify(unittest.TestCase):
             stop.set()
             wd.join()
             gaps = [b - a for a, b in zip(stamps, stamps[1:])]
-            # ~0.25s interval + scheduler jitter — assert the cadence
-            # is running, not that the runner is a realtime kernel
+                                                                     
+                                                                  
             self.assertTrue(all(g < 0.5 for g in gaps), gaps)
 
     def test_no_ping_when_unhealthy(self):
@@ -438,7 +432,7 @@ class TestDoctor(unittest.TestCase):
             self.assertIn("session.slice", row["value"])
             self.assertIn("oomd=omit", row["value"])
             self.assertTrue(r["voxtype alsa"]["ok"])
-            self.assertNotIn("llama-jev", r)    # not-found: not reported
+            self.assertNotIn("llama-jev", r)                             
 
     def test_oomd_killed(self):
         with DoctorEnv() as e:
@@ -514,7 +508,7 @@ class TestCli(unittest.TestCase):
             self.assertFalse((env.home / ".config" / "systemd").exists())
 
     def test_dry_run_alone_prints_the_plan(self):
-        # W27 made plain `install --dry-run` a valid plan-only run
+                                                                  
         from cli_env import CliEnv
         with CliEnv() as env:
             code, out, err = env.run(["install", "--dry-run"])

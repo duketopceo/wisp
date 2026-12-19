@@ -1,4 +1,3 @@
-"""W16: GlitchTip reporting: scrubber, opt-in, envelope, limits, queue."""
 import json
 import os
 import tempfile
@@ -167,8 +166,8 @@ class ReporterTest(unittest.TestCase):
             r = self.mk(s.dsn, per_code_per_hour=2, dedupe_secs=0)
             res = [r.capture("timeout") for _ in range(4)]
             self.assertEqual(res, [True, True, False, False])
-            self.assertTrue(r.capture("busy"))   # other code unaffected
-            self.t[0] += 1800                    # 1 token back
+            self.assertTrue(r.capture("busy"))                          
+            self.t[0] += 1800                                  
             self.assertTrue(r.capture("timeout"))
             self.assertFalse(r.capture("timeout"))
         finally:
@@ -207,14 +206,14 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(r.queue_depth(), 3)
         kept = [json.loads(l)["extra"]["i"]
                 for l in self.q.read_text().splitlines()]
-        self.assertEqual(kept, [2, 3, 4])      # oldest dropped
+        self.assertEqual(kept, [2, 3, 4])                      
         s = _Srv()
         try:
             r2 = self.mk(s.dsn, dedupe_secs=0)
             self.assertTrue(r2.capture("busy"))
         finally:
             s.close()
-        self.assertEqual(len(s.got), 4)        # 1 new + 3 flushed
+        self.assertEqual(len(s.got), 4)                           
         self.assertEqual(r2.queue_depth(), 0)
 
     def test_failed_flush_keeps_queue(self):
@@ -251,7 +250,7 @@ class ReporterTest(unittest.TestCase):
         gate = threading.Event()
         with mock.patch.object(r, "_deliver",
                                side_effect=lambda ev: gate.wait(5)):
-            self.assertTrue(r.capture("timeout"))   # returns immediately
+            self.assertTrue(r.capture("timeout"))                        
             gate.set()
 
     def test_status(self):
@@ -268,7 +267,7 @@ class NoRealCallsTest(unittest.TestCase):
     def test_pipeline_error_path_makes_no_call(self):
         report.reset()
         state = mock.Mock()
-        with mock.patch("urllib.request.urlopen") as u, \
+        with mock.patch("urllib.request.urlopen") as u,\
                 mock.patch.object(config, "load_config", return_value={}):
             pipeline._publish_error(state, OSError("boom"))
             u.assert_not_called()
@@ -279,7 +278,7 @@ class NoRealCallsTest(unittest.TestCase):
         report.reset()
         calls = []
         with mock.patch.object(report.Reporter, "capture",
-                               lambda self, *a, **k: calls.append(a)), \
+                               lambda self, *a, **k: calls.append(a)),\
                 mock.patch.object(config, "load_config", return_value={}):
             pipeline._publish_error(mock.Mock(), OSError("boom"))
         self.assertEqual(calls[0][0], "internal")

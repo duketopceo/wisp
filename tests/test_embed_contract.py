@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""U6: the embed contract other shells read (docs/EMBED.md).
-
-Pins the shapes a host depends on: `wispd status --json` words, the
-offline data on exit 3, `wispd status --table --json`, the `view` object
-on watched state lines, and that every verb, flag and field EMBED.md
-names exists in the CLI and the IPC contract.
-"""
 import ast
 import contextlib
 import io
@@ -21,15 +14,15 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
-from cli_env import CliEnv  # noqa: E402
+from cli_env import CliEnv              
 
-from wisp import cli, copy, status  # noqa: E402
-from wisp.cli import registry  # noqa: E402
+from wisp import cli, copy, status              
+from wisp.cli import registry              
 
 EMBED = (ROOT / "docs" / "EMBED.md").read_text()
 IPC = (ROOT / "docs" / "IPC_CONTRACT.md").read_text()
 
-# the closed tone set a host maps to its own colours
+                                                    
 TONES = {"muted", "ember", "needsYou", "ok", "fail"}
 
 
@@ -88,7 +81,7 @@ class TestStatusWords(unittest.TestCase):
             word, tone = copy.word_view("offline")
             self.assertEqual(j["data"], {"status": "offline", "word": word,
                                          "tone": tone})
-            # plain output keeps the one-line error on stderr
+                                                             
             code, out, err = env.run(["status"])
             self.assertEqual(code, 3)
             self.assertEqual(out, "")
@@ -97,7 +90,7 @@ class TestStatusWords(unittest.TestCase):
 
 class TestTable(unittest.TestCase):
     def table(self):
-        with CliEnv() as env:  # no daemon: the table must not need one
+        with CliEnv() as env:                                          
             code, out, err = env.run(["status", "--table", "--json"])
             self.assertEqual(code, 0, err)
             return json.loads(out)["data"], env.ipc
@@ -169,7 +162,7 @@ class TestWatchView(unittest.TestCase):
                 else:
                     self.assertEqual(line["view"],
                                      {"word": view[0], "tone": view[1]})
-                    # the daemon's own payload is passed through untouched
+                                                                          
                     self.assertEqual({k: v for k, v in line.items()
                                       if k != "view"}, ev)
 
@@ -204,7 +197,7 @@ class TestEmbedDoc(unittest.TestCase):
                      ["status", "--table"], ["watch", "state", "tasks"]):
             with self.subTest(argv):
                 registry.parse(argv)
-                # the verb and every flag/subcommand must be documented
+                                                                       
                 doc = EMBED.replace("`", " ")
                 self.assertIn("wispd " + argv[0], doc)
                 for tok in argv[1:]:
@@ -221,7 +214,7 @@ class TestEmbedDoc(unittest.TestCase):
                 self.assertIn(field, EMBED)
         for tone in TONES:
             self.assertIn(f"`{tone}`", EMBED)
-        # the stream lines EMBED.md relies on are in the IPC contract
+                                                                     
         for line in ('"type":"hello"', '"type":"snapshot"',
                      '"type":"state"', '"type":"ping"', "contract_version"):
             with self.subTest(line):
@@ -238,15 +231,15 @@ class TestEmbedDoc(unittest.TestCase):
         blocks = re.findall(r"```python\n(.*?)```", EMBED, re.S)
         self.assertEqual(len(blocks), 1)
         ast.parse(blocks[0])
-        # the example must carry the stale and the offline path, both timed
-        # without waiting on a line (queue.Empty)
+                                                                           
+                                                 
         for name in ('"view"', '"rows"', '"stale"', "returncode == 3",
                      "STALE_S", "SILENT_S", "queue.Empty",
                      '["wispd", "watch", "state", "tasks"]'):
             self.assertIn(name, blocks[0])
 
     def test_tone_set_is_the_table_tone_set(self):
-        # pinned here on purpose: a new tone is a contract change
+                                                                 
         self.assertEqual({r["tone"] for r in status.ROWS.values()}, TONES)
         self.assertEqual(set(copy.TONES), TONES)
 

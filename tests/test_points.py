@@ -1,9 +1,8 @@
-"""Tests for wisp/points.py — tag extraction + screenshot→logical mapping."""
 import sys
 import unittest
 
 sys.path.insert(0, ".")
-from wisp import points  # noqa: E402
+from wisp import points              
 
 
 class Extract(unittest.TestCase):
@@ -26,7 +25,7 @@ class Extract(unittest.TestCase):
         assert pts[1]["label"] == "b"
 
     def test_malformed_points_list_kept_visible(self):
-        # no "]]" terminator → treated as unclosed, stays in the text
+                                                                     
         clean, pts = points.extract("text [POINTS:not-json] more")
         assert pts == []
         assert "POINTS" in clean
@@ -171,9 +170,9 @@ class Drawings(unittest.TestCase):
             prev = out
             clean, marks = points.extract_marked(out)
             assert full_clean.startswith(clean), (i, clean)
-            # payloads form a prefix (offsets may clamp to the stripped
-            # tail of a partial text)
-            assert [p for _, p in marks] == \
+                                                                       
+                                     
+            assert [p for _, p in marks] ==\
                 [p for _, p in full_marks[:len(marks)]], (i, marks)
             assert "[" not in clean, (i, clean)
 
@@ -213,8 +212,8 @@ class DrawingsToLogical(unittest.TestCase):
                           "h": 200}
 
     def test_outside_every_monitor_still_maps_through_the_canvas_model(self):
-        # logical (100, 1000) is below the 900-tall first monitor: dead
-        # space inside the layout bbox, not clamped
+                                                                       
+                                                   
         out = points.drawings_to_logical(
             [{"kind": "ring", "x": 200, "y": 2000, "r": 30}], self.MON2)
         assert out[0] == {"kind": "ring", "x": 100, "y": 1000, "r": 15}
@@ -245,9 +244,9 @@ class StripPartial(unittest.TestCase):
 
 class ToLogical(unittest.TestCase):
     MONS = [
-        # eDP-1: logical (0,0), scale 2, 3456x2160 physical
+                                                           
         {"x": 0, "y": 0, "width": 3456, "height": 2160, "scale": 2},
-        # DP-3: logical (1728,0), scale 1, 3440x1440 physical
+                                                             
         {"x": 1728, "y": 0, "width": 3440, "height": 1440, "scale": 1},
     ]
 
@@ -257,15 +256,15 @@ class ToLogical(unittest.TestCase):
         assert out[0]["x"] == 500 and out[0]["y"] == 200
 
     def test_scale_1_monitor_uses_the_uniform_max_scale(self):
-        # grim draws DP-3 at the layout's max scale (2): logical x 1828 is
-        # canvas px 3656, not 1828 -- the old per-monitor model said 1828
+                                                                          
+                                                                         
         out = points.to_logical(
             [{"x": 3656, "y": 100, "label": ""}], self.MONS)
         assert out[0]["x"] == 1828 and out[0]["y"] == 50
 
     def test_dead_space_below_the_small_monitor_is_off_screen(self):
-        # eDP-1 is 1080 logical tall, DP-3 1440: below eDP-1 (x < 1728)
-        # canvas y 2800 is logical y 1400, in nobody's rect
+                                                                       
+                                                           
         out = points.to_logical([{"x": 100, "y": 2800, "label": ""}],
                                 self.MONS)
         assert (out[0]["x"], out[0]["y"]) == (50, 1400)

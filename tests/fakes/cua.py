@@ -1,24 +1,3 @@
-"""Fake cua-driver: daemon on a unix socket + the ``cua-driver call`` CLI.
-
-wisp finds cua through ``platform._cua_live()`` (``cua-driver`` on PATH
-AND ``~/.cache/cua-driver/cua-driver.sock`` exists) and drives it with
-``cua-driver call <tool> '<json>'`` (``platform.pointer_cmds``). The CLI
-shim (bins/_shim.py) connects to this daemon, so the call really crosses
-the socket and is recorded here.
-
-Wire format (fake only): one JSON line ``{"tool","args"}`` in, one JSON
-line ``{"ok","result"|"error"}`` out.
-
-script keys:
-  mode   "live" (default) daemon listening + CLI installed
-         "stale" socket file exists, nobody listening, CLI installed
-                 (``_cua_live()`` is True but every call fails E_CUA_DOWN)
-         "absent" no socket, no CLI (cua-driver not installed)
-  tools  {tool: {ok, result, error, latency_ms, hang}}; ``default`` key
-         applies to every other tool
-         ``stdout`` optionally supplies the exact CLI JSON payload, e.g.
-         read-only window/element metadata rather than the action envelope.
-"""
 import json
 import os
 import pathlib
@@ -34,7 +13,7 @@ class FakeCua:
         self.script = dict(script or {})
         self.mode = self.script.get("mode", "live")
         self.bins = bins
-        self.sock_path = pathlib.Path(home) / ".cache" / "cua-driver" \
+        self.sock_path = pathlib.Path(home) / ".cache" / "cua-driver"\
             / "cua-driver.sock"
         self.calls: list = []
         self._lock = threading.Lock()
@@ -43,7 +22,7 @@ class FakeCua:
         self._thread = None
         self._conns: list = []
 
-    # -- lifecycle -------------------------------------------------
+                                                                    
     def start(self):
         if self.mode == "absent":
             return self
@@ -51,7 +30,7 @@ class FakeCua:
         self.sock_path.parent.mkdir(parents=True, exist_ok=True)
         srv = sockutil.bind_stream(self.sock_path)
         if self.mode == "stale":
-            srv.close()  # file stays behind, nobody accepts
+            srv.close()                                     
             return self
         srv.listen(16)
         srv.settimeout(0.05)
@@ -79,7 +58,7 @@ class FakeCua:
     def __exit__(self, *exc):
         self.stop()
 
-    # -- serving ---------------------------------------------------
+                                                                    
     def _serve(self):
         while not self._stop.is_set():
             try:
@@ -130,7 +109,7 @@ class FakeCua:
         tools = self.script.get("tools", {})
         return tools.get(tool, tools.get("default", {}))
 
-    # -- inspection ------------------------------------------------
+                                                                    
     def tools(self) -> list:
         return [c["tool"] for c in self.calls]
 

@@ -1,6 +1,5 @@
-// The extension against the real wispd lane, in headless Chromium, on
-// local fixture pages. Every wait is for an observable state with a
-// bound, never a sleep.
+
+
 import AxeSource from 'axe-core';
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
@@ -25,7 +24,7 @@ before(async () => {
 });
 after(() => fixtures.close());
 
-/** A scratch home, the real host install, wispd's lane and a browser. */
+
 async function world({ host = true, consent = false, hosts = 'site' } = {}) {
   const s = scratch();
   if (host) installHost(s);
@@ -210,11 +209,11 @@ describe('the extension and wispd', () => {
       await panel.getByRole('heading', { name: 'Stopped' }).waitFor({ timeout: TIMEOUT });
       const t = await tabInfo(panel);
       assert.equal(t.urls.some((u) => u.includes('login.html')), false);
-      // the rest of the turn does nothing
+      
       const again = await w.lane.tool({ steps: [{ do: 'open', url }] });
       assert.match(again, /Stop/);
       assert.equal((await tabInfo(panel)).urls.some((u) => u.includes('login.html')), false);
-      // a new turn starts clean
+      
       await w.lane.turn('t2');
       const fresh = await w.lane.tool({ steps: [{ do: 'open', url }] });
       assert.match(fresh, /opened tab/);
@@ -244,7 +243,7 @@ describe('the extension and wispd', () => {
     const w = await world({ consent: true });
     try {
       const panel = (await w.ctx.pages()).find((p) => p.url().includes('sidepanel'));
-      // localhost is not covered by the e2e build's 127.0.0.1 permission
+      
       const url = `http://localhost:${fixtures.port}/login.html`;
       const pending = w.lane.toolLater({ steps: [{ do: 'open', url }] });
       await panel
@@ -265,8 +264,8 @@ describe('the extension and wispd', () => {
       assert.equal(await w.lane.paired(), true);
       await w.restart();
       const panel = await w.panel();
-      // a restart cold-starts the native host (wispd) before the link comes
-      // back; give it the same bound as the native-host test below
+      
+      
       await panel.getByRole('heading', { name: 'Connected' }).waitFor({ timeout: HOST_START_TIMEOUT });
       assert.equal(await w.lane.paired(), true);
       const out = await w.lane.tool({ steps: [{ do: 'open', url: fixtures.url('done.html') }] });
@@ -318,7 +317,7 @@ describe('the extension and wispd', () => {
 
 describe('the side panel is accessible', () => {
   async function violations(page) {
-    // evaluate, not addScriptTag: the panel's CSP forbids inline scripts
+    
     await page.evaluate(AxeSource.source);
     return page.evaluate(async () => {
       const r = await axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'best-practice'] });

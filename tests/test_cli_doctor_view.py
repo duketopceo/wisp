@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""wispd doctor human view: verdict first, problems with fixes, passes
-collapsed, one line per row at 60, 80 and 200 columns."""
 import json
 import os
 import pathlib
@@ -12,8 +10,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from wisp.cli import diagnose, output  # noqa: E402
-from cli_env import CliEnv  # noqa: E402
+from wisp.cli import diagnose, output              
+from cli_env import CliEnv              
 
 GOLD = ROOT / "tests" / "golden" / "output"
 

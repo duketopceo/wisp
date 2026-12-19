@@ -1,5 +1,3 @@
-"""U2: pinned ori/OpenCode installer. The fetch is injected and the
-payloads are local fixtures with computed hashes; no network."""
 import hashlib
 import io
 import os
@@ -32,7 +30,6 @@ def tar_bytes(members, links=()):
 
 
 class Rig:
-    """A served payload per tool, hashed into the pin the installer sees."""
 
     def __init__(self, test, opencode=None, ori=None):
         self.td = tempfile.TemporaryDirectory()
@@ -63,7 +60,7 @@ class Rig:
                                      dest_root=self.root, pin_fn=self.pin)
 
     def tree(self):
-        return sorted(p for p in self.root.rglob("*")) \
+        return sorted(p for p in self.root.rglob("*"))\
             if self.root.exists() else []
 
 
@@ -134,8 +131,8 @@ class InstallTests(unittest.TestCase):
         self.assertIn("no build for riscv64", res.reason)
 
     def test_placeholder_pin_refuses_to_run(self):
-        # the shipped pins stay placeholders until the orchestrator fills
-        # them; install must refuse rather than skip verification
+                                                                         
+                                                                 
         r = Rig(self)
         fetched = []
         res = agent_install.install(

@@ -95,14 +95,12 @@ class SpeechTests(unittest.TestCase):
         self.assertIsNone(_proc())
 
     def test_no_binary_no_crash(self):
-        # empty cmd + possibly missing espeak -> silent no-op
+                                                             
         speech.speak("hi", self.cfg("/nonexistent-bin-xyz"))
         self.assertIsNone(_proc())
 
 
 class SentencePointsTests(unittest.TestCase):
-    """SentenceSpeaker hands each sentence's points to on_sentence when the
-    worker starts that sentence (before TTS spawns)."""
 
     def setUp(self):
         speech.stop()
@@ -143,8 +141,8 @@ class SentencePointsTests(unittest.TestCase):
         self.assertTrue(done.wait(timeout=10))
 
     def test_failing_callback_does_not_stall_the_speaker(self):
-        # a raising on_sentence must not kill the worker: the rest of the
-        # answer is still spoken and on_done still ends the turn
+                                                                         
+                                                                
         def boom(pts):
             raise RuntimeError("callback bug")
         sp = speech.SentenceSpeaker(
@@ -162,13 +160,13 @@ class SentencePointsTests(unittest.TestCase):
         sp.feed(self.TEXT + " ", [(8, "p1"), (19, "p2")])
         self.finish(sp, self.TEXT, [(8, "p1"), (19, "p2")])
         self.assertEqual([c[0] for c in self.calls], [["p1"], ["p2"]])
-        # p1 fired before any TTS ran, p2 after sentence one had spoken
+                                                                       
         self.assertEqual(self.calls[0][1], [])
         self.assertEqual(self.calls[1][1], ["One here."])
 
     def test_mark_at_closing_offset_belongs_to_that_sentence(self):
         sp = self.speaker()
-        # offset 9 == end of "One here." (before the space)
+                                                           
         self.finish(sp, self.TEXT, [(9, "p1")])
         self.assertEqual([c[0] for c in self.calls], [["p1"]])
         self.assertEqual(self.calls[0][1], [])
@@ -206,9 +204,8 @@ class SentencePointsTests(unittest.TestCase):
         self.finish(sp, "One here.")
 
     def test_late_mark_for_queued_sentence_rides_with_it(self):
-        # first sentence occupies the worker; second is still queued. The
-        # fake TTS blocks on a gate file, so sentence 1 cannot finish (and
-        # sentence 2 cannot be dequeued) until the test releases it.
+                                                                         
+                                                                          
         gate = pathlib.Path(self.dir.name) / "gate"
         gated = pathlib.Path(self.dir.name) / "gated.sh"
         gated.write_text(f'#!/bin/sh\necho "$(cat)" >> {self.log}\n'
@@ -254,14 +251,10 @@ SECRET = "zebra-quartz-7731 private sentence"
 
 
 class PrivateTextTests(unittest.TestCase):
-    """The reply text never appears in a TTS child's command line: other
-    local accounts can read argv while the child runs, so the text goes
-    to stdin."""
 
     def setUp(self):
-        # KTD11: never real audio or network. The tests below pick the
-        # silent command provider, and the Groq path is shut off too, so
-        # a key or player on this machine changes nothing.
+                                                                      
+                                                                        
         from wisp import tts_groq
         for name in ("available", "usable"):
             p = mock.patch.object(tts_groq, name, return_value=False)
@@ -326,12 +319,10 @@ class PrivateTextTests(unittest.TestCase):
         self.assertEqual(self.stdins.read_text().count("zebra-quartz"), 2)
 
     def test_a_groq_key_and_player_never_reach_audio_or_network(self):
-        """KTD11: even with a Groq key and an audio player present, these
-        tests use the silent command provider; Groq is never reached."""
         from wisp import tts_groq
-        with mock.patch.object(tts_groq, "key", return_value="gsk-fake"), \
+        with mock.patch.object(tts_groq, "key", return_value="gsk-fake"),\
                 mock.patch.object(tts_groq, "player_argv",
-                                  return_value=["/bin/false"]), \
+                                  return_value=["/bin/false"]),\
                 mock.patch.object(tts_groq, "Fetcher") as fetcher:
             self.assertEqual(speech.backend(self.cfg())[0], "cmd")
             proc = speech.speak(SECRET, self.cfg())

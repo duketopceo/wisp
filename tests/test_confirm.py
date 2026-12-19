@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Confirm card backend (W25, Ember U15): prompt ids, timeout, deny result.
-
-The confirm prompt rides the same prompt-id channel as a clarify prompt
-(#66): the daemon publishes `confirm` next to `choices`/`prompt_id`, a
-reply with another id is ignored, and no reply inside `confirm_timeout`
-seconds resolves as deny. The timeout is daemon-side (the waiter's own
-deadline on an injectable clock); the shell adds no timer for it.
-"""
 import os
 import pathlib
 import sys
@@ -19,7 +11,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import act, cancel, confirm, copy as wcopy, state  # noqa: E402
+from wisp import act, cancel, confirm, copy as wcopy, state              
 
 
 class Clock:
@@ -108,7 +100,7 @@ class TestPromptIdMismatch(ConfirmBase):
         self.assertEqual(r, {"ok": False, "error": "stale_prompt"})
         self.assertTrue(th.is_alive())
         self.assertEqual(self.st.snapshot()["confirm"]["prompt_id"], pid)
-        # the right id still answers it
+                                       
         self.assertTrue(self.broker.offer(index=1, prompt_id=pid)["ok"])
         self.wait_done(th)
         self.assertTrue(self.out["ok"])
@@ -183,13 +175,10 @@ class TestConfirmTimeout(ConfirmBase):
         self.token.cancel()
         th.join(3)
         self.assertFalse(th.is_alive())
-        self.assertTrue(self.out.get("cancelled"))  # token.check() raised
+        self.assertTrue(self.out.get("cancelled"))                        
 
 
 class TestConfirmActionStream(ConfirmBase):
-    """U2: the confirm card is a state in the action stream — an
-    `awaiting` entry carrying the offered picks, transitioned on the
-    same answer path the card resolves."""
 
     def last_entry(self, kind="confirm"):
         return [a for a in self.st.snapshot()["actions"]
@@ -214,7 +203,7 @@ class TestConfirmActionStream(ConfirmBase):
         self.wait_done(th)
         self.assertTrue(self.out["ok"])
         done = self.last_entry()
-        self.assertEqual(done["id"], e["id"])  # same entry, not a new row
+        self.assertEqual(done["id"], e["id"])                             
         self.assertEqual(done["status"], "done")
 
     def test_no_transitions_to_cancelled_denied(self):
@@ -243,10 +232,6 @@ class TestConfirmActionStream(ConfirmBase):
 
 
 class TestHandoffAndAlways(ConfirmBase):
-    """U3: kind="handoff" swaps the card to done/cancel (the user takes
-    the step, wisp never runs it) and carries the kind through
-    state.confirm + the stream entry; always=True adds the session
-    grant pick."""
 
     def run_kind(self, prompt="needs you: sign in", kind="confirm",
                  always=False):
@@ -276,7 +261,7 @@ class TestHandoffAndAlways(ConfirmBase):
         self.assertEqual(e["options"], snap["choices"])
         self.broker.offer(index=2, prompt_id=self.broker.pending_id)
         self.wait_done(th)
-        self.assertFalse(self.out["ok"])     # cancel -> the step skipped
+        self.assertFalse(self.out["ok"])                                 
         self.assertEqual(self.ask.last, "no")
 
     def test_handoff_done_is_a_yes(self):
@@ -306,7 +291,7 @@ class TestHandoffAndAlways(ConfirmBase):
 
     def test_rich_marker_and_default_kind(self):
         self.assertTrue(self.ask.rich)
-        th = self.run_kind()                 # no kwargs -> plain confirm
+        th = self.run_kind()                                             
         snap = self.st.snapshot()
         self.assertEqual(snap["confirm"]["kind"], "confirm")
         self.assertEqual(snap["choices"],
@@ -336,8 +321,6 @@ class TestDenyResult(unittest.TestCase):
 
 
 class TestSourceField(ConfirmBase):
-    """U7: `source` names who raised the published prompt (empty for a
-    turn's own card) and rides the snapshot beside prompt_id."""
 
     def test_source_defaults_empty_and_publishes(self):
         self.assertEqual(self.st.snapshot()["source"], "")
@@ -349,9 +332,6 @@ class TestSourceField(ConfirmBase):
 
 
 class TestCountdownPill(ConfirmBase):
-    """U9 (R12): the daemon owns the clock and publishes the deadline; a
-    hover pause shifts it, capped at 30 s in total; only a timeout, the
-    pause cap or a no resolves unconfirmed."""
 
     def pause(self, pid=None):
         return self.broker.pause(prompt_id=pid or self.broker.pending_id)
@@ -387,9 +367,9 @@ class TestCountdownPill(ConfirmBase):
 
     def test_pause_and_resume_keep_the_remaining_time(self):
         th = self.run_confirm()
-        self.clock.t += 100.0                 # 20 s left
+        self.clock.t += 100.0                            
         self.assertTrue(self.pause()["ok"])
-        self.clock.t += 25.0                  # paused: the clock is held
+        self.clock.t += 25.0                                             
         time.sleep(0.08)
         self.assertTrue(th.is_alive())
         snap = self.broker.snapshot()
@@ -427,8 +407,8 @@ class TestCountdownPill(ConfirmBase):
         self.wait_done(th)
 
     def test_published_timeout_is_the_effective_one_under_a_run_deadline(self):
-        # P3: park_prompt shortens the wait under the run's wall-clock
-        # bound; the pill's bar must start full against that, not drained
+                                                                      
+                                                                         
         self.ask._run_deadline = time.monotonic() + 30
         th = self.run_confirm()
         c = self.st.snapshot()["confirm"]
@@ -462,10 +442,10 @@ class TestCountdownPill(ConfirmBase):
     def test_confirm_pause_without_an_id_needs_a_pending_confirm(self):
         me = {"pid": os.getpid(), "uid": os.getuid()}
         handle = self.handler()
-        # nothing pending: refused, not a silent pause of nothing
+                                                                 
         r = handle({"cmd": "confirm_pause", "paused": True}, me)
         self.assertEqual(r["error"], "bad_request")
-        # a pending non-confirm prompt (a question) is never paused blind
+                                                                         
         th = self.run_confirm()
         pid = self.broker.pending_id
         self.st.transition("awaiting_choice", confirm={
@@ -474,13 +454,13 @@ class TestCountdownPill(ConfirmBase):
         r = handle({"cmd": "confirm_pause", "paused": True}, me)
         self.assertEqual(r["error"], "bad_request")
         self.assertIsNone(self.broker.snapshot()["paused"] or None)
-        # a pending plain confirm may be held without the id (the CLI)
+                                                                      
         self.st.transition("awaiting_choice", confirm={
             "prompt_id": pid, "prompt": "q", "timeout_s": 120,
             "kind": "confirm", "deadline_ts": 1.0, "paused": False})
         r = handle({"cmd": "confirm_pause", "paused": True}, me)
         self.assertTrue(r["ok"], r)
-        # with the id it works as before
+                                        
         r = handle({"cmd": "confirm_pause", "paused": False,
                     "prompt_id": pid}, me)
         self.assertTrue(r["ok"], r)
@@ -495,7 +475,7 @@ class TestCountdownPill(ConfirmBase):
             self.clock.t += 29.0
             time.sleep(0.08)
             self.assertTrue(th.is_alive())
-            self.clock.t += 2.0               # 31 s total
+            self.clock.t += 2.0                           
             self.wait_done(th)
         self.assertFalse(self.out["ok"])
         self.assertEqual(self.ask.last, "timeout")
@@ -533,8 +513,8 @@ class TestCountdownPill(ConfirmBase):
         th.join(3)
         self.assertFalse(th.is_alive())
         self.assertTrue(self.out.get("cancelled"))
-        # the turn unwinds to idle itself (the card is cleared there), but
-        # the broker no longer holds the prompt: nothing can answer it
+                                                                          
+                                                                      
         self.assertEqual(self.broker.pending_id, "")
 
     def test_pause_for_another_prompt_or_none_is_stale(self):
@@ -570,8 +550,6 @@ class TestCountdownPill(ConfirmBase):
 
 
 class TestCountdownSurface(unittest.TestCase):
-    """U9: static checks on the QML surface (the renderer and qmltestrunner
-    are not available everywhere; these run on the source)."""
 
     def read(self, rel):
         return (ROOT / rel).read_text(encoding="utf-8")
@@ -579,9 +557,8 @@ class TestCountdownSurface(unittest.TestCase):
     def test_pill_controls_are_named_and_show_focus(self):
         qml = self.read("shell-plugin/components/ConfirmPill.qml")
         self.assertIn("Accessible.name: v.name", qml)
-        # Now and Cancel are Chips: each has Accessible.name from its
-        # label and a focus ring (Chip draws M.scale.focusRing when
-        # focusable); the pill sets both explicitly
+                                                                     
+                                                                   
         for obj in ("confirmNow", "confirmCancel"):
             i = qml.index(f'objectName: "{obj}"')
             block = qml[i:i + 400]
@@ -632,15 +609,15 @@ class TestCountdownSurface(unittest.TestCase):
             self.assertIn(token, js)
 
     def test_bubble_hides_its_confirm_card_when_the_pill_shows(self):
-        # P1: one plain confirm must not draw both the pill and the card
+                                                                        
         bub = self.read("shell-plugin/components/Bubble.qml")
         self.assertIn('import "../lib/confirm.js" as Confirm', bub)
         self.assertRegex(bub, r"pilled:\s*Confirm\.view\(card,[^)]*\)[^\n]*\.show")
         self.assertIn("cardBody: card !== null && !pilled", bub)
         self.assertNotRegex(bub, r"visible: root\.card !== null\b")
         self.assertIn("has: cardBody ||", bub)
-        # the pill leaves a card with a detail or an "always" pick to the
-        # bubble: it cannot show the one or answer the other
+                                                                         
+                                                            
         js = self.read("shell-plugin/lib/confirm.js")
         self.assertIn("card.detail", js)
         self.assertIn("card.middle", js)
@@ -648,8 +625,8 @@ class TestCountdownSurface(unittest.TestCase):
         self.assertNotIn("a confirm card replaces the pill (it carries", ol)
 
     def test_confirm_hold_never_writes_last_action(self):
-        # P2: a stale_prompt or pause_exhausted reply to a hover hold must
-        # not surface in the Now tab or overwrite the real choice result
+                                                                          
+                                                                        
         svc = self.read("shell-plugin/WispService.qml")
         self.assertIn('verb !== "confirm_hold"', svc)
         self.assertIn('verb === "confirm_hold"', svc)

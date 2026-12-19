@@ -136,7 +136,7 @@ describe('Lane: snapshots, refs and the password rule', () => {
     const r = await lane.execute(batch([{ do: 'fill', ref: '1:0', value: 'hunter2' }]));
     expect(r.ok).toBe(false);
     expect(r.error).toBe('refused: sensitive field (password, one-time code or card)');
-    // the value reached the page function only as an argument, never the lane's log
+    
     expect(JSON.stringify(h.logs)).not.toContain('hunter2');
     expect(h.chrome.injected.at(-1)!.args).toEqual([1, 0, 'fill', 'hunter2', RULE]);
   });
@@ -255,7 +255,7 @@ describe('Lane: ending, keeping and stopping', () => {
   it('a tab kept by an older extension reports no reason, not a guess', async () => {
     const { lane } = await opened();
     await lane.execute(batch([{ do: 'keep', why: 'later' }]));
-    // what a pre-reason state file looks like
+    
     (lane as unknown as { state: { kept: Record<string, unknown> } }).state.kept['100'] = true;
     expect(lane.keptTabs('t1')).toEqual([{ tab: 100, why: '' }]);
   });
@@ -321,12 +321,12 @@ describe('Lane: the user’s say over each site', () => {
     const run = lane.execute(batch([open]));
     await until(() => h.grants.length > 0);
     expect(h.grants).toEqual([{ host: '127.0.0.1:8123', pattern: SITE }]);
-    expect(h.chrome.calls).toEqual([]); // nothing opened yet
+    expect(h.chrome.calls).toEqual([]); 
     h.chrome.grant(SITE);
     const r = await run;
     expect(r.ok).toBe(true);
     expect(h.grants.at(-1)).toBeNull();
-    expect(h.chrome.addedListeners.size).toBe(0); // no leaked listener
+    expect(h.chrome.addedListeners.size).toBe(0); 
   });
 
   it('gives up with a clear error when the user never answers', async () => {
@@ -387,9 +387,9 @@ describe('Lane: surviving a service-worker restart', () => {
 
     const again = new Lane(h.env, structuredClone(state));
     h.chrome.page.set(pageAct as never, () => ({ ok: true }));
-    // the old epoch is still current: its refs still work after the restart
+    
     expect((await again.execute(batch([{ do: 'click', ref: '1:0' }]))).ok).toBe(true);
-    // and the new one carries on counting
+    
     h.chrome.page.set(pageSnapshot as never, (a) => ({ ok: true, epoch: (a as number[])[0] }));
     expect((await again.execute(batch([{ do: 'snapshot' }]))).results[0]).toMatchObject({ epoch: 2 });
   });
@@ -414,7 +414,7 @@ describe('Lane: waiting for a page to load', () => {
     const get = h.env.api.tabs.get.bind(h.env.api.tabs);
     (h.env.api.tabs as unknown as { get: typeof get }).get = async (id: number) => {
       polls += 1;
-      // no update event is ever sent: only the status changes
+      
       if (polls === 3) h.chrome.tabs.get(id)!.status = 'complete';
       return get(id);
     };

@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""R4/KTD9: the `keyring://svc/acct` key source in config.load_env_key.
-
-A fake `secret-tool` shell script on a private PATH stands in for the
-desktop Secret Service; nothing here touches a real keyring."""
 import pathlib
 import sys
 import tomllib
@@ -14,9 +10,9 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
-import shorttmp  # noqa: E402
+import shorttmp              
 
-from wisp import config  # noqa: E402
+from wisp import config              
 
 
 class TestKeyringSource(unittest.TestCase):

@@ -1,6 +1,3 @@
-"""B8b voice polish: captions toggle, mic failover, a muted speaker keeps
-the answer on the clipboard, and quiet on calls. Every probe is a fake: no
-audio stack, window manager or clipboard is touched."""
 import json
 import pathlib
 import sys
@@ -10,16 +7,15 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import config, cua_safety, notify, platform, voice_polish  # noqa: E402
-from wisp import stage_route, stage_execute, voice_settings  # noqa: E402
-from wisp import settings_schema, pipeline, stage_speak  # noqa: E402
+from wisp import config, cua_safety, notify, platform, voice_polish              
+from wisp import stage_route, stage_execute, voice_settings              
+from wisp import settings_schema, pipeline, stage_speak              
 
-import test_notify  # noqa: E402
-import test_stage_speak  # noqa: E402
+import test_notify              
+import test_stage_speak              
 
 
 def runner(table):
-    """argv[0] -> (rc, out); anything else (1, "")."""
     calls = []
 
     def run(argv, timeout=1.5, data=None):
@@ -85,10 +81,10 @@ class DeliveryPlan(unittest.TestCase):
         self.assertEqual(d.shown("hello"), "hello")
 
     def test_voice_usable_checks_the_tts_program(self):
-        # Groq is a separate path; a host with a Groq key and a player
-        # would make every "nothing can speak" case True.
+                                                                      
+                                                         
         from wisp import speech, tts_groq
-        with mock.patch.object(tts_groq, "available", lambda cfg: False), \
+        with mock.patch.object(tts_groq, "available", lambda cfg: False),\
                 mock.patch.object(speech.shutil, "which",
                                   lambda n: "/bin/x" if n == "mytts"
                                   else None):
@@ -118,10 +114,10 @@ class DeliveryPlan(unittest.TestCase):
         d = voice_polish.begin(cfg, run)
         self.assertTrue(d.muted)
         self.assertEqual(d.cfg["voice"]["enabled"], "false")
-        self.assertEqual(cfg["voice"]["enabled"], "true")   # not mutated
+        self.assertEqual(cfg["voice"]["enabled"], "true")                
         d.finish("the answer", run)
         self.assertEqual(run.calls[-1], (["wl-copy"], b"the answer"))
-        out = d.shown("the answer")      # captions off, still shown
+        out = d.shown("the answer")                                 
         self.assertTrue(out.startswith("the answer"))
         self.assertIn(voice_polish.HINT_MUTED, out)
 
@@ -133,18 +129,17 @@ class DeliveryPlan(unittest.TestCase):
 
 
 class MutedTurn(test_stage_speak.StageBase):
-    """Through stage_speak._answer: what lands in state.json."""
 
     def test_muted_turn_shows_hint_copies_and_does_not_speak(self):
         cfg = {"voice": {"enabled": "true", "captions": "false"},
                "agent": {}}
         with mock.patch.object(voice_polish, "speaker_muted",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch.object(voice_polish, "copy_to_clipboard",
                                return_value=True) as cp:
             ctx = self.run_answer(cfg, "Open Settings.")
         cp.assert_called_once_with("Open Settings.", None)
-        self.assertEqual(ctx.reply, "Open Settings.")   # history is clean
+        self.assertEqual(ctx.reply, "Open Settings.")                     
         ans = self.bus.state.answer
         self.assertIn("Open Settings.", ans)
         self.assertIn(voice_polish.HINT_MUTED, ans)
@@ -156,7 +151,7 @@ class MutedTurn(test_stage_speak.StageBase):
         speaker = mock.patch("wisp.speech.SentenceSpeaker",
                              test_stage_speak.FakeSpeaker)
         with mock.patch.object(voice_polish, "speaker_muted",
-                               return_value=False), \
+                               return_value=False),\
              mock.patch.object(voice_polish, "voice_usable",
                                return_value=True), speaker:
             self.run_answer(cfg, "Open Settings.", ["Open ", "Open Settings."])
@@ -165,7 +160,7 @@ class MutedTurn(test_stage_speak.StageBase):
     def test_clipboard_gets_the_text_without_point_tags(self):
         cfg = {"voice": {"enabled": "true"}, "agent": {}}
         with mock.patch.object(voice_polish, "speaker_muted",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch.object(voice_polish, "copy_to_clipboard",
                                return_value=True) as cp:
             self.run_answer(cfg, test_stage_speak.REPLY)
@@ -177,9 +172,9 @@ class MutedTurn(test_stage_speak.StageBase):
         cfg = {"voice": {"enabled": "true", "captions": "false"}}
         ctx = self.ctx(cfg)
         with mock.patch.object(voice_polish, "speaker_muted",
-                               return_value=False), \
+                               return_value=False),\
              mock.patch.object(voice_polish, "voice_usable",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch.object(pipeline.speech, "speak", return_value=None):
             stage_speak._speak_result(ctx, "All done.")
         self.assertEqual(self.bus.state.answer, "All done.")
@@ -363,7 +358,7 @@ class HeldToasts(unittest.TestCase):
         c = voice_polish.HoldCache(ttl=60, clock=lambda: t[0])
         self.assertEqual(c.get({}, run), "in_call")
         off = {"quiet": {"on_calls": "false"}}
-        self.assertEqual(c.get(off, run), "")          # no waiting for ttl
+        self.assertEqual(c.get(off, run), "")                              
         self.assertEqual(c.get({}, run), "in_call")
 
     def test_the_held_list_is_bounded(self):
@@ -393,7 +388,7 @@ class CaptionsByVoice(unittest.TestCase):
     def test_apply_goes_through_set_config_and_the_audit_log(self):
         saved, events = [], []
         with mock.patch.object(config, "set_config",
-                               lambda s, k, v: saved.append((s, k, v))), \
+                               lambda s, k, v: saved.append((s, k, v))),\
              mock.patch.object(cua_safety, "audit_event",
                                lambda *a, **k: events.append((a, k))):
             c = {"voice": {"enabled": "true"}}
@@ -405,7 +400,7 @@ class CaptionsByVoice(unittest.TestCase):
 
     def test_execute_runs_it(self):
         c = {"voice": {"enabled": "true"}}
-        with mock.patch.object(config, "set_config"), \
+        with mock.patch.object(config, "set_config"),\
              mock.patch.object(cua_safety, "audit_event"):
             out = stage_execute.execute(
                 {"route": {"choice": "setting"}}, c,

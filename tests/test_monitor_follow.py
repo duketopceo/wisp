@@ -1,16 +1,12 @@
-"""U4: the companion follows the monitor that holds the focused window.
-
-The screenshot stays one whole-canvas image; the focused window's monitor
-is only the default target for a point with no `:screenN` label."""
 import pathlib
 import sys
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import platform, points  # noqa: E402
+from wisp import platform, points              
 
-# screen1: logical 0,0 1728x1080 (scale 2); screen2: logical 1728,0 3440x1440
+                                                                             
 MONS = [
     {"id": 0, "x": 0, "y": 0, "width": 3456, "height": 2160, "scale": 2},
     {"id": 1, "x": 1728, "y": 0, "width": 3440, "height": 1440, "scale": 1},
@@ -47,11 +43,11 @@ class FocusedMonitor(unittest.TestCase):
         self.assertEqual(geo.monitor, 1)
 
     def test_spanning_window_uses_the_monitor_holding_its_center(self):
-        # x 1000..2400: center 1700 is on screen1 (ends at 1728)
+                                                                
         aw, geo = self.active(win((1000, 100), (1400, 300), 1))
         self.assertEqual(geo.monitor, 1)
         self.assertEqual(aw["monitor"], 1)
-        # x 1500..2900: center 2200 is on screen2
+                                                 
         aw, geo = self.active(win((1500, 100), (1400, 300), 0))
         self.assertEqual(geo.monitor, 2)
         self.assertEqual(aw["monitor"], 2)
@@ -88,8 +84,8 @@ class UnlabelledPoints(unittest.TestCase):
         self.assertEqual(out[0]["screen"], 1)
 
     def test_coordinates_stay_on_the_shared_canvas(self):
-        # canvas px 3656 with max scale 2 -> logical 1828 (inside screen2),
-        # nothing re-based by the focused monitor
+                                                                           
+                                                 
         out = self.conv([{"x": 3656, "y": 100, "label": ""}], MONS, 1)
         self.assertEqual((out[0]["x"], out[0]["y"]), (1828, 50))
 

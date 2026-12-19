@@ -1,16 +1,3 @@
-"""Wisp knows itself (B30).
-
-"What model are you", "what did I spend today", "what version is this",
-"copy that", "say that again" and "what went wrong" are answered from
-local state with no model call: model names from config and the usage
-ledger, spend from the ledger, version from the deploy record, the last
-answer from the session log, the last error from the error log.
-
-Each phrase is matched only as the WHOLE utterance (so "explain what
-version control is" is left to the brain) and every answer is built from
-data on this machine, so it cannot name a model that is not configured or
-a number that is not in the ledger.
-"""
 import re
 from urllib.parse import urlparse
 
@@ -76,7 +63,6 @@ CLIP_CAP = 20000
 
 
 def intent(text: str):
-    """The kind for a whole-utterance self question, else None."""
     t = " ".join((text or "").split())
     if not t or len(t) > 80:
         return None
@@ -85,8 +71,6 @@ def intent(text: str):
             return kind
     return None
 
-
-# -- the answers --------------------------------------------------------
 
 def _money(usd: float) -> str:
     if usd <= 0:
@@ -113,8 +97,6 @@ def _brain_entry(spec: str) -> str:
 
 
 def models_line(cfg: dict, last=None) -> str:
-    """Every model this install is configured to call, and the one the
-    last recorded call really used."""
     b = cfg.get("brain", {}) or {}
     default = _brain_entry(b.get("default") or "openrouter:google/"
                            "gemini-2.5-flash")
@@ -176,8 +158,6 @@ def version_line() -> str:
 
 
 def last_reply(session_tail=None) -> str:
-    """The last thing Wisp said that was an answer (not a setting or one
-    of these self answers)."""
     if session_tail is None:
         from . import session
         session_tail = session.tail(20)
@@ -205,7 +185,6 @@ def wrong_line(errors=None) -> str:
 
 def answer(kind: str, cfg: dict, *, copier=None, session_tail=None,
            now=None, ledger_path=None, errors=None, last=None) -> str:
-    """The sentence to speak for `kind`. Reads local state only."""
     if kind == "model":
         if last is None:
             from . import ledger
@@ -231,7 +210,7 @@ def answer(kind: str, cfg: dict, *, copier=None, session_tail=None,
         if copier is None:
             from . import dictate
             copier = dictate.copy_to_clipboard
-        return "Copied." if copier(reply[:CLIP_CAP]) else \
+        return "Copied." if copier(reply[:CLIP_CAP]) else\
             "I couldn't copy it: the clipboard tool isn't available."
     if kind == "wrong":
         return wrong_line(errors)
@@ -239,7 +218,6 @@ def answer(kind: str, cfg: dict, *, copier=None, session_tail=None,
 
 
 def run(kind: str, cfg: dict) -> str:
-    """Execute-stage entry: the result string the speak stage reads."""
     line = answer(kind, cfg)
     if not line:
         return "SKIP (unknown self question)"

@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""scripts/isolated_session.py, offline: fake hyprctl/systemctl/process
-control and a fake Wayland socket for the virtual pointer. Nothing here
-starts a compositor."""
 import importlib.util
 import io
 import json
@@ -18,8 +15,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-from fakes.wayland import FakeWayland  # noqa: E402
+import shorttmp              
+from fakes.wayland import FakeWayland              
 
 _spec = importlib.util.spec_from_file_location(
     "isolated_session_script", ROOT / "scripts" / "isolated_session.py")
@@ -44,7 +41,6 @@ class FakeProc:
 
 
 class FakeSystem(IS.Deps):
-    """The whole machine: a live session, an instance, systemctl."""
 
     def __init__(self, live_rt, **kw):
         env = {"WAYLAND_DISPLAY": "wayland-1", "XDG_RUNTIME_DIR": live_rt,
@@ -69,10 +65,10 @@ class FakeSystem(IS.Deps):
         self.fail_output_create = False
         self.stale_pid = False
         self.evals, self.exit_dispatched = [], False
-        self.aq_backends = False        # this aquamarine has no AQ_BACKENDS
+        self.aq_backends = False                                            
         self.preload_nested_output = False
         self.hide_fails = False
-        self.stray_after_start = None   # a live client that shows up later
+        self.stray_after_start = None                                      
         self.live_ws = 3
 
     def aq_supports_backends(self):
@@ -81,7 +77,7 @@ class FakeSystem(IS.Deps):
     def _sleep(self, s):
         self.t += s
 
-    # -- processes -----------------------------------------------------
+                                                                        
     def spawn(self, argv, env, log_path):
         self.spawned.append((list(argv), dict(env)))
         rd = pathlib.Path(env["XDG_RUNTIME_DIR"])
@@ -93,7 +89,7 @@ class FakeSystem(IS.Deps):
             self.monitors_.append({"name": "WAYLAND-1", "x": 0, "y": 0,
                                    "width": 1280, "height": 720,
                                    "scale": 1.0})
-        if "AQ_BACKENDS" not in env:      # nested: a window on the LIVE one
+        if "AQ_BACKENDS" not in env:                                        
             self.live_clients_.append(
                 {"address": "0xnest", "pid": 4242, "class": "aquamarine",
                  "title": "Hyprland", "workspace": {"id": 3, "name": "3"}})
@@ -109,7 +105,7 @@ class FakeSystem(IS.Deps):
         return self.stale_pid is False
 
     def kill_group(self, pid, sig):
-        if int(pid) == 888:                      # the marker window
+        if int(pid) == 888:                                         
             self.marker = None
             return
         self.alive[int(pid)] = False
@@ -129,7 +125,7 @@ class FakeSystem(IS.Deps):
     def open_sandbox_apps(self, env, state_dir):
         return [("browser", True, "w1"), ("files", True, "w2")]
 
-    # -- commands --------------------------------------------------------
+                                                                          
     def run(self, argv, env=None, timeout=15, input=None):
         self.runs.append((list(argv), dict(env or {})))
         out = b""
@@ -250,7 +246,7 @@ class TestStart(Base):
         self.assertEqual(argv[0], "dbus-run-session")
         self.assertIn("Hyprland", argv)
         self.assertNotIn("DISPLAY", env)
-        # the OUTER env is the instance env, never the live socket
+                                                                  
         self.assertEqual(env["WAYLAND_DISPLAY"], "wayland-1")
         self.assertFalse(os.path.isabs(env["WAYLAND_DISPLAY"]))
         self.assertNotIn("HYPRLAND_INSTANCE_SIGNATURE", env)
@@ -259,7 +255,7 @@ class TestStart(Base):
         self.assertEqual(env["HYPRLAND_NO_SD_NOTIFY"], "1")
         self.assertEqual(env["HYPRLAND_NO_CRASHREPORTER"], "1")
         self.assertNotIn("AQ_BACKENDS", env)
-        # the env file differs from the live session on all three
+                                                                 
         st = IS.load_env_file(s.env_file)
         self.assertNotEqual(st["HYPRLAND_INSTANCE_SIGNATURE"], LIVE_SIG)
         self.assertNotEqual(st["WAYLAND_DISPLAY"], "wayland-1")
@@ -285,22 +281,20 @@ class TestStart(Base):
         self.assertEqual(len(conf), 1)
         self.assertEqual(conf[0], "--config-file=" + os.path.join(
             env["XDG_RUNTIME_DIR"], "dbus.conf"))
-        # the dir is removed by stop; read the template instead
+                                                               
         for bad in ("standard_session_servicedirs", "includedir",
                     "<include"):
             self.assertNotIn(bad, IS.DBUS_CONF)
         self.assertIn("unix:path=", IS.DBUS_CONF)
 
     def test_private_bus_activates_only_the_accessibility_bus(self):
-        # window text and click-by-name read the AT-SPI tree, which a real
-        # desktop has; with no a11y bus the gauntlet graded pixel-only
-        # grounding. One private service dir, holding org.a11y.Bus alone,
-        # so nothing else (keyring, portals, gvfs) can ever be activated.
+                                                                          
+                                                                      
         import tempfile
         rd = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, rd, True)
         with mock.patch.object(IS, "A11Y_LAUNCHERS",
-                               ("/usr/lib/at-spi-bus-launcher",)), \
+                               ("/usr/lib/at-spi-bus-launcher",)),\
                 mock.patch.object(IS.os.path, "isfile", return_value=True):
             conf = pathlib.Path(IS.write_dbus_conf(rd)).read_text()
         self.assertEqual(conf.count("<servicedir>"), 1)
@@ -311,7 +305,7 @@ class TestStart(Base):
         unit = (rd / "services" / "org.a11y.Bus.service").read_text()
         self.assertIn("Name=org.a11y.Bus", unit)
         self.assertIn("Exec=/usr/lib/at-spi-bus-launcher", unit)
-        self.assertNotIn("SystemdService", unit)   # never via systemd --user
+        self.assertNotIn("SystemdService", unit)                             
 
     def test_no_launcher_means_no_service_dir_at_all(self):
         import tempfile
@@ -330,7 +324,7 @@ class TestStart(Base):
         self.assertEqual(len(moves), 1)
         live, code = moves[0]
         self.assertTrue(live)
-        self.assertIn("address:0xnest", code)       # found by pid 4242
+        self.assertIn("address:0xnest", code)                          
         self.assertIn("special:wispisolated", code)
         self.assertIn("silent = true", code)
         self.assertNotIn("class:", code)
@@ -357,7 +351,7 @@ class TestStart(Base):
                        mode="headless")
         self.assertEqual(s.start(), 2)
         self.assertIn("no AQ_BACKENDS", self.say())
-        self.assertEqual(self.sysm.spawned, [])     # DRM never reachable
+        self.assertEqual(self.sysm.spawned, [])                          
 
     def test_headless_mode_when_supported_pins_the_backend(self):
         self.sysm.aq_backends = True
@@ -400,10 +394,10 @@ class TestStart(Base):
         self.assertFalse(s.env_file.exists())
 
     def test_refuses_without_a_live_wayland_parent(self):
-        (self.live_rt / "wayland-1").unlink()      # a tty: no parent
+        (self.live_rt / "wayland-1").unlink()                        
         s = self.session()
         self.assertEqual(s.start(), 2)
-        self.assertEqual(self.sysm.spawned, [])    # DRM never touched
+        self.assertEqual(self.sysm.spawned, [])                       
         self.assertIn("DRM", self.say())
 
     def test_refuses_under_a_tty_session_type(self):
@@ -437,7 +431,7 @@ class TestCanary(Base):
     def test_passes_when_only_the_instance_sees_the_click(self):
         s = self.session()
         s.start()
-        # restart-less re-run on the live session
+                                                 
         self.sysm.marker = None
         ok, detail = s.canary()
         self.assertTrue(ok, detail)
@@ -472,13 +466,13 @@ class TestCanary(Base):
         self.assertIn("gcr-prompter", detail)
         self.assertIn("OmaSeal", detail)
         self.assertIn("not touched", detail)
-        # nothing was dispatched at the live session to close it
+                                                                
         self.assertEqual(self.sysm.evals[before:], [])
 
     def test_fails_when_the_marker_never_sees_the_click(self):
         s = self.session()
         self.assertEqual(s.start(), 0)
-        self.sysm.wl.requests[:] = []            # forget the old click
+        self.sysm.wl.requests[:] = []                                  
         orig = self.sysm._clicked
         self.sysm._clicked = lambda: False
         ok, detail = s.canary()
@@ -522,7 +516,7 @@ class TestMarkerReadiness(Base):
                     rec(0, [50, 0]), rec(0, [50, 0])])
         self.s.clients = lambda st: next(seq)
         got = self.s._wait_ready(self.state_, {"address": "0xM"})
-        self.assertEqual(got["at"], [50, 0])      # the settled geometry
+        self.assertEqual(got["at"], [50, 0])                            
 
 
 class TestSmoke(Base):
@@ -606,7 +600,7 @@ class TestStop(Base):
         self.assertFalse(os.path.exists(rdir))
         self.assertFalse(s.env_file.exists())
         self.assertFalse(self.sysm.alive[777])
-        self.assertEqual(s.stop(), 0)             # second call: no error
+        self.assertEqual(s.stop(), 0)                                    
         self.assertEqual(s.status(), 1)
 
     def test_stop_exits_via_the_instance_socket_then_kills_only_its_group(self):
@@ -620,7 +614,7 @@ class TestStop(Base):
         s.stop()
         self.assertTrue(self.sysm.exit_dispatched)
         self.assertEqual([live for live, c in self.sysm.evals
-                          if "dsp.exit" in c], [False])   # instance only
+                          if "dsp.exit" in c], [False])                  
         self.assertEqual(set(killed), {777})
 
     def test_status_reports_the_running_instance(self):
@@ -640,17 +634,17 @@ class TestSafetyGuards(Base):
         rd = IS.load_env_file(s.env_file)["XDG_RUNTIME_DIR"]
         self.assertEqual(os.path.dirname(rd), IS.RUNTIME_ROOT)
         self.assertTrue(os.path.basename(rd).startswith(IS.RUNTIME_PREFIX))
-        # Hyprland's longest socket path stays under sun_path (107)
+                                                                   
         self.assertLess(len(rd + "/hypr/" + "s" * 61 + "/.socket2.sock"),
                         107)
 
     def test_stop_never_kills_a_pid_that_is_not_our_session(self):
         s = self.session()
         self.assertEqual(s.start(), 0)
-        self.sysm.stale_pid = True        # the pid was reused
+        self.sysm.stale_pid = True                            
         self.assertFalse(s.running())
         s.stop()
-        self.assertTrue(self.sysm.alive[777])      # not signalled
+        self.assertTrue(self.sysm.alive[777])                     
 
     def test_stop_will_not_remove_a_directory_it_did_not_make(self):
         s = self.session()

@@ -1,4 +1,3 @@
-"""Paper surface CLI: `wispd note` — show or tail the live note."""
 from __future__ import annotations
 
 import json
@@ -17,7 +16,6 @@ def _note_args(p):
 
 
 def _from_state(ctx, conv: str) -> dict | None:
-    """Prefer the daemon's live `note` field; fall back to disk."""
     try:
         reply = ctx.send({"cmd": "status"})
     except (OSError, CliError, ConnectionError, TimeoutError):
@@ -75,7 +73,6 @@ def note_cmd(ctx, a):
 
 
 def _tail(ctx, a):
-    """Follow note_changed on the bus; print rendered (or raw) updates."""
     from .. import ipc
     from .. import note as note_mod
     note = _from_state(ctx, a.conv)

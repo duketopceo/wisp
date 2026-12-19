@@ -7,26 +7,20 @@ import "../../../shell-plugin/lib/run.js" as Run
 import "../../../shell-plugin/lib/rate.js" as Rate
 import "../../../shell-plugin/lib/dev.js" as Dev
 
-// Stand-in for WispService in the snapshot harness: the same property and
-// function names components read, filled from a lib/state.js view built from
-// a fixture snapshot (tests/fixtures/states/*.json). No Quickshell, no
-// sockets, no files. tests/test_components.py checks that every
-// `service.X` a component uses exists here and on WispService.
+
 Item {
   id: root
 
   property var view: Reader.initial()
   property var tokens: ({})
   property string fontFamily: "Liberation Mono"
-  // the family above, vendored: CI's container has no system fonts, and
-  // the 1em-wide placeholder glyphs it falls back to would make every
-  // measured width (columns, wraps) differ from a real font. A local
-  // file loads at once, before any test reads a width.
+  
+  
   FontLoader { source: "../fonts/LiberationMono-Regular.ttf" }
   FontLoader { source: "../fonts/LiberationMono-Bold.ttf" }
   property real textScale: 1
   property string themeMode: "dark"
-  // snapshot mode: motion off, so no animation can change a frame
+  
   property string motionConfig: "off"
   property bool animationsEnabled: false
 
@@ -57,8 +51,8 @@ Item {
   property var health: ({})
   property var spend: ({})
   property var ratePrompt: null
-  // Dev tab (U5): the harness never runs the call; scenes pass the data
-  // straight to the component
+  
+  
   property bool devPanel: false
   readonly property bool devOn: Dev.sessionOn(view.raw)
   readonly property int devRunsLeft: Dev.runsLeft(view.raw)
@@ -69,15 +63,14 @@ Item {
   property var devData: null
   property bool devLoading: false
   property string devError: ""
-  // the prompted turn id, "" when none: surfaces react to this, not to the
-  // object (normalize builds a fresh {turn} on every state message)
+  
+  
   readonly property string ratePromptTurn: ratePrompt ? String(ratePrompt.turn || "") : ""
-  // the bar pill's done rating window (WispService.ratingWindowOpen); the
-  // single-shot timer mirrors the real one. load() sets the window from the
-  // fixture alone (mods.ratingWindow overrides), never from the previous case.
+  
+  
   property bool ratingWindowOpen: false
   property bool pillHover: false
-  // the scribble grab (WispService.scribbleHeld); fixtures hold it while listening
+  
   property bool scribbleHeld: true
   function scribbleTouch() {}
   property alias ratingTimer: ratingTimerItem
@@ -88,7 +81,7 @@ Item {
     running: root.ratingWindowOpen && !root.pillHover
     onTriggered: root.ratingWindowOpen = false
   }
-  // label() calls the harness received, for the pill's thumb tests
+  
   property var labelCalls: []
   property string mic: ""
   property string turnId: ""
@@ -96,15 +89,15 @@ Item {
   property bool stale: false
   property bool contractNewer: false
   readonly property bool busy: Status.BUSY.indexOf(status) >= 0
-  // mirrors WispService.run (lib/run.js) — 0 as nowMs: the card's
-  // duration then comes from entry timestamps alone, snapshot-stable
+  
+  
   readonly property var run: Run.card(actions, status, promptId, stale,
     goal !== "" ? goal : transcript, 0)
-  // {verb, pending, ok, message, at} — mirrors WispService.lastAction;
-  // the harness never runs actions, so null unless a scene sets it
+  
+  
   property var lastAction: null
-  // B31: inert by default; recap scenes may opt in to an explicit card.
-  // No local logs, processes or delivery state are touched by the harness.
+  
+  
   property var weeklyRecap: null
   property bool recapVisible: false
 
@@ -118,7 +111,7 @@ Item {
     : contractNewer ? Copy.string("state.newer") : ""
   readonly property string motionMode: Motion.resolveMode(motionConfig, animationsEnabled)
 
-  // the bar actions call these; the harness never talks to a daemon
+  
   function trigger() {}
   function interrupt() {}
   function askAbout(text) { return false; }
@@ -129,12 +122,12 @@ Item {
     return true;
   }
   function skipRatePrompt() { return false; }
-  // config reads and writes the Panel Quick tab asked for, for its tests
+  
   property int loadConfigCalls: 0
   property var configSetCalls: []
   function loadConfig() { root.loadConfigCalls += 1; }
-  // settings window: the harness never writes or reads config; the
-  // scenes pass the data straight to the component
+  
+  
   property var configValues: ({})
   property var configErrors: ({})
   property string configSaved: ""
@@ -161,11 +154,11 @@ Item {
   function ui(key) { return Copy.string(key); }
   function pickLabel(pick) { return Copy.pickLabel(pick); }
 
-  // snapshot: raw state.json object; mods: {offline, stale}
+  
   function load(snapshot, mods) {
     root.weeklyRecap = mods && mods.weeklyRecap ? mods.weeklyRecap : null;
-    // the config a Quick tab scene reads (values, the read, write states);
-    // every load resets it so one scene never leaks into the next
+    
+    
     root.configValues = mods && mods.config ? mods.config : ({});
     root.configLoaded = !(mods && mods.configLoaded === false);
     root.configReadError = mods && mods.configReadError ? mods.configReadError : "";
@@ -173,7 +166,7 @@ Item {
     root.configErrors = mods && mods.configErrors ? mods.configErrors : ({});
     var v = Reader.initial();
     if (mods && mods.patch) {
-      // a variant overrides raw snapshot fields (health, spend, tasks)
+      
       var merged = {};
       for (var sk in snapshot) merged[sk] = snapshot[sk];
       for (var pk in mods.patch) merged[pk] = mods.patch[pk];
@@ -183,7 +176,7 @@ Item {
       v = Reader.markOffline(v, 0);
     } else {
       v = Reader.applySnapshot(v, snapshot, 1000, "stream").view;
-      // a cua.target stream event, through the real reducer
+      
       if (mods && mods.target)
         v = Reader.applyEvent(v, { type: "event", name: "cua.target", data: mods.target }, 1001).view;
     }
@@ -225,7 +218,7 @@ Item {
       : Rate.rateable(root.status, root.answer, root.result, root.errorCode);
     root.ratingWindowOpen = !!win && root.status === "done" && !root.offline
       && Rate.rateable(root.status, root.answer, root.result, root.errorCode);
-    // a rated card's reply (verb label, turn, status), for receipt scenes
+    
     root.lastAction = mods && mods.lastAction ? mods.lastAction : null;
   }
 }

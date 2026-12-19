@@ -2,8 +2,7 @@ import QtQuick
 import QtTest
 import "../../../shell-plugin/lib/tokens.js" as Tokens
 
-// The QML port of wisp/theme.py must reproduce the U1 golden fixtures
-// within one 8-bit channel step. Run with QML_XHR_ALLOW_FILE_READ=1.
+
 TestCase {
   name: "tokens"
 
@@ -13,7 +12,7 @@ TestCase {
   function read(rel) {
     var xhr = new XMLHttpRequest()
     xhr.open("GET", Qt.resolvedUrl("../../fixtures/themes/" + rel), false)
-    try { xhr.send() } catch (e) { return "" }   // file reads need the env var
+    try { xhr.send() } catch (e) { return "" }   
     return xhr.status === 200 || xhr.status === 0 ? xhr.responseText : ""
   }
 

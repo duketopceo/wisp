@@ -1,30 +1,14 @@
-"""Shared UI copy (DESIGN-v2 5.9): one source for every surface.
-
-Status words and tones, result-prefix translations and choice labels live
-here. scripts/assets/gen_copy.py writes the same tables into
-shell-plugin/lib/copy.js for the QML surfaces; tests/test_copy.py fails if
-that file is stale. Rules are data (regex + template) so the JS side only
-interprets them and cannot drift.
-
-Copy rules: lowercase status words, human verbs, no protocol strings, no
-em-dashes. Raw result text is kept as `detail` for a details disclosure.
-"""
 import re
 
 from wisp import status as _status
 
-# Tone names are Wisp token names (wisp/theme.py TOKENS) except "muted",
-# which maps to inkMuted. `fail` is error only; `needsYou` is waiting on
-# the user only.
+                                                                        
 TONES = ("ember", "needsYou", "fail", "ok", "muted")
 
-# status -> (word, tone): derived from the one status table
-# (wisp/status.py) once STRINGS is defined, below.
+                                                           
 UNKNOWN_STATUS = _status.UNKNOWN_STATUS
 
-# (pattern, text, state). Pattern is matched at the start of the result;
-# "{1}" in text is the first group, cleaned of dashes. state is a creature
-# state name or None. First match wins; no match passes the text through.
+                                                                        
 RESULT_RULES = (
     (r"^ASK_USER:?\s+(.*)$", "{1}", None),
     (r"^SWITCHED tab\s+'([^']+)'\s*->\s*(\S+)$", "switched to {1}", None),
@@ -59,17 +43,14 @@ RESULT_RULES = (
     (r"^(ABORTED|CANCELLED)\b", "stopped", None),
 )
 
-# choice pick "action:<verb>" -> label
+                                      
 ACTION_VERBS = {
     "launch": "open it", "run_shell": "run a command",
     "answer": "just answer", "act": "do it for me",
     "agent": "send to agent", "dictation": "dictate it",
 }
 
-# error_code -> (message, hint). Codes are the closed set in
-# wisp/errors_codes.py (docs/IPC_CONTRACT.md "Error codes"); a code outside
-# the set reads as `internal`. Message says what happened, hint says what
-# to try. Shown by every surface; raw `error_detail` never is.
+                                                            
 ERRORS = {
     "jev_down": ("can't reach the decision model",
                  "check the jev service, then try again"),
@@ -99,12 +80,11 @@ ERRORS = {
 }
 UNKNOWN_ERROR = "internal"
 
-# Reader and surface strings keyed "area.name". Sentence case is not used
-# for status-like words (lowercase), same as STATUS.
+                                                                         
 STRINGS = {
     "state.reconnecting": "reconnecting",
-    # settings views only: a busy turn that stopped updating (status.py
-    # "stale" row); the status line says reconnecting instead.
+                                                                       
+                                                              
     "state.stale": "out of date",
     "state.offline": "wisp is not running",
     "state.newer": "wisp is newer than this panel",
@@ -351,7 +331,7 @@ STRINGS = {
     "ui.confirm.done": "done",
     "ui.confirm.cancel": "cancel",
     "ui.confirm.hint": "no answer counts as deny",
-    # countdown pill (U9): {prompt} and {n} are filled by the shell
+                                                                   
     "ui.confirm.now": "now",
     "ui.confirm.paused": "paused",
     "ui.confirm.a11y": "Confirm: {prompt}, {n} seconds",
@@ -566,27 +546,14 @@ def status_tone(status: str) -> str:
     return _word_tone(_status.row(status))[1]
 
 
-# result prefix that makes a finished turn read as blocked in the pill and
-# the status chips: the daemon reports `done` with a BLOCKED result.
 _BLOCKED = re.compile(r"^BLOCKED")
 
 
-# statuses in which the daemon must keep publishing; a stale flag only
-# means something here
 BUSY = _status.BUSY
 
 
 def word_view(status: str, result: str = "", code: str = "",
               stale: bool = False) -> tuple:
-    """(word, tone) every surface shows for the live state (pill, console
-    status line, bar tooltip). One precedence, so no surface can disagree:
-      - a busy turn whose state stopped updating reads `reconnecting`
-        (muted), never the live word it can no longer vouch for;
-      - an `error` turn with a code reads that code's message (fail);
-      - a `done` turn whose result is BLOCKED reads `blocked` (needsYou),
-        never `done` (the action did not happen);
-      - anything else is the status word and tone.
-    Offline is the `offline` status, which has its own word."""
     if stale and status in BUSY:
         return _word_tone(_status.ROWS["stale"])
     if status == "error" and code:
@@ -597,15 +564,11 @@ def word_view(status: str, result: str = "", code: str = "",
 
 
 def toast_text(code: str) -> str:
-    """Notification body for an error code: the same message and hint
-    every other surface shows, on two lines."""
     msg, hint = ERRORS.get(code, ERRORS[UNKNOWN_ERROR])
     return msg + ("\n" + hint if hint else "")
 
 
 def translate_result(raw: str) -> dict:
-    """Result text -> {text, state, detail}. detail is the raw string when
-    it was translated (for a details disclosure), else ""."""
     raw = raw or ""
     for pattern, text, state in RESULT_RULES:
         m = re.match(pattern, raw)
@@ -617,7 +580,6 @@ def translate_result(raw: str) -> dict:
 
 
 def pick_label(pick: str) -> str:
-    """Humanize a choice pick string for a chip label."""
     p = re.sub(r"^suggestion:", "", pick or "")
     kind, sep, val = p.partition(":")
     if not sep:
@@ -638,5 +600,4 @@ def error_hint(code: str) -> str:
 
 
 def string(key: str) -> str:
-    """UI string by key; unknown keys return the key so a typo is visible."""
     return STRINGS.get(key, key)

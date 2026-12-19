@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""W33: the docs only name commands, flags and config keys that exist.
-
-Extracts `wispd ...` commands and `[section] key` / `section.key` names
-from README.md, ROADMAP.md and docs/*.md (plans, brainstorms and design
-research are history and are skipped) and checks them against the live
-CLI registry (wisp/cli) and the config surface: DEFAULT_CONFIG, the
-settings schema, and keys the code reads by name.
-
-Add `<!-- doclint: skip -->` on the line before a fenced block to exempt
-it (for example an example of an old name that must keep failing).
-"""
 import pathlib
 import re
 import subprocess
@@ -21,13 +10,13 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import cli, config, settings_schema  # noqa: E402
-from wisp.cli import registry  # noqa: E402
+from wisp import cli, config, settings_schema              
+from wisp.cli import registry              
 
 DOC_FILES = [ROOT / "README.md", ROOT / "ROADMAP.md"] + sorted(
     (ROOT / "docs").glob("*.md"))
 GLOBAL_FLAGS = {"--json", "--quiet", "-q", "--no-color", "-h", "--help"}
-# top-level words the script handles before the registry
+                                                        
 SCRIPT_WORDS = {"wispd"}
 
 FENCE = re.compile(r"^\s*```")
@@ -39,7 +28,6 @@ def doc_files():
 
 
 def code_chunks(path):
-    """(lineno, text) for every inline code span and fenced-block line."""
     out, fenced, skip_next, skip_block = [], False, False, False
     for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if FENCE.match(line):
@@ -59,8 +47,7 @@ def code_chunks(path):
     return out
 
 
-def wispd_invocations(path):  # noqa: C901
-    """(lineno, [tokens after wispd]) for each command in the doc."""
+def wispd_invocations(path):              
     found = []
     for i, text in code_chunks(path):
         if "py_compile" in text:
@@ -80,7 +67,6 @@ def wispd_invocations(path):  # noqa: C901
 
 
 def _leaf_options():
-    """command path -> set of option strings its parser accepts."""
     parser = registry.build_parser()
     out = {}
 
@@ -105,13 +91,10 @@ def _leaf_options():
 
 
 def resolve(tokens, cmds):
-    """tokens -> (command path | None, problem string)."""
     return resolve_args(tokens, cmds)[:2]
 
 
 def resolve_args(tokens, cmds):
-    """tokens -> (command path | None, problem, argv after the command
-    path with legacy aliases rewritten)."""
     rest, _flags = registry.extract_globals(list(tokens))
     if not rest:
         return "status", "", []
@@ -129,7 +112,7 @@ def resolve_args(tokens, cmds):
     groups = {p.split(" ")[0] for p in cmds}
     if rest[0] in groups:
         if len(rest) == 1 or rest[1].startswith(("-", "<", "[")):
-            return rest[0], "", rest[1:]  # bare group in prose
+            return rest[0], "", rest[1:]                       
         return None, f"unknown verb {rest[1]!r} for {rest[0]!r}", []
     return None, f"unknown command {first!r}", []
 
@@ -160,7 +143,6 @@ class CommandRefs(unittest.TestCase):
         self.assertEqual(bad, [], "\n" + "\n".join(bad))
 
     def test_every_group_is_documented(self):
-        """The README command section names every top-level command."""
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         missing = sorted(
             g for g in {p.split(" ")[0] for p in registry.commands()}
@@ -168,11 +150,7 @@ class CommandRefs(unittest.TestCase):
         self.assertEqual(missing, [], f"README lacks: {missing}")
 
 
-# -- config keys -------------------------------------------------------------
-
 def known_keys():
-    """{section: {key}} from DEFAULT_CONFIG (live and commented), the
-    schema, and the default dict."""
     keys, section = {}, ""
     for line in config.DEFAULT_CONFIG.splitlines():
         s = line.strip().lstrip("#").strip()
@@ -182,7 +160,7 @@ def known_keys():
             keys.setdefault(section, set())
             continue
         if line.lstrip().startswith("# ["):
-            section = ""  # a commented example block: not this section's
+            section = ""                                                 
             continue
         m = re.match(r"^([A-Za-z_][\w-]*)\s*=", s)
         if m and section:
@@ -196,7 +174,6 @@ def known_keys():
 
 
 def code_words():
-    """Every quoted identifier the code reads (config keys read by name)."""
     words = set()
     srcs = list((ROOT / "wisp").rglob("*.py")) + [ROOT / "wispd"]
     for p in srcs:
@@ -205,12 +182,11 @@ def code_words():
     return words
 
 
-# `[sec] key` / `[sec] key = ...`  and  `sec.key` after config set
 BRACKET = re.compile(r"\[([a-z][\w.]*)\]\s+([a-z_][\w]*)\b")
 DOTTED = re.compile(r"wispd config set\s+([a-z_]+)\.([a-z_]+)\b")
 HEAD = re.compile(r"^##+\s+\[([\w.<>]+)\]")
 ROW = re.compile(r"^\|\s*`([a-z_][\w]*)`(?:\s*/\s*`([a-z_][\w]*)`)?\s*\|")
-# sections whose keys are user-defined
+                                      
 OPEN_SECTIONS = {"apps", "health.units", "mcp", "env", "control"}
 
 
@@ -228,8 +204,8 @@ def config_refs(path):
             if m:
                 for k in filter(None, m.groups()):
                     refs.append((i, section, k))
-        # Separate inline spans are not one config reference: joining
-        # `[app_skill]` and `scripts/foo.py` invents a nonexistent key.
+                                                                     
+                                                                       
         for _, chunk in code_chunks_line(line):
             for m in BRACKET.finditer(chunk):
                 refs.append((i, m.group(1), m.group(2)))
@@ -251,19 +227,18 @@ class ConfigRefs(unittest.TestCase):
                 if sec.split(".")[0] in OPEN_SECTIONS or sec in OPEN_SECTIONS:
                     continue
                 if sec.startswith("brain.") and sec != "brain":
-                    continue  # provider tables
+                    continue                   
                 checked += 1
                 if key in known.get(sec, set()):
                     continue
                 if sec in known and key in words:
-                    continue  # read by name in the code
+                    continue                            
                 bad.append(f"{path.relative_to(ROOT)}:{line}: [{sec}] {key}")
         self.assertTrue(checked > 40, f"only {checked} keys checked")
         self.assertEqual(bad, [], "\n" + "\n".join(bad))
 
 
 class ConfigCoverage(unittest.TestCase):
-    """The other direction: every shipped default is written up."""
 
     def test_defaults_are_documented(self):
         text = (ROOT / "docs" / "CONFIG.md").read_text(encoding="utf-8")
@@ -282,7 +257,6 @@ class ConfigCoverage(unittest.TestCase):
 
 
 class Extractor(unittest.TestCase):
-    """The lint itself must be able to fail."""
 
     def test_config_refs_do_not_join_unrelated_inline_spans(self):
         with tempfile.TemporaryDirectory() as td:
@@ -340,7 +314,6 @@ class Extractor(unittest.TestCase):
 
 
 class AgentRunbook(unittest.TestCase):
-    """B20: the one-paste prompt and the runbook an agent follows."""
     INSTALL = (ROOT / "docs" / "INSTALL.md").read_text(encoding="utf-8")
 
     def prompt(self):
@@ -357,7 +330,7 @@ class AgentRunbook(unittest.TestCase):
         self.assertNotRegex(p, r"(?i)\bsudo\b|\bsu\b|\broot\b")
         self.assertNotRegex(p, r"sk-[A-Za-z0-9]|gh[pousr]_|Bearer |"
                             r"(?i:api[_-]?key|token)\s*=")
-        text = re.sub(r"https?://\S+", "", p)      # URLs are not paths
+        text = re.sub(r"https?://\S+", "", p)                          
         for path in re.findall(r"(?<![\w.])(~?/[\w.\-]+(?:/[\w.\-]+)*)",
                                text):
             self.assertTrue(path.startswith("~/"), f"outside $HOME: {path}")

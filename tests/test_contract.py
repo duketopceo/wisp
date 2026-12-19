@@ -1,15 +1,10 @@
-"""Contract tests: the IPC + state.json surface every wispd must satisfy.
-
-These run against the live Python daemon internals today and become the
-parity oracle for wispd-rs (same fixtures, same expected shapes).
-"""
 import json
 import pathlib
 import sys
 import unittest
 
 sys.path.insert(0, ".")
-from wisp import ipc, state  # noqa: E402
+from wisp import ipc, state              
 
 FIXTURES = pathlib.Path("tests/fixtures/ipc_commands.jsonl")
 
@@ -27,7 +22,7 @@ class CommandSurface(unittest.TestCase):
             assert isinstance(c.get("cmd"), str), c
 
     def test_reply_envelope_shape(self):
-        # every handler path returns ok-bool; unknown cmd returns error
+                                                                       
         st = state.State(state_file=pathlib.Path("/tmp/wisp-ct-state.json"))
         calls = []
 
@@ -36,7 +31,7 @@ class CommandSurface(unittest.TestCase):
             if c in ("status", "listen", "choice", "task_status",
                      "task_cancel", "suggestions", "dictate_correct",
                      "stop"):
-                return {"ok": True, "state": st.snapshot()} \
+                return {"ok": True, "state": st.snapshot()}\
                     if c == "status" else {"ok": True}
             return {"ok": False, "error": f"unknown cmd {c!r}"}
 
@@ -88,7 +83,6 @@ class StateFileShape(unittest.TestCase):
 
 
 class BusWriterOutput(unittest.TestCase):
-    """What the single publisher writes must satisfy the contract."""
     STATUSES = StateFileShape.STATUSES
 
     def test_bus_file_matches_contract(self):
@@ -109,7 +103,7 @@ class BusWriterOutput(unittest.TestCase):
         assert d["turn_id"] == t
         assert isinstance(d["seq"], int) and d["seq"] >= 3
         assert d["updated_at"].endswith("+00:00")
-        # additive only: nothing from the v1 document is renamed away
+                                                                     
         for k in ("points", "drawings", "steps", "guide", "focus", "goal",
                   "transcript", "answer", "choices", "actions"):
             assert k in d, k
@@ -129,8 +123,8 @@ class BusWriterOutput(unittest.TestCase):
             bus.close()
 
     def test_action_entries_match_the_schema(self):
-        # lifecycle entries carry the full v2 shape; transitions
-        # mutate the same entry in place, keyed by id
+                                                                
+                                                     
         import tempfile
         f = pathlib.Path(tempfile.mkdtemp()) / "state.json"
         bus = state.StateBus(state_file=f)
@@ -170,7 +164,6 @@ if __name__ == "__main__":
 
 
 class PushStreamContract(unittest.TestCase):
-    """The `subscribe` framing every core must honour (W3)."""
 
     def test_hello_snapshot_diff_framing_and_seq(self):
         import tempfile

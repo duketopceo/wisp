@@ -1,7 +1,5 @@
-// Scrolling page for the settings window (U3). Children stack in a
-// column inset by the `space` scale. Scrolls by wheel, drag, the themed
-// scrollbar, PageUp/PageDown/Home/End, and brings a row into view when
-// keyboard focus moves into it.
+
+
 import QtQuick
 import QtQuick.Controls
 import "../lib/metrics.js" as M
@@ -15,7 +13,7 @@ Flickable {
   property int margin: M.scale.space.xl
   readonly property real maxY: Math.max(0, contentHeight - height)
   readonly property var tk: service ? service.tokens : ({})
-  // the item with keyboard focus in this window, to follow it on Tab
+  
   readonly property Item focusItem: Window.activeFocusItem
 
   function typing() { return !!focusItem && ("cursorPosition" in focusItem) }

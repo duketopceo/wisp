@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Generate shell-plugin/lib/copy.js from wisp/copy.py (plan KTD7).
-
-    python scripts/assets/gen_copy.py          # write copy.js
-    python scripts/assets/gen_copy.py --check  # exit 1 if copy.js is stale
-"""
 import json
 import pathlib
 import sys
@@ -11,7 +6,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from wisp import copy as wcopy  # noqa: E402
+from wisp import copy as wcopy              
 
 OUT = ROOT / "shell-plugin" / "lib" / "copy.js"
 

@@ -1,27 +1,3 @@
-"""Streaming line-per-command parser for the act loop's DSL output mode.
-
-The model may answer with one command per line:
-
-    pointer   click X Y [left|right|middle] [xN]  double X Y
-              drag X1 Y1 X2 Y2  scroll X Y DX DY
-    keyboard  type "text"  press KEY[+KEY]  hold KEY  release [KEY]
-    element   press #N  type #N "text"  focus #N
-    other     wait MS  inspect X Y W H  open "app|url"  say "text"
-              done "summary"  point X Y ["label"]  circle X Y [R]
-              arrow X1 Y1 X2 Y2
-
-`brain.chat_stream` calls `on_delta` with the ACCUMULATED text, so a
-`LineParser` keeps the length it has consumed, diffs each new accumulated
-string against it, and turns every complete line into a `Command` once.
-Items land on a thread-safe queue that the loop thread drains; the
-callback only parses and enqueues, it never executes anything, so a slow
-action cannot stall the SSE read.
-
-A reply is capped at MAX_COMMANDS commands. A line that does not parse
-(or arrives past the cap) becomes `Rejected`, whose `feedback` reads
-`Rejected: <line> (<why>)`, and costs only that line. A stream with no
-content at all yields one `EmptyReply` from `finish`.
-"""
 import queue
 import re
 import threading
@@ -48,9 +24,9 @@ VERBS = ("click", "double", "drag", "scroll", "type", "press", "hold",
 
 @dataclass(frozen=True)
 class Command:
-    verb: str          # press_el / type_el / focus_el for `#N` forms
+    verb: str                                                        
     args: dict
-    raw: str           # the source line, stripped
+    raw: str                                      
 
     def __repr__(self):
         return f"Command({self.verb} {self.args})"
@@ -68,7 +44,9 @@ class Rejected:
 
 @dataclass(frozen=True)
 class EmptyReply:
-    """The stream ended with no content: nothing to run, nothing rejected."""
+
+
+    pass
 
 
 class _Bad(Exception):
@@ -76,7 +54,6 @@ class _Bad(Exception):
 
 
 def _tokens(line: str) -> list:
-    """[(is_quoted, text)]; double quotes with \\n \\t \\r \\" \\\\ escapes."""
     out, i, end = [], 0, len(line)
     while i < end:
         ch = line[i]
@@ -148,7 +125,6 @@ def _el(text):
 
 
 def _rest_text(rest, toks, verb, required):
-    """say/done: a quoted string, or the bare remainder of the line."""
     if any(q for q, _ in toks):
         text = _only_quoted(toks, verb)
     else:
@@ -159,7 +135,6 @@ def _rest_text(rest, toks, verb, required):
 
 
 def parse_line(line: str):
-    """One stripped line -> Command, or raise _Bad(why)."""
     verb_word, _, rest = line.partition(" ")
     verb = verb_word.lower()
     if verb not in VERBS:
@@ -254,7 +229,7 @@ def parse_line(line: str):
         return verb, {"x": _num(toks[0], "x"), "y": _num(toks[1], "y"),
                       "r": _num(toks[2], "r", minimum=1) if len(toks) == 3
                       else 40}
-    # arrow
+           
     _need(toks, 4, "X1 Y1 X2 Y2")
     return verb, {"x1": _num(toks[0], "x1"), "y1": _num(toks[1], "y1"),
                   "x2": _num(toks[2], "x2"), "y2": _num(toks[3], "y2")}
@@ -262,13 +237,6 @@ def parse_line(line: str):
 
 @dataclass
 class LineParser:
-    """Feed accumulated text; each complete line is parsed exactly once.
-
-    `feed(text)` returns the items found in this call and also queues
-    them on `self.queue`. `finish(text=None)` flushes a final unterminated
-    line and adds `EmptyReply` for a stream with no content. All methods
-    are safe to call from the stream thread while another thread drains.
-    """
     max_commands: int = MAX_COMMANDS
     queue: "queue.Queue" = field(default_factory=queue.Queue)
     _seen: str = field(default="", repr=False)
@@ -297,7 +265,6 @@ class LineParser:
             return out
 
     def drain(self) -> list:
-        """Everything queued right now, without blocking."""
         out = []
         while True:
             try:
@@ -309,7 +276,7 @@ class LineParser:
         if self._broken:
             return []
         if not acc.startswith(self._seen):
-            # a stream only ever grows; anything else may replay commands
+                                                                         
             self._broken = True
             item = Rejected("<stream>", "reply text changed mid-stream; "
                             "ignoring the rest")

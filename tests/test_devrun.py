@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Dev tuning mode U2: the task-list runner. The pipeline is stubbed, so
-nothing here touches the desktop, the network or any key."""
 import json
 import pathlib
 import sys
@@ -12,14 +10,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-from wisp import config, devrun, devsession, policy, state as state_mod  # noqa: E402
-from wisp import learn, trace  # noqa: E402
-from wisp import devreport  # noqa: E402
+import shorttmp              
+from wisp import config, devrun, devsession, policy, state as state_mod              
+from wisp import learn, trace              
+from wisp import devreport              
 
 
 class FakeJudge:
-    """Stands in for devjudge.Judge: no brain, no screenshot."""
 
     def __init__(self, outcome="success", cap_after=None):
         self.outcome, self.cap_after = outcome, cap_after
@@ -63,8 +60,8 @@ class Base(unittest.TestCase):
         self.cfg["agent"]["allow_shell"] = "true"
         self.cfg["traj"]["enabled"] = "true"
         self.calls = []
-        self.script = {}          # goal -> (result, [trace events])
-        self.after = {}           # goal -> callable run after the turn
+        self.script = {}                                            
+        self.after = {}                                                
         self.addCleanup(devrun.reset)
 
     def tasks(self, *lines):
@@ -141,13 +138,13 @@ class TestRunner(Base):
         for t in ("type_text", "key", "shell", "mcp_call", "post_send",
                   "close"):
             self.assertIn(t, run_cfg["dev"]["deny_tools"])
-        # the owner's config is untouched
+                                         
         self.assertEqual(self.cfg["traj"]["enabled"], "true")
         self.assertEqual(self.cfg["agent"]["allow_shell"], "true")
         self.assertNotIn("deny_tools", self.cfg.get("dev", {}))
 
     def test_run_config_keeps_the_owners_router(self):
-        # a run measures the owner's real routing, fast path included
+                                                                     
         for router in ("act", "jev", "off"):
             with self.subTest(router=router):
                 self.cfg["brain"]["router"] = router
@@ -337,7 +334,7 @@ class TestSessionRules(Base):
         rows = self.rows(r["run_id"])
         self.assertEqual([x["goal"] for x in rows], ["one", "two"])
         self.assertTrue(devrun.last_summary()["stopped"])
-        # a stopped run still counts as a run
+                                             
         self.assertEqual(devsession.status()["runs_done"], 1)
 
     def test_dev_off_mid_run_stops_after_the_current_task(self):
@@ -436,7 +433,7 @@ class TestJudgeWiring(Base):
                          ["success", "unjudged", "unjudged"])
         self.assertEqual(rows[2]["judge"]["reason"], "cap")
         self.assertTrue(devrun.last_summary()["judge_capped"])
-        # the run still ran every task
+                                      
         self.assertEqual([c["typed"] for c in self.calls], ["a", "b", "c"])
 
     def test_a_judge_that_raises_never_breaks_the_run(self):
@@ -516,7 +513,7 @@ class TestAB(Base):
         self.assertEqual([p["goal"] for p in run["pairs"]],
                          ["open firefox", "pause youtube"])
         self.assertEqual(run["vs"], "brain.default=acme/other")
-        # nothing about the owner's config changed
+                                                  
         self.assertEqual(json.dumps(self.cfg, sort_keys=True), before)
         self.assertEqual(self.conf.read_bytes(), self.conf_bytes)
 
@@ -567,8 +564,6 @@ if __name__ == "__main__":
 
 
 class RunSafetyTest(unittest.TestCase):
-    """Security review (dev mode PR): a run is an allow list, and the
-    owner's session confirm grants never reach an unattended task."""
 
     def test_every_registry_tool_is_allowed_or_denied(self):
         from wisp import devrun, tools
@@ -582,8 +577,8 @@ class RunSafetyTest(unittest.TestCase):
             self.assertIn(risky, deny)
         self.assertNotIn("media", deny)
         self.assertNotIn("tab", deny)
-        # moving a window to another monitor is navigation, reversible
-        # like workspace (windows-move-other-monitor was refused, 0/3)
+                                                                      
+                                                                      
         self.assertNotIn("move_window", deny)
         self.assertNotIn("move_window", devrun.deny_tools(gauntlet_run=True))
 

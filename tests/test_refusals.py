@@ -1,21 +1,17 @@
-"""Refusals plan U1: hard stops (R5), the retry nudge and step tails
-(KTD4, KTD5), grants never covering a hard stop (KTD2), the lock after a
-hard-stop "no" (KTD6), and live questions leaving the answer lane when it
-cannot search (KTD7). Offline: every model and tool call is faked."""
 import json
 import sys
 import unittest
 from unittest import mock
 
 sys.path.insert(0, ".")
-from wisp import act, memory, platform, policy, skills, stage_route, tools  # noqa: E402
+from wisp import act, memory, platform, policy, skills, stage_route, tools              
 
 _PATCHES = []
 
 
 def setUpModule():
-    # an ordinary, known surface: the sensitive-surface promotion stays out
-    # of the way unless a test asks for it
+                                                                           
+                                          
     for p in (mock.patch.object(act, "_write_pack"),
               mock.patch.object(platform, "active_window", return_value={
                   "class": "firefox", "title": "Ordinary page"})):
@@ -92,8 +88,8 @@ class HardStop(unittest.TestCase):
                 self.assertIsNone(policy.hard_stop(name, arg))
 
     def test_a_fill_value_is_typed_text_not_a_target(self):
-        # only the field id names the target; "buy" typed into a search
-        # box is not a purchase
+                                                                       
+                               
         self.assertIsNone(policy.hard_stop("fill", "search buy milk"))
 
 
@@ -155,7 +151,7 @@ class GrantsNeverCoverAHardStop(unittest.TestCase):
                           state=_state(), ctx=ctx)
         self.assertIn("declined by user", out)
         self.assertTrue(ctx["hard_declined"])
-        # typing then enter is how a declined send gets rerouted
+                                                                
         for name, arg in (("type_text", "hi"), ("key", "enter"),
                           ("click", "500,300")):
             with self.subTest(name=name):
@@ -163,7 +159,7 @@ class GrantsNeverCoverAHardStop(unittest.TestCase):
                 policy.gate(name, arg, {"agent": {}}, confirm,
                             state=_state(), ctx=ctx)
                 self.assertEqual(len(asked), n + 1)
-        # a non-input step is not locked
+                                        
         self.assertIsNone(policy.gate("launch", "firefox", {"agent": {}},
                                       confirm, state=_state(), ctx=ctx))
 
@@ -192,7 +188,7 @@ class GrantsNeverCoverAHardStop(unittest.TestCase):
         out = policy.gate("close", "w1", {"agent": {}}, lambda p, **k: True,
                           state=st, ctx=ctx)
         self.assertIn("declined by user", out)
-        # the same tool on another target still rides the grant
+                                                               
         self.assertIsNone(policy.gate("close", "w2", {"agent": {}},
                                       lambda p, **k: True, state=st, ctx=ctx))
 
@@ -237,7 +233,7 @@ class RetryNudge(unittest.TestCase):
         def run(name, arg, cfg_, harness=None):
             return (results or {}).get(name, "OK")
         steps = []
-        with mock.patch.object(act, "_post", side_effect=post), \
+        with mock.patch.object(act, "_post", side_effect=post),\
                 mock.patch.object(tools, "run", side_effect=run):
             out = act.run_act_loop("do it", cfg or {"agent": {}},
                                    confirm=confirm, steps_out=steps)
@@ -317,7 +313,7 @@ class RetryNudge(unittest.TestCase):
         self.assertEqual(len(sent), 2)
         self.assertEqual(self.nudges(sent), [])
         self.assertIn("hard stop", self.tool_texts(sent)[0])
-        # the step record keeps the raw policy string
+                                                     
         self.assertNotIn("hard stop", steps[0]["result"])
 
     def test_a_reroute_after_a_hard_stop_no_reads_as_the_same_hard_stop(self):
@@ -352,7 +348,7 @@ class RetryNudge(unittest.TestCase):
         self.assertIsNotNone(act._retry_nudge("Would you like me to open it?",
                                               looked))
         self.assertIsNone(act._retry_nudge("It is 4pm.", looked))
-        # HANDED_OFF and DRYRUN are not blocked
+                                               
         for r in ("HANDED_OFF (x done by the user)", "DRYRUN (shell x)"):
             self.assertIsNone(act._retry_nudge(
                 "ok", [{"tool": "click", "result": r}]))

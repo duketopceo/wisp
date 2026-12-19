@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""W28: `wispd onboard` and its step engine (wisp/onboard.py).
-
-Every probe is injected (no network, no services, no notifications): the
-unit tests drive the engine with fakes inside a temp HOME, the CLI tests
-run the real wispd with PATH cut down to an empty shim dir.
-"""
 import hashlib
 import http.server
 import json
@@ -20,16 +14,15 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
-import shorttmp  # noqa: E402
-from cli_env import CliEnv  # noqa: E402
+import shorttmp              
+from cli_env import CliEnv              
 
-from wisp import agent_install, agent_pins, config, onboard  # noqa: E402
+from wisp import agent_install, agent_pins, config, onboard              
 
 LADDER_URLS = {u for _n, u in onboard.LADDER}
 
 
 class Fakes:
-    """Injected probes that record every call."""
 
     def __init__(self, up=None, cua="running", notify="sent", submap=False,
                  recorder=True, model=True, notifier=True, keys=None,
@@ -45,13 +38,13 @@ class Fakes:
         self.model = model
         self.wordink = False
         self.notifier = notifier
-        self.keys = {"OPENROUTER_API_KEY", "GROQ_API_KEY"} \
+        self.keys = {"OPENROUTER_API_KEY", "GROQ_API_KEY"}\
             if keys is None else set(keys)
         self.secrets = list(secrets)
         self.stored = []
         self.agents_state = agents
         self.installed = []
-        self.logins = []     # ("key", ori, key) or ("browser", ori)
+        self.logins = []                                            
         self.smokes = 0
         self.smoke_result = smoke
         self.browser_result = browser
@@ -65,7 +58,7 @@ class Fakes:
         def install(tool):
             self.installed.append(tool)
             if self.agents_state in ("absent", "opencode_v1",
-                                     "wrong_version") \
+                                     "wrong_version")\
                     and len(self.installed) % 2 == 0:
                 self.agents_state = "not_signed_in"
             return agent_install.Result("installed")
@@ -130,7 +123,6 @@ def tree(root):
 
 
 class Scripted:
-    """ask() stand-in: pops answers, remembers each prompt."""
 
     def __init__(self, *answers):
         self.answers = list(answers)
@@ -302,7 +294,7 @@ class TestAgentsStep(OnboardCase):
         f = Fakes(agents="not_signed_in", keys=())
         r = self.run_agents(f)
         self.assertEqual(r["state"], "ok", r)
-        self.assertEqual(f.installed, [])   # already installed
+        self.assertEqual(f.installed, [])                      
         self.assertEqual([x[0] for x in f.logins], ["browser"])
 
     def test_browser_timeout_is_todo_and_marks_nothing(self):
@@ -346,7 +338,7 @@ class TestAgentsStep(OnboardCase):
             self.assertIn("OpenRouter", r["detail"], state)
 
     def test_check_states(self):
-        ck = lambda st: onboard.check(  # noqa: E731
+        ck = lambda st: onboard.check(              
             "agents", self.cfg, Fakes(agents=st).probes())
         self.assertEqual(ck("ready")["state"], "ok")
         for st in ("absent", "opencode_v1", "wrong_version",
@@ -394,7 +386,6 @@ class TestDoctorAgents(unittest.TestCase):
 
 
 class TestOriLogin(unittest.TestCase):
-    """The default login probes against a fake ori (no network)."""
 
     FAKE = (
         "#!%s\n"
@@ -458,8 +449,8 @@ class TestFlow(OnboardCase):
         self.assertEqual(res["done"], ["mic", "models", "keys", "agents",
                                        "cua", "notifications"])
         self.assertEqual(res["na"], ["keybinding"])
-        self.assertEqual(len(ask.prompts), 6)  # no prompt for the na step
-        # only the progress file was written, no config
+        self.assertEqual(len(ask.prompts), 6)                             
+                                                       
         self.assertEqual(sorted(tree(self.home)),
                          [".local/share/wisp/onboard.json"])
 
@@ -470,7 +461,7 @@ class TestFlow(OnboardCase):
         self.assertTrue(res["quit"])
         self.assertEqual(json.loads(self.progress.path.read_text())["done"]
                          .keys(), {"mic"})
-        # a new process: fresh Progress object, same file
+                                                         
         self.progress = onboard.Progress()
         f2 = Fakes()
         res, ask = self.walk(f2, "y", "y", "y", "y", "y")
@@ -487,7 +478,7 @@ class TestFlow(OnboardCase):
         onboard.walk(self.cfg, Fakes().probes(), self.progress, ask,
                      out.append, glyphs=True, width=60)
         text = "\n".join(out)
-        # the wordmark dot plus one lit dot per step offered
+                                                            
         self.assertEqual(text.count("\u25cf"), 1 + 6)
         self.assertIn("step 1 of 6", text)
         self.assertIn("step 6 of 6", text)
@@ -519,7 +510,7 @@ class TestFlow(OnboardCase):
         self.assertEqual(res["done"], ["models"])
         self.assertEqual(sorted(res["skipped"]),
                          ["agents", "cua", "keys", "mic", "notifications"])
-        # skipped steps are asked again next time
+                                                 
         self.progress = onboard.Progress()
         res, ask = self.walk(Fakes(), "q")
         self.assertEqual(len(ask.prompts), 1)
@@ -565,7 +556,7 @@ class TestFlow(OnboardCase):
         self.walk(Fakes(), "y", "y", "y", "y", "n", "y")
         st = onboard.status(self.cfg, Fakes().probes(),
                             onboard.Progress())
-        self.assertTrue(st["finished"])  # cua and keybinding are optional
+        self.assertTrue(st["finished"])                                   
 
     def test_single_steps_finish_setup_once_the_required_ones_pass(self):
         f = Fakes()
@@ -585,8 +576,6 @@ class TestFlow(OnboardCase):
 
 
 class TestOptionalNeverBlocks(OnboardCase):
-    """U3: a missing or declined optional component never stops setup, and
-    nothing is downloaded or called without a yes."""
 
     def test_declining_agents_and_cua_still_finishes_the_required_steps(self):
         f = Fakes(agents="absent")
@@ -627,7 +616,7 @@ class TestStatus(OnboardCase):
                       "detail", "try"):
                 self.assertIn(k, s)
         self.assertEqual(st["done_count"], 1)
-        self.assertEqual(st["total"], 6)  # na steps do not count
+        self.assertEqual(st["total"], 6)                         
 
     def test_status_writes_nothing(self):
         onboard.status(self.cfg, Fakes().probes(), self.progress)
@@ -804,7 +793,7 @@ class TestCli(unittest.TestCase):
                              ["mic", "models", "keys", "agents", "cua",
                               "notifications", "keybinding"])
             self.assertEqual(tree(env.home / ".local"), {})
-            # the text table must not create config.toml either
+                                                               
             c, out, err = env.run(["onboard", "--status"])
             self.assertEqual(c, 0, err)
             c, out, err = env.run(["onboard"])

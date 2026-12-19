@@ -1,12 +1,3 @@
-"""Short temp dirs for tests that bind AF_UNIX sockets.
-
-sun_path is ~104 bytes on macOS (108 on Linux) and macOS's $TMPDIR is
-already ~50 (`/var/folders/xx/<28 chars>/T/`), so a socket nested a few
-directories under a default tempdir fails with "AF_UNIX path too long".
-Anchor on /tmp when it exists. Sockets created under these dirs must
-still keep their own suffix short (the longest here is
-`~/.cache/cua-driver/cua-driver.sock`, 35 chars).
-"""
 import os
 import tempfile
 

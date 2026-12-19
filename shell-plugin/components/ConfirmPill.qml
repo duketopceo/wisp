@@ -1,10 +1,5 @@
-// Countdown confirm pill (U9): the ask, a draining bar and two controls.
-// Now picks the first option, Cancel picks no; no answer means no, and the
-// daemon's own clock decides when (this only draws card.deadlineTs).
-// The host window ticks `nowMs` (Confirm.TICK_MS) while the pill shows.
-// Hover or keyboard focus on the pill asks the daemon to hold the clock;
-// the daemon caps the total hold, so a parked pointer cannot keep a risky
-// step waiting for ever. Colors and copy come from the service.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/confirm.js" as Confirm
@@ -14,17 +9,17 @@ Rectangle {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // state.confirm (lib/state.js): the host passes service.confirm
+  
   property var card: null
-  // wall clock in ms, ticked by the host window (a component runs no
-  // timers); fixtures pin it
+  
+  
   property real nowMs: Date.now()
-  // fixtures and tests pin this
+  
   property string motion: service ? service.motionMode : "off"
 
-  // the answer: a pick and the prompt id it answers
+  
   signal choose(string pick, string promptId)
-  // hover or focus holds the daemon's clock (held true), release resumes
+  
   signal hold(string promptId, bool held)
 
   readonly property var tk: service ? service.tokens : ({})
@@ -98,8 +93,7 @@ Rectangle {
       }
     }
 
-    // time left drains toward the right edge; no animation, so reduced
-    // motion needs no special case
+    
     Rectangle {
       objectName: "confirmTrack"
       width: parent.width

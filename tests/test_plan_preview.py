@@ -1,13 +1,10 @@
-"""B11: a multi-step reply of steps that would ask shows one plan card;
-any multi-step batch stops on a stale screen. Reversible steps (T1) earn
-no card, and a declined plan no longer ends the run (refusals plan U1)."""
 import json
 import sys
 import unittest
 from unittest import mock
 
 sys.path.insert(0, ".")
-from wisp import act, policy, tools  # noqa: E402
+from wisp import act, policy, tools              
 
 _WRITE_PACK = None
 
@@ -39,7 +36,6 @@ FOUR = [("click", "10,10"), ("type_text", "hello"), ("key", "enter"),
         ("scroll", "down")]
 
 
-# steps that ask on their own (T2): only these earn a plan card
 GATED = [("close", "w1"), ("close", "w2"), ("task_cancel", "helper")]
 
 
@@ -137,7 +133,6 @@ class Preview(unittest.TestCase):
 
 
 def _state():
-    """A turn state the plan's yes can record its grant on."""
     st = mock.Mock()
     st.focus = {"app": "org.example.notes"}
     st.confirmed = set()
@@ -150,16 +145,16 @@ class Loop(unittest.TestCase):
         ran = []
 
         def run(name, arg, cfg_, harness=None):
-            if name != "screenshot":      # auto re-observe is not input
+            if name != "screenshot":                                    
                 ran.append((name, arg))
             return "ok"
         wins = iter(windows or [])
-        with mock.patch.object(act, "_post", side_effect=replies), \
-                mock.patch.object(tools, "run", side_effect=run), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
+                mock.patch.object(tools, "run", side_effect=run),\
                 mock.patch("wisp.platform.active_window", return_value=(
                     live_window if live_window is not None else {
                         "class": "org.example.notes",
-                        "title": "Synthetic notes"})), \
+                        "title": "Synthetic notes"})),\
                 mock.patch.object(act, "_focus_class",
                                   side_effect=lambda: next(wins, "term")):
             out = act.run_act_loop("do it", cfg or {"agent": {}},
@@ -171,7 +166,7 @@ class Loop(unittest.TestCase):
         out, ran = self.run_loop(
             [msg(calls=four_calls()), msg(content="done")],
             lambda p: cards.append(p) or True, live_window={})
-        self.assertEqual(len(cards), 4)  # plan + click/type/key consent
+        self.assertEqual(len(cards), 4)                                 
         self.assertTrue(cards[0].startswith("run this plan"))
         self.assertTrue(cards[1].startswith("run click"))
         self.assertEqual(ran, FOUR)
@@ -202,7 +197,7 @@ class Loop(unittest.TestCase):
         self.assertTrue(out.startswith("ACTED (3 steps)"), out)
 
     def test_after_a_declined_plan_the_same_tool_with_another_target_runs(self):
-        # the plan card says no; the later single-step card says yes
+                                                                    
         out, ran = self.run_loop(
             [msg(calls=gated_calls()), msg(calls=[call("close", "w9", 9)]),
              msg(content="Closed w9.")],
@@ -210,13 +205,13 @@ class Loop(unittest.TestCase):
         self.assertEqual(ran, [("close", "w9")])
 
     def test_a_focus_change_between_steps_stops_with_a_reason(self):
-        # plan made on "term"; step 1 ok, then focus moves to "browser"
+                                                                       
         out, ran = self.run_loop([msg(calls=four_calls())], lambda p: True,
                                  windows=["term", "term", "browser"])
         self.assertTrue(out.startswith("ABORTED (screen changed: focus "
                                        "moved from term to browser before "
                                        "step 2 of 4)"), out)
-        self.assertEqual(ran, FOUR[:1])      # zero further input events
+        self.assertEqual(ran, FOUR[:1])                                 
 
     def test_focus_change_while_the_card_was_open_stops_before_step_one(self):
         out, ran = self.run_loop([msg(calls=four_calls())], lambda p: True,

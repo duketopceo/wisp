@@ -1,6 +1,5 @@
-// Rate note: the one-line note a wrong rating offers, typed in the panel's
-// Now tab (the overlay takes no keyboard focus). Takes the keyboard when it
-// appears. Enter saves the typed text, Esc skips; an empty Enter skips too.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -22,7 +21,7 @@ Rectangle {
   border.width: M.size.keyline
   border.color: field.activeFocus ? tk.accent : tk.keyline
 
-  // a fresh prompt never inherits the last note's text
+  
   onVisibleChanged: if (visible) { field.text = ""; field.forceActiveFocus() }
   Component.onCompleted: if (visible) field.forceActiveFocus()
 

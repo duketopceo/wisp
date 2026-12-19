@@ -1,24 +1,3 @@
-"""Cancellable turns and prompt ids (backend U9).
-
-A `CancelToken` is created per turn. Everything a turn starts that can
-block registers with it:
-
-- subprocesses (whisper-cli, tool shells, the TTS child) by pid — cancel
-  SIGTERMs the process group, then SIGKILLs a straggler;
-- HTTP calls by socket — cancel shuts the connection down so a blocked
-  read returns at once and the late reply is never read;
-- loops (act steps, the brain stream reader) poll `token.cancelled`.
-
-`bind(token)` makes it the *current* token so deep helpers (`run`,
-`urlopen`) need no extra parameter; a turn runs one at a time. With no
-current token both helpers are exactly `subprocess.run` /
-`urllib.request.urlopen`.
-
-`PromptBroker` is the single-slot pending-prompt registry behind the
-`choice` command: every offered prompt has an id, a pick for another id
-is `stale_prompt`, a pick that was not offered is `not_offered`, and a
-1-based `index` selects the nth offered option.
-"""
 import contextlib
 import http.client
 import os
@@ -43,7 +22,6 @@ _CURRENT = None
 
 
 class Cancelled(errors_codes.WispError):
-    """The user stopped the turn. Never retried, never falls back."""
 
     def __init__(self, detail: str = "turn cancelled"):
         super().__init__("cancelled", detail)
@@ -51,8 +29,8 @@ class Cancelled(errors_codes.WispError):
 
 def _signal_proc(proc, sig) -> None:
     try:
-        # a child we started in its own session leads its group: take
-        # the whole tree (sh -c "a | b") with it
+                                                                     
+                                                
         if os.getpgid(proc.pid) == proc.pid != os.getpgrp():
             os.killpg(proc.pid, sig)
         else:
@@ -63,7 +41,6 @@ def _signal_proc(proc, sig) -> None:
 
 
 def _kill(proc) -> None:
-    """SIGTERM now; SIGKILL and reap in the background if it lingers."""
     _signal_proc(proc, signal.SIGTERM)
 
     def reap():
@@ -100,7 +77,7 @@ class CancelToken:
     def cancelled(self) -> bool:
         return self._ev.is_set()
 
-    def is_set(self) -> bool:  # Event-compatible, for `interrupted=`
+    def is_set(self) -> bool:                                        
         return self._ev.is_set()
 
     def check(self) -> None:
@@ -108,7 +85,6 @@ class CancelToken:
             raise Cancelled()
 
     def wait(self, timeout: float | None = None) -> bool:
-        """Block until cancelled (True) or the timeout passes (False)."""
         return self._ev.wait(timeout)
 
     def register_pid(self, proc) -> None:
@@ -143,7 +119,7 @@ class CancelToken:
             _kill(proc)
         for fn in closers:
             _safe(fn)
-        # a stop kills queued inputs (generation) and lets held ones up
+                                                                       
         from . import send as _send
         _safe(_send.on_stop)
 
@@ -175,7 +151,7 @@ def bind(token):
     try:
         yield token
     except BaseException:
-        # a turn that dies must not leave a key or button down
+                                                              
         from . import send as _send
         _safe(_send.release_all)
         raise
@@ -183,15 +159,10 @@ def bind(token):
         _CURRENT = prev
 
 
-# -- subprocesses --------------------------------------------------------
-
 def run(argv, *, input=None, capture_output=False, timeout=None,
         check=False, **kw):
-    """`subprocess.run` that the current turn can kill. Raises
-    `Cancelled` if the turn was cancelled while the child ran."""
-    # shell=True string form must stay a string — list("echo hi")
-    # char-splits to ['e',…] and execs `e` (rc=127). Sequence argv
-    # only: copy + resolve the executable name.
+                                                                 
+                                                                  
     if not isinstance(argv, (str, bytes)):
         argv = list(argv)
         if argv:
@@ -228,28 +199,16 @@ def run(argv, *, input=None, capture_output=False, timeout=None,
     return cp
 
 
-# -- HTTP ----------------------------------------------------------------
-#
-# Every turn call goes through a keep-alive opener: a finished response
-# hands its socket back to a small idle pool, so the next call to the same
-# host (the second model call of a turn, the next turn, a key-down
-# `preconnect`) skips DNS, TCP and TLS. Stop still works because each
-# checkout registers the socket with *that call's* token under a lease: a
-# stale token from an earlier turn finds its lease dead and leaves the
-# socket alone, while the live token shuts it down so a blocked read
-# returns at once.
-
 POOLING = True
-_IDLE_S = 20.0           # an idle pooled socket older than this is dropped
-_MAX_IDLE = 2            # idle sockets kept per (scheme, host)
-_DRAIN_S = 0.05          # most a closing response waits for its tail
+_IDLE_S = 20.0                                                             
+_MAX_IDLE = 2                                                  
+_DRAIN_S = 0.05                                                      
 _DRAIN_BYTES = 65536
-_POOL: dict = {}         # (scheme, host) -> [(conn, idle_since)]
+_POOL: dict = {}                                                 
 _POOL_LOCK = threading.Lock()
 
 
 def _alive(conn) -> bool:
-    """An idle socket that is readable has EOF'd (or sent junk): stale."""
     sock = conn.sock
     if sock is None:
         return False
@@ -273,7 +232,6 @@ def _pool_put(key, conn) -> None:
 
 
 def _pool_take(key):
-    """The freshest live idle connection for `key`, or None."""
     while True:
         with _POOL_LOCK:
             lst = _POOL.get(key) or []
@@ -289,7 +247,6 @@ def _pool_take(key):
 
 
 def _pool_forget(key, conn) -> bool:
-    """Take `conn` out of the idle pool. True only when it was there."""
     with _POOL_LOCK:
         lst = _POOL.get(key) or []
         found = any(c is conn for c, _ in lst)
@@ -300,10 +257,6 @@ def _pool_forget(key, conn) -> bool:
 
 
 class _PooledResponse(http.client.HTTPResponse):
-    """Returns its connection to the pool once the body has been read to
-    the end. Closed early, it first tries a short drain (an SSE stream
-    read up to `[DONE]` has only the terminator left); if that does not
-    reach the end the connection is closed instead of reused."""
     _conn = None
     _early = False
 
@@ -320,7 +273,7 @@ class _PooledResponse(http.client.HTTPResponse):
                 if not b:
                     break
                 n += len(b)
-        except Exception:      # noqa: BLE001 - a failed drain just closes
+        except Exception:                                                 
             pass
 
     def close(self):
@@ -365,7 +318,7 @@ class _PoolMixin:
     def getresponse(self):
         r = super().getresponse()
         r._conn = self
-        if r.isclosed():                      # no body to wait for
+        if r.isclosed():                                           
             r._conn = None
             self._release(not r.will_close)
         return r
@@ -374,14 +327,13 @@ class _PoolMixin:
         tok, self._tok = self._tok, None
         if self._lease:
             self._lease[0] = False
-        if reusable and POOLING and self.sock is not None \
+        if reusable and POOLING and self.sock is not None\
                 and not (tok is not None and tok.cancelled):
             _pool_put(self._key, self)
         else:
             _safe(self.close)
 
 
-# the mixin comes first so its `connect` / `getresponse` wrap the base's
 class _KeepAlive(_PoolMixin, http.client.HTTPConnection):
     pass
 
@@ -390,7 +342,6 @@ class _KeepAliveS(_PoolMixin, http.client.HTTPSConnection):
     pass
 
 
-# kept for the proxy-tunnel path, which is not pooled
 class _Tracked(http.client.HTTPConnection):
     token = None
 
@@ -419,12 +370,11 @@ _RETRY_STALE = (http.client.RemoteDisconnected, ConnectionResetError,
 
 def _timeout_of(req):
     t = req.timeout
-    return socket.getdefaulttimeout() \
+    return socket.getdefaulttimeout()\
         if t is socket._GLOBAL_DEFAULT_TIMEOUT else t
 
 
 def _open_pooled(tok, req, scheme, make):
-    """`AbstractHTTPHandler.do_open` with a keep-alive connection."""
     host = req.host
     if not host:
         raise urllib.error.URLError("no host given")
@@ -453,22 +403,21 @@ def _open_pooled(tok, req, scheme, make):
                              encode_chunked=req.has_header(
                                  "Transfer-encoding"))
             except OSError as err:
-                if reused and isinstance(err, _RETRY_STALE) \
+                if reused and isinstance(err, _RETRY_STALE)\
                         and not tok.cancelled:
                     conn._release(False)
                     continue
                 raise urllib.error.URLError(err)
             return _finish(conn, req)
         except _RETRY_STALE:
-            # the request was fully written: never send it again (a POST
-            # could run twice). Only a failed *send* on a reused socket,
-            # handled above, is retried.
+                                                                        
+                                                                        
             conn._release(False)
             raise
         except BaseException:
             conn._release(False)
             raise
-    raise urllib.error.URLError("connection failed")   # pragma: no cover
+    raise urllib.error.URLError("connection failed")                     
 
 
 def _finish(conn, req):
@@ -509,11 +458,6 @@ class _HTTPS(urllib.request.HTTPSHandler):
 
 
 def urlopen(req, *a, **kw):
-    """`urllib.request.urlopen` whose connection the current turn can
-    close. Cancel shuts the socket down (a blocked read returns at once,
-    a late reply is never read) and the call raises `Cancelled`. The
-    connection is kept alive and reused by the next call to the same host
-    (see the HTTP note above)."""
     tok = _CURRENT
     if tok is None or urllib.request.urlopen is not _ORIG_URLOPEN:
         return urllib.request.urlopen(req, *a, **kw)
@@ -521,9 +465,6 @@ def urlopen(req, *a, **kw):
 
 
 def urlopen_with(tok, req, *a, handlers=(), **kw):
-    """`urlopen` against an explicit token instead of the current turn's:
-    for a worker thread that outlives the turn's `bind` and owns its own
-    token. Cancelling `tok` shuts the connection down."""
     tok.check()
     opener = urllib.request.build_opener(_HTTP(tok), _HTTPS(tok), *handlers)
     try:
@@ -535,34 +476,28 @@ def urlopen_with(tok, req, *a, handlers=(), **kw):
 
 
 class Preconnected:
-    """A warm idle connection: `close()` discards it."""
 
     def __init__(self, key, conn):
         self.key, self._conn = key, conn
 
     def close(self) -> None:
-        # only a connection still idle in the pool is ours to close: one
-        # another call has taken is in flight and is not ours
+                                                                        
+                                                             
         if _pool_forget(self.key, self._conn):
             _safe(self._conn.close)
 
 
 def _proxied(scheme: str, host: str) -> bool:
     try:
-        return bool(urllib.request.getproxies().get(scheme)) \
+        return bool(urllib.request.getproxies().get(scheme))\
             and not urllib.request.proxy_bypass(host.split(":")[0])
-    except Exception:          # noqa: BLE001
+    except Exception:                        
         return False
 
 
 def preconnect(base_url: str, timeout: float = 5.0):
-    """Open (TCP, and TLS for https) a connection to `base_url`'s host and
-    park it in the idle pool, sending nothing. The next `urlopen` to that
-    host picks it up. Returns a `Preconnected`, or None when the URL is not
-    http(s), the host is behind a proxy (the real call would tunnel), or
-    pooling is off. Raises OSError when the host cannot be reached."""
     u = urllib.parse.urlparse(str(base_url or ""))
-    if u.scheme not in ("http", "https") or not u.netloc or not POOLING \
+    if u.scheme not in ("http", "https") or not u.netloc or not POOLING\
             or _proxied(u.scheme, u.netloc):
         return None
     hostport = u.netloc.rpartition("@")[2]
@@ -581,8 +516,6 @@ def preconnect(base_url: str, timeout: float = 5.0):
     return Preconnected(key, conn)
 
 
-# -- prompts -------------------------------------------------------------
-
 def new_prompt_id() -> str:
     return "p" + secrets.token_hex(4)
 
@@ -590,22 +523,13 @@ def new_prompt_id() -> str:
 _UNSET = object()
 
 
-# U9 (R12): a hover on the countdown pill holds the confirm clock, but
-# the holds add up to at most this many seconds, then the confirm is a no.
 PAUSE_CAP_S = 30.0
 
 
 class PromptBroker:
-    """One pending prompt at a time (a turn offers one, waits, moves on).
-    The turn calls `waiter(token)(timeout, prompt_id=, options=)`; the
-    daemon's `choice` handler calls `offer(...)` from another thread.
-    `pause`/`resume` hold the deadline (U9): the deadline shifts by the
-    paused time, total pause is capped at PAUSE_CAP_S, and at the cap the
-    prompt resolves to no. `wait.reason` names how the last wait ended
-    ("pick", "timeout", "pause_cap", "cancelled")."""
 
     def __init__(self, clock=time.monotonic):
-        # `clock` is injectable so tests drive the deadline without sleeping
+                                                                            
         self._clock = clock
         self._cv = threading.Condition()
         self._pending = None
@@ -617,8 +541,6 @@ class PromptBroker:
             return self._pending["id"] if self._pending else ""
 
     def pending(self) -> dict | None:
-        """The live prompt {"id", "options"} or None — a voice-answer
-        path needs the offered options to map an utterance onto."""
         with self._cv:
             if self._pending is None:
                 return None
@@ -631,10 +553,8 @@ class PromptBroker:
             wait.reason = ""
             with self._cv:
                 if self._pending is not None:
-                    # single slot: a second concurrent waiter would
-                    # overwrite the parked prompt and the two turns
-                    # would cross-deliver each other's picks — refuse
-                    # instead of corrupting both
+                                                                   
+                                                                   
                     return None
                 p = self._pending = {
                     "id": pid,
@@ -650,8 +570,8 @@ class PromptBroker:
                             return None
                         now = self._clock()
                         if p["paused_at"] is not None:
-                            # held: the deadline does not run, but the
-                            # hold budget does
+                                                                      
+                                              
                             if self._pause_left(p, now) <= 0:
                                 wait.reason = "pause_cap"
                                 return None
@@ -677,8 +597,6 @@ class PromptBroker:
         return max(0.0, PAUSE_CAP_S - used)
 
     def snapshot(self) -> dict | None:
-        """Timing of the live prompt: {paused, remaining_s, pause_left_s}
-        or None. `remaining_s` is frozen while paused."""
         with self._cv:
             p = self._pending
             if p is None:
@@ -729,15 +647,12 @@ class PromptBroker:
                     return no("bad_index")
                 pick = opts[index - 1]
             elif not pick:
-                pick = ""           # dismiss: same as no answer
+                pick = ""                                       
             elif opts is not None and pick not in opts:
                 return no("not_offered")
             if pick == "always" and not prompt_id:
-                # the wildcard grant (confirm.ALWAYS -> the session's
-                # ("*","*") key) must come from a client that read the
-                # live card's id — any same-UID process can send a bare
-                # "always" pick, but it can't mint a session-wide grant
-                # without seeing the published prompt id first
+                                                                     
+                                                                      
                 return no("prompt_id_required")
             self._pick = pick
             self._cv.notify_all()

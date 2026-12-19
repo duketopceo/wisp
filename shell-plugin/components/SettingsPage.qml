@@ -1,9 +1,5 @@
-// One page of the settings window: the rows of one category, or the
-// rows matching a search with a category chip on each. Rows come from the
-// schema (lib/settings.js); values, write states and daemon errors arrive
-// by key from the host, and an edit leaves as commit(key, value) in schema
-// format. Loading, offline and could-not-read states show above the rows;
-// the Connectors page adds the connector list under its two browser rows.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/settings.js" as S
@@ -12,20 +8,20 @@ ScrollPage {
   id: root
 
   property string category: S.CATEGORIES[0]
-  // the search text; any word replaces the page with matching rows
+  
   property string query: ""
-  // "section.key" -> value as the daemon reports it
+  
   property var values: ({})
-  // key -> "queued" | "saving" | "saved" | "error", and key -> daemon message
+  
   property var saveStates: ({})
   property var errors: ({})
-  // the config read finished (any exit); readError is its first stderr line
+  
   property bool loaded: false
   property string readError: ""
-  // `wispd status` said the daemon is down; pages still edit the file
+  
   property bool offline: false
-  // Connectors page: [{alias, name, connected}], and the list read state
-  // ("loading", "ready" or "failed")
+  
+  
   property var connectors: []
   property string connectorState: "loading"
   property string connectorError: ""
@@ -37,7 +33,7 @@ ScrollPage {
   signal retryConnectors()
   signal connectAlias(string alias)
 
-  // the theme tokens (ScrollPage.tk), under a local name for the inline components
+  
   readonly property var colors: tk
   readonly property real ts: service ? service.textScale : 1
   readonly property bool searching: S.trim(query) !== ""
@@ -61,7 +57,7 @@ ScrollPage {
     font.pixelSize: M.fontSize("body", root.ts)
   }
 
-  // a sentence with a Retry action on the right
+  
   component Banner: Rectangle {
     id: banner
     property string text: ""

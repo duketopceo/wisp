@@ -1,11 +1,7 @@
-/* Plain WebGL1 view of the wisp light: a shaded core, a soft wispy tail and a glow in one draw call.
-   The look follows ThreeUI Community "energy-orb" (MIT, Copyright (c) 2026 Meng To,
-   https://github.com/MengTo/threeui) as a design reference; the shader is rewritten, not copied.
-   See vendor/THREEUI-LICENSE.txt and THIRD_PARTY_NOTICES.md.
-   No page, DOM-layout or three.js dependency: the shader sources are exported for reuse. */
-export const TAIL_N = 16;          // tail quads; the sim hands over this many trail offsets
-export const DPR_CAP = 1.5;        // device pixel ratio ceiling (fill cost is fixed by the box, not the page)
-const TAIL_MIN = 0.01;             // below this tail length the tail is skipped; its alpha already faded to zero
+
+export const TAIL_N = 16;          
+export const DPR_CAP = 1.5;        
+const TAIL_MIN = 0.01;             
 const NOISE = 64;
 
 export const VERTEX_SRC = `
@@ -90,7 +86,7 @@ function noiseTexture(gl) {
   const data = new Uint8Array(NOISE * NOISE * 4);
   const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
   const lat = (x, y, s) => hash(((x % s) + s) % s, ((y % s) + s) % s);
-  const value = (u, v, s) => {                                // tileable value noise on an s x s lattice
+  const value = (u, v, s) => {                                
     const x = Math.floor(u * s), y = Math.floor(v * s), fx = u * s - x, fy = v * s - y;
     const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
     const a = lat(x, y, s), b = lat(x + 1, y, s), c = lat(x, y + 1, s), d = lat(x + 1, y + 1, s);
@@ -112,9 +108,7 @@ function noiseTexture(gl) {
   return tex;
 }
 
-/** Create the view on `canvas`, or return null when WebGL is missing, a software renderer is
-    refused (failIfMajorPerformanceCaveat) or the shaders do not build, so the page can fall back.
-    onLost fires once after context loss; no draw happens after that. */
+
 export function createGlView(canvas, {onLost} = {}) {
   let gl = null;
   try {
@@ -138,8 +132,7 @@ export function createGlView(canvas, {onLost} = {}) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { gl.deleteProgram(program); return null; }
   gl.useProgram(program);
 
-  // One static buffer: tail quads oldest to newest, then the core last (premultiplied "over" is
-  // order dependent, so the core must land on top). Core-only frames draw just the last quad.
+  
   const corners = [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]];
   const data = [];
   for (let j = 0; j < TAIL_N; j++) for (const [x, y] of corners) data.push(x, y, TAIL_N - 1 - j);
@@ -179,12 +172,11 @@ export function createGlView(canvas, {onLost} = {}) {
     gl.drawArrays(gl.TRIANGLES, tail ? 0 : TAIL_N * 6, tail ? (TAIL_N + 1) * 6 : 6);
   }
 
-  /** Square box of `cssSize` CSS px at the capped pixel ratio times a quality scale. Redraws in
-      the same call, so a resize never leaves a cleared canvas for a frame. */
+  
   function resize(cssSize, dpr, scale = 1) {
     if (lost || disposed) return side;
     const next = Math.max(1, Math.round(cssSize * Math.min(dpr || 1, DPR_CAP) * scale));
-    if (next === side && canvas.width === side) return side;     // unchanged: nothing cleared, nothing to redraw
+    if (next === side && canvas.width === side) return side;     
     side = next;
     canvas.width = canvas.height = side;
     gl.viewport(0, 0, side, side);
@@ -196,7 +188,7 @@ export function createGlView(canvas, {onLost} = {}) {
     if (disposed) return;
     disposed = true;
     canvas.removeEventListener("webglcontextlost", lose);
-    try { gl.deleteTexture(texture); gl.deleteBuffer(buffer); gl.deleteProgram(program); } catch { /* loss may invalidate cleanup */ }
+    try { gl.deleteTexture(texture); gl.deleteBuffer(buffer); gl.deleteProgram(program); } catch {  }
   }
 
   return {draw, resize, dispose, get side() { return side; }, get lost() { return lost; }};

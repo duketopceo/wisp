@@ -4,16 +4,7 @@ import "../../../shell-plugin/lib/settings.js" as S
 import "../../../shell-plugin/components"
 import "../harness"
 
-// Settings window body (overhaul U4, U5): the sidebar lists every schema
-// category, a click or Up/Down picks one (emitting picked), unknown names
-// are ignored, and the page shows that category's rows. Search replaces the
-// page with chip-tagged rows and dims the sidebar; Ctrl+F and Esc; the
-// loading, offline, could-not-read and empty states; writes leave as
-// commit(key, value) in schema format; connector rows; minimum window size.
-// One-surface U3: the sidebar also holds the management pages before the
-// categories and the Status group after them; Home is the default, a page
-// key never names a category, Up/Down walk the whole order, a page change
-// focuses the page heading, and page actions leave as signals.
+
 Item {
   id: root
   width: 960
@@ -61,8 +52,8 @@ Item {
     }
 
     function page() { return find(host, "page") }
-    // scroll the item into view first, so focus moving to it mid-click
-    // cannot scroll the page under the pointer
+    
+    
     function tap(item) {
       page().ensureVisible(item)
       waitForRendering(host)
@@ -111,14 +102,13 @@ Item {
       compare(host.category, S.SIDEBAR[0])
       keyClick(Qt.Key_Down)
       compare(host.category, S.SIDEBAR[1])
-      // the whole order: pages, categories, then the Status group
+      
       for (var i = 0; i < S.SIDEBAR.length + 2; i++) keyClick(Qt.Key_Down)
       compare(host.category, S.SIDEBAR[S.SIDEBAR.length - 1])
       compare(picks.count, S.SIDEBAR.length - 1)
     }
 
-    // --- management and Status pages (one-surface U3) ------------------
-
+    
     function managePage() { return find(host, "managePage") }
 
     function test_default_entry_is_home() {
@@ -164,12 +154,12 @@ Item {
     }
 
     function test_focus_lands_on_the_page_heading_after_a_page_change() {
-      // a click elsewhere: the sidebar keeps focus while arrows walk it
+      
       page().forceActiveFocus()
       host.select("home")
       host.select("activity")
       verify(find(managePage(), "heading").activeFocus)
-      // Tab from the sidebar reaches the page heading too
+      
       find(host, "sidebar").forceActiveFocus()
       keyClick(Qt.Key_Tab)
       verify(find(managePage(), "heading").activeFocus)
@@ -274,7 +264,7 @@ Item {
       verify(mp.contentHeight > mp.height)
       mp.scrollTo(mp.maxY)
       compare(mp.contentY, mp.maxY)
-      // every row fits the page: nothing runs past the right edge
+      
       var view = find(mp, "body").item
       verify(view.appWidth >= 48)
       verify(view.timeWidth + view.decisionWidth + view.appWidth + view.toolWidth + view.msWidth
@@ -288,8 +278,7 @@ Item {
       compare(picks.count, 0)
     }
 
-    // --- pages ---------------------------------------------------------
-
+    
     function test_page_shows_the_selected_categorys_rows() {
       var want = S.categoryFields("voice")
       verify(want.length > 0)
@@ -319,7 +308,7 @@ Item {
       var chip = find(host, "chip:voice.tts_voice")
       verify(chip.visible)
       compare(chip.label, svc.ui("set.cat.voice"))
-      // the sidebar dims; the chosen category stays chosen
+      
       verify(find(host, "sidebar").opacity < 1)
       compare(host.category, "budget")
     }
@@ -353,7 +342,7 @@ Item {
       compare(search().text, "")
       verify(!host.searching)
       verify(row("voice.tts_voice"))
-      compare(picks.count, 0)  // voice was already chosen
+      compare(picks.count, 0)  
       host.select("budget")
       type("tts")
       tap(find(host, "chip:voice.tts_voice"))
@@ -420,8 +409,7 @@ Item {
       compare(host.query, "")
     }
 
-    // --- read states ---------------------------------------------------
-
+    
     function test_could_not_read_banner_has_retry_and_hides_rows() {
       host.readError = "wispd: command not found"
       var b = find(host, "unreadableBanner")
@@ -446,8 +434,7 @@ Item {
       verify(!b.visible)
     }
 
-    // --- values and writes ---------------------------------------------
-
+    
     function test_row_reading_8_shows_8_00_and_no_changed_note() {
       host.select("budget")
       host.values = ({ "budget.daily_usd": "8" })
@@ -505,7 +492,7 @@ Item {
       tap(saving.control)
       tap(queued.control)
       compare(commits.count, 0)
-      // another key is untouched
+      
       verify(row("pointer.mode").control.enabled)
       host.saveStates = ({ "cua.dry_run": "saved" })
       verify(saving.control.enabled)
@@ -520,8 +507,7 @@ Item {
       compare(find(row("cua.kill_switch"), "strip").text, "")
     }
 
-    // --- connectors ----------------------------------------------------
-
+    
     function test_connectors_page_lists_browser_rows_then_connectors() {
       host.select("connectors")
       host.connectorState = "ready"
@@ -602,8 +588,7 @@ Item {
       verify(!find(host, "connectorsFailed").visible)
     }
 
-    // --- minimum size ----------------------------------------------------
-
+    
     function texts(item, out) {
       if (item.visible === false) return out
       if (item.text !== undefined && item.contentWidth !== undefined && item.text !== "") out.push(item)
@@ -631,8 +616,8 @@ Item {
           var tag = S.CATEGORIES[c] + ": " + t.text
           verify(left >= 0, tag)
           verify(left + t.width <= pg.width + 0.5, tag)
-          // wrapped text never needs more than its width; elided text is
-          // only the connector name line
+          
+          
           if (t.elide === Text.ElideNone) verify(t.contentWidth <= t.width + 0.5, tag)
         }
       }

@@ -1,4 +1,3 @@
-"""B23: multilingual turns."""
 import json
 import pathlib
 import sys
@@ -11,8 +10,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import runner  # noqa: E402
-from wisp import (act, brain, context, dictate, lang, learn, memory, platform,  # noqa: E402
+from harness import runner              
+from wisp import (act, brain, context, dictate, lang, learn, memory, platform,              
                   speech, stage_capture, stage_speak, stt_stream, vocab)
 
 FIXTURES = ROOT / "tests" / "fixtures" / "turns"
@@ -60,7 +59,6 @@ class TestLang(unittest.TestCase):
 
 
 class Req:
-    """Capture the multipart body of the transcription request."""
 
     def __init__(self, replies):
         self.replies, self.bodies = list(replies), []
@@ -82,9 +80,9 @@ class TestHostedStt(unittest.TestCase):
         wav = pathlib.Path(td.name) / "u.wav"
         wav.write_bytes(b"RIFFxxxx")
         req = Req(replies)
-        with mock.patch.object(stage_capture._cancel, "urlopen", req), \
+        with mock.patch.object(stage_capture._cancel, "urlopen", req),\
                 mock.patch.object(stage_capture.config, "require_key",
-                                  lambda k: "k"), \
+                                  lambda k: "k"),\
                 mock.patch.object(vocab, "build", lambda c: "Wisp"):
             out = stage_capture._transcribe_openai(
                 wav, stage_capture.config.stt_settings(cfg), cfg)
@@ -148,11 +146,11 @@ class TestLocalWhisper(unittest.TestCase):
         def fake(argv, **kw):
             got["argv"] = argv
             return mock.Mock(stdout=" bonjour ", stderr=stderr)
-        with mock.patch.object(stage_capture.config, "WHISPER_BIN", binf), \
+        with mock.patch.object(stage_capture.config, "WHISPER_BIN", binf),\
                 mock.patch.object(stage_capture.config, "whisper_model",
-                                  lambda c: model), \
-                mock.patch.object(stage_capture._cancel, "run", fake), \
-                mock.patch.object(vocab, "build", lambda c: ""), \
+                                  lambda c: model),\
+                mock.patch.object(stage_capture._cancel, "run", fake),\
+                mock.patch.object(vocab, "build", lambda c: ""),\
                 mock.patch.object(stt_stream, "claim", lambda w: None):
             out = stage_capture.transcribe(td / "u.wav", cfg)
         return out, got["argv"]
@@ -190,7 +188,7 @@ class TestVoice(unittest.TestCase):
 
     def test_espeak_gets_the_language_voice(self):
         with mock.patch.object(platform, "tts_binary",
-                               return_value="espeak-ng"), \
+                               return_value="espeak-ng"),\
                 mock.patch.object(lang, "_espeak_has", return_value=True):
             self.assertEqual(speech._argv({}, "es"),
                              ["espeak-ng", "-v", "es", "--stdin"])
@@ -199,7 +197,7 @@ class TestVoice(unittest.TestCase):
 
     def test_missing_voice_falls_back_to_the_default(self):
         with mock.patch.object(platform, "tts_binary",
-                               return_value="espeak-ng"), \
+                               return_value="espeak-ng"),\
                 mock.patch.object(lang, "_espeak_has", return_value=False):
             self.assertEqual(speech._argv({}, "es"),
                              ["espeak-ng", "--stdin"])
@@ -267,8 +265,8 @@ class TestPrompts(unittest.TestCase):
         def fake(messages, cfg, **k):
             got["m"] = messages
             return {"content": "ok", "provider": "x", "fallback_from": None}
-        with mock.patch.object(brain, "chat", fake), \
-                mock.patch.object(context, "snapshot", lambda c: ""), \
+        with mock.patch.object(brain, "chat", fake),\
+                mock.patch.object(context, "snapshot", lambda c: ""),\
                 mock.patch.object(memory, "context_block", lambda *a: ""):
             stage_speak.ask_chat("hola", {"agent": {}}, **kw)
         return got["m"]
@@ -295,15 +293,15 @@ class TestPrompts(unittest.TestCase):
         def rewrite(mode, text, cfg, win, profile, corr, lang=""):
             seen["lang"] = lang
             return text
-        with mock.patch.object(dictate, "rewrite", rewrite), \
+        with mock.patch.object(dictate, "rewrite", rewrite),\
                 mock.patch.object(dictate, "_maybe_correction",
-                                  lambda t: None), \
-                mock.patch.object(dictate, "_focused", lambda s: {}), \
+                                  lambda t: None),\
+                mock.patch.object(dictate, "_focused", lambda s: {}),\
                 mock.patch.object(dictate, "_read",
-                                  lambda: {"corrections": {}}), \
+                                  lambda: {"corrections": {}}),\
                 mock.patch.object(dictate, "insert",
-                                  lambda *a: ("paste", "")), \
-                mock.patch.object(dictate, "_seen", lambda *a, **k: None), \
+                                  lambda *a: ("paste", "")),\
+                mock.patch.object(dictate, "_seen", lambda *a, **k: None),\
                 mock.patch.object(dictate, "_send_ok", lambda *a: False):
             dictate.run("wie geht es dir", {}, lang="de")
         self.assertEqual(seen["lang"], "de")
@@ -351,7 +349,7 @@ class TestEval(unittest.TestCase):
 
     def test_label_last_records_the_language(self):
         self.write([{"ts": "t9", "result": "ANSWERED"}], [])
-        with mock.patch.object(learn.config, "DECISIONS", self.dec), \
+        with mock.patch.object(learn.config, "DECISIONS", self.dec),\
                 mock.patch.object(learn, "LABELS_FILE", self.lab):
             learn.label_last("correct", "", "pt_br")
         rec = json.loads(self.lab.read_text().splitlines()[-1])
@@ -363,8 +361,8 @@ class TestReplay(unittest.TestCase):
                  ("lang_ja", "ja"), ("lang_fr", "fr")]
 
     def test_act_route_prompt_carries_the_reply_language(self):
-        # No router pin: these statements take the default act loop, and its
-        # system prompt must carry the same rule the answer lane does.
+                                                                            
+                                                                      
         for name, code in self.ACT_CASES:
             with self.subTest(name):
                 res = runner.run_turn(FIXTURES / f"{name}.json")
@@ -403,8 +401,8 @@ class TestReplay(unittest.TestCase):
                 system = res.chat_calls()[0]["body"]["messages"][0]
                 self.assertIn(f"Reply in {full}", system["content"])
                 if system["content"].startswith(act.SYSTEM):
-                    # act replies go through the generic speak path, which
-                    # picks no per-language voice (tracked separately)
+                                                                          
+                                                                      
                     continue
                 voice = res.trace_events("tts_voice")
                 self.assertEqual([(v["lang"], v["fallback"])

@@ -1,4 +1,3 @@
-"""Read-only importer contracts; all input trials are explicitly synthetic."""
 import hashlib
 import json
 import pathlib
@@ -145,7 +144,7 @@ class AccuracyBaseline(unittest.TestCase):
         self.assertEqual(provenance["last_trial_at"], "2026-10-01T10:00:00.500000Z")
 
     def test_large_finite_pair_has_finite_median_without_traceback(self):
-        # Exact reproduced overflow: statistics.median([1e308,1e308]).
+                                                                      
         records = [json.loads(line) for line in FIXTURE.read_text().splitlines()][:3]
         for row in records[1:]:
             row["elapsed_ms"] = 1e308

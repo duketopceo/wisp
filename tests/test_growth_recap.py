@@ -1,4 +1,3 @@
-"""B31 private recap: fixtures only; all network and subprocesses forbidden."""
 import importlib
 import contextlib
 import io
@@ -31,8 +30,8 @@ class GrowthRecapTest(unittest.TestCase):
             data = Path(d)
             for name in ("decisions.jsonl", "usage.jsonl"):
                 shutil.copyfile(FIXTURES / name, data / name)
-            with patch("socket.socket", side_effect=AssertionError("no network")), \
-                 patch("urllib.request.urlopen", side_effect=AssertionError("no HTTP")), \
+            with patch("socket.socket", side_effect=AssertionError("no network")),\
+                 patch("urllib.request.urlopen", side_effect=AssertionError("no HTTP")),\
                  patch("subprocess.run", side_effect=AssertionError("no process")):
                 result = growth.weekly_recap(ON, now=NOW, data_dir=data)
             self.assertEqual(result["reason"], "ready")
@@ -104,11 +103,11 @@ class GrowthRecapTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             data = Path(d)
             times = [
-                "2026-10-19T05:59:59+00:00",  # previous Sunday, excluded
-                "2026-10-19T06:00:00+00:00",  # Monday midnight, included
-                "2026-10-26T05:59:59+00:00",  # Sunday 23:59, included
-                "2026-10-26T06:00:00+00:00",  # following Monday, excluded
-                "2026-10-19T00:00:00",        # naive local Monday, included
+                "2026-10-19T05:59:59+00:00",                             
+                "2026-10-19T06:00:00+00:00",                             
+                "2026-10-26T05:59:59+00:00",                          
+                "2026-10-26T06:00:00+00:00",                              
+                "2026-10-19T00:00:00",                                      
             ]
             (data / "decisions.jsonl").write_text(
                 "".join(json.dumps({"ts": ts}) + "\n" for ts in times))
@@ -177,9 +176,9 @@ class GrowthRecapTest(unittest.TestCase):
             cfg_file.write_text('[growth]\nweekly_recap = "true"\n')
             for name in ("decisions.jsonl", "usage.jsonl"):
                 shutil.copyfile(FIXTURES / name, data / name)
-            with patch.object(config, "DATA_DIR", data), \
-                 patch.object(config, "CFG_DIR", cfg_dir), \
-                 patch.object(config, "CFG_FILE", cfg_file), \
+            with patch.object(config, "DATA_DIR", data),\
+                 patch.object(config, "CFG_DIR", cfg_dir),\
+                 patch.object(config, "CFG_FILE", cfg_file),\
                  patch.object(growth, "datetime", wraps=datetime) as clock:
                 clock.now.return_value = NOW
                 self.assertEqual(run()["card"]["turns"], 6)
@@ -194,7 +193,7 @@ class GrowthRecapTest(unittest.TestCase):
         from wisp import cli, config
         with tempfile.TemporaryDirectory() as d:
             cfg_file = Path(d) / "not-created.toml"
-            with patch.object(config, "CFG_FILE", cfg_file), \
+            with patch.object(config, "CFG_FILE", cfg_file),\
                  contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(cli.main(["recap", "--json"]), 0)
             self.assertEqual(json.loads(out.getvalue())["data"]["reason"], "disabled")

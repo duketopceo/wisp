@@ -1,5 +1,5 @@
-//! Learning loop: corrections -> staged weekly proposals -> approved
-//! criteria overrides. Human-gated by design (parity with wisp/learn.py).
+
+
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
@@ -32,8 +32,7 @@ fn read_jsonl(path: &PathBuf) -> Vec<Value> {
         .collect()
 }
 
-/// Tag the most recent decisions.jsonl turn correct/incorrect —
-/// the soak's intent-match metric (parity: wisp/learn.py label_last).
+
 pub fn label_last(label: &str, note: &str) -> String {
     let label = match label {
         "ok" | "good" => "correct",
@@ -65,7 +64,7 @@ pub fn label_last(label: &str, note: &str) -> String {
     }
 }
 
-/// Per-route intent-match report — labels joined to decisions on ts.
+
 pub fn soak_stats() -> String {
     let decs: std::collections::HashMap<String, Value> =
         read_jsonl(&decisions_file()).into_iter()
@@ -136,7 +135,7 @@ fn load_overrides() -> Value {
         .unwrap_or(json!({}))
 }
 
-/// Overlay approved criteria text onto an app catalog (build_questions).
+
 pub fn apply_overrides(criteria: &mut Map<String, Value>) {
     let o = load_overrides();
     let Some(app) = o.get("app").and_then(|v| v.as_object()) else {
@@ -152,8 +151,7 @@ pub fn apply_overrides(criteria: &mut Map<String, Value>) {
     }
 }
 
-/// Aggregate last `days` of corrections into proposals/YYYY-WW.md.
-/// Returns the proposal path, or empty string when nothing to propose.
+
 pub fn weekly(days: i64) -> String {
     let cutoff_secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
@@ -208,8 +206,7 @@ pub fn weekly(days: i64) -> String {
     out.display().to_string()
 }
 
-/// Merge approved overrides (never auto-applied).
-/// Parity API — invoked from the UI/CLI approval flow, not yet wired.
+
 #[allow(dead_code)]
 pub fn approve(overrides: &Value) {
     let mut cur = load_overrides();
@@ -226,7 +223,7 @@ pub fn approve(overrides: &Value) {
 }
 
 fn parse_iso_secs(s: &str) -> Option<u64> {
-    // lenient: accept "YYYY-MM-DDTHH:MM:SS" prefix, optional Z/+offset ignored
+    
     let (date, time) = s.split_once('T')?;
     let dp: Vec<i64> = date.split('-').filter_map(|v| v.parse().ok()).collect();
     let tp: Vec<i64> = time.trim_end_matches('Z').split(':')
@@ -251,18 +248,18 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
 }
 
 fn iso_week() -> (i64, u32) {
-    // good enough for proposal filenames
+    
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let days = (secs / 86400) as i64;
     let mut week = 1u32;
-    let mut d = days_from_civil(1970, 1, 4); // first ISO week Mon
+    let mut d = days_from_civil(1970, 1, 4); 
     while d + 7 <= days {
         d += 7;
         week += 1;
     }
     let (mut y, _) = (1970i64, 0u32);
-    // recompute year from days
+    
     let mut days_left = days;
     loop {
         let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;

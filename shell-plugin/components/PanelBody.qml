@@ -1,13 +1,5 @@
-// Panel body (one-surface U2): everything inside the Panel card, window
-// free so the tests and the snapshot harness can mount it. A fixed header
-// (the status line with "Open settings" at its right edge, then the tab
-// row) over one scrolling page. Only the shown tab sits in the page's
-// column, so a hidden tab adds no height; the what's-new and first-run
-// banners live on the Now tab. Scroll resets to the top on a tab switch,
-// and PageUp, PageDown, Home and End scroll the page. Data arrives as
-// properties from Panel.qml; actions that need a process leave as
-// signals, the rest call the service. The host keeps keyboard focus and
-// forwards keys to `page`.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/onboard.js" as Onboard
@@ -19,7 +11,7 @@ Item {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // tab keys in order (now, agents, memory, quick, then devtab when on)
+  
   property var tabKeys: ["now", "agents", "memory", "quick"]
   property int tab: 0
   property bool devPanelOn: false
@@ -30,8 +22,8 @@ Item {
   property var whatsnew: null
 
   signal pickTab(int index)
-  // "" opens the settings window's default page; the Quick tab's health
-  // summary asks for "health"
+  
+  
   signal openSettings(string category)
   signal closeRequested()
   signal whatsnewDismiss()
@@ -44,8 +36,8 @@ Item {
   readonly property var tk: service ? service.tokens : ({})
   readonly property int pad: M.scale.space.md
   readonly property alias page: page
-  // the height the card wants: header plus the shown tab, uncapped (the
-  // host caps it to the screen and the page scrolls the rest)
+  
+  
   implicitHeight: page.y + page.contentHeight
   width: 480
   height: implicitHeight
@@ -92,7 +84,7 @@ Item {
           onClicked: root.pickTab(index)
         }
       }
-      // local-only marker beside the Dev tab
+      
       Rectangle {
         visible: root.devPanelOn
         anchors.verticalCenter: parent.verticalCenter

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""W19: the wispd command registry, help, JSON, exit codes, aliases."""
 import contextlib
 import io
 import json
@@ -20,11 +19,11 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
-import cli_env  # noqa: E402
-from cli_env import CliEnv, SCENARIOS  # noqa: E402
+import cli_env              
+from cli_env import CliEnv, SCENARIOS              
 
-from wisp import cli  # noqa: E402
-from wisp.cli import registry, output, strings  # noqa: E402
+from wisp import cli              
+from wisp.cli import registry, output, strings              
 
 GOLDEN = json.loads((HERE / "golden" / "cli_transcripts.json").read_text())
 HELP_DIR = HERE / "golden" / "cli_help"
@@ -39,11 +38,9 @@ def run_inproc(argv, **patches):
 
 
 class TestAliasParity(unittest.TestCase):
-    """Old argv and the new canonical argv reproduce the transcripts
-    recorded from the pre-W19 sys.argv wispd (stdout, exit, IPC)."""
 
     def _check(self, name, argv, daemon, seed):
-        # 'models' goldens capture a refused loopback probe (jev_down);
+                                                                       
         want = GOLDEN[name]
         with CliEnv(daemon=daemon) as env:
             if seed:
@@ -70,7 +67,7 @@ class TestAliasParity(unittest.TestCase):
         for legacy, fn in cli.ALIASES.items():
             with self.subTest(legacy):
                 tokens = fn([])
-                path = " ".join(tokens[:2]) if " ".join(tokens[:2]) in cmds \
+                path = " ".join(tokens[:2]) if " ".join(tokens[:2]) in cmds\
                     else tokens[0]
                 self.assertIn(path, cmds)
 
@@ -91,11 +88,6 @@ _METAVAR_OPT = re.compile(r"^( +)(-\w), (--[\w-]+) ([A-Z][A-Z_]*)", re.M)
 
 
 def _norm_help(text: str) -> str:
-    """argparse 3.13 prints `-n, --lines N` where 3.11/3.12 print
-    `-n N, --lines N`, and the column alignment shifts with it. Compare
-    the two spellings as equal: rewrite to the long form, then collapse
-    runs of spaces so the shifted alignment doesn't matter. Usage lines
-    also wrap mutual-exclusion groups differently across versions."""
     text = _METAVAR_OPT.sub(r"\1\2 \4, \3 \4", text)
     lines = text.splitlines()
     if lines and lines[0].startswith("usage:"):
@@ -163,8 +155,6 @@ class TestHelp(unittest.TestCase):
 
 
 class TestLabelTurn(unittest.TestCase):
-    """`wispd label set --turn X`: the turn rides the IPC command and a
-    not_found/not_ratable outcome is a failure, daemon up or down."""
 
     def _seed(self, env, *rows):
         env.data.mkdir(parents=True, exist_ok=True)
@@ -195,11 +185,11 @@ class TestLabelTurn(unittest.TestCase):
         with CliEnv() as env:
             self._seed(env, {"ts": "t1", "turn": "C3",
                              "result": "CANCELLED (user)"})
-            # a stopped turn now takes the label as cut-short
+                                                             
             code, out, err = env.run(["label", "set", "correct",
                                       "--turn", "C3"])
             self.assertEqual(code, 0, err)
-            # an unknown turn is still a failure
+                                                
             code, out, err = env.run(["label", "set", "correct",
                                       "--turn", "nope"])
             self.assertEqual(code, 1, err)
@@ -248,7 +238,7 @@ class TestExitCodes(unittest.TestCase):
             self.assertErr(err, "E_STALE_PROMPT")
 
     def test_unhealthy_dependency_exits_4(self):
-        with CliEnv() as env:  # Jev endpoint points at a closed port
+        with CliEnv() as env:                                        
             code, out, err = env.run(["health"])
             self.assertEqual(code, 4, err)
             self.assertIn("jev", out)
@@ -313,7 +303,7 @@ class TestJson(unittest.TestCase):
                     self.assertIsInstance(j["ok"], bool)
                     if j["ok"]:
                         self.assertEqual(code, 0, (out, err))
-                    else:  # dependency checks may fail in the sandbox
+                    else:                                             
                         self.assertEqual(code, 4, (out, err))
                         self.assertEqual(set(j["error"]),
                                          {"code", "message", "try"})
@@ -379,7 +369,7 @@ class TestTable(unittest.TestCase):
 
 class TestNewCommands(unittest.TestCase):
     def test_doctor_preserves_blocking_preflight_result(self):
-        # Fresh imports inherit CliEnv's isolated HOME/XDG and empty PATH.
+                                                                          
         script = """
 import json
 from unittest import mock
@@ -427,8 +417,8 @@ with mock.patch.object(preflight, "run", return_value=checks), \\
         return next(r for r in rows if r["name"] == "dayflow")
 
     def test_doctor_does_not_fail_a_clean_box_for_missing_dayflow(self):
-        # dayflow feeds only the opt-in activity sense; a stock install
-        # (sense off) must not fail doctor for it (clean-box run 2026-11-15)
+                                                                       
+                                                                            
         with CliEnv() as env:
             row = self._dayflow_row(env)
             self.assertTrue(row["ok"], row)
@@ -454,7 +444,7 @@ with mock.patch.object(preflight, "run", return_value=checks), \\
             checks = next(s["rows"] for s in j["data"]["sections"]
                           if s["name"] == "preflight")
             verifier = next(r for r in checks if r["name"] == "gh")
-            self.assertTrue(verifier["ok"])  # optional for an existing source install
+            self.assertTrue(verifier["ok"])                                           
             self.assertIn("degraded", verifier["value"])
             self.assertIn("Install separately", verifier["value"])
 
@@ -525,8 +515,8 @@ with mock.patch.object(preflight, "run", return_value=checks), \\
             import socket
             s = socket.socket(socket.AF_UNIX)
             s.bind(str(sock))
-            # nobody accepts, and two probes connect (status, test): a
-            # backlog of 1 admits only one pending connection on macOS
+                                                                      
+                                                                      
             s.listen(8)
             try:
                 j = json.loads(env.run(["cua", "status", "--json"])[1])
@@ -536,7 +526,7 @@ with mock.patch.object(preflight, "run", return_value=checks), \\
                 self.assertTrue(j["data"]["ok"])
             finally:
                 s.close()
-            # driver never invoked by status/test: only a socket connect
+                                                                        
             self.assertEqual(env.shim_calls(), [])
 
     def test_cua_not_installed_exits_4_on_test(self):
@@ -556,7 +546,7 @@ with mock.patch.object(preflight, "run", return_value=checks), \\
             self.assertIn('backend = "cua"', cfg.read_text())
             self.assertEqual(env.run(["cua", "disable"])[0], 0)
             self.assertNotIn('backend = "cua"', cfg.read_text())
-            self.assertEqual(env.shim_calls(), [])  # no systemctl, nothing
+            self.assertEqual(env.shim_calls(), [])                         
 
     def test_cua_log_reads_journal_only(self):
         with CliEnv() as env:
@@ -604,7 +594,7 @@ with mock.patch.object(preflight, "run", return_value=checks), \\
             r = subprocess.run([bash, "-n", fp],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            # loads and completes
+                                 
             r = subprocess.run(
                 [bash, "-c",
                  f"source {fp}; COMP_WORDS=(wispd cu); COMP_CWORD=1; "
@@ -638,8 +628,8 @@ with mock.patch.object(preflight, "run", return_value=checks), \\
             self.assertEqual(env.ipc[1], {"cmd": "interrupt"})
 
     def test_typed_text_comes_from_stdin_not_argv(self):
-        # the shell plugin writes private answers and notes to stdin so
-        # they never appear on the command line
+                                                                       
+                                               
         with CliEnv(daemon=True) as env:
             env.run(["choice", "--stdin", "--prompt-id", "p1"],
                     stdin="my private answer\n")
@@ -655,8 +645,8 @@ with mock.patch.object(preflight, "run", return_value=checks), \\
             self.assertEqual(env.ipc[2]["label"], "incorrect")
 
     def test_memory_write_takes_its_body_from_stdin(self):
-        # the settings window's Memory page sends the whole notes document
-        # on stdin, base64 of UTF-8, so it never appears in argv
+                                                                          
+                                                                
         import base64
         doc = "# Memory\n\n- prefers \u2014 dashes \U0001F600\n"
         b64 = base64.b64encode(doc.encode()).decode()
@@ -666,7 +656,7 @@ with mock.patch.object(preflight, "run", return_value=checks), \\
             self.assertEqual(code, 0, err)
             self.assertEqual(env.ipc[0], {"cmd": "memory", "target": "memory",
                                           "body": doc})
-            # neither a body nor --stdin is a usage error
+                                                         
             code, _out, _err = env.run(["memory", "write", "memory"])
             self.assertEqual(code, 2)
 

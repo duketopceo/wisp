@@ -1,5 +1,3 @@
-"""B28: a blank or protected capture is detected, retried, read as text,
-and said out loud; wisp never answers about a screen it did not see."""
 import contextlib
 import os
 import pathlib
@@ -12,14 +10,13 @@ import zlib
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import blank, pipeline, platform, stage_capture, stage_ctx  # noqa: E402
+from wisp import blank, pipeline, platform, stage_capture, stage_ctx              
 
 W, H = 320, 200
-DARK = (26, 27, 38)           # a real dark theme background
+DARK = (26, 27, 38)                                         
 
 
 def png(rows) -> bytes:
-    """An RGB PNG from rows of (r, g, b) tuples."""
     h, w = len(rows), len(rows[0])
     raw = b"".join(b"\x00" + bytes(c for px in row for c in px)
                    for row in rows)
@@ -44,7 +41,6 @@ def rect(rows, x, y, w, h, c):
 
 
 def text_lines(rows, y0, n, fg=(200, 205, 220), x0=20):
-    """Rows of glyph-like blocks with anti-aliased edges."""
     for k in range(n):
         y = y0 + k * 14
         x = x0
@@ -69,10 +65,10 @@ def black_with_cursor():
 
 def dark_ui():
     r = canvas(DARK)
-    rect(r, 0, 0, W, 14, (36, 40, 59))            # bar
-    rect(r, 0, 14, 70, H - 14, (31, 35, 53))      # sidebar
+    rect(r, 0, 0, W, 14, (36, 40, 59))                 
+    rect(r, 0, 14, 70, H - 14, (31, 35, 53))               
     text_lines(r, 24, 11)
-    rect(r, 90, 170, 200, 18, (65, 72, 104))      # input box
+    rect(r, 90, 170, 200, 18, (65, 72, 104))                 
     return r
 
 
@@ -137,7 +133,6 @@ class Verdict(Files):
                              blank.verdict(blank._png_levels(p)))
 
     def test_filtered_png_rows_decode(self):
-        """A PNG with Sub/Up/Paeth rows (what real encoders write)."""
         w, h = 16, 4
         rows = [bytes([(x * 9 + y * 31) & 255 for x in range(w)])
                 for y in range(h)]
@@ -198,7 +193,7 @@ class Vet(Files):
         self.assertFalse(got)
         self.assertEqual(got.reason, "black")
         self.assertTrue(got.retried)
-        self.assertFalse(p.exists() or again.exists())   # no blank left behind
+        self.assertFalse(p.exists() or again.exists())                         
         self.assertEqual(events, ["shot_vet", "screen_blank"])
 
     def test_the_window_retry_can_recover(self):
@@ -270,7 +265,7 @@ class WindowText(unittest.TestCase):
 class Platform(unittest.TestCase):
     def test_window_cmd_crops_to_the_rectangle(self):
         with mock.patch.object(platform, "_which",
-                               lambda b: b == "grim"), \
+                               lambda b: b == "grim"),\
                 mock.patch.object(platform, "desktop",
                                   return_value="hyprland"):
             cmd = platform.window_screenshot_cmd(
@@ -291,13 +286,13 @@ class Platform(unittest.TestCase):
 
     def test_capture_screen_window_uses_the_window_command(self):
         run = mock.Mock(return_value=mock.Mock(returncode=0))
-        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
+        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""),\
                 mock.patch.object(platform, "active_geometry",
-                                  return_value=(1, 2, 300, 200)), \
+                                  return_value=(1, 2, 300, 200)),\
                 mock.patch.object(platform, "window_screenshot_cmd",
-                                  return_value=["grim", "-g", "x"]) as wc, \
-                mock.patch.object(platform, "screenshot_cmd") as full, \
-                mock.patch.object(stage_capture._cancel, "run", run), \
+                                  return_value=["grim", "-g", "x"]) as wc,\
+                mock.patch.object(platform, "screenshot_cmd") as full,\
+                mock.patch.object(stage_capture._cancel, "run", run),\
                 mock.patch("wisp.config.RUN_DIR", pathlib.Path(
                     tempfile.mkdtemp())):
             self.assertIsNone(stage_capture.capture_screen(window=True))
@@ -313,7 +308,7 @@ class Vetted(Files):
         return pl
 
     def run_vetted(self, pl):
-        with mock.patch.object(stage_capture, "_pl", lambda: pl), \
+        with mock.patch.object(stage_capture, "_pl", lambda: pl),\
                 mock.patch.object(stage_capture, "_png_b64",
                                   lambda p: "data:image/png;base64,OK"):
             return stage_capture._vetted_b64()
@@ -352,9 +347,6 @@ class Vetted(Files):
 
 
 class NormalizeLuma(Files):
-    """The blank check reads luma the normalize pass counted before
-    the grid was drawn: no second decode, and the grid never hides a
-    blank frame."""
 
     def setUp(self):
         super().setUp()
@@ -362,7 +354,6 @@ class NormalizeLuma(Files):
         self.addCleanup(blank.forget)
 
     def gray(self, rows) -> bytes:
-        """The 8-bit luma bytes magick's gray: writer would emit."""
         return bytes((r * 299 + g * 587 + b * 114) // 1000
                      for row in rows for r, g, b in row)
 
@@ -385,14 +376,14 @@ class NormalizeLuma(Files):
         p = self.save(dark_ui())
         blank.remember(p, blank.gray_levels(self.gray(black())))
         st = p.stat()
-        p.write_bytes(png(dark_ui()))                # redact rewrite
+        p.write_bytes(png(dark_ui()))                                
         os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
         self.assertEqual(blank.blank_reason(p), "")
 
     def test_remember_refuses_a_frame_that_changed_under_it(self):
         p = self.save(dark_ui())
         before = p.stat()
-        p.write_bytes(png(black()))                  # a second capture
+        p.write_bytes(png(black()))                                    
         blank.remember(p, blank.gray_levels(self.gray(dark_ui())),
                        before=before)
         self.assertIsNone(blank.cached_levels(p))
@@ -414,7 +405,7 @@ class NormalizeLuma(Files):
         self.addCleanup(setattr, system, "_GRID_FONT", None)
         for rows, want in ((black(), "black"), (dark_ui(), "")):
             p = self.save(rows)
-            with mock.patch.object(points, "monitors", return_value=[]), \
+            with mock.patch.object(points, "monitors", return_value=[]),\
                     mock.patch.object(points, "logical_bbox",
                                       return_value=(0, 0, W, H)):
                 self.assertEqual(system._normalize_shot(p, levels=True),
@@ -424,8 +415,6 @@ class NormalizeLuma(Files):
 
 
 class OnlyTheVettedCaptureCountsLuma(unittest.TestCase):
-    """Grounding and answer-route captures never vet the frame, so only
-    the trigger capture asks normalize for the luma copy."""
 
     def levels_seen(self, call):
         seen = []
@@ -439,13 +428,13 @@ class OnlyTheVettedCaptureCountsLuma(unittest.TestCase):
         def run(cmd, **kw):
             pathlib.Path(cmd[-1]).write_bytes(png(dark_ui()))
             return mock.Mock(returncode=0)
-        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
+        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""),\
                 mock.patch.object(platform, "screenshot_cmd",
-                                  lambda out, output=None: ["grim", str(out)]), \
-                mock.patch.object(stage_capture._cancel, "run", run), \
-                mock.patch("wisp.tools.system._normalize_shot", norm), \
-                mock.patch("wisp.redact.apply", return_value=""), \
-                mock.patch("wisp.config.RUN_DIR", d), \
+                                  lambda out, output=None: ["grim", str(out)]),\
+                mock.patch.object(stage_capture._cancel, "run", run),\
+                mock.patch("wisp.tools.system._normalize_shot", norm),\
+                mock.patch("wisp.redact.apply", return_value=""),\
+                mock.patch("wisp.config.RUN_DIR", d),\
                 mock.patch.object(stage_capture, "_png_b64",
                                   lambda p: "data:image/png;base64,OK"):
             call()
@@ -466,13 +455,13 @@ class OnlyTheVettedCaptureCountsLuma(unittest.TestCase):
         def run(c, **kw):
             pathlib.Path(c[-1]).write_bytes(png(dark_ui()))
             return mock.Mock(returncode=0)
-        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
-                mock.patch.object(platform, "screenshot_cmd", cmd), \
-                mock.patch.object(stage_capture._cancel, "run", run), \
+        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""),\
+                mock.patch.object(platform, "screenshot_cmd", cmd),\
+                mock.patch.object(stage_capture._cancel, "run", run),\
                 mock.patch("wisp.tools.system._normalize_shot",
-                           return_value=(0, 0)), \
-                mock.patch("wisp.redact.apply", return_value=""), \
-                mock.patch("wisp.config.RUN_DIR", d), \
+                           return_value=(0, 0)),\
+                mock.patch("wisp.redact.apply", return_value=""),\
+                mock.patch("wisp.config.RUN_DIR", d),\
                 mock.patch.object(stage_capture, "_png_b64",
                                   lambda p: "data:image/png;base64,OK"):
             stage_capture._vetted_b64()
@@ -530,21 +519,21 @@ class InTheTurn(unittest.TestCase):
         pl = mock.MagicMock()
         pl.active_window.return_value = {"class": "foot", "title": "t"}
         pl.turn_screenshot.side_effect = lambda cfg, spec: shot
-        with mock.patch.object(stage_capture, "_pl", lambda: pl), \
+        with mock.patch.object(stage_capture, "_pl", lambda: pl),\
                 mock.patch.object(blank, "window_text",
-                                  return_value=window_text), \
-                mock.patch("wisp.speech.speak") as speak, \
+                                  return_value=window_text),\
+                mock.patch("wisp.speech.speak") as speak,\
                 mock.patch("wisp.tools.adapters.best_catalog",
-                           return_value={}), \
-                mock.patch("wisp.tools.adapters.context", return_value=""), \
+                           return_value={}),\
+                mock.patch("wisp.tools.adapters.context", return_value=""),\
                 mock.patch("wisp.goals.join_or_new",
-                           return_value=({"text": "g"}, False)), \
-                mock.patch("wisp.goals.context_text", return_value=""), \
-                mock.patch("wisp.session.tail", return_value=[]), \
-                mock.patch("wisp.session.as_text", return_value=""), \
-                mock.patch("wisp.memory.context_block", return_value=""), \
+                           return_value=({"text": "g"}, False)),\
+                mock.patch("wisp.goals.context_text", return_value=""),\
+                mock.patch("wisp.session.tail", return_value=[]),\
+                mock.patch("wisp.session.as_text", return_value=""),\
+                mock.patch("wisp.memory.context_block", return_value=""),\
                 mock.patch("wisp.learn.correction_context",
-                           return_value=None), \
+                           return_value=None),\
                 mock.patch("wisp.docread.context_for", return_value=""):
             ok = stage_capture.context_stage(c)
         return ok, pl, speak
@@ -584,10 +573,10 @@ class InTheTurn(unittest.TestCase):
     def test_the_pipeline_makes_no_model_call_when_the_turn_ends_blind(self):
         route = mock.Mock()
         execute = mock.Mock()
-        with mock.patch.object(pipeline, "capture_stage", lambda c: True), \
+        with mock.patch.object(pipeline, "capture_stage", lambda c: True),\
                 mock.patch.object(pipeline, "context_stage",
-                                  lambda c: False), \
-                mock.patch.object(pipeline, "route_stage", route), \
+                                  lambda c: False),\
+                mock.patch.object(pipeline, "route_stage", route),\
                 mock.patch.object(pipeline, "execute_stage", execute):
             token = mock.MagicMock()
             rc = pipeline._listen_turn({"audio": {}, "agent": {}},

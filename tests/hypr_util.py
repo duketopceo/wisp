@@ -1,10 +1,9 @@
-"""Test helper: put the hypr module's bind registry back to empty."""
 import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import hypr  # noqa: E402
+from wisp import hypr              
 
 
 def reset_binds() -> None:

@@ -1,7 +1,3 @@
-"""The wisp.observer homepage (site-app/): static HTML rendered at build time,
-a small first-paint module, a lazy Canvas 2D mark over a server-rendered SVG
-still, three colours and no others, nothing loaded from another host, and the
-same claims as before."""
 import html
 import importlib.util
 from pathlib import Path
@@ -30,16 +26,32 @@ def _contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
+def _css_block(css, selector):
+    start = css.index(selector)
+    open_brace = css.index("{", start)
+    depth = 0
+    for i in range(open_brace, len(css)):
+        if css[i] == "{":
+            depth += 1
+        elif css[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return css[open_brace + 1:i]
+    raise ValueError(selector)
+
+
+def _css_vars(block):
+    return dict(re.findall(r"--([\w-]+):\s*([^;]+);", block))
+
+
 def _theme_tokens(css, theme_selector):
-    """A resolver for one theme's tokens: hex, var(--x), or an srgb color-mix of two tokens."""
-    palette = dict(re.findall(r"--([\w-]+):\s*([^;]+);", css[:css.index("/* Light")]))
-    light = css[css.index("/* Light"):css.index("/* Dark")]
-    raw = {**palette, **dict(re.findall(r"--([\w-]+):\s*([^;]+);", light))}
-    if theme_selector in ("dark", "dark-media"):
-        start = (':root[data-theme="dark"]' if theme_selector == "dark"
-                 else '  :root:not([data-theme="light"]) {')
-        block = css[css.index(start):]
-        raw.update(dict(re.findall(r"--([\w-]+):\s*([^;]+);", block[:block.index("}")])))
+    palette = _css_vars(_css_block(css, ":root {\n  --ink:"))
+    light = _css_vars(_css_block(css, ":root {\n  --background: var(--paper)"))
+    raw = {**palette, **light}
+    if theme_selector == "dark":
+        raw.update(_css_vars(_css_block(css, ':root[data-theme="dark"]')))
+    elif theme_selector == "dark-media":
+        raw.update(_css_vars(_css_block(css, ':root:not([data-theme="light"]) {')))
 
     def resolve(name):
         value = raw[name].strip()
@@ -107,7 +119,7 @@ class Homepage(unittest.TestCase):
         self.assertIn("experimental", self.text.lower())
         self.assertNotIn("wisp.casa", self.text)
         self.assertNotIn("/install.sh", self.text)
-        visible = re.sub(r"<[^>]+>", " ", self.text)  # copy, not class names
+        visible = re.sub(r"<[^>]+>", " ", self.text)                         
         self.assertNotRegex(visible, r"\b\d+\s*ms\b")
         self.assertIn("docs/TRUST.md", self.text)
         self.assertIn("What leaves your machine", self.text)
@@ -125,7 +137,7 @@ class Homepage(unittest.TestCase):
             self.assertNotRegex(code, r"https?://(?!www\.w3\.org/)", name)
 
     def test_csp_allows_every_script(self):
-        # script-src 'self': no inline script bodies, only same-origin files.
+                                                                             
         for tag in re.findall(r"<script\b[^>]*>", self.raw):
             self.assertRegex(tag, r'src="/[^/]')
         self.assertNotRegex(self.raw, r"<script\b[^>]*>[^<]+</script>")
@@ -134,14 +146,14 @@ class Homepage(unittest.TestCase):
     def test_hero_has_an_svg_still_and_the_mark_replaces_the_flame(self):
         stage = re.search(r'<div id="hero-mark" data-mark="still"[^>]*>(.*?)</svg></div>', self.raw, re.S)
         self.assertIsNotNone(stage)
-        self.assertIn("<svg", stage.group(1))  # painted with no JavaScript run
+        self.assertIn("<svg", stage.group(1))                                  
         self.assertNotRegex(self.raw[self.raw.index("<body"):], r"idle-256\.webp|wisp-flame|<picture|<img\b")
         self.assertIn('rel="icon" href="/favicon.svg"', self.raw)
         self.assertTrue((self.out / "favicon.svg").is_file())
         self.assertIn('rel="apple-touch-icon"', self.raw)
         self.assertIn("prefers-reduced-motion", self.css)
         nav = self.raw[self.raw.index("<header"):self.raw.index("</header>")]
-        self.assertIn("<svg", nav.split("</a>")[1])  # the navbar logo is the small glyph
+        self.assertIn("<svg", nav.split("</a>")[1])                                      
         self.assertNotIn('data-stage="dark"', self.raw)
 
     def test_palette_is_three_colours_and_text_is_legible(self):
@@ -149,7 +161,7 @@ class Homepage(unittest.TestCase):
         self.assertEqual({INK, PAPER, POP}, {c.upper() for c in re.findall(r"#[0-9A-Fa-f]{3,8}\b", source)})
         self.assertNotIn("oklch(", source)
         self.assertNotRegex(source, r"(?<![\w-])(?:rgb|hsl|hwb|lab|lch)a?\(")
-        for name, ground in (("light", PAPER), ("dark", INK), ("dark-media", INK)):  # dark-media: what an OS-dark visitor gets
+        for name, ground in (("light", PAPER), ("dark", INK), ("dark-media", INK)):                                            
             token = _theme_tokens(source, name)
             self.assertEqual(ground, token("background"))
             for text in ("foreground", "muted-foreground"):
@@ -168,7 +180,7 @@ class Homepage(unittest.TestCase):
     def test_page_works_without_javascript(self):
         for marker in ('id="install-code"', 'id="copy-status"', 'aria-live="polite"', 'id="copy-install"'):
             self.assertIn(marker, self.raw)
-        self.assertGreaterEqual(self.raw.count("<details"), 5)  # FAQ needs no script
+        self.assertGreaterEqual(self.raw.count("<details"), 5)                       
         self.assertRegex(self.raw, r'<button[^>]*id="theme-toggle"[^>]*hidden')
         self.assertIn('href="/plain/"', self.raw)
 

@@ -1,4 +1,3 @@
-"""spike/lfm-local: app-skill distiller mechanics (no network)."""
 import json
 import pathlib
 import sys
@@ -10,9 +9,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import skill_distill  # noqa: E402
-from wisp import brain  # noqa: E402
-from wisp import skills  # noqa: E402
+import skill_distill              
+from wisp import brain              
+from wisp import skills              
 
 
 FIXTURE_SKILLS = ROOT / "tests" / "fixtures" / "skills"
@@ -20,7 +19,6 @@ SEED_GITHUB = ROOT / "wisp" / "skills_seed" / "apps" / "github"
 
 
 class ExemplarTest(unittest.TestCase):
-    """U3: exemplar skills load through skills.py and route on url_hosts."""
 
     def _index_dir(self, src):
         td = pathlib.Path(tempfile.mkdtemp())
@@ -131,7 +129,7 @@ class DistillTest(unittest.TestCase):
                                return_value={"content": "ok"}) as mc:
             skill_distill.merge("App", ["### a\n- x"], "lfm:x", 5)
         prompt = mc.call_args[0][0][0]["content"]
-        self.assertIn("unverified", prompt)  # anti-hallucination rule
+        self.assertIn("unverified", prompt)                           
         self.assertNotIn("{tools_note}", prompt)
 
     def test_merge_template_echo_falls_back(self):

@@ -1,19 +1,3 @@
-"""Agent runtime probe (U2): is the pinned ori + OpenCode usable?
-
-`AgentsProbe.check()` classifies the install into one state, first match
-wins:
-
-  absent          ori or opencode missing from the runtime root
-  opencode_v1     opencode reports 1.x (Wisp refuses to drive it)
-  wrong_version   ori or opencode differs from the pin
-  installed       both match; sign-in not checked (`auth=False`)
-  not_signed_in   `ori auth --json` fails or does not report authenticated
-  ready           everything fine
-
-Only the pinned `current` binaries are consulted, never PATH, and the
-auth output is reduced to `data.authenticated` (its `source` label can name
-an env var even when the credential is stored); secrets are never read.
-"""
 import json
 import subprocess
 
@@ -36,7 +20,6 @@ _FIX = {
 
 
 def _auth(ori) -> tuple:
-    """-> (returncode, parsed JSON or None) from `ori auth --json`."""
     env = agent_pins.ori_env()
     try:
         r = subprocess.run([str(ori), "auth", "--json"], capture_output=True,
@@ -58,8 +41,6 @@ class AgentsProbe:
         self._auth = auth_fn
 
     def check(self, auth: bool = True) -> dict:
-        """-> {state, ok, code, fix, ori, opencode}; versions are the
-        reported ones. Never raises."""
         out = {"state": "absent", "ok": False, "code": None, "fix": None,
                "ori": None, "opencode": None}
         try:
@@ -78,7 +59,7 @@ class AgentsProbe:
         out["ori"], out["opencode"] = self._version(ori), self._version(oc)
         if (out["opencode"] or "").startswith("1."):
             return "opencode_v1"
-        if out["ori"] != agent_pins.ORI_VERSION \
+        if out["ori"] != agent_pins.ORI_VERSION\
                 or out["opencode"] != agent_pins.OPENCODE_VERSION:
             return "wrong_version"
         if not auth:

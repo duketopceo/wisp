@@ -1,20 +1,11 @@
 .pragma library
 
-// Omarchy theme -> Wisp tokens, QML port of wisp/theme.py (the reference).
-// Same pure functions, same constants; both are tested against
-// tests/fixtures/themes/*/expected.json (tests/qml/lib/tst_tokens.qml), so
-// change them together. DESIGN-v2 5.1 (token map) and 5.2 (ember).
-//
-// Usage: derive(parseColors(colorsTomlText), parseShell(shellTomlText))
-// -> { source, mode, tokens: { canvas, ink, ember, ... } } with every token
-// an opaque "#rrggbb" string.
 
 var TOKENS = ["canvas", "raised", "keyline", "keylineStrong", "ink",
   "inkMuted", "accent", "ember", "emberCore", "emberWick", "emberHalo",
   "needsYou", "fail", "ok", "selection"]
 
-// No-Omarchy fallback palettes (wisp/theme.py DARK / LIGHT, the subset the
-// derivation reads). The only hex literals Wisp chrome may contain.
+
 var FALLBACK = {
   dark: { mode: "dark", background: "#1a1b26", foreground: "#c0caf5",
     accent: "#7aa2f7", muted: "#9aa5ce", red: "#e05555", yellow: "#e0af68",
@@ -24,8 +15,7 @@ var FALLBACK = {
     green: "#33701f", lighter_background: "#e2e6f2" }
 }
 
-// Brand surfaces (owner decision 2026-11-16, wisp/theme.py BRAND): ink/paper
-// canvas and ink per mode; accent and ember still come from the theme.
+
 var BRAND_INK = "#15110e"
 var BRAND_PAPER = "#f2ece0"
 var BRAND = {
@@ -43,9 +33,8 @@ var EMBER_URGENT_DE = 10.0
 var EMBER_L = { dark: [0.70, 0.85], light: [0.45, 0.60] }
 var MIX_STEP = 0.05
 var L_STEP = 0.01
-var STATE_FLOOR = 4.5 // state colors also carry text (WCAG 1.4.3)
+var STATE_FLOOR = 4.5 
 
-// --- color math -----------------------------------------------------------
 
 function rgb(hex) {
   return [parseInt(hex.substr(1, 2), 16) / 255,
@@ -133,7 +122,6 @@ function mix(x, y, t) {
 
 function over(fg, alpha, bg) { return mix(bg, fg, alpha) }
 
-// --- parsing --------------------------------------------------------------
 
 var HEX6 = /^#[0-9a-fA-F]{6}$/
 

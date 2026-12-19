@@ -1,9 +1,5 @@
-// ModelCard: a small 3D model from the paper (`::model[url=...]`) whose
-// parts can be clicked to ask about. A renderer of one record from
-// lib/model3d.js modelOf(): each part is a projected block (no GL), drag
-// turns the model, a click on a part sends one question naming it through
-// service.askAbout(). Unlike the picture card this one takes the pointer,
-// so the host adds it to the window's input region only while it is shown.
+
+
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../lib/model3d.js" as Model
@@ -14,7 +10,7 @@ Item {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // lib/model3d.js modelOf(): {title, parts, source, host}
+  
   property var model: null
   property real yaw: Model.YAW0
   property real pitch: Model.PITCH0

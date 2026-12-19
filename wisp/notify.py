@@ -1,15 +1,3 @@
-"""Notifications (W18): one channel for the daemon and one API for tools.
-
-Linux talks to org.freedesktop.Notifications through `gdbus` (no new
-deps); the server is detected at runtime with GetServerInformation and
-GetCapabilities (read-only calls). Without gdbus or a server it falls
-back to `platform.notify_cmd` (notify-send),
-which has no actions and no replace-id.
-
-Behaviour: one toast per turn (replace-id), 60 s dedupe, quiet hours,
-urgency from typed error codes, buttons only when the server advertises
-`actions`, never blocks the caller, no toast for cancel or stale turns.
-"""
 import queue
 import re
 import subprocess
@@ -22,14 +10,14 @@ LEVELS = ("info", "success", "attention", "error")
 URGENCY = {"info": 0, "success": 0, "attention": 1, "error": 2}
 TITLE = "Wisp"
 
-# TODO(W17): move these into wisp/copy.py once it lands.
+                                                        
 COPY = {
     "retry": "Retry",
     "open_log": "Open log",
     "heard_nothing": "Heard nothing",
 }
 
-# error code -> level; None means never toast (user already knows)
+                                                                  
 CODE_LEVEL = {
     "cancelled": None,
     "busy": "attention", "stale_prompt": "attention",
@@ -43,7 +31,6 @@ _IFACE = "org.freedesktop.Notifications"
 
 
 def gv_str(s: str) -> str:
-    """GVariant text-format string literal."""
     s = (s.replace("\\", "\\\\").replace("'", "\\'")
          .replace("\n", "\\n").replace("\r", "\\r"))
     return f"'{s}'"
@@ -58,8 +45,6 @@ def _hm(s: str):
 
 
 def in_quiet(spec: str, now: datetime) -> bool:
-    """True when `now` falls in "HH:MM-HH:MM" (may cross midnight).
-    Malformed or empty-width specs never silence anything."""
     a, _, b = (spec or "").partition("-")
     start, end = _hm(a), _hm(b)
     if start is None or end is None or start == end:
@@ -83,7 +68,6 @@ def _run(argv, timeout=2.0):
 
 
 def _monitor(secs: float):
-    """Yield gdbus-monitor lines for `secs` seconds, then stop."""
     p = subprocess.Popen(
         ["gdbus", "monitor", "--session", "--dest", _DEST],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -99,8 +83,8 @@ def _monitor(secs: float):
         p.wait()
 
 
-HELD_MAX = 20        # announcements kept while a call is on
-HELD_POLL_S = 20.0   # how often a held announcement re-checks the call
+HELD_MAX = 20                                               
+HELD_POLL_S = 20.0                                                     
 
 _HOLD_CACHE = None
 
@@ -128,26 +112,23 @@ class Notifier:
         self.sync = sync
         self._monitor = monitor or _monitor
         self._lock = threading.Lock()
-        self._info = False  # False = not probed yet; None = no server
+        self._info = False                                            
         self._turn_ids = OrderedDict()
         self._seen = {}
         self._q = queue.Queue()
         self._worker = None
-        # announcements wait while a call or screen share is on (B8b);
-        # `hold(cfg)` -> reason or "". Tests inject it; the default
-        # reads the open windows through a short cache.
+                                                                      
+                                                                   
         self._hold = hold or _default_hold
         self._held: list = []
         self._held_timer = None
 
-    # -- config ------------------------------------------------------
+                                                                      
     def _opt(self, key, default=""):
         return str(self.cfg.get("notify", {}).get(key, default))
 
-    # -- server detection --------------------------------------------
+                                                                      
     def server(self):
-        """{"name", "vendor", "version", "caps"} or None when no
-        notification server answers. Probed once, cached."""
         if self._info is not False:
             return self._info
         info = None
@@ -166,12 +147,9 @@ class Notifier:
         self._info = info
         return info
 
-    # -- public ------------------------------------------------------
+                                                                      
     def send(self, msg, level="info", *, turn=None, code=None, key=None,
              actions=None, spoken=False, stale=False, hold=True) -> str:
-        """Decide synchronously, deliver asynchronously. Returns the
-        decision: sent | disabled | cancelled | stale | quiet | spoken |
-        deduped."""
         if self._opt("enabled", "true").lower() == "false":
             return "disabled"
         if code in CODE_LEVEL:
@@ -184,12 +162,12 @@ class Notifier:
             level = "info"
         if stale:
             return "stale"
-        if spoken and level in ("info", "success") and \
+        if spoken and level in ("info", "success") and\
                 _voice_enabled(self.cfg):
             return "spoken"
         if in_quiet(self._opt("quiet"), self._now()):
             return "quiet"
-        if hold and turn is None and level in ("info", "success") \
+        if hold and turn is None and level in ("info", "success")\
                 and self._hold_or_queue(msg, level, key, actions):
             return "held"
         self.flush_held()
@@ -213,7 +191,7 @@ class Notifier:
                 self._worker.start()
         return "sent"
 
-    # -- quiet on calls (B8b) ----------------------------------------
+                                                                      
     def _hold_reason(self) -> str:
         try:
             return self._hold(self.cfg) or ""
@@ -221,14 +199,12 @@ class Notifier:
             return ""
 
     def _hold_or_queue(self, msg, level, key, actions) -> bool:
-        """Park an announcement nobody asked for just now while a call or
-        screen share is on; it is delivered when that ends."""
         if not self._hold_reason():
             return False
         dk = key or f"{level}:{msg}"
         with self._lock:
-            # the same announcement held twice goes out once (the dedupe
-            # key the normal path uses), and repeats never fill the cap
+                                                                        
+                                                                       
             self._held = [h for h in self._held
                           if (h[2] or f"{h[1]}:{h[0]}") != dk]
             self._held.append((msg, level, key, list(actions or [])))
@@ -256,8 +232,6 @@ class Notifier:
                 self._arm_held_timer()
 
     def flush_held(self) -> int:
-        """Deliver what was held once no call or share is on. Returns how
-        many were sent."""
         if not self._held or self._hold_reason():
             return 0
         with self._lock:
@@ -271,7 +245,7 @@ class Notifier:
         while self._q.unfinished_tasks and time.monotonic() < end:
             time.sleep(0.01)
 
-    # -- delivery ----------------------------------------------------
+                                                                      
     def _loop(self):
         while True:
             try:
@@ -289,7 +263,7 @@ class Notifier:
         try:
             self._deliver_inner(msg, level, turn, actions)
         except Exception:
-            pass  # a toast must never break a turn
+            pass                                   
 
     def _deliver_inner(self, msg, level, turn, actions):
         info = self.server()

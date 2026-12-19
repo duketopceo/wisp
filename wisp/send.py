@@ -1,25 +1,3 @@
-"""The one send boundary (KTD6, R11).
-
-Every input Wisp posts (pointer move/click/scroll, typing, key chords)
-goes through `send()`. It rechecks, after the caller's last blocking
-step and immediately before the backend call, that
-
-- the turn's `CancelToken` is not cancelled, and
-- the stop generation has not moved since the input was queued.
-
-A stop bumps the generation, so everything queued before it returns
-`stopped_before_send` and posts nothing. Real user input bumps it too
-(`bump()` is called from `realinput`).
-
-Held keys and buttons are tracked in `$XDG_RUNTIME_DIR/wisp/held.json`
-(0600, written atomically). They are released on stop, on a turn
-exception, at atexit and on SIGTERM, and a hold never outlives its
-5 s lease. `release_all()` reads the file, so `wispd release-all` clears
-what a SIGKILLed or OOM-killed daemon left down.
-
-Stdlib only. Release goes straight to the backend argv, never through
-`send()`: a stop must not block its own release.
-"""
 import atexit
 import contextlib
 import contextvars
@@ -44,8 +22,6 @@ _HANDLERS = False
 
 
 class SendOutcome:
-    """`sent` is True when the backend was called; `value` is its return
-    value. `reason` is `stopped_before_send` when it was not."""
     __slots__ = ("sent", "value", "reason")
 
     def __init__(self, sent: bool, value=None, reason: str = ""):
@@ -58,36 +34,26 @@ class SendOutcome:
         return f"SendOutcome(sent={self.sent}, reason={self.reason!r})"
 
 
-# -- generation ---------------------------------------------------------
-
 def generation() -> int:
-    """Capture this when an input is queued; pass it to `send(gen=)`."""
     return _GEN
 
 
 def bump() -> None:
-    """Invalidate everything queued so far (a stop, or real user input)."""
     global _GEN
     with _LOCK:
         _GEN += 1
 
 
 def on_stop() -> None:
-    """A turn was cancelled: queued inputs die, held input comes up."""
     bump()
     release_all()
 
-
-# -- send ---------------------------------------------------------------
 
 _PINNED = contextvars.ContextVar("wisp_send_gen", default=None)
 
 
 @contextlib.contextmanager
 def pinned(gen=None):
-    """Every send() inside defaults to `gen` (the generation when the
-    command was dequeued), so a stop or real input that bumps mid-dispatch
-    stops the rest of that dispatch's inputs."""
     tok = _PINNED.set(generation() if gen is None else gen)
     try:
         yield
@@ -96,20 +62,15 @@ def pinned(gen=None):
 
 
 def send(fn, *args, gen=None, token=None, **kw) -> SendOutcome:
-    """Run `fn(*args, **kw)` unless a stop got in first. `gen` is the
-    generation captured at queue time (None: the pinned one, if any;
-    else only the token is checked). `token` defaults to the turn's."""
     expire()
     if gen is None:
         gen = _PINNED.get()
     tok = token if token is not None else _cancel.current()
-    if (tok is not None and tok.cancelled) or \
+    if (tok is not None and tok.cancelled) or\
             (gen is not None and gen != _GEN):
         return SendOutcome(False, None, STOPPED)
     return SendOutcome(True, fn(*args, **kw))
 
-
-# -- held input ---------------------------------------------------------
 
 def _dir() -> str:
     base = os.environ.get("XDG_RUNTIME_DIR") or os.path.join(
@@ -150,7 +111,6 @@ def _write(entries: list) -> None:
 
 
 def held() -> list:
-    """The held entries on disk: {id, release, deadline}."""
     with _LOCK:
         return _read()
 
@@ -160,20 +120,15 @@ def key_release_argv(code: int) -> list:
 
 
 def button_release_argv(button: int = 0) -> list:
-    """ydotool click: 0x80 is the 'up' flag, the low bits the button."""
     return ["ydotool", "click", hex(0x80 | int(button))]
 
 
 def hold(hold_id: str, fn, *args, release, gen=None, token=None,
          lease_s: float = LEASE_MAX_S, **kw) -> SendOutcome:
-    """A `send()` that leaves a key or button down. `release` is the argv
-    that lets it up. It is recorded before the press so a crash between
-    the two still has something to release, and auto-released after
-    `lease_s` (never more than 5 s)."""
     lease = min(float(lease_s), LEASE_MAX_S)
     with _LOCK:
         tok = token if token is not None else _cancel.current()
-        if (tok is not None and tok.cancelled) or \
+        if (tok is not None and tok.cancelled) or\
                 (gen is not None and gen != _GEN):
             return SendOutcome(False, None, STOPPED)
         entries = [e for e in _read() if e.get("id") != hold_id]
@@ -201,7 +156,6 @@ def hold(hold_id: str, fn, *args, release, gen=None, token=None,
 
 
 def _run_release(argv) -> bool:
-    """True when the release ran and exited 0."""
     if not argv:
         return True
     try:
@@ -216,7 +170,7 @@ def _run_release(argv) -> bool:
         return False
 
 
-_RUNNER = _run_release   # tests swap this for a recorder
+_RUNNER = _run_release                                   
 
 
 def release_one(hold_id: str) -> bool:
@@ -238,7 +192,6 @@ def release_one(hold_id: str) -> bool:
 
 
 def release_all() -> int:
-    """Let up everything in held.json. Returns how many were released."""
     with _LOCK:
         timers = list(_TIMERS.values())
         _TIMERS.clear()
@@ -256,16 +209,12 @@ def release_all() -> int:
 
 
 def expire(now: float | None = None) -> int:
-    """Release holds past their lease (the Timer does it too; this
-    covers a Timer that never ran)."""
     now = time.time() if now is None else now
     with _LOCK:
         late = [e["id"] for e in _read()
                 if e.get("deadline", 0) <= now and "id" in e]
     return sum(release_one(i) for i in late)
 
-
-# -- exit paths ---------------------------------------------------------
 
 def _install_handlers() -> None:
     global _HANDLERS
@@ -294,11 +243,9 @@ def _install_handlers() -> None:
 
 
 def release_all_cli() -> int:
-    """`wispd release-all`: ExecStopPost and daemon start. Never fails
-    the unit."""
     try:
         n = release_all()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:                
         print(f"wispd release-all: {e}")
         return 0
     if n:

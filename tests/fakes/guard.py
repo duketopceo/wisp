@@ -1,11 +1,3 @@
-"""LeakGuard: assert no fake leaks outside temp dirs / loopback.
-
-The turn child already has ``NetworkGuard`` (outbound connects). This
-guards the PARENT side where the fakes live: ``socket.bind`` is limited
-to loopback TCP/UDP and AF_UNIX paths inside ``root``; anything else is
-recorded in ``violations`` and raised. ``check_paths`` verifies a list
-of files/dirs a fake created all resolve inside ``root``.
-"""
 import ipaddress
 import os
 import socket
@@ -40,7 +32,7 @@ class LeakGuard:
 
         def bind(sock, address):
             if sock.family == getattr(socket, "AF_UNIX", -1):
-                if isinstance(address, (bytes, bytearray)) and \
+                if isinstance(address, (bytes, bytearray)) and\
                         address[:1] == b"\0":
                     guard._fail(f"abstract unix socket {address!r}")
                 if not guard._inside(address):
@@ -48,7 +40,7 @@ class LeakGuard:
             elif sock.family in (socket.AF_INET, socket.AF_INET6):
                 host = address[0]
                 try:
-                    ok = host not in ("", None) and \
+                    ok = host not in ("", None) and\
                         ipaddress.ip_address(host).is_loopback
                 except ValueError:
                     ok = host == "localhost"

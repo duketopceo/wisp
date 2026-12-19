@@ -1,11 +1,7 @@
 import QtQuick
 import "../../../shell-plugin/lib/metrics.js" as M
 
-// Harness-only: a text-free window-shaped layout (sidebar, header strip,
-// content blocks) drawn from service.tokens and the spacing scale. Snap.qml
-// sets its size from the scene's named viewport, so the harness proves a
-// surface can be rendered at 1728x1080 (scale 2) and 3440x1440 (scale 1).
-// No text on purpose: the golden does not depend on fonts.
+
 Item {
   id: root
   property var service: null

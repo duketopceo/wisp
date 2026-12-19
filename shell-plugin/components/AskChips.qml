@@ -1,7 +1,5 @@
-// AskChips: up to three asks that fit the focused app, shown after a quick
-// tap of the talk key. Text only and click-through: the user says one aloud.
-// The host (OverlayLayer) keeps them down during a live turn; the Companion
-// window sets `expired` after Chips.SHOW_MS. Fade only in full motion.
+
+
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../lib/chips.js" as Chips
@@ -12,9 +10,9 @@ Item {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // state.chips: {app, asks, seq}
+  
   property var chips: null
-  // fixtures and tests pin these
+  
   property string motion: service ? service.motionMode : "off"
   property bool expired: false
 
@@ -32,7 +30,7 @@ Item {
     NumberAnimation { duration: Chips.fadeMs(root.motion) }
   }
 
-  // a new tap (new chips value) shows them again; the host times them out
+  
   onChipsChanged: expired = false
 
   Column {

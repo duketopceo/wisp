@@ -1,7 +1,5 @@
-// Browser gates for the /light/ preview: "no flicker" as measurements, not adjectives.
-// Chromium: forced software GL (SwiftShader), CPU throttle, synthetic 120 Hz rAF, stability readback.
-// WebKit: structure, fallbacks and error checks only. Instrumentation is injected with
-// addInitScript and never ships. Timing passes never call readPixels or gl.finish.
+
+
 import assert from "node:assert/strict";
 import {mkdir, readFile, writeFile} from "node:fs/promises";
 import {chromium, webkit} from "playwright";
@@ -12,7 +10,7 @@ const output = process.env.WISP_QA_OUTPUT || "../../build/browser-qa";
 const budget = JSON.parse(await readFile(new URL("./light-budget.json", import.meta.url), "utf8"));
 await mkdir(output, {recursive: true});
 
-// Hard ceilings from the plan (KTD6). light-budget.json may only tighten them.
+
 const CEIL = {maxDrawsPerSecond: 31, p95DrawIntervalMs: 50, fractionDrawIntervalsOver50ms: 0.05,
   maxBlankFrames: 0, overshootDevicePx: 0.5, premultipliedViolations: 0, borderAlphaMax: 1, glowRiseMax: 2,
   restAnimationFrames: 0, restDraws: 0, maxStepDowns: 2, restPositionTolerancePx: 2};
@@ -24,12 +22,12 @@ const metrics = {};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const quantile = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 
-// ---- page-side instrumentation (injected, never shipped) ----
+
 function instrument(o) {
   const t = window.__t = {draws: [], raf: 0, stab: [], lastRay: null, tf: [], states: [], read: !!o.read};
   const raf0 = window.requestAnimationFrame.bind(window);
   t.raf0 = raf0;
-  if (o.hz) {                                   // synthetic display rate, delivered from a timer
+  if (o.hz) {                                   
     let q = [], id = 0;
     window.requestAnimationFrame = cb => { q.push([++id, cb]); return id; };
     window.cancelAnimationFrame = i => { q = q.filter(e => e[0] !== i); };
@@ -126,7 +124,7 @@ async function drift(page, from, to, ms) {
   }), [from, to, ms]);
 }
 
-// ---- gates ----
+
 async function budgetGate(label, o, engine) {
   const {context, page, seen} = await open(engine, {...o, engine: "chromium"});
   try {
@@ -148,7 +146,7 @@ async function budgetGate(label, o, engine) {
     assert.ok(worst <= B.maxDrawsPerSecond, `${label}: ${worst} draws in one second`);
     assert.ok(p95 <= B.p95DrawIntervalMs, `${label}: p95 draw interval ${p95}`);
     assert.ok(over <= B.fractionDrawIntervalsOver50ms, `${label}: ${over} of draw intervals over 50 ms`);
-    // rest: after settling, zero animation frames, zero draws and an identical host transform
+    
     await asleep(page);
     await sleep(300);
     const before = await page.evaluate(() => ({raf: window.__t.raf, draws: window.__t.draws.length, n: window.__t.tf.length}));
@@ -159,7 +157,7 @@ async function budgetGate(label, o, engine) {
     assert.equal(after.draws - before.draws, B.restDraws, `${label}: draws at rest`);
     assert.equal(new Set(after.tf).size, 1, `${label}: host transform changed at rest`);
     metrics[label].restFrames = after.raf - before.raf;
-    // degradation: monotone step-downs, at most two, one final hand-off with no empty frame
+    
     const states = await page.evaluate(() => window.__t.states);
     const tiers = states.map(s => s.tier).filter(Boolean);
     const order = ["high", "mid", "low", "css"];
@@ -184,7 +182,7 @@ async function stabilityGate(engine, label, viewport) {
     await page.evaluate(() => { window.__t.stab.length = 0; });
     const half = drift(page, 0, 1700, 1500);
     await sleep(700);
-    await page.setViewportSize({width: 1100, height: 800});     // resize mid-motion
+    await page.setViewportSize({width: 1100, height: 800});     
     await half;
     await page.setViewportSize(viewport);
     const [, end] = await drift(page, 1700, 2600, 1500);
@@ -202,9 +200,9 @@ async function stabilityGate(engine, label, viewport) {
     assert.ok(blank <= B.maxBlankFrames, `${label}: ${blank} blank frames`);
     assert.ok(viol <= B.premultipliedViolations, `${label}: ${viol} premultiplied violations`);
     assert.ok(border <= B.borderAlphaMax, `${label}: border alpha ${border}`);
-    // The readback cannot tell a non-premultiplied canvas from a premultiplied one, so pin the attribute.
+    
     assert.equal(await page.evaluate(() => window.__t.premult), true, `${label}: context must be premultiplied`);
-    // after the scripted scroll ends: no overshoot past the rest point, no reversal toward it
+    
     const pts = r.tf.map(s => px(s.v)).filter(Boolean);
     const fin = pts[pts.length - 1];
     const d = pts.map(p => Math.hypot(p[0] - fin[0], p[1] - fin[1]));
@@ -216,7 +214,7 @@ async function stabilityGate(engine, label, viewport) {
     }));
     assert.ok(over * r.dpr <= B.overshootDevicePx, `${label}: overshoot ${over} css px`);
     assert.ok(rise * r.dpr <= B.overshootDevicePx, `${label}: reversed toward the rest point by ${rise}`);
-    // glow profile on the rest frame: non-increasing outward beyond the core, within 2/255
+    
     const {side, ray} = r.last;
     const core = 0.075 * side + 3;
     let up = 0;
@@ -234,7 +232,7 @@ async function stopsGate(engine, label, viewport) {
     await waitFor(page, () => ["webgl", "static"].includes(document.getElementById("light").dataset.renderer));
     await fit(page);
     const n = await page.locator("[data-stop]").count();
-    assert.equal(n, 7);   // hero, stops 01 to 05, install block
+    assert.equal(n, 7);   
     for (let i = 0; i < n; i++) {
       await page.evaluate(k => {
         const s = document.querySelectorAll("[data-stop]")[k];
@@ -250,7 +248,7 @@ async function stopsGate(engine, label, viewport) {
         const m = document.querySelectorAll("[data-stop] .mark")[k].getBoundingClientRect();
         const clamp = (v, hi) => Math.min(Math.max(v, 24), hi - 24);
         const want = [clamp(m.left + .5, innerWidth), clamp(m.top + .5, innerHeight)];
-        const radius = 0.145 * S;                                  // core plus the visible glow disc
+        const radius = 0.145 * S;                                  
         let gap = Infinity;
         for (const e of document.querySelectorAll("[data-stop] > div > *")) {
           const q = e.getBoundingClientRect();
@@ -264,7 +262,7 @@ async function stopsGate(engine, label, viewport) {
       assert.ok(r.gap >= 0, `${label} stop ${i}: light overlaps text by ${(-r.gap).toFixed(1)} px`);
       await page.screenshot({path: `${output}/light-${label}-stop${i}.png`});
     }
-    await page.setViewportSize({width: viewport.width === 1440 ? 390 : 1440, height: 844});   // reflow moves marks
+    await page.setViewportSize({width: viewport.width === 1440 ? 390 : 1440, height: 844});   
     await sleep(300);
     if ((await attr(page, "renderer")) === "webgl") await asleep(page);
     await sleep(1200);
@@ -318,7 +316,7 @@ async function fallbackGate(name, engine) {
             return !!x;
           });
           if (!lost && name === "chromium") throw new Error("No context-loss extension available");
-          if (!lost) continue;                 // this engine cannot simulate loss; nothing to assert
+          if (!lost) continue;                 
         }
       }
       await waitFor(page, () => document.getElementById("light").dataset.renderer === "static" || document.getElementById("light").dataset.renderer === "webgl");
@@ -338,7 +336,7 @@ async function fallbackGate(name, engine) {
         assert.match(tr, /^0s(, 0s)*$/, "reduced motion: no transition on transform");
         const anim = await page.evaluate(() => getComputedStyle(document.querySelector("#light .breath")).animationName);
         assert.equal(anim, "none", "reduced motion: no breathing");
-        // scrolling within one stop leaves the transform unchanged; a new stop changes it
+        
         await page.evaluate(() => scrollTo({top: 0, behavior: "instant"}));
         await sleep(150);
         const a = await page.evaluate(() => document.getElementById("light").style.transform);
@@ -357,7 +355,7 @@ async function fallbackGate(name, engine) {
 }
 
 async function handoffGate(engine) {
-  // A forced hand-off keeps the light's centre and size.
+  
   const {context, page, seen} = await open(engine, {forceGl: true, engine: "chromium"});
   try {
     await waitFor(page, () => document.getElementById("light").dataset.renderer === "webgl");
@@ -374,7 +372,7 @@ async function handoffGate(engine) {
   } finally { await context.close(); }
 }
 
-// Forces the runtime budget path: a slow synthetic rAF breaches the frame budget while the light is moving.
+
 async function breachGate(engine) {
   const {context, page, seen} = await open(engine, {forceGl: true, hz: 12, engine: "chromium"});
   try {
@@ -396,7 +394,7 @@ async function breachGate(engine) {
     assert.deepEqual(seq, order, `breach must step down in order and hand off once: ${seq}`);
     for (const s of states) assert.ok((s.r === "webgl" && s.canvas) || s.r === "static", "no frame with neither canvas nor orb");
     assert.equal(await page.locator("#gl").count(), 0, "canvas removed after hand-off");
-    // The hand-off came mid-flight; the orb must glide onto the active stop's mark, not stay parked.
+    
     await sleep(1500);
     const err = await page.evaluate(() => {
       const h = document.getElementById("light").getBoundingClientRect();
@@ -426,7 +424,7 @@ async function pageGate(name, engine) {
       await fit(page);
     }
     await page.setViewportSize({width: 1440, height: 900});
-    // light resting over the install block: link click and Tab order behave as without it
+    
     await page.evaluate(() => document.querySelector("#install").scrollIntoView({behavior: "instant"}));
     await sleep(1500);
     const hit = await page.evaluate(() => {
@@ -455,7 +453,7 @@ for (const name of engines) {
     await pageGate(name, browser);
     if (name !== "chromium") continue;
 
-    // Forced GL (caveat flag stripped) so the gates measure the renderer even on a software GPU.
+    
     const runs = [
       ["1x", {forceGl: true}], ["1x-120hz", {forceGl: true, hz: 120}],
       ["4x", {forceGl: true, throttle: 4}], ["6x", {forceGl: true, throttle: 6}],

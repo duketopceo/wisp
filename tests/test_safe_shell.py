@@ -1,6 +1,3 @@
-"""Safe shell (refusals plan U1, KTD1): read-only and create-only single
-commands run without allow_shell or a card; anything that could chain,
-redirect, leave $HOME, or reach a hidden or credential path does not."""
 import os
 import pathlib
 import sys
@@ -9,7 +6,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, ".")
-from wisp import policy, safe_shell, tools  # noqa: E402
+from wisp import policy, safe_shell, tools              
 
 
 class _Home(unittest.TestCase):
@@ -72,9 +69,8 @@ class Classify(_Home):
                 self.assertIsNone(safe_shell.classify(line))
 
     def test_review_hardening(self):
-        # control characters (a NUL used to crash realpath), recursive
-        # hidden listing, operands on no-operand programs, and files inside
-        # credential-named folders, under $HOME or /tmp
+                                                                      
+                                                                           
         (self.home / "secrets").mkdir()
         (self.home / "secrets" / "notes.txt").write_text("x")
         for line in ("cat a\x00b", "cat a\tb", "ls -aR ~", "ls -a -R ~",
@@ -146,9 +142,7 @@ class Policy(_Home):
         self.assertIn("shell disabled",
                       policy.gate("shell", "xdg-open x", cfg, None))
 
-    # system.shell runs its line through cancel.run(..., shell=True);
-    # patch that seam so no test ever reaches a real shell
-
+                                                                     
     def test_dispatch_runs_a_safe_line_without_a_shell(self):
         with mock.patch("wisp.cancel.run") as bash:
             out = tools.run("shell", "ls ~", {"agent": {}})

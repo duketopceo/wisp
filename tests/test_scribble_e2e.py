@@ -1,7 +1,3 @@
-"""Circle-to-ask end to end: a stroke saved while listening reaches the
-request the brain receives (pink pixels in the screenshot plus the text
-hint), is consumed by that one turn, and the answer's point lands in the
-circled box. Hermetic: Pillow fixture shot, fake brain, temp RUN_DIR."""
 import base64
 import contextlib
 import io
@@ -13,23 +9,22 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from PIL import Image, ImageDraw  # noqa: E402
+from PIL import Image, ImageDraw              
 
-from wisp import points, scribble, stage_capture, stage_ctx, stage_speak  # noqa: E402
+from wisp import points, scribble, stage_capture, stage_ctx, stage_speak              
 
 PINK = scribble.STROKE_RGB
 BG = (20, 20, 20)
 BUTTON_RGB = (60, 120, 200)
-SHOT_W, SHOT_H = 400, 200          # screenshot; overlay below is half size
-# A circle drawn around the "button" in overlay coordinates (200x100).
+SHOT_W, SHOT_H = 400, 200                                                  
+                                                                      
 DOC = {"strokes": [[[40, 30], [100, 15], [160, 30], [160, 70], [100, 85],
                     [40, 70], [40, 30]]], "w": 200, "h": 100}
-BOX = (80, 30, 320, 170)           # DOC's bounding box in shot pixels
-BUTTON = (200, 100)                # centre of the circled "button"
+BOX = (80, 30, 320, 170)                                              
+BUTTON = (200, 100)                                                
 
 
 def shot_url():
-    """Dark screen with one light 'button' inside the circled region."""
     img = Image.new("RGB", (SHOT_W, SHOT_H), BG)
     ImageDraw.Draw(img).rectangle([170, 85, 230, 115], fill=BUTTON_RGB)
     buf = io.BytesIO()
@@ -58,8 +53,6 @@ class Base(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def ask(self, text, reply="That is the Save button [POINT:200,100:Save]."):
-        """One whole turn: capture stage (consumes the stroke), then the
-        brain request. Returns (request messages, answer text)."""
         sp = mock.MagicMock()
         sp.timed.side_effect = lambda *_a, **_k: contextlib.nullcontext()
         ctx = stage_ctx.TurnCtx({"agent": {"screenshots": "true"}},
@@ -74,20 +67,20 @@ class Base(unittest.TestCase):
         def chat(messages, cfg, timeout=0):
             seen["m"] = messages
             return {"content": reply}
-        with mock.patch.object(stage_capture, "_pl", lambda: pl), \
+        with mock.patch.object(stage_capture, "_pl", lambda: pl),\
                 mock.patch("wisp.tools.adapters.best_catalog",
-                           return_value={}), \
-                mock.patch("wisp.tools.adapters.context", return_value=""), \
+                           return_value={}),\
+                mock.patch("wisp.tools.adapters.context", return_value=""),\
                 mock.patch("wisp.goals.join_or_new",
-                           return_value=({"text": "g"}, False)), \
-                mock.patch("wisp.goals.context_text", return_value=""), \
-                mock.patch("wisp.session.tail", return_value=[]), \
-                mock.patch("wisp.session.as_text", return_value=""), \
-                mock.patch("wisp.memory.context_block", return_value=""), \
+                           return_value=({"text": "g"}, False)),\
+                mock.patch("wisp.goals.context_text", return_value=""),\
+                mock.patch("wisp.session.tail", return_value=[]),\
+                mock.patch("wisp.session.as_text", return_value=""),\
+                mock.patch("wisp.memory.context_block", return_value=""),\
                 mock.patch("wisp.learn.correction_context",
-                           return_value=None), \
-                mock.patch("wisp.docread.context_for", return_value=""), \
-                mock.patch("wisp.brain.chat", chat), \
+                           return_value=None),\
+                mock.patch("wisp.docread.context_for", return_value=""),\
+                mock.patch("wisp.brain.chat", chat),\
                 mock.patch("wisp.brain.supports_vision", return_value=True):
             stage_capture.context_stage(ctx)
             answer = stage_speak.ask_chat(
@@ -104,7 +97,6 @@ class Base(unittest.TestCase):
 
     @staticmethod
     def sent_hint_box(messages):
-        """(x0, y0, x1, y1) the hint in the request names, or None."""
         m = re.search(r"around x (\d+)-(\d+), y (\d+)-(\d+)",
                       messages[0]["content"])
         if not m:
@@ -124,10 +116,10 @@ class CircleToAsk(Base):
                 for y in range(y0 - 4, y1 + 5)
                 if img.getpixel((x, y)) == PINK]
         self.assertGreater(len(pink), 100)
-        # each drawn vertex is pink, scaled from overlay to shot pixels
+                                                                       
         for sx, sy in DOC["strokes"][0][:-1]:
             self.assertEqual(img.getpixel((sx * 2, sy * 2)), PINK)
-        # the circled button itself is not painted over
+                                                       
         self.assertEqual(img.getpixel(BUTTON), BUTTON_RGB)
 
     def test_the_hint_box_matches_the_stroke(self):

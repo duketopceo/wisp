@@ -1,5 +1,3 @@
-"""B7: scribble to ask. Strokes drawn while listening reach the model's
-screenshot, once, and only then."""
 import base64
 import contextlib
 import io
@@ -12,9 +10,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from PIL import Image  # noqa: E402
+from PIL import Image              
 
-from wisp import scribble, stage_capture, stage_ctx, stage_speak  # noqa: E402
+from wisp import scribble, stage_capture, stage_ctx, stage_speak              
 
 PINK = scribble.STROKE_RGB
 
@@ -55,7 +53,7 @@ class Normalize(unittest.TestCase):
 
     def test_junk_is_dropped_not_raised(self):
         for bad in (None, 5, "x", {}, {"strokes": [], "w": 1, "h": 1},
-                    {"strokes": [[[1, 2]]], "w": 10, "h": 10},   # one point
+                    {"strokes": [[[1, 2]]], "w": 10, "h": 10},              
                     {"strokes": [[[1, 2], [3, 4]]], "w": 0, "h": 10},
                     {"strokes": [[[1, 2], [3, 4]]], "w": float("nan"),
                      "h": 10},
@@ -80,7 +78,7 @@ class Store(Base):
         res = scribble.save(DOC, now=1000.0)
         self.assertEqual(res, {"strokes": 1, "points": 5})
         self.assertEqual(scribble.take(now=1005.0)["w"], 200)
-        self.assertIsNone(scribble.take(now=1005.0))      # consumed
+        self.assertIsNone(scribble.take(now=1005.0))                
         self.assertFalse(scribble.path().exists())
 
     def test_file_is_private(self):
@@ -119,9 +117,9 @@ class Apply(unittest.TestCase):
         out, hint = scribble.apply(png_url(), DOC)
         img = decode(out)
         self.assertEqual(img.size, (200, 100))
-        self.assertEqual(img.getpixel((60, 35)), PINK)      # mid-stroke
-        self.assertEqual(img.getpixel((100, 50)), (20, 20, 20))  # inside
-        self.assertEqual(img.getpixel((5, 95)), (20, 20, 20))    # outside
+        self.assertEqual(img.getpixel((60, 35)), PINK)                  
+        self.assertEqual(img.getpixel((100, 50)), (20, 20, 20))          
+        self.assertEqual(img.getpixel((5, 95)), (20, 20, 20))             
         self.assertIn("1 stroke ", hint)
         self.assertIn("x 20-180, y 20-80", hint)
 
@@ -156,7 +154,6 @@ class Apply(unittest.TestCase):
 
 
 class IntoTheTurn(Base):
-    """context_stage: the strokes land in the screenshot the model gets."""
 
     def ctx(self, text, shot):
         sp = mock.MagicMock()
@@ -172,18 +169,18 @@ class IntoTheTurn(Base):
         pl = mock.MagicMock()
         pl.active_window.return_value = {"class": "foot", "title": "t"}
         pl.turn_screenshot.side_effect = lambda cfg, spec: self.shot
-        with mock.patch.object(stage_capture, "_pl", lambda: pl), \
+        with mock.patch.object(stage_capture, "_pl", lambda: pl),\
                 mock.patch("wisp.tools.adapters.best_catalog",
-                           return_value={}), \
-                mock.patch("wisp.tools.adapters.context", return_value=""), \
+                           return_value={}),\
+                mock.patch("wisp.tools.adapters.context", return_value=""),\
                 mock.patch("wisp.goals.join_or_new",
-                           return_value=({"text": "g"}, False)), \
-                mock.patch("wisp.goals.context_text", return_value=""), \
-                mock.patch("wisp.session.tail", return_value=[]), \
-                mock.patch("wisp.session.as_text", return_value=""), \
-                mock.patch("wisp.memory.context_block", return_value=""), \
+                           return_value=({"text": "g"}, False)),\
+                mock.patch("wisp.goals.context_text", return_value=""),\
+                mock.patch("wisp.session.tail", return_value=[]),\
+                mock.patch("wisp.session.as_text", return_value=""),\
+                mock.patch("wisp.memory.context_block", return_value=""),\
                 mock.patch("wisp.learn.correction_context",
-                           return_value=None), \
+                           return_value=None),\
                 mock.patch("wisp.docread.context_for", return_value=""):
             stage_capture.context_stage(c)
         return pl
@@ -235,8 +232,8 @@ class IntoTheAnswer(unittest.TestCase):
         def chat(messages, cfg, timeout=0):
             seen["m"] = messages
             return {"content": "that is a button"}
-        with mock.patch("wisp.brain.chat", chat), \
-                mock.patch("wisp.brain.supports_vision", return_value=True), \
+        with mock.patch("wisp.brain.chat", chat),\
+                mock.patch("wisp.brain.supports_vision", return_value=True),\
                 mock.patch("wisp.memory.context_block", return_value=""):
             stage_speak.ask_chat("what is this", {}, image_b64=png_url(),
                                  **kw)

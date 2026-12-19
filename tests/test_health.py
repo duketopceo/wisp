@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Endpoint health, typed error codes and the brain fallback chain
-(backend U7). Only loopback fakes from tests/harness are used — no live
-service, no paid call, no systemctl."""
 import json
 import os
 import pathlib
@@ -18,8 +15,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import fakes  # noqa: E402
-from wisp import (brain, config, errors_codes, health,  # noqa: E402
+from harness import fakes              
+from wisp import (brain, config, errors_codes, health,              
                   pipeline, state as state_mod, trace)
 
 ASK = [{"role": "user", "content": "hi"}]
@@ -34,7 +31,6 @@ def closed_port() -> int:
 
 
 def brain_cfg(primary, fallback=(), **extra):
-    """cfg with provider sections named p0, p1, ... pointing at URLs."""
     cfg = {"brain": {"default": "p0:m0"}}
     for i, url in enumerate([primary, *fallback]):
         cfg[f"brain.p{i}"] = {"kind": "openai_compat",
@@ -125,7 +121,7 @@ class HealthBase(unittest.TestCase):
 
 class RegistryTest(HealthBase):
     def test_all_up_reports_ok_with_latency(self):
-        jev, b0, b1 = self.fake("jev"), self.fake("brain"), \
+        jev, b0, b1 = self.fake("jev"), self.fake("brain"),\
             self.fake("brain")
         cfg = brain_cfg(b0.url, [b1.url])
         reg = health.HealthRegistry(cfg, jev_url=jev.url + "/api/x")
@@ -145,7 +141,7 @@ class RegistryTest(HealthBase):
         self.assertEqual(
             [c for c in b0.calls
              if c["path"].endswith("/chat/completions")], [])
-        self.assertTrue(b0.calls)  # but the probe did reach it
+        self.assertTrue(b0.calls)                              
 
     def test_stopped_jev_flips_once_and_fires_one_event(self):
         jev = self.fake("jev")
@@ -180,9 +176,9 @@ class RegistryTest(HealthBase):
         sub = bus.subscribe()
         reg = health.HealthRegistry({}, bus=bus,
                                     jev_url=f"http://127.0.0.1:{port}/x")
-        reg.probe_all()  # first observation: down -> event
+        reg.probe_all()                                    
         self.assertFalse(bus.snapshot()["health"]["jev"]["ok"])
-        # bring something up on that port
+                                         
         srv = fakes.FakeJev({})
         srv.server.server_close()
         from http.server import ThreadingHTTPServer
@@ -201,7 +197,7 @@ class RegistryTest(HealthBase):
         self.assertEqual(names, [False, True])
 
     def test_hook_registered_probe_included(self):
-        # U5's hypr.health() shape; wisp/hypr.py is not imported here
+                                                                     
         reg = health.HealthRegistry({}, jev_url="")
         reg.register("hypr", lambda: {"ok": False,
                                       "code": "hypr_unavailable"})
@@ -236,10 +232,10 @@ class RegistryTest(HealthBase):
         reg.on_press()
         n1 = len(jev.calls)
         self.assertGreaterEqual(n1, 1)
-        now[0] += 5          # fresher than 10 s: no new probe
+        now[0] += 5                                           
         reg.on_press()
         self.assertEqual(len(jev.calls), n1)
-        now[0] += 6          # now 11 s old
+        now[0] += 6                        
         reg.on_press()
         self.assertGreater(len(jev.calls), n1)
 
@@ -250,7 +246,7 @@ class RegistryTest(HealthBase):
         reg.probe_all()
         self.assertTrue(reg.known_down("x"))
         now[0] += 11
-        self.assertFalse(reg.known_down("x"))      # stale: unknown
+        self.assertFalse(reg.known_down("x"))                      
         self.assertFalse(reg.known_down("never_seen"))
 
     def test_report_failure_marks_down_and_reprobes(self):
@@ -259,13 +255,13 @@ class RegistryTest(HealthBase):
         reg.probe_all()
         n = len(jev.calls)
         reg.report_failure("jev", "jev_down")
-        self.assertGreater(len(jev.calls), n)      # immediate re-probe
-        self.assertTrue(reg.snapshot()["jev"]["ok"])  # it is actually up
+        self.assertGreater(len(jev.calls), n)                          
+        self.assertTrue(reg.snapshot()["jev"]["ok"])                     
 
     def test_probe_timeout_is_500ms(self):
         jev = self.fake("jev", {"latency_ms": 2000})
-        # latency applies to counted calls only; probes answer at once,
-        # so use a socket that accepts and never answers
+                                                                       
+                                                        
         srv = socket.socket()
         srv.bind(("127.0.0.1", 0))
         srv.listen(1)
@@ -367,7 +363,7 @@ class BrainTransportTest(HealthBase):
         self.assertEqual(cm.exception.code, "brain_down")
         self.assertIn("503", cm.exception.detail)
         self.assertNotIn("503", cm.exception.public)
-        # a transient 503 is retried once before the turn reports brain_down
+                                                                            
         self.assertEqual(len(srv.calls), 2)
 
     def test_refused_retries_once_then_brain_down(self):
@@ -482,7 +478,7 @@ class ChainTest(HealthBase):
         self.assertEqual(out["content"], "two")
         n = [c for c in b0.calls
              if c["path"].endswith("/chat/completions")]
-        self.assertEqual(len(n), 2)               # one retry, no more
+        self.assertEqual(len(n), 2)                                   
 
     def test_timeout_is_not_retried(self):
         b0 = self.fake("brain", {"responses": [{"content": "late",
@@ -586,9 +582,9 @@ class ChainTest(HealthBase):
         self.assertEqual(b0.calls, [])
 
     def test_ollama_native_stream_and_first_token(self):
-        # ollama kind streams NDJSON from /api/chat
+                                                   
         lines = [json.dumps({"message": {"content": c}, "done": False})
-                 for c in ("Hel", "lo")] + \
+                 for c in ("Hel", "lo")] +\
                 [json.dumps({"message": {"content": ""}, "done": True})]
         body = ("\n".join(lines) + "\n").encode()
 
@@ -610,7 +606,6 @@ class ChainTest(HealthBase):
 
 
 class TurnErrorCodesTest(HealthBase):
-    """The bus carries error_code / error_detail; error is human-safe."""
 
     def test_state_has_typed_error_fields(self):
         bus = self.bus()
@@ -655,13 +650,11 @@ class TurnErrorCodesTest(HealthBase):
 
 
 class WispdModelsTest(unittest.TestCase):
-    """`wispd models start` prints by default and never runs systemctl
-    unless --run is given. Here --run is never passed."""
 
     def _run(self, *args, endpoint):
         td = tempfile.mkdtemp()
-        # XDG_CONFIG_HOME below is honoured (platform.dirs), so the
-        # config lives under it
+                                                                   
+                               
         cfgdir = pathlib.Path(td) / "config" / "wisp"
         cfgdir.mkdir(parents=True)
         (cfgdir / "config.toml").write_text(

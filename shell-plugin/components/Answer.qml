@@ -1,6 +1,5 @@
-// Answer text: wrapped at the component width, ember block caret while it
-// is streaming, and a "more" link when it is cut at maxLines. Shows the
-// translated result text when the turn produced no spoken answer.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 

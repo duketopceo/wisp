@@ -1,12 +1,10 @@
-"""A dev/gauntlet task never inherits the previous task's goal or
-conversation (an aborted files task used to leak into the next one)."""
 import pathlib
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import act, goals, session  # noqa: E402
+from wisp import act, goals, session              
 
 DEV = {"dev": {"run_id": "g1"}}
 
@@ -37,8 +35,8 @@ class TestIsolation(unittest.TestCase):
                 session.tail(3, path=p, app="nautilus", cfg=DEV), [])
 
     def test_prev_turn_hidden_in_a_dev_run(self):
-        # _prev_turn reads the owner's session file; with a dev cfg it
-        # must come back empty whatever that file holds
+                                                                      
+                                                       
         self.assertEqual(act._prev_turn(None, DEV), "")
 
 

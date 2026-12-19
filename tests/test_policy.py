@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Autonomy tier policy (U3, KTD9): tools declare T0-T3 in REGISTRY,
-act._gate consults wisp/policy.py, T2 checkpoints batch into one card,
-T3 hands off, `agent.autonomy` picks the session mode, and the
-"always" pick grants the session the ("*","*") key in state.confirmed.
-"""
 import json
 import pathlib
 import sys
@@ -13,10 +8,9 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import act, confirm, platform, policy, tools  # noqa: E402
+from wisp import act, confirm, platform, policy, tools              
 
-# U4: unfaked loop calls reach a live cua-driver's recording + pack
-# write; the pack seam is stubbed module-wide (its suite is elsewhere)
+                                                                   
 _WRITE_PACK = None
 _LIVE_WINDOW = None
 
@@ -25,7 +19,7 @@ def setUpModule():
     global _WRITE_PACK, _LIVE_WINDOW
     _WRITE_PACK = mock.patch.object(act, "_write_pack")
     _WRITE_PACK.start()
-    # Legacy tier/loop tests assume a known ordinary desktop surface.
+                                                                     
     _LIVE_WINDOW = mock.patch.object(platform, "active_window", return_value={
         "class": "firefox", "title": "Ordinary page"})
     _LIVE_WINDOW.start()
@@ -50,8 +44,6 @@ def _msg(content=None, calls=None):
 
 
 class Confirm:
-    """A rich fake confirm callable — same kwargs surface
-    confirm.make() exposes (prompt, kind=, always=) plus .last."""
 
     def __init__(self, answer=True):
         self.answer = answer
@@ -77,10 +69,6 @@ STATIC = {"screenshot", "ground", "focus", "tab", "launch", "notify",
 
 
 class TierTable(unittest.TestCase):
-    """KTD9 lint: the registry's autonomy metadata is load-bearing —
-    every static entry declares a valid T-tier, reversibility and
-    externality; dynamic/legacy entries still resolve through the
-    risk-tier mapping."""
 
     def test_every_static_entry_has_tier_metadata(self):
         for name in STATIC:
@@ -130,8 +118,6 @@ class TierTable(unittest.TestCase):
 
 
 class TierRefinements(unittest.TestCase):
-    """Per-call tier resolution — the declared tier is the ceiling a
-    refinement can lower for read/reversible shapes."""
 
     def test_memory_add_is_t1_the_rest_stays_t2(self):
         for arg in ("memory|add|fact", "user|add|prefers dark mode"):
@@ -162,15 +148,12 @@ class TierRefinements(unittest.TestCase):
             self.assertEqual(policy.tier_of("mcp_call", arg), "T3", arg)
 
     def test_mcp_t3_needs_only_the_tool_name_not_the_args(self):
-        # a "payment history" lookup must not pause the run for a
-        # handoff — hints bind the server+tool names, not the JSON
-        # body. But a read-named tool carrying a payload the policy
-        # can't prove is a read (a verb keyed elsewhere than `action`)
-        # fails closed to T2 — never T3, never a silent T0.
+                                                                 
+                                                                  
         self.assertEqual(
             policy.tier_of("mcp_call",
                            "bank list_tx {\"of\":\"payments\"}"), "T2")
-        # the same lookup IS T0 when the verb is positively read
+                                                                
         self.assertEqual(
             policy.tier_of(
                 "mcp_call",
@@ -178,9 +161,8 @@ class TierRefinements(unittest.TestCase):
             "T0")
 
     def test_mcp_fail_closed_shapes(self):
-        # the findings that started this: mutating verbs hidden in
-        # non-`action` keys, compound tool names, non-object tails —
-        # all stay at the declared T2 instead of slipping to T0
+                                                                  
+                                                                    
         for arg in ("db query {\"sql\":\"DELETE FROM t\"}",
                     "db query {\"operation\":\"drop\"}",
                     "server find_and_replace {}",
@@ -197,7 +179,7 @@ class TierRefinements(unittest.TestCase):
         cfg = {"cua": {"confirm": "always"}}
         self.assertEqual(policy.tier_of("click", "1,2", cfg), "T2")
         self.assertEqual(policy.tier_of("type_text", "hi", cfg), "T2")
-        # non-guarded T1 tools stay T1; T0 stays T0
+                                                   
         self.assertEqual(policy.tier_of("workspace", "3", cfg), "T1")
         self.assertEqual(policy.tier_of("launch", "x", cfg), "T0")
 
@@ -237,8 +219,6 @@ class Modes(unittest.TestCase):
 
 
 class Gate(unittest.TestCase):
-    """act._gate now consults policy.gate — denylist preempts first,
-    then tier+mode, then the confirm-once/grant sets."""
 
     def test_t1_runs_confirm_free(self):
         assert act._gate("click", "10,10", {"agent": {}}, None) is None
@@ -294,14 +274,14 @@ class Gate(unittest.TestCase):
         cfg = {"agent": {}}
         self.assertIsNone(act._gate("close", "w", cfg, ask, state=st))
         self.assertIn(("*", "*"), st.confirmed)
-        # every later gated call is covered — a different tool too
+                                                                  
         self.assertIsNone(
             act._gate("shell", "ls",
                       {"agent": {"allow_shell": "true"}}, ask, state=st))
         self.assertEqual(len(ask.prompts), 1)
 
     def test_dev_run_ignores_session_grants(self):
-        # a dev run must not inherit the owner's "always" pick
+                                                              
         st = mock.Mock()
         st.focus = {"app": "firefox"}
         st.confirmed = {("*", "*"), ("close", "firefox")}
@@ -346,8 +326,8 @@ class Gate(unittest.TestCase):
         self.assertIn("SKIPPED", out)
 
     def test_t3_never_takes_a_grant(self):
-        # the ("*","*") wildcard must not turn a human-only step into a
-        # silent run — handoff is checked before the grant lookup
+                                                                       
+                                                                 
         st = mock.Mock()
         st.focus = {"app": "firefox"}
         st.confirmed = {("*", "*")}
@@ -374,8 +354,6 @@ class Gate(unittest.TestCase):
 
 
 class Checkpoints(unittest.TestCase):
-    """T2 batching: one card per reply covering every gated step still
-    queued — the card names the steps, not just the first tool."""
 
     def test_batch_prompt_names_every_step(self):
         p = policy.checkpoint_prompt(
@@ -393,8 +371,8 @@ class Checkpoints(unittest.TestCase):
             "run close: (no arg)?")
 
     def test_one_card_covers_a_gated_batch(self):
-        # model proposes two gated calls in one reply -> one card; a
-        # yes grants both
+                                                                    
+                         
         st = mock.Mock()
         st.focus = {"app": "firefox"}
         st.confirmed = set()
@@ -408,7 +386,7 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(len(ask.prompts), 1)
         self.assertIn("close w", ask.prompts[0])
         self.assertIn("task_cancel fix", ask.prompts[0])
-        # the queued call's own gate consults the grant — no second card
+                                                                        
         self.assertIsNone(
             act._gate("task_cancel", "fix", cfg, ask, state=st, ctx=ctx))
         self.assertEqual(len(ask.prompts), 1)
@@ -420,11 +398,11 @@ class Checkpoints(unittest.TestCase):
         st.confirmed = {("task_cancel", "firefox")}
         ctx = policy.gate_ctx()
         ask = Confirm()
-        # shell joins the card only when allow_shell=true — otherwise
-        # the preempt refuses it outright and it isn't a "pending step"
+                                                                     
+                                                                       
         cfg = {"agent": {"allow_shell": "true"}}
-        # click is T1 (runs free under autonomous), task_cancel is
-        # already granted — the card should list only close + shell
+                                                                  
+                                                                   
         self.assertIsNone(
             act._gate("close", "w", cfg, ask, state=st,
                       batch=[("click", "1,2"), ("task_cancel", "x"),
@@ -447,8 +425,6 @@ class Checkpoints(unittest.TestCase):
 
 
 class LoopPaths(unittest.TestCase):
-    """run_act_loop with a faked confirm callable — each tier's path
-    through the real loop."""
 
     def setUp(self):
         self.cfg = {"agent": {}}
@@ -461,13 +437,13 @@ class LoopPaths(unittest.TestCase):
         replies = [_msg(calls=[_call("click", "1,2"),
                                _call("type_text", "hi")]),
                    _msg(content="done")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="ok") as run:
             r = act.run_act_loop("t", self.cfg, state=self.st,
                                  confirm=ask, initial_image="aGk=")
         self.assertTrue(r.startswith("ACTED"), r)
         self.assertEqual(ask.prompts, [])
-        # both steps, then the verify shot before the done claim
+                                                                
         self.assertEqual([c[0][0] for c in run.call_args_list],
                          ["click", "type_text", "screenshot"])
 
@@ -476,7 +452,7 @@ class LoopPaths(unittest.TestCase):
         replies = [_msg(calls=[_call("close", "w1"),
                                _call("task_cancel", "fix")]),
                    _msg(content="done")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run", return_value="ok") as run:
             r = act.run_act_loop("t", self.cfg, state=self.st,
                                  confirm=ask, initial_image="aGk=")
@@ -491,13 +467,13 @@ class LoopPaths(unittest.TestCase):
         ask = Confirm()
         replies = [_msg(calls=[_call("mcp_call", "svc oauth/x {}")]),
                    _msg(content="user signed in")]
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch.object(tools, "run") as run:
             r = act.run_act_loop("t", self.cfg, state=self.st,
                                  confirm=ask, initial_image="aGk=")
         self.assertTrue(r.startswith("ACTED"), r)
         self.assertEqual(ask.kinds, ["handoff"])
-        run.assert_not_called()   # the human did the step, not the tool
+        run.assert_not_called()                                         
 
     def test_t1_entries_carry_an_undo_ref(self):
         added = {}
@@ -511,14 +487,14 @@ class LoopPaths(unittest.TestCase):
                                _call("close", "w")]),
                    _msg(content="done")]
         ask = Confirm()
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
              mock.patch("wisp.act._state.action_add",
-                        side_effect=action_add), \
+                        side_effect=action_add),\
              mock.patch.object(tools, "run", return_value="ok"):
             act.run_act_loop("t", self.cfg, state=self.st,
                              confirm=ask, initial_image="aGk=")
         self.assertEqual(added.get("1,2"), "undo in the app")
-        self.assertIsNone(added.get("w"))   # T2 carries no undo hint
+        self.assertIsNone(added.get("w"))                            
 
 
     @mock.patch.object(platform, "active_window", return_value={
@@ -532,8 +508,8 @@ class LoopPaths(unittest.TestCase):
         self.assertEqual(policy.tier_of("type_text", "hello", {}, state=st), "T2")
         self.assertEqual(policy.tier_of("key", "Return", {}, state=st), "T2")
         self.assertEqual(policy.tier_of("fill", "1:2|hello", {}, state=st), "T2")
-        # Observation and navigation remain unpromoted so Wisp can see,
-        # point, scroll, and switch tabs on Stripe without friction.
+                                                                       
+                                                                    
         self.assertEqual(policy.tier_of("move", "100,200", {}, state=st), "T1")
         self.assertEqual(policy.tier_of("scroll", "down", {}, state=st), "T1")
         self.assertEqual(policy.tier_of("screenshot", "", {}, state=st), "T0")
@@ -637,10 +613,6 @@ class LiveSensitiveSurface(unittest.TestCase):
 
 
 class AlwaysHumanTest(unittest.TestCase):
-    """The always-human page states (Clicky's confirmations table):
-    a CAPTCHA, paywall, security warning or forced identity check is
-    the user's to resolve — refused as a hard preempt, never gated or
-    grantable."""
 
     def test_click_on_captcha_is_refused(self):
         self.assertIn("REFUSED", policy.preempted(
@@ -658,8 +630,8 @@ class AlwaysHumanTest(unittest.TestCase):
         self.assertIsNone(policy.preempted("click", "submit button", {}))
 
     def test_neutral_args_with_similar_words_run(self):
-        # only the enumerated markers refuse — a page named "payment
-        # history" or a button labelled "robots" must pass
+                                                                    
+                                                          
         self.assertIsNone(policy.preempted("click", "robots.txt link", {}))
         self.assertIsNone(policy.preempted("fill", "search | robots", {}))
 

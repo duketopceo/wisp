@@ -1,14 +1,5 @@
-// Answer bubble: the answer (or translated result, or the typed error with
-// its hint), on canvas with a keyline; keylineStrong while it belongs to
-// the live turn. While a confirm waits it is the confirm card instead: the
-// needs-you keyline, what is being asked, allow and deny chips that reply
-// with the card's own prompt id and the picks snapshotted at publish time
-// (an in-flight diff can't turn a click into undefined), and a one-line
-// note that silence means deny. A `question` card (the act loop's ask_user)
-// keeps the same shape: "wisp asks" plus the question, its offered picks
-// as verbatim chips, or the say-it hint when the model offered none.
-// The label prompt and dismissal live in
-// the host (a card ignores the dwell).
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/cursor.js" as Cursor
@@ -20,22 +11,18 @@ Rectangle {
   property var service: null
   readonly property real ts: service ? service.textScale : 1
   signal moreClicked()
-  // reply to the confirm card: the pick and the prompt id the card shows
+  
   signal confirmChosen(string pick, string promptId)
 
-  // the bubble's spot lives on the host (OverlayLayer pins it
-  // top-center under the bar) — the card itself just sizes and draws
-  // answer width is 60 columns of the answer face
+  
   FontMetrics { id: fm; font.family: service.fontFamily; font.pixelSize: M.fontSize("answer", root.ts) }
 
   readonly property var tk: service ? service.tokens : ({})
   readonly property bool failed: service.status === "error"
   readonly property var card: service.confirm
   readonly property bool question: card !== null && card.kind === "question"
-  // a plain confirm with nothing to read first gets the countdown pill
-  // (OverlayLayer's ConfirmPill, same lib/confirm.js rule); the bubble
-  // keeps every card the pill does not cover: a detail to read, an
-  // "always" pick, a handoff or a question
+  
+  
   readonly property bool pilled: Confirm.view(card, 0, function (k) { return k; }).show
   readonly property bool cardBody: card !== null && !pilled
   readonly property bool has: cardBody || (card === null && (failed || service.answer !== "" || service.resultView.text !== ""))
@@ -80,8 +67,8 @@ Rectangle {
     }
     Text {
       textFormat: Text.PlainText
-      // the thing being approved (e.g. the dictation about to send) —
-      // approving blind is no approval; daemon caps detail at 4k
+      
+      
       visible: root.cardBody && root.card.detail !== ""
       width: parent.width
       text: root.card ? root.card.detail : ""
@@ -98,15 +85,15 @@ Rectangle {
       Chip {
         objectName: "allow"
         service: root.service
-        // a handoff card (T3) is done/cancel, not allow/deny
+        
         label: root.card && root.card.kind === "handoff"
                ? root.service.ui("ui.confirm.done")
                : root.service.ui("ui.confirm.allow")
         onClicked: root.confirmChosen(root.card.allow, root.card.promptId)
       }
       Repeater {
-        // extra picks between allow and deny — the "always" session
-        // grant; the chip label is the option itself
+        
+        
         model: root.card ? root.card.middle : []
         delegate: Chip {
           service: root.service
@@ -123,7 +110,7 @@ Rectangle {
         onClicked: root.confirmChosen(root.card.deny, root.card.promptId)
       }
     }
-    // a question's picks answer it verbatim — no allow/deny wording
+    
     Flow {
       visible: root.cardBody && root.question && root.card.options.length > 0
       width: parent.width

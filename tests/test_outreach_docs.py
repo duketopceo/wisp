@@ -1,5 +1,3 @@
-"""B18: the outreach drafts are sourced, only name shipped features, and
-nothing in the repo can send them."""
 import pathlib
 import re
 import unittest
@@ -7,8 +5,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOC = ROOT / "docs" / "outreach" / "omarchy.md"
 
-# Features that are NOT on master. A draft naming one fails this test; remove
-# the phrase from this list in the PR that ships the feature.
+                                                                             
 NOT_ON_MASTER = [
     "wake word", "hands-free", "hosted trial", "free trial",
     "landing page", "multilingual", "bugreport", "what's new card",
@@ -34,7 +31,6 @@ def facts():
 
 
 def drafts():
-    """Everything after the Facts table (the drafts themselves)."""
     return text().split("## 1. Marketplace submission issue", 1)[1]
 
 
@@ -77,8 +73,8 @@ class Outreach(unittest.TestCase):
             self.assertTrue((ROOT / rel).is_file(), rel)
 
     def test_no_superlatives_without_a_source(self):
-        # The word is only allowed inside the facts table (quoting a source)
-        # and in this file's own rule paragraph.
+                                                                            
+                                                
         body = drafts()
         body = re.sub(r"```.*?```", "", body, flags=re.S)
         for pat in BANNED:
@@ -116,7 +112,7 @@ class NothingCanSend(unittest.TestCase):
                 r"gh issue create.*omarchy-plugin-marketplace.*--body-file "
                 r"[^/\s]*\.md.*&&",
                 r"omacom/omarchy-plugin-marketplace/issues"]
-        # the single allowed mention of the issue command is the doc itself
+                                                                           
         for p in list(self.files(ROOT / "scripts")) + list(
                 self.files(ROOT / "wisp")) + [ROOT / "wispd"]:
             if p.suffix not in (".py", ".sh", ".yml", "") or p.is_dir():

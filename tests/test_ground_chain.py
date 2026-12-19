@@ -1,6 +1,3 @@
-"""W13 grounding adapter: provider chain, frame math, confidence policy,
-cua.target events, audit coordinates, P7 timeout plumbing,
-offline suite. Everything faked: no network, no live cua-driver/hyprctl."""
 import base64
 import io
 import json
@@ -13,14 +10,13 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import act, cua_safety, grounding as g  # noqa: E402
+from wisp import act, cua_safety, grounding as g              
 try:
-    from PIL import Image  # noqa: E402
+    from PIL import Image              
 except ImportError:
     Image = None
 
-# U4: unfaked loop calls reach a live cua-driver's recording + pack
-# write; the pack seam is stubbed module-wide (its suite is elsewhere)
+                                                                   
 _WRITE_PACK = None
 
 
@@ -73,8 +69,8 @@ class FrameMath(unittest.TestCase):
         self.assertEqual(g.convert(1000, 600, "shot", [S1]), (1000, 600))
 
     def test_multi_monitor_mixed_scale_offset(self):
-        # grim canvas scale = max scale (2): DP-3 starts at logical 1728
-        # -> canvas px 3456. A point 100,50 logical into DP-3:
+                                                                        
+                                                              
         px = (1728 + 100) * 2, 50 * 2
         self.assertEqual(g.convert(*px, "shot", [EDP, DP3]), (1828, 50))
         self.assertEqual(g.convert(10, 20, "shot", [EDP, DP3]), (5, 10))
@@ -167,7 +163,7 @@ class Providers(unittest.TestCase):
             c = g._uitars(self.ctx())
         self.assertEqual((c.x, c.y, c.source), (100, 200, "uitars"))
         self.assertEqual(c.frame, "shot")
-        self.assertLessEqual(max(c.size), 1280)           # downscaled
+        self.assertLessEqual(max(c.size), 1280)                       
         self.assertEqual(post.calls[0][0],
                          "http://127.0.0.1:8081/v1/chat/completions")
 
@@ -238,7 +234,7 @@ class Providers(unittest.TestCase):
                       {"answers": {"p_0": "x"}},
                       {"answers": {"p_0": {"noul": "nan?"}}},
                       {"answers": {"p_0": {"noul": float("nan")}}}):
-            with mock.patch.object(g, "_post_json", fake_post(reply)), \
+            with mock.patch.object(g, "_post_json", fake_post(reply)),\
                     mock.patch("wisp.config.load_api_key",
                                return_value="k"):
                 ctx = self.ctx()
@@ -247,7 +243,7 @@ class Providers(unittest.TestCase):
 
     def test_jev_confidence_is_max_probability(self):
         reply = {"answers": {"p_0": {"noul": 0.1}, "p_1": {"noul": 0.8}}}
-        with mock.patch.object(g, "_post_json", fake_post(reply)), \
+        with mock.patch.object(g, "_post_json", fake_post(reply)),\
                 mock.patch("wisp.config.load_api_key", return_value="k"):
             ctx = self.ctx()
             ctx.shot = g.Shot(png(200, 100), 200, 100)
@@ -307,7 +303,7 @@ class A11y(unittest.TestCase):
             {"label": "OK", "frame": [0, 0, 10, 10]},
             {"label": "OK", "frame": [100, 100, 10, 10]}]}
         c = g._a11y(self.ctx(FakeCua(WIN, dup), target="ok"))
-        self.assertLess(c.confidence, 0.5)        # ambiguous -> low
+        self.assertLess(c.confidence, 0.5)                          
 
     def test_window_relative_frames_option(self):
         win = {"windows": [{"pid": 1, "window_id": 2, "title": "w",
@@ -396,7 +392,7 @@ class Chain(unittest.TestCase):
                  "uitars": prov("uitars", [g.ProviderDown("x")]),
                  "jev": prov("jev", [cand(1000, 600, 0.9, "jev")],
                              fast=False)}
-        # jev left the default chain (2026-11-15); a config can still name it
+                                                                             
         _, run = chain(cfg={"ground": {"providers": "a11y,uitars,jev"}},
                        provs=provs)
         t = run()
@@ -429,7 +425,7 @@ class Chain(unittest.TestCase):
                                            size=(1728, 1080))])}
         _, run = chain(provs=provs)
         t = run()
-        self.assertEqual((t.x, t.y), (864, 540))     # 1728px->3456px->/2
+        self.assertEqual((t.x, t.y), (864, 540))                         
 
     def test_multi_monitor_through_chain(self):
         provs = {"uitars": prov("u", [cand(1000, 200, 0.9, "uitars",
@@ -486,7 +482,7 @@ class Confidence(unittest.TestCase):
                           provs=provs)
         with self.assertRaises(g.GroundRefused) as cm:
             run()
-        self.assertEqual(caps, ["cap", "cap"])         # exactly one re-observe
+        self.assertEqual(caps, ["cap", "cap"])                                 
         self.assertEqual(len(log), 2)
         self.assertEqual(cm.exception.reason, "low_confidence")
         self.assertEqual(cm.exception.code, "ground_failed")
@@ -540,7 +536,7 @@ class Budget(unittest.TestCase):
 
         def slow(ctx):
             log.append(("first", ctx.timeout))
-            clock.t += 1.25                       # burns the whole budget
+            clock.t += 1.25                                               
             return None
         provs = {"a11y": {"fn": slow, "fast": True},
                  "uitars": prov("u", [cand(1, 1, 0.9)], log),
@@ -550,10 +546,10 @@ class Budget(unittest.TestCase):
                        provs=provs, clock=clock)
         t = run()
         names = [n for n, _ in log]
-        self.assertEqual(names, ["first", "j"])    # uitars skipped
+        self.assertEqual(names, ["first", "j"])                    
         self.assertEqual(t.source, "jev")
         self.assertLessEqual(log[0][1], 1.2)
-        self.assertEqual(log[1][1], 5.0)           # fallback timeout
+        self.assertEqual(log[1][1], 5.0)                             
 
     def test_each_fast_provider_gets_remaining_budget(self):
         clock = Clock()
@@ -575,8 +571,6 @@ class Budget(unittest.TestCase):
                          ["budget"], 0.8)
         self.assertEqual(g.settings({})["budget"], 1.2)
 
-
-# ---------------------------------------------------------------- act wiring
 
 class FakeState:
     def __init__(self):
@@ -607,7 +601,7 @@ def run_loop(arg, tool_result, ground, state, mode="drive", name="click",
             {"id": "1", "function": {"name": name,
                                      "arguments": json.dumps({"arg": arg})}}]},
         {"role": "assistant", "content": "done"},
-        {"role": "assistant", "content": "done"}])  # retry nudge answered
+        {"role": "assistant", "content": "done"}])                        
     ran = []
 
     def fake_run(n, a, cf, h=None):
@@ -738,7 +732,7 @@ class ActAudit(unittest.TestCase):
             rec = json.loads(p.read_text().splitlines()[0])
         self.assertEqual((rec["x"], rec["y"]), (500, 300))
         self.assertNotIn("len", rec)
-        self.assertNotIn("night", json.dumps(rec))     # name never written
+        self.assertNotIn("night", json.dumps(rec))                         
 
 
 class TurnStateEvents(unittest.TestCase):
@@ -776,7 +770,6 @@ class SystemResolve(unittest.TestCase):
 
 @_need_pil
 class VlmBrainOverride(unittest.TestCase):
-    """`[ground] vlm_brain` (KTD4): grounding may use its own brain, alone."""
 
     ACT = {"brain": {"default": "openrouter:act-model",
                      "fallback": "openrouter:backup-model"},
@@ -794,7 +787,7 @@ class VlmBrainOverride(unittest.TestCase):
         self.assertIs(chat.call_args.args[1], self.ACT)
 
     def test_normalized_model_gets_a_0_1000_prompt_and_pixel_conversion(self):
-        # gemma/gemini/qwen3-vl answer 0-1000 of the image, not pixels
+                                                                      
         from wisp import brain
         cfg = {**self.ACT, "ground": {"vlm_brain":
                                       "openrouter:qwen/qwen3-vl-235b-a22b-instruct"}}
@@ -822,7 +815,7 @@ class VlmBrainOverride(unittest.TestCase):
         used = chat.call_args.args[1]
         self.assertEqual(used["brain"]["default"], "ollama:qwen2.5vl:3b")
         self.assertEqual(used["brain"]["fallback"], "")
-        self.assertEqual(cfg["brain"], self.ACT["brain"])   # no mutation
+        self.assertEqual(cfg["brain"], self.ACT["brain"])                
         self.assertEqual(cfg["brain"]["default"], "openrouter:act-model")
 
     def test_unreachable_ollama_raises_provider_down_never_the_fallback(self):
@@ -839,11 +832,11 @@ class VlmBrainOverride(unittest.TestCase):
             called.append(p["name"])
             raise OSError("connection refused")
 
-        with mock.patch.object(brain, "_chat_one", side_effect=one), \
+        with mock.patch.object(brain, "_chat_one", side_effect=one),\
                 mock.patch.object(brain.time, "sleep"):
             with self.assertRaises(g.ProviderDown):
                 g._vlm_locate(shot(), "Save", cfg=cfg)
-        self.assertEqual(set(called), {"ollama"})   # backup never reached
+        self.assertEqual(set(called), {"ollama"})                         
 
     def test_a_down_vlm_brain_lets_the_chain_move_on(self):
         cfg = {"ground": {"providers": "vlm,b", "vlm_brain": "ollama:x"}}
@@ -859,8 +852,8 @@ class VlmBrainOverride(unittest.TestCase):
         self.assertEqual(t.source, "b")
 
     def test_ollama_vision_resolves_without_a_config_section(self):
-        # a config written before [brain.ollama_vision] existed must still
-        # resolve the documented "ollama_vision:..." example
+                                                                          
+                                                            
         from wisp import brain
         p = brain.provider({"brain": {"default": "ollama_vision:q"}})
         self.assertEqual(p["base_url"], "http://localhost:11434")
@@ -885,10 +878,6 @@ class VlmBrainOverride(unittest.TestCase):
 
 @_need_pil
 class VlmReplyTolerance(unittest.TestCase):
-    """Replies seen from real models on the owner's screen (click-probe
-    replay): a well-formed single point naming the target is trusted
-    whatever the label phrasing or coordinate style; hedged, multi-point
-    and off-image answers stay refused (confidence 0)."""
 
     TARGET = "the button labelled 2"
 
@@ -934,14 +923,14 @@ class VlmReplyTolerance(unittest.TestCase):
                 self.assertEqual(self.conf(reply) or 0.0, 0.0)
 
     def test_fractional_coordinates_map_onto_the_image(self):
-        # llama-4-maverick answers "[POINT:0.195,0.204:...]" unprompted
+                                                                       
         x, y, c = self.locate("[POINT:0.500,0.250:the button labelled 2]")
         self.assertEqual(c, 0.85)
         self.assertAlmostEqual(x, 3456 * 0.5, delta=2)
         self.assertAlmostEqual(y, 2160 * 0.25, delta=2)
 
     def test_fractions_map_through_a_letterboxed_shot(self):
-        # 3440x1440 is padded into 1366x768: 0.5,0.5 is still the centre
+                                                                        
         x, y, c = self.locate("[POINT:0.5,0.5:2]", w=3440, h=1440)
         self.assertEqual(c, 0.85)
         self.assertAlmostEqual(x, 1720, delta=3)
@@ -950,11 +939,11 @@ class VlmReplyTolerance(unittest.TestCase):
     def test_integer_pixels_are_not_read_as_fractions(self):
         x, y, c = self.locate("[POINT:1,1:2]")
         self.assertEqual(c, 0.85)
-        self.assertLess(x, 10)       # pixel (1,1), not the far corner
+        self.assertLess(x, 10)                                        
 
     def test_prompt_does_not_invite_a_literal_x_y_echo(self):
-        # qwen2.5vl:3b answered "[POINT:x,y:255,163]" to a template that
-        # spelled the tag `[POINT:x,y:label]`
+                                                                        
+                                             
         self.assertNotIn("[POINT:x,y", g._VLM_POINT_PROMPT)
         self.assertIn("[POINT:<x>,<y>:{target}]", g._VLM_POINT_PROMPT)
 
@@ -968,9 +957,8 @@ class VlmReplyTolerance(unittest.TestCase):
         return chat.call_args.args[0][0]["content"][0]["text"]
 
     def test_hosted_brains_are_asked_for_fractions_local_for_pixels(self):
-        # replay on the owner's screen: llama-4-maverick is exact in
-        # fractions (9/9 within 60 px) but guesses when told pixels;
-        # qwen2.5vl is trained on pixels
+                                                                    
+                                                                    
         hosted = self.prompt_for("openrouter:meta-llama/llama-4-maverick")
         self.assertIn("fractions", hosted)
         self.assertNotIn("integer pixel", hosted)

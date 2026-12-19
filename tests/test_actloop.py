@@ -1,8 +1,3 @@
-"""U4: act loop v3 (wisp/actloop): DSL turns, settle, repeat, caps.
-
-Fakes only: a scripted stream stands in for brain.chat_stream, a fake
-screen stands in for grim, tools.run is patched. No live model.
-"""
 import sys
 import threading
 import unittest
@@ -10,9 +5,9 @@ from unittest import mock
 
 sys.path.insert(0, ".")
 sys.path.insert(0, "tests")
-from wisp import act, actloop, cancel, ipc, send, settle, tools  # noqa: E402
-import frames as fr  # noqa: E402
-from wisp.actloop import repeat  # noqa: E402
+from wisp import act, actloop, cancel, ipc, send, settle, tools              
+import frames as fr              
+from wisp.actloop import repeat              
 
 
 def setUpModule():
@@ -37,8 +32,6 @@ class Clock:
 
 
 class Screen:
-    """The fake display: `react` makes the next screen-changing tool
-    call change the frame."""
 
     def __init__(self, react=False):
         self.value, self.react = fr.BLANK, react
@@ -63,8 +56,8 @@ class Rig:
         self.replies = list(replies)
         self.screen = Screen(react)
         self.clock = Clock()
-        self.calls = []            # (tool, arg, thread id)
-        self.streams = []          # message lists the model saw
+        self.calls = []                                    
+        self.streams = []                                       
         self.stream_threads = []
         self.results = results or {}
         self.cfg = cfg or {"agent": {}}
@@ -78,7 +71,7 @@ class Rig:
         item = self.replies.pop(0)
         if isinstance(item, Exception):
             raise item
-        if isinstance(item, tuple):          # (text, exception)
+        if isinstance(item, tuple):                             
             text, exc = item
             for i in range(1, len(text) + 1):
                 on_delta(text[:i])
@@ -100,8 +93,8 @@ class Rig:
                                        "launch": "LAUNCHED x"}.get(name, "ok"))
 
     def go(self, task="do it"):
-        with mock.patch.object(tools, "run", side_effect=self.run_tool), \
-             ordinary_window(), \
+        with mock.patch.object(tools, "run", side_effect=self.run_tool),\
+             ordinary_window(),\
              mock.patch.object(send, "release_all") as rel:
             self.released = rel
             return actloop.run(
@@ -113,7 +106,6 @@ class Rig:
     table_fn = staticmethod(lambda: "")
 
     def fed_back(self, i):
-        """All text the model saw in stream call i."""
         out = []
         for m in self.streams[i]:
             c = m.get("content")
@@ -153,7 +145,6 @@ class Turns(unittest.TestCase):
         self.assertTrue(r.startswith("ACTED"), r)
 
     def test_element_press_sees_the_table_the_model_was_shown(self):
-        """U2+U4: #N actions and the name floor read the same table."""
         from wisp import element_actions, elements
 
         class Table:
@@ -180,7 +171,7 @@ class Turns(unittest.TestCase):
         def gate(name, arg, cfg, confirm, **kw):
             gates.append((name, (kw.get("ctx") or {}).get("element")))
             return orig_gate(name, arg, cfg, confirm, **kw)
-        with mock.patch.object(elements, "read_table", return_value=shown), \
+        with mock.patch.object(elements, "read_table", return_value=shown),\
                 mock.patch.object(_act, "_gate",
                                   side_effect=gate):
             rig.go()
@@ -194,7 +185,7 @@ class Turns(unittest.TestCase):
                   results={"observe": "SHOT /tmp/crop.png"})
         attached = []
         with mock.patch.object(brain, "provider",
-                               return_value={"vision": "true"}), \
+                               return_value={"vision": "true"}),\
                 mock.patch.object(_act, "_attach_image",
                                   side_effect=lambda m, path, cfg, **kw:
                                   attached.append((path, kw))):
@@ -208,10 +199,10 @@ class Turns(unittest.TestCase):
 
     def test_stream_failure_after_a_dispatch_ends_the_turn_with_feedback(self):
         err = RuntimeError("socket reset")
-        err.committed = True      # brain marks "text already seen"
+        err.committed = True                                       
         rig = Rig(self, [("click 1 2\n", err), 'done "ok"'], react=True)
         r = rig.go()
-        self.assertEqual(len(rig.streams), 2)      # no provider retry here
+        self.assertEqual(len(rig.streams), 2)                              
         self.assertEqual([c[0] for c in rig.calls], ["click"])
         self.assertIn("stream failed", rig.fed_back(1))
         self.assertTrue(r.startswith("ACTED"), r)
@@ -225,7 +216,7 @@ class Turns(unittest.TestCase):
 
 class SettleAndDone(unittest.TestCase):
     def test_no_change_click_then_done_is_refused_and_turn_continues(self):
-        # AE2
+             
         rig = Rig(self, ['click 10 20\ndone "clicked it"',
                          'click 30 40\ndone "now really"'])
         rig.screen.react = False
@@ -233,12 +224,12 @@ class SettleAndDone(unittest.TestCase):
         orig = rig.run_tool
 
         def tool(name, arg, cfg, harness=None):
-            if len(calls) == 1:       # the second click does change it
+            if len(calls) == 1:                                        
                 rig.screen.react = True
             calls.append(name)
             return orig(name, arg, cfg, harness)
-        with mock.patch.object(tools, "run", side_effect=tool), \
-             ordinary_window(), \
+        with mock.patch.object(tools, "run", side_effect=tool),\
+             ordinary_window(),\
              mock.patch.object(send, "release_all"):
             r = actloop.run("go", rig.cfg, initial_image="aGk=",
                             _stream=rig.stream, _frame=rig.screen.frame,
@@ -356,7 +347,7 @@ class Engine(unittest.TestCase):
             r = act.run_act_loop("x", {"agent": {}, "act": {"engine": "v3"}})
         self.assertEqual(r, "V3")
         v3.assert_called_once()
-        with mock.patch.object(actloop, "run") as v3, \
+        with mock.patch.object(actloop, "run") as v3,\
              mock.patch.object(act, "_post",
                                return_value={"role": "assistant",
                                              "content": "hi"}):

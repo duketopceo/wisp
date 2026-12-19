@@ -1,14 +1,3 @@
-"""Fake executables on a private PATH directory.
-
-``BinDir`` owns a temp ``bin/`` dir. ``install(name, cfg)`` writes a
-tiny launcher that runs ``_shim.py`` (stdlib only, no wisp import) with
-the tool name; behaviour comes from ``<name>.json`` next to it, re-read
-on every call so a test can change the script mid-run. Every invocation
-appends one JSON line to ``calls.jsonl``.
-
-Used as the ONLY ``PATH`` of the replayed turn, so a real binary can
-never be reached: anything not faked is simply "command not found".
-"""
 import json
 import os
 import pathlib
@@ -31,10 +20,8 @@ class BinDir:
     def install(self, name: str, cfg: dict | None = None) -> pathlib.Path:
         p = self.path / name
         if os.name == "nt":
-            # No shebang exec on Windows: a .cmd file is what
-            # shutil.which + subprocess resolve for the bare name —
-            # and no extensionless sibling, which would win exact-name
-            # resolution first and then fail to execute.
+                                                             
+                                                                   
             p = self.path / f"{name}.cmd"
             p.write_text(
                 f'@"{sys.executable}" "{self.path}\\_shim.py"'

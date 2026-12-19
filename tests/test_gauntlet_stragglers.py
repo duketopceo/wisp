@@ -1,5 +1,3 @@
-"""Sandbox.close reaps processes that left the spawned process group
-(a browser's helpers) so their windows do not outlive the attempt."""
 import importlib.util
 import os
 import pathlib

@@ -1,22 +1,3 @@
-"""Blank or protected capture detection (B28).
-
-A window can hand back a black or single-colour frame (DRM video, a
-protected surface, a compositor that refuses). Answering as if that
-frame were the screen is a lie, so the frame is checked after capture:
-
-1. blank -> retry once as a window capture;
-2. still blank -> read the focused window's accessibility text and say
-   in one sentence what happened;
-3. nothing to read -> end the turn with "I can't see that window"
-   without asking a model about content nobody saw.
-
-The test is a luma histogram, so a real dark UI (text, borders, panels)
-is never flagged: it has many distinct levels, a blank frame has one.
-Backends, in order: ImageMagick `magick` (already needed for the
-screenshot shrink), Pillow, then a bounded pure-Python PNG reader that
-only runs on small images. When none can read the frame the verdict is
-"unknown", which is treated as not blank: never a false alarm.
-"""
 import pathlib
 import re
 import shutil
@@ -27,12 +8,12 @@ from collections import Counter
 
 from . import framing
 
-BAND = 2             # luma levels counted as "the same colour"
-SINGLE = 0.9995      # share of one colour that is a blank frame
-BLACK_MAX = 6        # darkest levels: a true black, not a dark theme
-BLACK_SHARE = 0.995  # near-black frame, allowing a cursor or a caret
-MINOR = 0.0005       # a level holding this share is real content
-PURE_PY_MAX = 6_000_000   # raw bytes the pure-Python reader will decode
+BAND = 2                                                       
+SINGLE = 0.9995                                                 
+BLACK_MAX = 6                                                        
+BLACK_SHARE = 0.995                                                  
+MINOR = 0.0005                                                   
+PURE_PY_MAX = 6_000_000                                                 
 TEXT_CAP = 2000
 
 LINE_READING = ("That window blocks screenshots, so I'm reading its text "
@@ -41,8 +22,6 @@ LINE_BLIND = "I can't see that window."
 
 
 class Blind:
-    """The screenshot of this turn was blank and could not be recovered.
-    Falsy, so a caller that only tests for a shot treats it as no shot."""
 
     def __init__(self, reason: str, retried: bool = False):
         self.reason = reason
@@ -54,8 +33,6 @@ class Blind:
     def __repr__(self) -> str:
         return f"Blind({self.reason!r})"
 
-
-# -- reading the frame ------------------------------------------------
 
 def _magick_levels(path) -> dict | None:
     magick = shutil.which("magick")
@@ -97,8 +74,6 @@ def _paeth(a: int, b: int, c: int) -> int:
 
 
 def _png_levels(path) -> dict | None:
-    """Luma histogram of an 8-bit, non-interlaced PNG (what grim and the
-    shrink step write). None for anything else or anything large."""
     try:
         data = pathlib.Path(path).read_bytes()
     except OSError:
@@ -169,22 +144,15 @@ def _png_levels(path) -> dict | None:
     return out
 
 
-# -- luma counted by the normalize pass --------------------------------
-# The screenshot normalize pass writes an 8-bit gray copy of the frame
-# before it draws the coordinate grid and hands the counts here, so the
-# check needs no second decode and never judges the grid overlay. One
-# entry: each capture replaces the last. Keyed by the PNG's mtime and
-# size, so a frame rewritten afterwards (redaction) misses the cache.
 _LUMA: dict = {}
 
 
 def gray_levels(raw: bytes) -> dict | None:
-    """{luma: count} from raw 8-bit gray bytes."""
     if not raw:
         return None
     try:
         from PIL import Image
-        # one row of len(raw) pixels: only the histogram is read
+                                                                
         hist = Image.frombytes("L", (len(raw), 1), raw).histogram()
         return {i: n for i, n in enumerate(hist) if n}
     except (ImportError, ValueError):
@@ -197,10 +165,6 @@ def _stamp(st) -> tuple:
 
 
 def remember(path, hist: dict | None, before=None) -> None:
-    """Cache `hist` for the frame at `path` as it is now. `before` is a
-    stat taken when the counted pixels were written: when the file has
-    changed since (a concurrent capture of the same path), nothing is
-    cached."""
     try:
         st = pathlib.Path(path).stat()
     except OSError:
@@ -217,8 +181,6 @@ def forget() -> None:
 
 
 def cached_levels(path) -> dict | None:
-    """The normalize pass's counts for `path`, when the file is still the
-    frame they describe."""
     got = _LUMA.get(str(path))
     if not got:
         return None
@@ -230,7 +192,6 @@ def cached_levels(path) -> dict | None:
 
 
 def levels(path) -> dict | None:
-    """{luma 0..255: pixel count}, or None when the frame can't be read."""
     hist = cached_levels(path)
     if hist:
         return hist
@@ -241,11 +202,7 @@ def levels(path) -> dict | None:
     return None
 
 
-# -- the verdict ------------------------------------------------------
-
 def verdict(hist: dict | None) -> str:
-    """'' for a frame with content (or one we can't judge), else a
-    plain word for what the blank frame is."""
     total = sum((hist or {}).values())
     if not total:
         return ""
@@ -264,8 +221,6 @@ def verdict(hist: dict | None) -> str:
 
 
 def blank_reason(path) -> str:
-    """Why this frame is blank ('black', 'white', 'a single colour') or
-    '' when it has content or can't be read. Never raises."""
     try:
         if path is None or not pathlib.Path(path).is_file():
             return ""
@@ -275,9 +230,6 @@ def blank_reason(path) -> str:
 
 
 def vet(png, retry=None, trace=None):
-    """The frame to use for the turn: `png` when it has content; else
-    the window-capture retry when that has; else a Blind. `retry` is a
-    callable returning a path or None; `trace` gets (event, fields)."""
     if png is None:
         return None
     t0 = time.monotonic()
@@ -312,8 +264,6 @@ def vet(png, retry=None, trace=None):
             pass
     return Blind(why, retried=again is not None)
 
-
-# -- the fallback: the window's own text --------------------------------
 
 _TEXT_KEYS = ("name", "label", "title", "value", "text", "description")
 _TREE_KEYS = ("tree", "accessibility_tree", "accessibility", "ax_tree",
@@ -351,8 +301,6 @@ def _tidy(parts: list, cap: int = TEXT_CAP) -> str:
 
 
 def window_text(win: dict | None, client=None) -> str:
-    """The focused window's accessibility text through the cua driver
-    ('' when there is no driver, no window or nothing to read)."""
     if not win:
         return ""
     try:
@@ -379,11 +327,6 @@ def window_text(win: dict | None, client=None) -> str:
 
 
 def context_note(reason: str, text: str) -> str:
-    """What the model is told when the screen could not be captured.
-
-    The window's text is the largest single exposure in the tree — a whole focused window, unfenced and uncapped
-    before this — so it goes through the fence with an explicit cap rather than `clean`'s 4000 default.
-    """
     body, _ = framing.clean(text, framing.CAP_CHARS * 4)
     return ("[screen] The screenshot of the focused window came out "
             f"{reason} (the window blocks capture). You cannot see it: "

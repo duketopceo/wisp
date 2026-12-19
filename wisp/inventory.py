@@ -1,22 +1,3 @@
-"""Local-context inventory — the setup passthrough.
-
-scan() maps what Wisp can see and do on this machine and writes
-inventory.json next to the other local data:
-
-  apps      — learned app catalog (harness.json: name -> launch cmd)
-  cli_tools — executables on PATH the agent can shell out to
-              (~/.local/bin, ~/bin, /usr/local/bin + detected dev/agent
-              runtimes)
-  omarchy   — plugin names, SUPER bindings, version
-  dayflow   — top-used apps, project terms, today's goals from
-              dayflow.db
-  skills    — installed skill names
-
-summary() renders the compact [env] block injected into the act/answer
-context so the agent knows the terrain — which browsers exist, what
-CLIs it may call, what Omarchy surface it's on. Rebuilt on daemon start
-when stale (>TTL_S) or via `wispd inventory`.
-"""
 import json
 import os
 import pathlib
@@ -64,7 +45,7 @@ def _cli_tools() -> dict:
         p = home / d
         if p.is_dir():
             for f in p.iterdir():
-                if f.is_file() and os.access(f, os.X_OK) \
+                if f.is_file() and os.access(f, os.X_OK)\
                         and "." not in f.name.lstrip("."):
                     found.setdefault(f.name, str(f))
     for t in _DEV_TOOLS:
@@ -90,17 +71,13 @@ def _omarchy() -> dict:
     return {"plugins": plugins, "bindings": binds}
 
 
-_MCP_JSON = (".config/wisp/mcp.json",  # wisp-connected services win
+_MCP_JSON = (".config/wisp/mcp.json",                               
              ".cursor/mcp.json", ".claude.json",
              ".config/devin/mcp_config.json",
              ".config/opencode/opencode.json")
 
 
 def _mcp_servers() -> dict:
-    """Configured MCP servers across agent harnesses — name →
-    {url|command, via}. The act loop can't speak MCP natively yet, but
-    knowing 'browseros'/'dayflow'/'omaseal' exist lets it pick the CLI
-    or HTTP endpoint instead of inventing one."""
     home = pathlib.Path.home()
     out = {}
     for rel in _MCP_JSON:
@@ -134,7 +111,7 @@ def _mcp_servers() -> dict:
                 if m:
                     cur = m.group(1)
                     out.setdefault(cur, {"via": ".codex/config.toml"})
-                elif cur and "=" in line and line.strip() \
+                elif cur and "=" in line and line.strip()\
                         .startswith(("command", "url")):
                     k, v = line.split("=", 1)
                     out[cur][k.strip()] = v.strip().strip('"')
@@ -190,8 +167,7 @@ def _dayflow() -> dict:
 
 MIMEAPPS = pathlib.Path.home() / ".config/mimeapps.list"
 
-# role -> the association that answers it; values land in inv["defaults"]
-# so the agent opens the user's real default, not a guessed app
+                                                                         
 _ROLE_MIMES = {
     "browser": "x-scheme-handler/https",
     "mail": "x-scheme-handler/mailto",
@@ -206,12 +182,10 @@ _ROLE_MIMES = {
 
 
 def _app_label(desktop_id: str) -> str:
-    """'re.sonny.Junction.desktop' -> 'junction'."""
     return desktop_id.removesuffix(".desktop").rsplit(".", 1)[-1].lower()
 
 
 def defaults() -> dict:
-    """Configured default handlers — 'mail' means THEIR mail app."""
     out = {}
     try:
         in_defaults = False
@@ -234,7 +208,6 @@ def defaults() -> dict:
 
 
 def scan(cfg: dict | None = None) -> dict:
-    """Full passthrough — write inventory.json and return it."""
     inv = {"generated": time.strftime("%Y-%m-%dT%H:%M:%SZ",
                                       time.gmtime())}
     try:
@@ -242,9 +215,8 @@ def scan(cfg: dict | None = None) -> dict:
                              .get("apps", {}).keys())
     except (OSError, ValueError):
         inv["apps"] = []
-    # union in the installed catalog — apps are launchable via the
-    # .desktop fallback even before dayflow logs them, so the env line
-    # should name them (a name the model can't see is a name it guesses)
+                                                                  
+                                                                      
     from .tools import adapters
     inv["apps"] = sorted(set(inv["apps"])
                        | set(adapters.generic_catalog()))
@@ -276,16 +248,14 @@ def fresh() -> bool:
 
 
 def summary(cfg: dict | None = None) -> str:
-    """Compact [env] line for prompts — names only, capped so it stays
-    cheap. Full detail lives in inventory.json."""
     inv = load() or (scan(cfg) if cfg else {})
     if not inv:
         return ""
     parts = []
     if inv.get("apps"):
         apps = inv["apps"]
-        # names the model can actually `launch`, most-used first —
-        # a bare count leaves it guessing app names that SKIP
+                                                                  
+                                                             
         top = (inv.get("dayflow") or {}).get("top_apps") or []
         lead = [a for a in top if a in apps]
         names = lead + sorted(n for n in apps if n not in lead)
@@ -298,7 +268,7 @@ def summary(cfg: dict | None = None) -> str:
             f"{r}:{a}" for r, a in sorted(inv["defaults"].items())))
     cli = inv.get("cli_tools") or {}
     if cli:
-        # notable dev/agent tools first, then other user bins
+                                                             
         notable = [t for t in _DEV_TOOLS if t in cli]
         rest = [t for t in cli if t not in _DEV_TOOLS]
         names = (notable + rest)[:14]

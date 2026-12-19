@@ -1,10 +1,4 @@
 #!/bin/sh
-# Render the hand-authored app icon sources into the hicolor theme tree
-# (plan U9). Sizes below 64 use the separate small-size drawings in
-# assets/icons/app/hint/; 64 and up render assets/icons/app/wisp.svg.
-# Needs resvg; oxipng is used when present. Output is deterministic.
-#
-#   sh scripts/assets/build_app_icon.sh [OUT_DIR]   (default assets/icons/hicolor)
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 src="$root/assets/icons/app"

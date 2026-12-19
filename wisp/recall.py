@@ -1,11 +1,3 @@
-"""Deep recall — sqlite FTS5 store at recall.db (Hermes deep-recall shape).
-
-Every completed turn, correction, and curated note is indexed here for
-day-to-day context that outlives the session tail. Lexical FTS5 search
-means recall works with zero API keys; a vector/embedding backend can be
-layered on later without changing the tool surface (plan: sqlite-vec).
-Single daemon writer; searches are read-only.
-"""
 import json
 import queue
 import sqlite3
@@ -16,8 +8,8 @@ from datetime import datetime, timezone
 from . import config
 
 DB_FILE = config.DATA_DIR / "recall.db"
-_KEEP = 5000  # retention cap — recall is recent-context, not an archive
-_RRF_K = 60  # standard reciprocal-rank-fusion constant
+_KEEP = 5000                                                            
+_RRF_K = 60                                            
 
 _SCHEMA = """
 CREATE VIRTUAL TABLE IF NOT EXISTS notes
@@ -27,7 +19,7 @@ CREATE TABLE IF NOT EXISTS recall_meta(key TEXT PRIMARY KEY, value TEXT);
 
 _EMBED_Q: "queue.Queue" = queue.Queue()
 _embed_thread = None
-_vec_failed = False  # sticky — one bad dims/model and we stop spamming the API
+_vec_failed = False                                                            
 
 
 def _db(path=None) -> sqlite3.Connection:
@@ -39,16 +31,14 @@ def _db(path=None) -> sqlite3.Connection:
         db.enable_load_extension(True)
         sqlite_vec.load(db)
     except (ImportError, sqlite3.Error, AttributeError):
-        pass  # FTS5-only fallback — vector ops degrade to no-ops
-        # (AttributeError: GitHub/CI python builds without sqlite
-        #  extension loading lack enable_load_extension entirely)
+        pass                                                     
+                                                                 
+                                                                 
     db.executescript(_SCHEMA)
     return db
 
 
 def _vec_provider(path=None) -> dict | None:
-    """[recall] embedding config, or None when provider=none/absent or
-    the sqlite-vec extension is unavailable."""
     global _vec_failed
     if _vec_failed:
         return None
@@ -57,7 +47,7 @@ def _vec_provider(path=None) -> dict | None:
     if cfg.get("provider", "none") in ("", "none"):
         return None
     try:
-        import sqlite_vec  # noqa: F401
+        import sqlite_vec              
     except ImportError:
         return None
     from . import region
@@ -66,7 +56,6 @@ def _vec_provider(path=None) -> dict | None:
 
 
 def _embed(texts: list, cfg: dict) -> list:
-    """OpenAI-compatible /embeddings POST (OpenRouter default)."""
     base = cfg.get("base_url", "https://openrouter.ai/api/v1")
     key = config.load_env_key(cfg.get("key_env", "OPENROUTER_API_KEY"))
     model = cfg.get("model", "openai/text-embedding-3-small")
@@ -84,7 +73,6 @@ def _embed(texts: list, cfg: dict) -> list:
 
 
 def _vec_store(db: sqlite3.Connection, rowid: int, emb: list) -> None:
-    """Create/maintain vec_items sized to the live model's dims."""
     dims = db.execute(
         "SELECT value FROM recall_meta WHERE key='dims'").fetchone()
     if dims is None:
@@ -95,7 +83,7 @@ def _vec_store(db: sqlite3.Connection, rowid: int, emb: list) -> None:
             "INSERT INTO recall_meta VALUES ('dims', ?)",
             (str(len(emb)),))
     elif int(dims[0]) != len(emb):
-        db.execute("DROP TABLE IF EXISTS vec_items")  # model changed
+        db.execute("DROP TABLE IF EXISTS vec_items")                 
         db.execute(
             f"CREATE VIRTUAL TABLE vec_items "
             f"USING vec0(embedding float[{len(emb)}])")
@@ -111,7 +99,7 @@ def _embed_and_store(rowid: int, body: str, cfg: dict, path=None) -> None:
     try:
         emb = _embed([body], cfg)[0]
     except Exception:
-        _vec_failed = True  # API/model failure — stop spamming the API
+        _vec_failed = True                                             
         return
     try:
         db = _db(path)
@@ -121,7 +109,7 @@ def _embed_and_store(rowid: int, body: str, cfg: dict, path=None) -> None:
         finally:
             db.close()
     except sqlite3.Error:
-        pass  # transient store errors don't disable the provider
+        pass                                                     
 
 
 def _embed_worker() -> None:
@@ -152,7 +140,7 @@ def add(kind: str, body: str, path=None) -> None:
                 (kind, body[:4000],
                  datetime.now(timezone.utc).isoformat()))
             rowid = cur.lastrowid
-            db.execute(  # bounded store — drop oldest beyond retention
+            db.execute(                                                
                 "DELETE FROM notes WHERE rowid NOT IN "
                 "(SELECT rowid FROM notes ORDER BY ts DESC LIMIT ?)",
                 (_KEEP,))
@@ -163,18 +151,14 @@ def add(kind: str, body: str, path=None) -> None:
         if cfg:
             _queue_embed(rowid, body, cfg, path)
     except sqlite3.Error:
-        pass  # recall is additive — never break a turn over indexing
+        pass                                                         
 
 
-# ANN with no floor returns the nearest row even for garbage queries —
-# bge-m3 measured: relevant turns land ~0.7-0.9 L2, unrelated ~1.05+.
 _VEC_MAX_DIST = 1.0
 
 
 def _vec_hits(db: sqlite3.Connection, query_emb: list,
               k: int) -> list[int]:
-    """rowids by ANN distance under _VEC_MAX_DIST, empty when vec_items
-    is absent/empty or every neighbor is beyond the floor."""
     try:
         return [r[0] for r in db.execute(
             "SELECT rowid, distance FROM vec_items "
@@ -197,9 +181,6 @@ def index_correction(rec: dict, path=None) -> None:
 
 
 def search(query: str, k: int = 5, path=None) -> list:
-    """Top-k recall: RRF merge of FTS5 rank + vec ANN (when a provider is
-    configured). With provider=none this is byte-for-byte today's FTS5
-    path. Empty/None-safe."""
     q = " ".join(w for w in query.split() if w.isalnum())
     cfg = _vec_provider(path)
     if not q and not cfg:
@@ -223,7 +204,7 @@ def search(query: str, k: int = 5, path=None) -> list:
                         scores[rid] = (scores.get(rid, 0)
                                        + 1 / (_RRF_K + i + 1))
                 except Exception:
-                    pass  # embed outage → FTS-only, per plan
+                    pass                                     
             top = sorted(scores, key=scores.get, reverse=True)[:k]
             if cfg and any(r not in {f[0] for f in fts_rows}
                            for r in top):
@@ -242,7 +223,6 @@ def search(query: str, k: int = 5, path=None) -> list:
 
 
 def run(arg: str) -> str:
-    """Tool form: 'search <query>' or bare '<query>' -> text block."""
     parts = arg.split(None, 1)
     query = parts[1] if len(parts) > 1 and parts[0] == "search" else arg
     hits = search(query)
@@ -253,7 +233,6 @@ def run(arg: str) -> str:
 
 
 def context_for(transcript: str, k: int = 3, path=None) -> str:
-    """Top-k recall block for brain-call injection."""
     hits = search(transcript, k, path)
     if not hits:
         return ""
@@ -261,7 +240,6 @@ def context_for(transcript: str, k: int = 3, path=None) -> str:
 
 
 def backfill(path=None) -> int:
-    """Index existing session.jsonl + corrections.jsonl once."""
     n = 0
     try:
         for line in config.SESSION_FILE.read_text().splitlines():

@@ -1,17 +1,16 @@
-// Motion sim for the wisp light: pure maths, no DOM, no GL, no globals, so it runs in Node
-// and can be reused by any renderer. Positions are CSS pixels; trail offsets are unit-box
-// coordinates (box half-width = 1), scaled by the tail length, which collapses at rest.
+
+
 const clamp01 = x => Math.min(1, Math.max(0, x));
 const smoothstep = (lo, hi, x) => { const t = clamp01((x - lo) / (hi - lo)); return t * t * (3 - 2 * t); };
 
 export function createSim(options = {}) {
   const o = {
     x: 0, y: 0,
-    omega: 6,               // spring stiffness (1/s); ~1.5 s to settle
-    tailN: 16,              // trail points handed to the renderer
-    maxRadius: 0.4,         // trail reach in unit-box coordinates, never the box edge
-    tailRefPx: 160,         // pixel lag that maps to maxRadius
-    trailInterval: 1 / 60,  // sim seconds between trail samples
+    omega: 6,               
+    tailN: 16,              
+    maxRadius: 0.4,         
+    tailRefPx: 160,         
+    trailInterval: 1 / 60,  
     maxDt: 1 / 20,
     speedLo: 20, speedHi: 400,
     tailRise: 12, tailFall: 4,
@@ -23,7 +22,7 @@ export function createSim(options = {}) {
   const state = {x: o.x, y: o.y, vx: 0, vy: 0, speed: 0, tailLen: 0, settled: true, trail};
   const target = {x: o.x, y: o.y};
   const trailAge = new Float32Array(n);
-  const ring = new Float32Array(n * 2);   // head positions in px, written oldest to newest
+  const ring = new Float32Array(n * 2);   
   const ringTime = new Float64Array(n);
   let ringHead = 0, clock = 0, sinceSample = 0, quiet = o.settleSteps;
   for (let i = 0; i < n; i++) { ring[2 * i] = o.x; ring[2 * i + 1] = o.y; ringTime[i] = 0; }
@@ -33,8 +32,8 @@ export function createSim(options = {}) {
   function setTarget(x, y) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || (x === target.x && y === target.y)) return;
     target.x = x; target.y = y;
-    // A velocity toward the target faster than omega * distance would overshoot a critically
-    // damped spring, so bound it. Velocity within the bound is untouched (no teleport).
+    
+    
     for (const [p, v, t] of [["x", "vx", x], ["y", "vy", y]]) {
       const e = state[p] - t;
       if (e * (state[v] + o.omega * e) < 0) state[v] = -o.omega * e;
@@ -55,7 +54,7 @@ export function createSim(options = {}) {
   function writeTrail() {
     const scale = o.maxRadius / o.tailRefPx * state.tailLen;
     for (let k = 0; k < n; k++) {
-      const i = (ringHead - 1 - k + 2 * n) % n;          // k = 0 is the newest sample
+      const i = (ringHead - 1 - k + 2 * n) % n;          
       let dx = (ring[2 * i] - state.x) * scale, dy = (ring[2 * i + 1] - state.y) * scale;
       const m = Math.hypot(dx, dy);
       if (m > o.maxRadius) { dx *= o.maxRadius / m; dy *= o.maxRadius / m; }
@@ -81,7 +80,7 @@ export function createSim(options = {}) {
     const still = error() < o.posEps && state.speed < o.speedEps && state.tailLen < o.tailEps;
     quiet = still ? quiet + 1 : 0;
     state.settled = quiet >= o.settleSteps;
-    if (state.settled) {                                // exact rest: no residual drift, no tail
+    if (state.settled) {                                
       state.x = target.x; state.y = target.y; state.vx = state.vy = state.speed = state.tailLen = 0;
       for (let i = 0; i < n; i++) { ring[2 * i] = state.x; ring[2 * i + 1] = state.y; ringTime[i] = clock; }
     }

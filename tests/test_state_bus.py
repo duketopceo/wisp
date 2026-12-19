@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""StateBus single publisher (backend U2)."""
 import json
 import pathlib
 import sys
@@ -10,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import state as state_mod, trace  # noqa: E402
+from wisp import state as state_mod, trace              
 
 
 class BusCase(unittest.TestCase):
@@ -47,9 +46,8 @@ class PublishTest(BusCase):
         self.assertEqual((d["seq"], d["status"]), (s0 + 2, "deciding"))
 
     def test_a_new_turn_clears_the_last_turns_error(self):
-        # press, interrupt (idle + cancelled), press again: the stale
-        # "cancelled" code must not reach the new listening turn, or the
-        # scribble pad never grabs again (TLY-430 review)
+                                                                     
+                                                                        
         bus = self.make()
         t1 = bus.begin_turn()
         bus.publish(t1, status="listening")
@@ -117,17 +115,17 @@ class PublishTest(BusCase):
              "confidence": 0.9}]})
 
         def slow_chat(*a, **k):
-            bus.begin_turn()  # user presses the key mid-computation
+            bus.begin_turn()                                        
             return {"content": payload}
-        with mock.patch.object(sense, "read_window", return_value=win), \
+        with mock.patch.object(sense, "read_window", return_value=win),\
                 mock.patch.object(suggest, "_worth_mining",
-                                  return_value=True), \
-                mock.patch.object(suggest, "_budget_ok", return_value=True), \
-                mock.patch.object(suggest, "SUGGESTIONS_FILE", sug), \
+                                  return_value=True),\
+                mock.patch.object(suggest, "_budget_ok", return_value=True),\
+                mock.patch.object(suggest, "SUGGESTIONS_FILE", sug),\
                 mock.patch("wisp.brain.chat", side_effect=slow_chat):
             out = suggest.mine(cfg, state=bus)
-        self.assertEqual(len(out), 1)           # still recorded on disk
-        self.assertIsNone(bus.snapshot()["suggestion"])  # not published
+        self.assertEqual(len(out), 1)                                   
+        self.assertIsNone(bus.snapshot()["suggestion"])                 
         self.assertNotEqual(bus.snapshot()["status"], "suggestion")
 
 
@@ -140,10 +138,10 @@ class CoalesceTest(BusCase):
         for i in range(100):
             bus.publish(t, level=(i + 1) / 100)
             time.sleep(0.01)
-        elapsed = time.monotonic() - t0   # >= 1 s; longer on a loaded box
+        elapsed = time.monotonic() - t0                                   
         time.sleep(0.25)
         writes = bus.write_count - w0
-        self.assertLessEqual(writes, int(12 * elapsed) + 1)   # 13 at 1.0 s
+        self.assertLessEqual(writes, int(12 * elapsed) + 1)                
         self.assertGreaterEqual(writes, 5)
         self.assertAlmostEqual(self.disk()["level"], 1.0)
 
@@ -151,7 +149,7 @@ class CoalesceTest(BusCase):
         bus = self.make(rate_hz=1)
         t = bus.begin_turn()
         bus.publish(t, level=0.2)
-        bus.publish(t, level=0.9)       # deferred (1 Hz)
+        bus.publish(t, level=0.9)                        
         bus.publish(t, status="deciding")
         d = self.disk()
         self.assertEqual((d["status"], d["level"]), ("deciding", 0.9))
@@ -263,9 +261,9 @@ class LegacyShimTest(BusCase):
         h1.set_level(0.5)
         self.assertEqual(bus.snapshot()["level"], 0.5)
         bus.begin_turn()
-        h1.transition("done", result="late")       # stale -> dropped
+        h1.transition("done", result="late")                         
         self.assertEqual(bus.snapshot()["status"], "listening")
-        self.assertEqual(h1.status, "listening")   # reads proxy through
+        self.assertEqual(h1.status, "listening")                        
 
     def test_state_mutators_route_through_bus_when_attached(self):
         bus = self.make()
@@ -277,9 +275,6 @@ class LegacyShimTest(BusCase):
 
 
 class ActionStreamTest(BusCase):
-    """U2: the lifecycle stream rides the same publisher — one mutation
-    is one write, one diff, and the same stale-turn rule `publish`
-    makes for every other field."""
 
     def test_add_set_and_resolve_land_in_one_entry(self):
         bus = self.make()
@@ -319,7 +314,7 @@ class ActionStreamTest(BusCase):
         self.assertEqual(bus.action_add("tool", "x", turn=t1), "")
         aid = bus.action_add("tool", "x", turn=t2)
         self.assertTrue(aid)
-        bus.action_set(aid, turn=t1, status="failed")   # stale -> no-op
+        bus.action_set(aid, turn=t1, status="failed")                   
         self.assertEqual(bus.snapshot()["actions"][-1]["status"],
                          "queued")
 
@@ -329,8 +324,8 @@ class ActionStreamTest(BusCase):
         h1 = bus.turn(t1)
         aid = h1.action_add("tool", "click", status="queued")
         self.assertTrue(aid)
-        bus.begin_turn()                                # t1 now stale
-        h1.action_set(aid, status="done")               # dropped
+        bus.begin_turn()                                              
+        h1.action_set(aid, status="done")                        
         self.assertEqual(bus.snapshot()["actions"][-1]["status"],
                          "queued")
 
@@ -369,7 +364,7 @@ class ActionStreamTest(BusCase):
         state_mod.action_set(bus, aid, reason="vocal", turn=t)
         self.assertEqual(bus.snapshot()["actions"][0]["reason"],
                          "vocal")
-        # a bare State works too (no bus, no turns)
+                                                   
         st = state_mod.State(pathlib.Path(self.td) / "bare.json",
                              write_initial=False)
         aid = state_mod.action_add(st, "tool", "x")

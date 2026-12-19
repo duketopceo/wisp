@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""A stand-in coding agent for the install runbook (B20).
-
-Reads the ```runbook block of docs/INSTALL.md and does what the prompt tells
-a real agent to do: run every `agent` step, stop at every `user` step. All
-`wispd` calls run with a throwaway HOME and runtime dir, from a copy-free
-checkout, so nothing on the real machine is touched. Prints one line per step
-and exits 0 only when every agent step exited with an expected code.
-
-    python3 tests/agent_fixture.py [--list]
-"""
 import os
 import pathlib
 import re

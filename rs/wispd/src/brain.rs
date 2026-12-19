@@ -1,9 +1,5 @@
-//! Brain providers — pluggable chat backends (parity with wisp/brain.py).
-//! `[brain] default = "provider:model"` selects the answer brain; each
-//! `[brain.<name>]` section declares kind/base_url/key_env/vision/tools.
-//! Kinds: openai_compat (OpenRouter, LM Studio, vLLM, MLX, gateways) and
-//! ollama (native /api/chat). Jev routing stays on the OpenRouter
-//! decisions endpoint — that's the router, not the answer provider.
+
+
 use crate::config::Cfg;
 use serde_json::{json, Value};
 
@@ -12,7 +8,7 @@ pub const JEV_URL: &str = "https://openrouter.ai/api/alpha/decisions";
 #[derive(Clone, Debug)]
 pub struct Provider {
     pub name: String,
-    pub kind: String, // "openai_compat" | "ollama"
+    pub kind: String, 
     pub base_url: String,
     pub key_env: String,
     pub model: String,
@@ -37,15 +33,13 @@ fn builtin(name: &str) -> Provider {
                model: String::new(), vision, tools }
 }
 
-/// Resolve `[brain] default = "name:model"` — parity with Python's
-/// provider(): overrides merge from `[brain.<name>]`, legacy
-/// agent.answer_model is the fallback model.
+
 pub fn provider(cfg: &Cfg) -> Provider {
     let default = cfg.raw.get("brain")
         .and_then(|b| b.get("default"))
         .and_then(|v| v.as_str()).unwrap_or("");
-    // legacy fallback mirrors Python: agent.answer_model from the raw
-    // file first, then the typed field
+    
+    
     let legacy = cfg.raw.get("agent")
         .and_then(|a| a.get("answer_model"))
         .and_then(|v| v.as_str()).map(String::from)
@@ -75,8 +69,7 @@ pub fn provider(cfg: &Cfg) -> Provider {
 pub fn supports_vision(cfg: &Cfg) -> bool { provider(cfg).vision }
 pub fn supports_tools(cfg: &Cfg) -> bool { provider(cfg).tools }
 
-/// Local providers get a fast reachability probe (U6 health probe) —
-/// failures are explicit, not silent remote-shaped errors.
+
 fn probe(p: &Provider) -> Result<(), String> {
     if !(p.base_url.starts_with("http://localhost")
          || p.base_url.starts_with("http://127.0.0.1")) {
@@ -104,8 +97,7 @@ fn post(url: &str, headers: &[(&str, String)], body: &Value)
         .body_mut().read_json::<Value>().map_err(|e| e.to_string())
 }
 
-/// Provider-agnostic chat → the message object (OpenAI shape or
-/// ollama `message`). Parity with Python brain.chat.
+
 pub fn chat_messages(messages: Value, cfg: &Cfg,
                      tools: Option<Value>) -> Result<Value, String> {
     let p = provider(cfg);
@@ -116,7 +108,7 @@ pub fn chat_messages(messages: Value, cfg: &Cfg,
     probe(&p)?;
     let base = p.base_url.trim_end_matches('/');
     if p.kind == "ollama" {
-        // native /api/chat — images ride on the user message
+        
         let msgs: Vec<Value> = messages.as_array()
             .cloned().unwrap_or_default().into_iter().map(|mut m| {
                 if let Some(parts) = m.get("content")
@@ -169,8 +161,7 @@ pub fn chat_messages(messages: Value, cfg: &Cfg,
         .ok_or_else(|| "empty chat response".into())
 }
 
-/// One typed Jev question. kinds: "noul" | "choice" | "score".
-/// Parity API — not yet called; the learn/proposal path will use it.
+
 #[allow(dead_code)]
 pub fn jev_question(kind: &str, text: &str, criteria: Option<Value>) -> Value {
     let mut q = json!({"type": kind, "question": text});
@@ -183,7 +174,7 @@ pub fn jev_question(kind: &str, text: &str, criteria: Option<Value>) -> Value {
 pub fn ask_jev(cfg: &Cfg, transcript: &str, context: &str,
                questions: Value) -> Result<Value, String> {
     let key = crate::config::api_key()?;
-    // parity: Python sends `state` as a text blob, not an object
+    
     let state_txt = if context.is_empty() {
         format!("The user said: \"{transcript}\"")
     } else {
@@ -197,9 +188,7 @@ pub fn ask_jev(cfg: &Cfg, transcript: &str, context: &str,
     post(JEV_URL, &[("Authorization", format!("Bearer {key}"))], &body)
 }
 
-/// Chat completion built from parts — the convenience shape ask_chat
-/// uses. `images` carries base64 data-URLs and is dropped when the
-/// provider lacks vision (U6 capability gating).
+
 pub fn chat(cfg: &Cfg, system: &str, user: &str, session: &str,
             images: &[String], tools: Option<Value>) -> Result<Value, String> {
     let mut content = vec![json!({"type": "text", "text": user})];

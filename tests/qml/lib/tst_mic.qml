@@ -5,8 +5,7 @@ import "../../../shell-plugin/lib/tokens.js" as Tokens
 import "../../../shell-plugin/components"
 import "../harness"
 
-// B33: the bar shows the open-mic mark exactly while the daemon says the
-// opt-in wake word is listening, and never otherwise.
+
 TestCase {
   id: tc
   name: "mic"

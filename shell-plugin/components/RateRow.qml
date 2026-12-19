@@ -1,11 +1,5 @@
-// Rate row: the answer card's two one-tap buttons, "good" and "wrong"
-// (thumb icon plus word, each with an accessible name), then a short
-// receipt in their place once a tap went out ("rated good"). Shown for a
-// finished answer only: a cancelled or errored turn gets nothing. Each tap
-// rates `turn`, the turn this card belongs to, and leaves through `rate`
-// (the host calls service.label). A refused rating (not_found,
-// not_ratable) shows a muted line instead of the receipt. Reads state
-// only from `service`; no keyboard: the overlay never takes focus.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/rate.js" as Rate
@@ -15,14 +9,14 @@ Item {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // the turn this card rates (service.turnId while the card is current)
+  
   property string turn: service ? service.turnId : ""
-  // "correct" | "incorrect" once this card was tapped; a tap belongs to
-  // the turn it rated, so a newer turn starts the row fresh
+  
+  
   property string tapped: ""
   property string tappedFor: ""
   readonly property bool rated: tapped !== "" && (tappedFor === "" || tappedFor === turn)
-  // the host may hold the row back (a confirm card owns the bubble)
+  
   property bool allowed: true
   signal rate(string verdict, string turn)
 

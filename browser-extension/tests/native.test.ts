@@ -17,7 +17,7 @@ class FakePort implements Port {
   disconnect(): void {
     this.closed = true;
   }
-  // test side
+  
   say(m: unknown): void {
     this.onMsg.forEach((cb) => cb(m));
   }
@@ -37,7 +37,7 @@ class FakeTimers implements Timers {
   clear(h: unknown): void {
     this.pending = this.pending.filter((p) => p.id !== h);
   }
-  /** Run the one pending timer, returning the delay it was set for. */
+  
   fire(): number {
     const t = this.pending.shift();
     if (!t) throw new Error('no timer pending');
@@ -180,7 +180,7 @@ describe('NativeLink', () => {
     expect(ports[0]!.sent.at(-1)).toEqual({ t: 'bye' });
     expect(ports[0]!.closed).toBe(true);
     expect(link.current).toEqual({ kind: 'off' });
-    ports[0]!.drop(); // a late event from the old port changes nothing
+    ports[0]!.drop(); 
     expect(link.current).toEqual({ kind: 'off' });
     expect(timers.pending).toHaveLength(0);
     expect(ports).toHaveLength(1);

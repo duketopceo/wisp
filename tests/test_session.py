@@ -1,4 +1,3 @@
-"""U1-U3: real answers, session memory, tiered screen context."""
 import base64
 import json
 import os
@@ -40,8 +39,8 @@ class TestSession(unittest.TestCase):
         self.assertIn("wisp: opened discord", txt)
 
     def test_as_text_spoken_friendly(self):
-        # act-loop noise must read like conversation, not internals —
-        # 'ACTED (3 steps): opened it' → 'opened it'; failures admit
+                                                                     
+                                                                    
         turns = [{"transcript": "open it",
                   "result": "ACTED (3 steps): opened it"},
                  {"transcript": "click gdx",
@@ -58,7 +57,7 @@ class TestSession(unittest.TestCase):
 
 class TestAskChat(unittest.TestCase):
     def setUp(self):
-        # brain now refuses a keyed provider with no key (key_missing)
+                                                                      
         k = mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"})
         k.start()
         self.addCleanup(k.stop)
@@ -73,7 +72,7 @@ class TestAskChat(unittest.TestCase):
 
     def test_returns_model_reply(self):
         with mock.patch.object(pipeline.urllib.request, "urlopen",
-                               return_value=self._resp()), \
+                               return_value=self._resp()),\
              mock.patch.object(pipeline.config, "load_api_key",
                                return_value="k"):
             out = pipeline.ask_chat("what can I say", {"agent": {}})
@@ -86,7 +85,7 @@ class TestAskChat(unittest.TestCase):
         m.__enter__ = lambda s: s
         m.__exit__ = lambda *a: False
         with mock.patch.object(pipeline.urllib.request, "urlopen",
-                               return_value=m), \
+                               return_value=m),\
              mock.patch.object(pipeline.config, "load_api_key",
                                return_value="k"):
             self.assertEqual(pipeline.ask_chat("hi", {"agent": {}}), "")
@@ -99,7 +98,7 @@ class TestAskChat(unittest.TestCase):
             return self._resp()
 
         with mock.patch.object(pipeline.urllib.request, "urlopen",
-                               side_effect=fake), \
+                               side_effect=fake),\
              mock.patch.object(pipeline.config, "load_api_key",
                                return_value="k"):
             pipeline.ask_chat("what is this", {"agent": {}},
@@ -112,7 +111,7 @@ class TestAskChat(unittest.TestCase):
 
 class TestScreenB64(unittest.TestCase):
     def answers(self, noul=0.0, route="launch"):
-        # needs_screen question removed — route alone decides now
+                                                                 
         return {"route": {"choice": route}}
 
     def test_disabled_in_config(self):
@@ -226,8 +225,8 @@ class TestFinishRecordsTheApp(unittest.TestCase):
             text="list files", reply="done", result="ANSWERED",
             answers={"route": {"choice": "answer"}}, turn="t1",
             app="kitty")
-        with mock.patch.object(stage_speak, "_pl"), \
-                mock.patch.object(session, "append_turn") as add, \
+        with mock.patch.object(stage_speak, "_pl"),\
+                mock.patch.object(session, "append_turn") as add,\
                 mock.patch("wisp.bgwriter.submit"):
             self.assertEqual(stage_speak._finish(ctx), 0)
         self.assertEqual(add.call_args.kwargs["app"], "kitty")

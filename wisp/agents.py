@@ -1,17 +1,3 @@
-"""Agent manager: named, persistent ori-opencode tasks.
-
-Each codex/claude/devin spawn runs one-shot, detached; opencode runs as an
-ACP session (acp_runtime). One-shot runs log output to
-tasks/<id>.log, and records a line in tasks.jsonl. Status = liveness +
-log tail; cancel kills the process group. Registry reload on daemon
-start reconciles dead pids.
-
-The closing record carries `learned` — the run's own `LEARNED:` line,
-else its failure reason, else empty — and WORK.md beside tasks.jsonl is
-re-rendered from the folded registry on every append, so the human-
-readable index can never disagree with the records it summarises.
-`wispd task list --grep` searches task text, name and `learned`.
-"""
 import json
 import os
 import pathlib
@@ -40,24 +26,18 @@ def _slug(text: str) -> str:
 
 def _log_line(rec: dict, tasks_file=config.TASKS_FILE) -> None:
     tasks_file.parent.mkdir(parents=True, exist_ok=True)
-    # the append and the index rebuild share one lock, so a rebuild never
-    # reads a line another thread is halfway through writing
+                                                                         
+                                                            
     with _WORK_LOCK:
         with tasks_file.open("a") as f:
             f.write(json.dumps(rec) + "\n")
         try:
             _render_work_index(tasks_file)
         except OSError:
-            # the record is the source of truth and is already written;
-            # WORK.md is derived and heals on the next append
+                                                                       
+                                                             
             pass
 
-
-# -- the job index (U5) ---------------------------------------------------
-#
-# WORK.md is derived, never written on its own: every append to
-# tasks.jsonl refreshes it from the folded registry, so the index and the
-# records cannot disagree and a hand-edited index heals on the next run.
 
 WORK_FILE = "WORK.md"
 LEARNED_CAP = 240
@@ -65,17 +45,11 @@ MAX_INPUT = 800
 
 
 def _one_line(text: str, cap: int = LEARNED_CAP) -> str:
-    """`text` as a single sanitized line: the fence constructor's cleaning,
-    then every run of whitespace collapsed. Newlines must not survive —
-    one run's text would otherwise forge extra lines in WORK.md."""
     s, _ = framing.clean(str(text or ""), cap)
     return " ".join(s.split())
 
 
 def learned_from(text: str) -> str:
-    """The model's `LEARNED:` line, or "" when the run printed none.
-    Never derived from the closing line: that is the spoken summary, and
-    it already has another reader."""
     for line in reversed((text or "").splitlines()):
         head, sep, rest = line.strip().partition(":")
         if sep and head.strip().upper() == "LEARNED":
@@ -84,9 +58,6 @@ def learned_from(text: str) -> str:
 
 
 def learned_for(rec: dict, log_dir, status: str = "") -> str:
-    """`learned` for a closing record: the run's own LEARNED line, else its
-    failure reason, else "". A run that said nothing learns nothing — an
-    invented line would be worse than an empty one."""
     try:
         log = pathlib.Path(log_dir) / f"{rec.get('id') or rec.get('name')}"
         log = log.with_suffix(".log")
@@ -106,12 +77,10 @@ def learned_for(rec: dict, log_dir, status: str = "") -> str:
 
 
 def _index_rows(tasks_file=config.TASKS_FILE) -> list:
-    """One row per run the user would call a job, newest first. Session
-    and process bookkeeping records are not jobs and get no line."""
     rows = [r for r in _latest(tasks_file)
             if r.get("task") and r.get("kind") in (None, "session")]
-    # `_latest` is spawn order; reverse it first so two runs spawned in the
-    # same second still list newest first after a stable sort on the stamp.
+                                                                           
+                                                                           
     rows.reverse()
     rows.sort(key=lambda r: str(r.get("started") or r.get("ts") or ""),
               reverse=True)
@@ -142,8 +111,8 @@ def _render_work_index(tasks_file) -> None:
         lines.append(" · ".join(parts))
     if not rows:
         lines.append("- (no runs yet)")
-    # one temp file per writer: a shared name let two threads closing
-    # runs at once replace each other's temp and fail the second rename
+                                                                     
+                                                                       
     tmp = path.with_name(f".{WORK_FILE}.{os.getpid()}."
                          f"{threading.get_ident()}.tmp")
     try:
@@ -165,16 +134,14 @@ def _records(tasks_file=config.TASKS_FILE) -> list:
         try:
             out.append(json.loads(line))
         except ValueError:
-            # a line another process is still writing (or a torn tail
-            # after a crash) is skipped, never fatal to every reader
+                                                                     
+                                                                    
             continue
     return out
 
 
 def record_process(proc_id: str, pid: int, scope: str = "",
                    tasks_file=config.TASKS_FILE) -> dict:
-    """Log the one long-lived ACP process record (KTD3). It holds many
-    session records and no concurrency slot of its own."""
     rec = {"id": proc_id, "name": proc_id, "kind": "acp_process",
            "pid": pid, "pstart": _pstart(pid),
            "scope": scope or _scope_unit(proc_id),
@@ -186,8 +153,6 @@ def record_process(proc_id: str, pid: int, scope: str = "",
 def record_session(name: str, task: str, acp_process: str,
                    session_id: str = "", model: str = "", cwd: str = "",
                    tasks_file=config.TASKS_FILE, **extra) -> dict:
-    """Log a session record: today's task shape minus a pid of its own
-    (liveness is its process record's), plus the ACP fields."""
     rec = {"id": name, "name": name, "task": task, "kind": "session",
            "acp_process": acp_process, "session_id": session_id,
            "model": model, "cwd": cwd, "stop_reason": None,
@@ -204,11 +169,6 @@ def _proc_running(proc: dict | None) -> bool:
 
 
 def _proc_stat(pid: int) -> tuple[str, str] | None:
-    """(state letter, start-time token) for a pid, or None if unreadable.
-
-    Linux reads /proc/<pid>/stat (state + field 22). Hosts without /proc
-    (non-procfs hosts) fall back to `ps -o stat=,lstart=`; the start token is only
-    ever compared with one taken the same way on the same host."""
     try:
         stat = pathlib.Path(f"/proc/{pid}/stat").read_text()
         tail = stat.rsplit(")", 1)[-1].split()
@@ -229,14 +189,11 @@ def _proc_stat(pid: int) -> tuple[str, str] | None:
 
 
 def _pstart(pid: int) -> str:
-    """Process start-time — pins identity against PID reuse: a recycled
-    pid fails this check before we signal anything."""
     st = _proc_stat(pid)
     return st[1] if st else ""
 
 
 def _proc_ppid(pid: int) -> int:
-    """Parent PID of `pid`, or 0 when unreadable."""
     if pid <= 1:
         return 0
     try:
@@ -248,7 +205,6 @@ def _proc_ppid(pid: int) -> int:
 
 
 def _proc_cgroup(pid: int) -> str:
-    """Raw `/proc/<pid>/cgroup` content on Linux, or '' when unavailable."""
     if pid <= 0:
         return ""
     try:
@@ -258,8 +214,6 @@ def _proc_cgroup(pid: int) -> str:
 
 
 def _proc_environ(pid: int) -> dict[str, str]:
-    """Environment dict for `pid` (live `os.environ` for self, `/proc/<pid>/environ`
-    for other same-uid processes on Linux)."""
     if pid <= 0:
         return {}
     if pid == os.getpid():
@@ -278,18 +232,6 @@ def _proc_environ(pid: int) -> dict[str, str]:
 
 
 def classify_peer(peer: dict | None, tasks_file=config.TASKS_FILE) -> dict:
-    """Classify a connecting IPC peer (`{pid, uid}`) against the task registry.
-
-    Returns `{marked, verified, spoofed, task_id, reason}`:
-      - cgroup scope (`wisp-task-<id>.scope`) verified against `tasks_file`
-        catches spawned agents and any reparented (`double-fork`, `env -i`,
-        `systemd-run`) descendants;
-      - ppid ancestry walk against registered task PIDs + `WISP_TASK_ID`
-        env marker is the non-systemd fallback;
-      - a process carrying `WISP_TASK_ID` (or a `wisp-task-*.scope` cgroup)
-        that is NOT in the task registry is flagged `spoofed=True` and
-        refused (marker is verified against registry, never env alone).
-    """
     unmarked = {"marked": False, "verified": False, "spoofed": False,
                 "task_id": None, "reason": ""}
     if not isinstance(peer, dict) or peer.get("pid") is None:
@@ -310,9 +252,7 @@ def classify_peer(peer: dict | None, tasks_file=config.TASKS_FILE) -> dict:
         and r.get("status") == "running" and r.get("id")
     }
 
-    # Walk pid -> ppid ancestry when registered tasks exist (or custom ppid
-    # override is supplied); with an empty registry only `pid` itself can
-    # carry a spoofed marker, avoiding a full /proc ancestry walk per poll.
+                                                                           
     chain: list[int] = []
     seen: set[int] = set()
     cur = pid
@@ -325,7 +265,7 @@ def classify_peer(peer: dict | None, tasks_file=config.TASKS_FILE) -> dict:
         else:
             cur = _proc_ppid(cur)
 
-    # 1. Cgroup scope check (survives double-fork / setsid / env -i).
+                                                                     
     for p in chain:
         cg = (str(peer["cgroup"])
               if p == pid and peer.get("cgroup") is not None
@@ -346,7 +286,7 @@ def classify_peer(peer: dict | None, tasks_file=config.TASKS_FILE) -> dict:
             return {"marked": True, "verified": False, "spoofed": True,
                     "task_id": None, "reason": "unregistered_scope"}
 
-    # 2. Direct PID or ancestor PID match against running task records.
+                                                                       
     for p in chain:
         rec = by_pid.get(p)
         if rec is not None:
@@ -359,8 +299,7 @@ def classify_peer(peer: dict | None, tasks_file=config.TASKS_FILE) -> dict:
                     "reason": "task_pid" if p == pid else "task_ancestry",
                 }
 
-    # 3. Environment marker `WISP_TASK_ID` along ancestry, verified against
-    # the registry (never trusted from env alone).
+                                                                           
     for p in chain:
         env = (peer["env"]
                if p == pid and isinstance(peer.get("env"), dict)
@@ -370,7 +309,7 @@ def classify_peer(peer: dict | None, tasks_file=config.TASKS_FILE) -> dict:
             continue
         rec = by_id.get(tid)
         if rec is not None and rec.get("kind") == "session":
-            # a session id rides its process: valid while that runs
+                                                                   
             if _proc_running(by_id.get(rec.get("acp_process"))):
                 return {"marked": True, "verified": True, "spoofed": False,
                         "task_id": rec["id"], "reason": "env_verified"}
@@ -388,15 +327,13 @@ def classify_peer(peer: dict | None, tasks_file=config.TASKS_FILE) -> dict:
 
 def record_refusal(task_id: str, cmd: str,
                    tasks_file=config.TASKS_FILE) -> int:
-    """Increment `refused_count` for `task_id` in `tasks.jsonl` and return
-    the updated count. Preserves existing status/ts fields on merge."""
     rec = _find(task_id, tasks_file)
     if not rec:
         return 0
     targets = [rec]
     if rec.get("kind") == "acp_process":
-        # a peer in the process scope is attributed to the visible
-        # sessions it is running; none running -> the process record
+                                                                  
+                                                                    
         sess = [r for r in _latest(tasks_file)
                 if r.get("kind") == "session" and r.get("status") == "running"
                 and r.get("acp_process") == rec["id"]]
@@ -417,11 +354,7 @@ def record_refusal(task_id: str, cmd: str,
 
 
 def _alive(pid: int, pstart: str = "") -> bool:
-    """True only for a live process — a zombie (unreaped child) counts
-    as dead so status doesn't report 'running' forever. When the task
-    record carries pstart, a mismatched start-time means the pid was
-    reused by an unrelated process — treat as dead."""
-    if pid <= 0:  # kill(-1,0) probes our own process group — never ok
+    if pid <= 0:                                                      
         return False
     st = _proc_stat(pid)
     if st:
@@ -448,9 +381,6 @@ def status(name: str, tasks_file=config.TASKS_FILE,
 
 
 def _latest(tasks_file=config.TASKS_FILE) -> list:
-    """One merged record per task, in spawn order: later records
-    overlay earlier ones (so the newest `status` wins) and `started`
-    keeps the spawn timestamp."""
     merged: dict = {}
     for rec in _records(tasks_file):
         key = rec.get("id") or rec.get("name")
@@ -462,12 +392,9 @@ def _latest(tasks_file=config.TASKS_FILE) -> list:
 
 
 def _state_of(rec: dict) -> str:
-    """Honest status: `running` only while the recorded status says so
-    AND the process (same start-time) is alive; a dead task whose
-    record never got closed reads `exited`."""
     status = rec.get("status", "exited")
     if rec.get("kind") == "session":
-        return status  # written by the runtime; _tick fails dead-process ones
+        return status                                                         
     if status == "running":
         return "running" if _alive(rec.get("pid", -1),
                                    rec.get("pstart", "")) else "exited"
@@ -475,7 +402,6 @@ def _state_of(rec: dict) -> str:
 
 
 def _tail(log: pathlib.Path) -> str:
-    """Last non-empty log line (reads only the file's last 4 KiB)."""
     try:
         with log.open("rb") as f:
             f.seek(0, os.SEEK_END)
@@ -491,15 +417,13 @@ def _tail(log: pathlib.Path) -> str:
 def _find(name: str, tasks_file=config.TASKS_FILE) -> dict | None:
     name = name.strip().lower()
     for rec in reversed(_latest(tasks_file)):
-        if rec.get("name", "").lower() == name \
+        if rec.get("name", "").lower() == name\
                 or rec.get("id", "").lower() == name:
             return rec
     return None
 
 
 def _running(tasks_file=config.TASKS_FILE) -> list:
-    """Tasks whose process is still alive (also one that is closing
-    down after SIGTERM — it still holds a concurrency slot)."""
     recs = _latest(tasks_file)
     by_id = {r["id"]: r for r in recs if r.get("id")}
     return [r for r in recs
@@ -511,8 +435,6 @@ def _running(tasks_file=config.TASKS_FILE) -> list:
 
 
 def _signal(rec: dict, sig: int) -> None:
-    """Signal a task's process group — only after the pid's start-time
-    still matches the record, so a recycled pid is never touched."""
     pid = rec.get("pid", -1)
     if not _alive(pid, rec.get("pstart", "")):
         return
@@ -527,10 +449,6 @@ def _signal(rec: dict, sig: int) -> None:
 
 def _reap_expired(cfg: dict, tasks_file=config.TASKS_FILE,
                   recs: list | None = None) -> list:
-    """SIGTERM running tasks past [agent] task_timeout_s — the runaway
-    guardrail. Returns names of reaped tasks. An ACP session is
-    cancelled through its manager and recorded `timed_out`; an ACP
-    process record is never signalled from here (KTD14)."""
     timeout = int(cfg.get("agent", {}).get("task_timeout_s", "1800"))
     if timeout <= 0:
         return []
@@ -543,7 +461,7 @@ def _reap_expired(cfg: dict, tasks_file=config.TASKS_FILE,
         acp = kind == "session"
         if not acp and not _alive(rec.get("pid", -1), rec.get("pstart", "")):
             continue
-        # a bad timestamp reads as 0 s, so the record is left alone
+                                                                   
         if _elapsed(rec) <= timeout:
             continue
         if acp:
@@ -581,13 +499,10 @@ def _exit_file(log_dir: pathlib.Path, task_id: str) -> pathlib.Path:
 
 
 def _wrap_exit_shim(cmd: list[str], exit_file: pathlib.Path) -> list[str]:
-    """Wrap `cmd` so the child's exit code is persisted to `exit_file`
-    regardless of whether the daemon holds the Popen handle."""
     return [sys.executable, "-c", _SHIM_CODE, str(exit_file), *cmd]
 
 
 def _systemd_scope_enabled(cfg: dict) -> bool:
-    """Whether `spawn` wraps the child in `systemd-run --user --scope`."""
     opt = str((cfg.get("agents") or {}).get("systemd_scope", "")).strip().lower()
     if opt == "false":
         return False
@@ -604,18 +519,11 @@ def _systemd_scope_enabled(cfg: dict) -> bool:
 
 
 def wrap_systemd_scope(cmd: list[str], task_id: str) -> list[str]:
-    """Wrap `cmd` in a transient user scope `wisp-task-<task_id>.scope`."""
     unit = _scope_unit(task_id)
     return ["systemd-run", "--user", "--scope", "--quiet", "--collect",
             f"--unit={unit}", "--", *cmd]
 
 
-# Wisp-held credentials a spawned agent must not inherit (R11). The
-# names Wisp's own config points at (every `key_env`) and the built-in
-# defaults are dropped, as is any name in the .env file Wisp reads keys
-# from. A runtime's own login (ANTHROPIC_API_KEY, CURSOR_API_KEY, ...)
-# is not Wisp-held and passes through. `[agents] env_pass` (comma list)
-# re-allows a name on purpose.
 _WISP_KEY_NAMES = ("OPENROUTER_API_KEY", "GROQ_API_KEY")
 
 
@@ -643,7 +551,6 @@ def _key_env_names(cfg: dict) -> set[str]:
 
 
 def scrub_env(env: dict, cfg: dict) -> dict:
-    """Copy of `env` without Wisp-held credentials (see above)."""
     allow = {c.strip() for c in
              str((cfg or {}).get("agents", {}).get("env_pass", "")).split(",")
              if c.strip()}
@@ -652,9 +559,6 @@ def scrub_env(env: dict, cfg: dict) -> dict:
 
 
 def _infer_cwd(cfg: dict | None = None) -> str | None:
-    """Infer an existing directory from `[agents] cwd` or the focused
-    window title (e.g. `~/code/wisp`, `/home/user/project — Cursor`) so
-    background OpenCode/Claude runs operate in the active repo."""
     raw = str(((cfg or {}).get("agents") or {}).get("cwd") or "").strip()
     if raw:
         p = pathlib.Path(os.path.expanduser(raw))
@@ -667,8 +571,8 @@ def _infer_cwd(cfg: dict | None = None) -> str | None:
         app = str(win.get("class") or win.get("app") or "").lower()
     except Exception:
         return None
-    # Remote page titles are not workspace authority. Limit this best-effort
-    # fallback to native editor, terminal and file-manager surfaces.
+                                                                            
+                                                                    
     native = ("code", "cursor", "vscodium", "windsurf", "jetbrains",
               "ghostty", "kitty", "alacritty", "foot", "wezterm", "konsole",
               "terminal", "gnome-terminal", "nautilus", "dolphin", "thunar")
@@ -711,17 +615,6 @@ SCRATCH_MODE = 0o700
 
 
 def scratch_dir(out_dir) -> pathlib.Path:
-    """The unnamed run's scratch directory, a sibling of its `out` folder.
-
-    A named helper already gets `tmp/` from `agent_home.create()`; this is
-    only for tasks that have no helper folder, where the runtime otherwise
-    has nowhere it is allowed to write scratch files and every attempt
-    classifies as `ask`.
-
-    A planted symlink here would redirect writes outside DATA_DIR, so a
-    symlink is refused and replaced with a real directory rather than
-    followed.
-    """
     p = pathlib.Path(out_dir).parent / "scratch"
     if p.is_symlink():
         p.unlink()
@@ -741,10 +634,6 @@ def spawn(task: str, cfg: dict, tasks_file=config.TASKS_FILE,
           routine_id: str | None = None,
           name_hint: str | None = None,
           agent: str | None = None) -> str:
-    """Spawn one run. `agent` names a persistent helper (B10): the run
-    starts in that helper's folder, its outputs go to the folder's
-    output/, and its identity, notes and waiting messages ride in the
-    prompt."""
     task = task.strip()
     if not task:
         return "SKIP (empty agent task)"
@@ -774,8 +663,8 @@ def spawn(task: str, cfg: dict, tasks_file=config.TASKS_FILE,
     else:
         cwd = cwd or _infer_cwd(cfg)
     out_dir.mkdir(parents=True, exist_ok=True)
-    # A named helper's whole folder is its own, so its scratch is home's
-    # tmp/. An unnamed run gets a sibling of out/ and is told about it.
+                                                                        
+                                                                       
     scratch = None if agent else scratch_dir(out_dir)
     if scratch is not None:
         prompt = (task + "\n\nWhere files go: write what the user asked for "
@@ -789,8 +678,8 @@ def spawn(task: str, cfg: dict, tasks_file=config.TASKS_FILE,
                           scratch=None if scratch is None else str(scratch))
     exit_f = _exit_file(log_dir, name)
     exit_f.unlink(missing_ok=True)
-    # [agents] model — distinct from [agent] model (that's the Jev
-    # router); empty unless the user sets an agent-model override
+                                                                  
+                                                                 
     model = cfg.get("agents", {}).get("model", "")
     cmd = _runtime_cmd(cfg, model)
     if cmd is None:
@@ -819,8 +708,8 @@ def spawn(task: str, cfg: dict, tasks_file=config.TASKS_FILE,
                     start_new_session=True)
     except OSError as e:
         return f"SKIP (agent spawn failed: {e})"
-    _EXIT_CODES.pop(proc.pid, None)  # drop a stale code from a prior pid owner
-    _PROCS.append(proc)  # keep the handle so _reap can collect zombies
+    _EXIT_CODES.pop(proc.pid, None)                                            
+    _PROCS.append(proc)                                                
     rec = {
         "id": name, "name": name, "task": task, "pid": proc.pid,
         "pstart": _pstart(proc.pid),
@@ -846,7 +735,6 @@ def spawn(task: str, cfg: dict, tasks_file=config.TASKS_FILE,
 def _spawn_acp(name, task, prompt, cwd, out_dir, cfg, tasks_file, log_dir,
                delivers, spawned_by, depth, routine_id, agent,
                scratch=None) -> str:
-    """The opencode runtime: a session on the ACP manager (U9)."""
     from . import acp_runtime
     mgr = acp_runtime.manager()
     if mgr is None:
@@ -858,7 +746,6 @@ def _spawn_acp(name, task, prompt, cwd, out_dir, cfg, tasks_file, log_dir,
 
 
 def interrupted(tasks_file=config.TASKS_FILE) -> list:
-    """Session records a restart left `interrupted`, oldest first."""
     return [r for r in _latest(tasks_file)
             if r.get("kind") == "session"
             and r.get("status") == "interrupted"]
@@ -866,9 +753,6 @@ def interrupted(tasks_file=config.TASKS_FILE) -> list:
 
 def run_named(detail: str, cfg: dict, tasks_file=config.TASKS_FILE,
               **spawn_kw) -> str:
-    """Handle a named-agent route (`agent_home.encode` payload): create a
-    helper, tell one something, or say what is running. The result starts
-    with ACTED so it is spoken."""
     from . import agent_home
     d = agent_home.decode(detail) or {}
     kind = d.get("kind")
@@ -925,16 +809,11 @@ def run_named(detail: str, cfg: dict, tasks_file=config.TASKS_FILE,
     return "SKIP (unknown agent request)"
 
 
-# Daemon-spawned children — held so exited ones can be reaped (Popen
-# objects keep the zombie until wait/poll is called on them).
 _PROCS: list = []
 _EXIT_CODES: dict[int, int] = {}
 
 
 def _reap() -> None:
-    """Collect exited agent children — otherwise they sit as zombies
-    under the daemon until restart. Retains each child's returncode in
-    `_EXIT_CODES` so `_tick` can record `done` (0) vs `failed`."""
     still: list = []
     for p in _PROCS:
         rc = p.poll()
@@ -948,10 +827,6 @@ def _reap() -> None:
     _PROCS[:] = still
 
 
-# [brain] agent_runtime → argv. The prompt is private (a task can quote the
-# screen or a dictated message) and argv is readable by other local
-# accounts while the agent runs, so it is never in argv: each runtime reads
-# it from stdin (spawn hands it an unlinked 0600 temp file).
 _RUNTIMES = {
     "opencode": ["ori", "opencode", "run"],
     "codex": ["codex", "exec", "-"],
@@ -960,15 +835,14 @@ _RUNTIMES = {
 }
 _RUNTIME_BINS = {"opencode": "ori", "codex": "codex",
                  "claude": "claude", "devin": "devin"}
-# `agent_runtime = "auto"` probes PATH in this order — opencode first.
+                                                                      
 _AUTO_ORDER = ["opencode", "codex", "claude", "devin"]
 
 
-_RUNTIME_ROOT = None     # pinned install root; None = the Wisp data dir
+_RUNTIME_ROOT = None                                                    
 
 
 def _pinned_state() -> dict:
-    """The pinned ori + OpenCode install's probe state (no sign-in check)."""
     from . import probes_agents
     return probes_agents.AgentsProbe(_RUNTIME_ROOT).check(auth=False)
 
@@ -978,8 +852,6 @@ def _pinned_ready() -> bool:
 
 
 def detect_runtimes() -> dict:
-    """runtime → resolved binary path for everything available: the
-    pinned install for opencode (never a `which ori`), PATH for the rest."""
     out = {}
     for rt, b in _RUNTIME_BINS.items():
         if rt == "opencode":
@@ -992,7 +864,6 @@ def detect_runtimes() -> dict:
 
 
 def resolve_runtime(cfg: dict) -> str:
-    """Configured runtime, or the first detected one when 'auto'."""
     rt = cfg.get("brain", {}).get("agent_runtime", "auto")
     if rt != "auto":
         return rt
@@ -1004,9 +875,6 @@ def resolve_runtime(cfg: dict) -> str:
 
 
 def _runtime_cmd(cfg: dict, model: str) -> list | None:
-    """argv for the configured agent runtime (the prompt goes to stdin,
-    not argv), or None when its binary isn't on PATH (U6: probe →
-    explicit error, not a silent failure)."""
     rt = resolve_runtime(cfg)
     if not rt:
         return None
@@ -1015,9 +883,9 @@ def _runtime_cmd(cfg: dict, model: str) -> list | None:
         return None
     cmd = list(template)
     if model and rt == "opencode":
-        cmd[3:3] = ["--model", model]  # after 'run'
+        cmd[3:3] = ["--model", model]               
     elif model and rt == "codex":
-        cmd[2:2] = ["-m", model]       # before the "-" stdin prompt
+        cmd[2:2] = ["-m", model]                                    
     elif model and rt == "claude":
         cmd += ["--model", model]
     return cmd
@@ -1042,21 +910,16 @@ def cancel(name: str, tasks_file=config.TASKS_FILE) -> str:
 
 
 def reap(cfg: dict) -> None:
-    """Public watchdog for daemon call sites: zombies + timeouts."""
     _reap()
     _reap_expired(cfg)
 
 
 def _resolve_exit_code(rec: dict, log_dir: pathlib.Path,
                        pid_reused: bool = False) -> int | None:
-    """Resolve a finished task's integer exit code from disk shim, `_EXIT_CODES`,
-    or record field. Returns None when no exit-code evidence exists (legacy
-    manual records or a recycled PID)."""
     tid = rec.get("id") or rec.get("name") or ""
     pid = rec.get("pid", -1)
-    # Consume the cached code up front so no path (incl. the .exit file
-    # one) leaves a stale entry for a later task that reuses the pid. A
-    # recycled pid's entry is not ours to take.
+                                                                       
+                                                                       
     cached = None
     if not pid_reused and isinstance(pid, int):
         cached = _EXIT_CODES.pop(pid, None)
@@ -1075,7 +938,7 @@ def _resolve_exit_code(rec: dict, log_dir: pathlib.Path,
         except (TypeError, ValueError):
             pass
     if rec.get("shimmed") and not pid_reused:
-        # Shimmed child died without writing .exit -> uncatchable signal
+                                                                        
         return -int(signal.SIGKILL)
     return None
 
@@ -1083,13 +946,6 @@ def _resolve_exit_code(rec: dict, log_dir: pathlib.Path,
 def verify_deliverables(rec: dict, finished_ts: datetime | None = None,
                         log_dir=config.TASK_LOGS,
                         final_status: str = "done") -> dict:
-    """Verify declared `delivers` files on disk at reap time (U2, R1, KTD3).
-
-    Each item must exist as a regular file, be non-empty, and have an `mtime`
-    inside the task's run window. Paths outside `out_dir`, symlinks escaping
-    `out_dir`, and executable/`.desktop` files are recorded with `flagged=True`
-    and `openable=False` (never offered as a notification open action).
-    """
     tid = rec.get("id") or rec.get("name") or "task"
     out_dir = pathlib.Path(rec.get("out_dir") or (log_dir / tid / "out"))
     task_dir = out_dir.parent
@@ -1199,7 +1055,6 @@ def verify_deliverables(rec: dict, finished_ts: datetime | None = None,
 
 
 def build_done_notification(t: dict) -> dict:
-    """Build the honest completion notification + safe open actions for `t`."""
     name = t.get("name", "task")
     status = t.get("status", "exited")
     deliverables = list(t.get("deliverables") or [])
@@ -1216,7 +1071,7 @@ def build_done_notification(t: dict) -> dict:
         msg = f"wisp agent '{name}' done — delivered {', '.join(present)}"
     else:
         answer = " ".join(str(t.get("answer") or "").split())[:300]
-        tail = answer if status == "done" and answer \
+        tail = answer if status == "done" and answer\
             else (t.get("tail") or "")[:80]
         msg = f"wisp agent '{name}' {status}" + (f" — {tail}" if tail else "")
 
@@ -1234,10 +1089,9 @@ def build_done_notification(t: dict) -> dict:
 
 
 def notify_done(t: dict, notify_fn=None) -> dict:
-    """Format and send the completion notification for a reaped task."""
     info = build_done_notification(t)
-    # U3: routine runs are quiet on success and only notify on the 3-failure
-    # auto-pause transition (`notify_user_once=True`).
+                                                                            
+                                                      
     rout = t.get("routine_outcome")
     if isinstance(rout, dict):
         if rout.get("ok"):
@@ -1261,7 +1115,6 @@ def notify_done(t: dict, notify_fn=None) -> dict:
 
 def output(name: str, tasks_file=config.TASKS_FILE,
            log_dir=config.TASK_LOGS, max_bytes: int = 65536) -> dict:
-    """IPC/CLI read: log output and exit status for task `name` (U2)."""
     _reap()
     rec = _find(name, tasks_file)
     if not rec:
@@ -1288,7 +1141,6 @@ def output(name: str, tasks_file=config.TASKS_FILE,
 
 def artifacts(name: str, tasks_file=config.TASKS_FILE,
               log_dir=config.TASK_LOGS) -> dict:
-    """IPC/CLI read: workspace files + deliverable status for `name` (U2)."""
     _reap()
     rec = _find(name, tasks_file)
     if not rec:
@@ -1353,10 +1205,6 @@ def _elapsed(rec: dict) -> int:
 
 def tasks(tasks_file=config.TASKS_FILE,
           log_dir=config.TASK_LOGS, recs: list | None = None) -> dict:
-    """name -> {status, task, ts, tail, ...} for state.json publication —
-    `tail` is the log's last non-empty line so the panel/orb shows live
-    progress on long-running agents. Only running tasks get a tail read
-    — finished logs never change."""
     _reap()
     if recs is None:
         recs = _latest(tasks_file)
@@ -1389,7 +1237,7 @@ def tasks(tasks_file=config.TASKS_FILE,
         if "unread" in rec:
             entry["unread"] = bool(rec.get("unread"))
         if rec.get("kind") == "session" and status == "running":
-            # the ACP session's live step and elapsed time (KTD13)
+                                                                  
             entry["line"] = entry["tail"]
             entry["seconds"] = _elapsed(rec)
             from . import acp_runtime
@@ -1400,11 +1248,9 @@ def tasks(tasks_file=config.TASKS_FILE,
 
 
 def finished(prev: dict, cur: dict) -> list:
-    """Tasks that transitioned running → done between polls — the
-    daemon diffs tasks() snapshots and notifies on each."""
     out = []
     for name, st in cur.items():
-        if prev.get(name, {}).get("status") == "running" \
+        if prev.get(name, {}).get("status") == "running"\
                 and st.get("status") != "running":
             out.append({"name": name, **st})
     return out
@@ -1415,15 +1261,13 @@ KILL_GRACE_S = 10.0
 
 def _record_routine_for_task(rec: dict, final_status: str, delivered: bool,
                              routines_store=None) -> dict | None:
-    """Record a finished task's outcome in `RoutineStore` when `routine_id`
-    is present on `rec` (U3)."""
     rid = rec.get("routine_id")
     if not rid:
         return None
     from . import routines
     ok = (final_status == "done") and bool(delivered)
-    # a run that failed while the network is gone is a missed run, not a
-    # failing routine
+                                                                        
+                     
     offline = not ok and not routines.online(None)
     outcome = routines.record_routine_outcome(rid, ok=ok, store=routines_store,
                                               offline=offline)
@@ -1441,7 +1285,6 @@ def _record_routine_for_task(rec: dict, final_status: str, delivered: bool,
 
 def _tick(cfg: dict, tasks_file, log_dir, kill_grace_s: float,
           recs: list | None = None, routines_store=None) -> dict:
-    """One reaper pass; returns the fresh `tasks()` snapshot."""
     _reap()
     now = datetime.now(timezone.utc)
     stamp = now.isoformat()
@@ -1453,8 +1296,8 @@ def _tick(cfg: dict, tasks_file, log_dir, kill_grace_s: float,
         alive = _alive(pid, pstart)
         status = rec.get("status")
         if rec.get("kind") == "session":
-            # status is the runtime's; only a dead process fails it
-            if status == "running" \
+                                                                   
+            if status == "running"\
                     and not _proc_running(by_id.get(rec.get("acp_process"))):
                 _log_line({"id": rec["id"], "name": rec["name"],
                            "status": "failed", "error": "process exited",
@@ -1466,7 +1309,7 @@ def _tick(cfg: dict, tasks_file, log_dir, kill_grace_s: float,
                            "status": "exited", "ts": stamp}, tasks_file)
             continue
         if status == "running" and not alive:
-            # process gone, or its pid now belongs to someone else
+                                                                  
             st = _proc_stat(pid) if pid > 0 else None
             pid_reused = bool(st and st[0] != "Z"
                               and pstart and st[1] != pstart)
@@ -1504,9 +1347,8 @@ def _tick(cfg: dict, tasks_file, log_dir, kill_grace_s: float,
             _log_line(close_rec, tasks_file)
         elif (status in ("cancelled", "timed_out") and not alive
               and rec.get("routine_id") and not rec.get("routine_recorded")):
-            # closed by cancel/_reap_expired: the run never reached the
-            # `running and not alive` branch, so record its (failed)
-            # outcome here or a hung routine never auto-pauses (R3).
+                                                                       
+                                                                    
             rout = _record_routine_for_task(
                 rec, status, False, routines_store=routines_store)
             if rout is not None:
@@ -1519,8 +1361,8 @@ def _tick(cfg: dict, tasks_file, log_dir, kill_grace_s: float,
                     "ts": stamp,
                 }, tasks_file)
         elif status in ("cancelled", "timed_out") and alive:
-            # SIGTERM was sent when the record was closed; an ignorer
-            # gets SIGKILL once the grace period is over
+                                                                     
+                                                        
             try:
                 since = (now - datetime.fromisoformat(
                     rec.get("ts", ""))).total_seconds()
@@ -1529,28 +1371,24 @@ def _tick(cfg: dict, tasks_file, log_dir, kill_grace_s: float,
             if since >= kill_grace_s:
                 _signal(rec, signal.SIGKILL)
     _reap_expired(cfg, tasks_file, recs=recs)
-    # this pass appended status records — the snapshot must re-merge
+                                                                    
     return tasks(tasks_file, log_dir)
 
 
 def _tick_events(cfg, tasks_file, log_dir, kill_grace_s,
                  routines_store=None) -> tuple:
-    """(tasks snapshot, finished list). A task is `finished` when its
-    registry status was `running` before the pass and is not after —
-    judged on the raw record, since `tasks()` already reads a dead
-    unclosed task as exited."""
     recs = _latest(tasks_file)
     by_id = {r["id"]: r for r in recs if r.get("id")}
-    # an ACP session's own runtime reports its end (finished_entry); the
-    # reaper only owns one whose process died under it
+                                                                        
+                                                      
     was_running = {r["name"] for r in recs
                    if r.get("status") == "running"
                    and (r.get("kind") != "session"
                         or not _proc_running(by_id.get(r.get("acp_process"))))}
     cur = _tick(cfg, tasks_file, log_dir, kill_grace_s, recs=recs,
                 routines_store=routines_store)
-    # a just-finished task's tail is its final output — read it for the
-    # event even though tasks() only tails running tasks
+                                                                       
+                                                        
     done = []
     for n in cur:
         if n in was_running and cur[n]["status"] != "running":
@@ -1568,7 +1406,6 @@ _EVENT_KEYS = ("exit_code", "delivered", "deliverables", "open_actions",
 
 def finished_entry(name: str, cur: dict, rec: dict | None,
                    log_dir=config.TASK_LOGS) -> dict:
-    """The `finished()`-shaped entry for a task that just ended."""
     entry = {"name": name, **cur}
     if rec is not None:
         if not entry["tail"]:
@@ -1580,7 +1417,6 @@ def finished_entry(name: str, cur: dict, rec: dict | None,
 
 
 def emit_finished(bus, t: dict, on_finished=None) -> None:
-    """One `task_finished` event and the on_finished callback."""
     ev_kw = {"name": t["name"], "status": t["status"], "tail": t["tail"]}
     for k in _EVENT_KEYS:
         if k in t:
@@ -1591,8 +1427,6 @@ def emit_finished(bus, t: dict, on_finished=None) -> None:
 
 
 def _kill_scope(scope: str, sig: int) -> None:
-    """Best-effort signal to a systemd scope (reaches descendants that
-    left the process group); no systemd -> a no-op."""
     if not scope or not shutil.which("systemctl"):
         return
     try:
@@ -1605,11 +1439,6 @@ def _kill_scope(scope: str, sig: int) -> None:
 
 def sweep_orphans(tasks_file=config.TASKS_FILE,
                   kill_grace_s: float = KILL_GRACE_S) -> list:
-    """Daemon start: every ACP process record still `running` belongs to
-    a previous daemon. A live one (pstart matching) is SIGTERMed via its
-    scope, then SIGKILLed after the grace; a record whose pid now belongs
-    to someone else is never signalled. Either way the record closes and
-    its running sessions become `interrupted` (never replayed, R12)."""
     recs = _latest(tasks_file)
     procs = [r for r in recs if r.get("kind") == "acp_process"
              and r.get("status") == "running"]
@@ -1630,7 +1459,7 @@ def sweep_orphans(tasks_file=config.TASKS_FILE,
     ids = {r["id"] for r in procs}
     swept = []
     for r in recs:
-        if r.get("kind") == "session" and r.get("status") == "running" \
+        if r.get("kind") == "session" and r.get("status") == "running"\
                 and r.get("acp_process") in ids:
             _log_line({"id": r["id"], "name": r["name"],
                        "status": "interrupted", "ts": stamp}, tasks_file)
@@ -1644,11 +1473,6 @@ def sweep_orphans(tasks_file=config.TASKS_FILE,
 def reconcile_routines(cfg: dict, tasks_file=config.TASKS_FILE,
                        log_dir=config.TASK_LOGS, routines_store=None,
                        on_finished=None) -> list:
-    """Reconcile any daemon-down fallback routine runs on daemon start (U3).
-
-    Runs one reaper pass (closing dead `running` tasks and recording their
-    routine outcomes) and also reconciles any already-closed routine task
-    whose outcome was not yet written to `RoutineStore`."""
     _, done = _tick_events(cfg, tasks_file, log_dir, KILL_GRACE_S,
                            routines_store=routines_store)
     seen = {t["name"] for t in done}
@@ -1688,16 +1512,11 @@ def start_reaper(cfg: dict, bus, stop: threading.Event,
                  interval_s: float = 5.0, tasks_file=config.TASKS_FILE,
                  log_dir=config.TASK_LOGS, on_finished=None,
                  kill_grace_s: float = KILL_GRACE_S) -> threading.Thread:
-    """Daemon thread: reap every `interval_s`, publish `tasks` to the
-    bus (so progress tails and status changes are pushed, not polled)
-    and emit a `task_finished` event per running -> done transition,
-    whoever caused it (exit, timeout, `task_cancel`). Idle cost is one
-    small file read per tick; it stops when `stop` is set."""
     def run() -> None:
         from . import acp_runtime
         try:
-            # a running manager already swept at its own start; sweeping
-            # again would kill the processes it has launched since
+                                                                        
+                                                                  
             if acp_runtime.manager() is None:
                 sweep_orphans(tasks_file, kill_grace_s)
         except Exception:
@@ -1710,7 +1529,7 @@ def start_reaper(cfg: dict, bus, stop: threading.Event,
                 for t in done:
                     emit_finished(bus, t, on_finished)
             except Exception:
-                pass  # a bad record must never kill the reaper
+                pass                                           
             stop.wait(interval_s)
     th = threading.Thread(target=run, name="agent-reaper", daemon=True)
     th.start()

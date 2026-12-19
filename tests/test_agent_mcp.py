@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""U8: MCP stdio bridge, allowlist and session tokens (R13, KTD10, KTD11)."""
 import importlib.machinery
 import importlib.util
 import io
@@ -17,9 +16,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-from wisp import agent_mcp, agents, config, state as state_mod  # noqa: E402
-from wisp import tools  # noqa: E402
+import shorttmp              
+from wisp import agent_mcp, agents, config, state as state_mod              
+from wisp import tools              
 
 
 def _load_wispd():
@@ -38,7 +37,6 @@ ALLOW = ["recall", "memory_read", "skill_list", "skill_view",
 
 
 class FakeAsk:
-    """Stands in for the U7 queue: answers (or not) synchronously."""
 
     def __init__(self, answer="blue"):
         self.answer = answer
@@ -163,7 +161,7 @@ class TokenTest(McpBase):
                                  "name": "recall", "args": {}}, self.peer)
                 self.assertFalse(r["ok"])
                 self.assertEqual(r["error"], "bad_token")
-        # another session's token still maps to that session only
+                                                                 
         self.assertEqual(agent_mcp.lookup(other), "rex")
         self.assertEqual(agent_mcp.lookup(self.token), "scout")
 

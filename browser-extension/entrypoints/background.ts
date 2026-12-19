@@ -66,7 +66,7 @@ export default defineBackground(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
   chrome.runtime.onMessage.addListener((msg, sender) => {
-    // only this extension's own pages may drive it
+    
     if (sender.id !== chrome.runtime.id) return;
     void ready.then((c) => c.onMessage(msg));
   });

@@ -2,7 +2,7 @@ import type { Step } from './protocol';
 
 export const MAX_STEPS = 20;
 export const WAIT_MAX_MS = 15000;
-/** The match pattern for every site. */
+
 export const ALL_SITES = '<all_urls>';
 export const STEP_OPS = [
   'open',
@@ -16,7 +16,7 @@ export const STEP_OPS = [
   'done',
 ] as const;
 
-/** Only plain web pages: never file:, chrome:, javascript:, data:, blob:. */
+
 export function safeUrl(u: unknown): boolean {
   try {
     const p = new URL(String(u ?? ''));
@@ -26,7 +26,7 @@ export function safeUrl(u: unknown): boolean {
   }
 }
 
-/** The match pattern that covers one page's whole origin. */
+
 export function originPattern(u: string): string {
   const p = new URL(u);
   return `${p.protocol}//${p.host}/*`;
@@ -40,7 +40,7 @@ export function hostOf(u: string): string {
   }
 }
 
-/** Why the batch cannot run, or '' when it can. */
+
 export function checkSteps(steps: unknown): string {
   if (!Array.isArray(steps) || steps.length === 0) return 'no steps';
   if (steps.length > MAX_STEPS) {

@@ -1,14 +1,6 @@
-"""CLI error copy: `E_CODE: sentence` plus a `Try:` line.
-
-TODO(W17): move this table into wisp/copy.py (generated copy table) once
-the lint test there can cover CLI strings. Until then the rules are the
-same: sentence case, plain verbs, no emoji, no em dashes, every sentence
-ends with a period.
-"""
 from .. import errors_codes
 
-# code -> (sentence, try-line). The sentence is the default; a call site
-# may pass a more specific one (it must follow the same rules).
+                                                                        
 ERRORS = {
     "E_USAGE": ("The command line is not valid.", "wispd --help"),
     "E_FAILED": ("The command did not succeed.", "wispd doctor"),
@@ -37,7 +29,7 @@ ERRORS["E_STALE_PROMPT"] = ("That prompt expired.", "wispd watch")
 ERRORS["E_BUSY"] = ("Busy with another request.",
                     "wispd interrupt, then try again")
 
-# Codes that mean a dependency is unreachable or unhealthy (exit 4).
+                                                                    
 DEPENDENCY_CODES = frozenset(
     ["E_UNHEALTHY", "E_CUA_DOWN", "E_NOT_READY"]
     + ["E_" + c.upper() for c in errors_codes.CODES

@@ -3,8 +3,7 @@ import QtQuick.Controls
 import QtTest
 import "../../../shell-plugin/lib/metrics.js" as M
 
-// Type and spacing scale (metrics.js) and the
-// scroll audit helper that later settings pages rely on.
+
 TestCase {
   id: tc
   name: "metrics"
@@ -30,15 +29,15 @@ TestCase {
   }
 
   function test_old_blocks_are_gone() {
-    // asked by name, so the static guard (test_components) still flags
-    // any real read of the old blocks
+    
+    
     verify(!("font" in M))
     verify(!("spacing" in M))
     compare(M.size.control, 28)
   }
 
   function test_glyph_step_is_fixed() {
-    // glyphs sit beside text but are not text: one fixed step, never scaled
+    
     compare(M.scale.icon, 14)
   }
 
@@ -133,7 +132,7 @@ TestCase {
   function test_audit_fails_tall_content_outside_any_flickable() {
     var page = createTemporaryObject(tallNoFlickable, tc)
     var out = audit.audit(page)
-    compare(out[0], "clipped:column")   // the outermost clipped item is named first
+    compare(out[0], "clipped:column")   
   }
 
   function test_audit_passes_content_that_fits() {

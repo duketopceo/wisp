@@ -1,18 +1,3 @@
-"""Optional speech to text through a running WordInk desktop app.
-
-WordInk serves a small HTTP API on 127.0.0.1 (docs: duketopceo/WordInk,
-apps/desktop/docs/local-api.md). It transcribes on this machine (Neural
-Engine or GPU), so no audio leaves the computer. Wisp uses it only when
-`[stt] provider = "wordink"`; install and onboarding never require it, and
-any failure here falls back to the configured hosted STT.
-
-Discovery: while the app runs it writes `local-api.json`
-(`{"port", "token", "apiVersion", "pid"}`, mode 0600) in its data folder.
-The token changes on every app start, so it is read per call and never
-stored or logged. A file left by a crash is stale: the pid must be alive
-and `/health` must answer before it is trusted. Only `apiVersion` "2" is
-spoken; an unknown version is refused, not guessed.
-"""
 import json
 import os
 import pathlib
@@ -23,11 +8,8 @@ import urllib.parse
 import urllib.request
 
 API_VERSIONS = ("2",)
-# First-result deadline for the local WordInk API. The P3 transcript
-# budget is 600 ms (warm floor 1300); waiting the old 30 s left turns
-# stuck on a hung ANE worker before the hosted Groq fallback could run.
-# A slow-but-successful reply at or past this deadline is treated as a
-# failure so the caller falls back. Override with [stt] wordink_timeout_s.
+                                                                    
+                                                                     
 TIMEOUT_S = 2.5
 PROBE_TIMEOUT_S = 0.6
 MAX_WAV = 64 * 1024 * 1024
@@ -37,9 +19,6 @@ HINT = ('WordInk is running: set [stt] provider = "wordink" to transcribe '
 
 
 def _timeout_s(cfg: dict | None) -> float:
-    """Seconds to wait for WordInk's first transcript before failing over.
-    `[stt] wordink_timeout_s` overrides TIMEOUT_S when it is a number in
-    (0.2, 10]."""
     raw = str(((cfg or {}).get("stt") or {}).get("wordink_timeout_s", "")
               ).strip()
     if raw:
@@ -53,7 +32,9 @@ def _timeout_s(cfg: dict | None) -> float:
 
 
 class WordinkError(Exception):
-    """Any reason the local API cannot transcribe right now."""
+
+
+    pass
 
 
 def data_dir(env=None, platform=None) -> pathlib.Path:
@@ -82,7 +63,7 @@ def _pid_alive(pid) -> bool:
 
 
 def _opener():
-    # loopback only: never through a proxy
+                                          
     return urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -99,8 +80,6 @@ def _request(conn: dict, path: str, *, data=None, headers=None,
 
 def find(path=None, *, alive=_pid_alive, opener=None,
          probe: bool = True) -> dict | None:
-    """{"base", "token", "apiVersion"} for a live, supported app, else
-    None. Never raises."""
     p = pathlib.Path(path) if path else data_dir() / "local-api.json"
     try:
         info = json.loads(p.read_text())
@@ -125,7 +104,6 @@ def find(path=None, *, alive=_pid_alive, opener=None,
 
 
 def installed_models(conn: dict, opener=None) -> list:
-    """Installed model records from GET /models."""
     try:
         data = json.loads(_request(conn, "/models", opener=opener,
                                    timeout=5))
@@ -137,8 +115,6 @@ def installed_models(conn: dict, opener=None) -> list:
 
 
 def pick_model(rows: list, want: str = "") -> str:
-    """The configured model if installed, else an installed Parakeet (the
-    fast one), else the first installed model. "" when none."""
     ids = [str(m["id"]) for m in rows]
     if want:
         return want if want in ids else ""
@@ -149,8 +125,6 @@ def pick_model(rows: list, want: str = "") -> str:
 
 
 def available(path=None, **kw) -> bool:
-    """True when the app is running and has an installed model: the
-    condition for suggesting `provider = "wordink"` in onboarding."""
     conn = find(path, **kw)
     if not conn:
         return False
@@ -161,9 +135,6 @@ def available(path=None, **kw) -> bool:
 
 
 def transcribe(wav, cfg: dict | None = None, *, path=None, opener=None):
-    """Transcribe `wav` through the local API -> lang.Transcript. Raises
-    WordinkError for anything that should send the caller to its
-    fallback."""
     from . import lang as _lang
     wav = pathlib.Path(wav)
     conn = find(path, opener=opener)
@@ -204,8 +175,8 @@ def transcribe(wav, cfg: dict | None = None, *, path=None, opener=None):
             pass
         raise WordinkError(f"WordInk answered {e.code} {code}".strip()) from e
     except (OSError, ValueError, urllib.error.URLError) as e:
-        # socket.timeout subclasses OSError / TimeoutError depending on
-        # Python; map any slow-path failure to the hosted fallback.
+                                                                       
+                                                                   
         name = type(e).__name__
         if "timeout" in name.lower() or "timed out" in str(e).lower():
             raise WordinkError(
@@ -213,8 +184,8 @@ def transcribe(wav, cfg: dict | None = None, *, path=None, opener=None):
             ) from e
         raise WordinkError(f"transcription failed: {name}") from e
     elapsed = time.monotonic() - t0
-    # A reply that lands at/after the deadline still burns the budget;
-    # refuse it so Groq can take over instead of a near-miss success.
+                                                                      
+                                                                     
     if elapsed >= deadline:
         raise WordinkError(
             f"WordInk took {elapsed*1000:.0f}ms (>= {deadline*1000:.0f}ms "

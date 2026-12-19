@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""U3/U4: file-manager keyboard routes and the invented-path guard,
-driven through run_act_loop with recorded planner replies."""
 import json
 import os
 import pathlib
@@ -11,9 +9,9 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import act, act_guards, skills, tools  # noqa: E402
+from wisp import act, act_guards, skills, tools              
 
-SEED = pathlib.Path(__file__).resolve().parent.parent / "wisp" / \
+SEED = pathlib.Path(__file__).resolve().parent.parent / "wisp" /\
     "skills_seed" / "apps"
 ROUTES = {
     "open_path": {"key": "ctrl+l", "text": "open path: `ctrl+l`, type."},
@@ -36,7 +34,6 @@ def _call(name, arg=""):
 
 
 class Win:
-    """A fake focused window whose title and text the test moves."""
     def __init__(self, title="Home", text="", cls="org.gnome.Nautilus"):
         self.title, self.text, self.cls = title, text, cls
 
@@ -48,8 +45,6 @@ class Win:
 
 
 def run_loop(task, replies, win, tool_run=None):
-    """One act run with recorded replies; returns (result, tool calls,
-    the planner messages it was shown)."""
     seen, calls = [], []
 
     def post(messages, cfg):
@@ -57,8 +52,8 @@ def run_loop(task, replies, win, tool_run=None):
         return replies.pop(0)
 
     def run(name, arg, cfg, harness=None):
-        # screenshots (the verify pass before a done claim) are not
-        # routes; these tests assert the input steps only
+                                                                   
+                                                         
         if name != "screenshot":
             calls.append((name, arg))
         return tool_run(name, arg) if tool_run else "ok"
@@ -68,12 +63,12 @@ def run_loop(task, replies, win, tool_run=None):
     def make(t, ur="", cfg=None, **kw):
         return real(t, ur, cfg, window=win.window, text=win.read,
                     routes=ROUTES)
-    with mock.patch.object(act, "_write_pack"), \
-         mock.patch.object(act, "_post", side_effect=post), \
-         mock.patch.object(tools, "run", side_effect=run), \
-         mock.patch.object(act_guards, "RunGuards", side_effect=make), \
+    with mock.patch.object(act, "_write_pack"),\
+         mock.patch.object(act, "_post", side_effect=post),\
+         mock.patch.object(tools, "run", side_effect=run),\
+         mock.patch.object(act_guards, "RunGuards", side_effect=make),\
          mock.patch.object(act, "_aim",
-                           side_effect=lambda n, a, c, g, st: (a, None, None)), \
+                           side_effect=lambda n, a, c, g, st: (a, None, None)),\
          mock.patch.object(act, "_gate", return_value=None):
         out = act.run_act_loop(task, {"agent": {}}, initial_image="aGk=",
                                user_request=task)
@@ -137,8 +132,8 @@ class KeyboardRoutes(unittest.TestCase):
         self.assertEqual(calls, [("click", "draft.txt")])
 
     def test_rename_with_an_extension_selects_the_whole_name_first(self):
-        # Nautilus pre-selects only the stem in the rename box: typing
-        # "final.txt" over it made final.txt.txt (gauntlet 2026-11-16)
+                                                                      
+                                                                      
         win = Win(text="final.txt")
         replies = [_msg(calls=[_call("click", "draft.txt")]),
                    _msg(calls=[_call("key", "f2")]),
@@ -166,8 +161,8 @@ class KeyboardRoutes(unittest.TestCase):
         self.assertIn(("type_text", "final.txt"), calls)
 
     def test_rename_to_a_bare_stem_is_not_held(self):
-        # typing over the pre-selected stem is right when the new name
-        # keeps the old extension
+                                                                      
+                                 
         win = Win(text="final.txt")
         replies = [_msg(calls=[_call("click", "draft.txt")]),
                    _msg(calls=[_call("key", "f2")]),
@@ -193,7 +188,7 @@ class KeyboardRoutes(unittest.TestCase):
                    _msg(content="done"), _msg(content="done")]
         out, calls, seen = run_loop(
             "create a new folder called archive", replies, win)
-        # the first type_text never reached the app: no dialog yet
+                                                                  
         self.assertEqual([c for c in calls if c[0] == "type_text"],
                          [("type_text", "archive")])
         self.assertIn("name field is not on screen", json.dumps(seen[2]))
@@ -273,7 +268,7 @@ class PathGuard(unittest.TestCase):
         replies = [_msg(calls=[_call("type_text", guessed)]),
                    _msg(calls=[_call("ask_user", "Which folder?")]),
                    _msg(content="asked"),
-                   _msg(content="asked")]   # after the retry nudge
+                   _msg(content="asked")]                          
         out, calls, seen = run_loop("open my projects folder", replies, win)
         self.assertEqual([c for c in calls if c[0] == "type_text"], [])
         self.assertIn("path guard", json.dumps(seen[1]))

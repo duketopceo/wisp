@@ -1,16 +1,3 @@
-"""Turn-scoped cua recording (U1).
-
-The act loop wraps a run in `start_recording`/`stop_recording` on the
-stable "wisp" session label into `rec/<turn-id>/`; the driver writes a
-`turn-NNNNN/` per dispatched action tool, and each mutating cua
-dispatch is attributed to its dir by matching `action.json`
-tool+args+timestamp. Non-cua mutating tools record `turn_dir: null` +
-verdict `not_recorded`; read-only calls aren't recorded at all.
-
-The cua boundary is faked at `wisp.cancel.run` — argv in,
-CompletedProcess out — plus a fake driver that writes turn dirs like
-the real one. Nothing here touches a live daemon.
-"""
 import json
 import pathlib
 import stat
@@ -24,10 +11,10 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import act, cancel, cua, cua_safety, platform, realinput, \
-    record, tools  # noqa: E402
-from wisp import trace as _trace  # noqa: E402
-import wisp.verify as verify  # noqa: E402
+from wisp import act, cancel, cua, cua_safety, platform, realinput,\
+    record, tools              
+from wisp import trace as _trace              
+import wisp.verify as verify              
 
 
 def _msg(content=None, calls=None):
@@ -43,8 +30,6 @@ def _call(name, arg=""):
                          "arguments": json.dumps({"arg": arg})}}
 
 
-# drive mode on the cua backend, tools-capable brain with vision off so
-# the loop never asks the fake tools.run for a screenshot
 DRIVE = {"pointer": {"mode": "drive", "backend": "auto"},
          "brain": {"default": "lmstudio:fake"},
          "brain.lmstudio": {"tools": "true", "vision": "false",
@@ -53,23 +38,20 @@ DRIVE = {"pointer": {"mode": "drive", "backend": "auto"},
 
 
 class FakeDriver:
-    """`cua-driver call` boundary fake. Records argv, answers the
-    session/recording control tools; `action()` simulates the daemon
-    writing `turn-NNNNN/action.json` for a dispatched action tool."""
 
     def __init__(self, up=True):
         self.up = up
-        self.argv = []          # [(tool, args)]
-        self.rec_dir = None     # last start_recording output_dir
+        self.argv = []                          
+        self.rec_dir = None                                      
         self.seq = 0
         self.mints = 0
         self.starts = 0
         self.stops = 0
-        self.fail_mints = 0     # N start_session calls fail before OK
+        self.fail_mints = 0                                           
 
     def run(self, argv, **kw):
-        # same contract as the real cancel.run — a cancelled bound
-        # token kills the call before the child spawns
+                                                                  
+                                                      
         cancel.check()
         if argv[:2] != ["cua-driver", "call"]:
             raise AssertionError(f"not a cua call: {argv}")
@@ -103,9 +85,6 @@ class FakeDriver:
             stdout=json.dumps(result).encode(), stderr=b"")
 
     def action(self, tool, x=None, y=None, ts=None, ms=None):
-        """Write `turn-NNNNN/action.json` under the live rec dir — what
-        the real driver does per dispatched action (tool, args,
-        action_truth, monotonic ms + epoch ts)."""
         assert self.rec_dir is not None
         self.seq += 1
         d = pathlib.Path(self.rec_dir) / f"turn-{self.seq:05d}"
@@ -127,8 +106,6 @@ class FakeDriver:
 
 
 class RecCase(unittest.TestCase):
-    """Shared plumbing: cancel.run is the FakeDriver, trace writes to a
-    temp file, record.REC_DIR is a temp root, realinput stays off."""
 
     UP = True
 
@@ -147,20 +124,20 @@ class RecCase(unittest.TestCase):
             mock.patch.object(act.realinput, "begin",
                               return_value="off"),
             mock.patch.object(act, "_record_traj"),
-            # U4: keep durable packs off the real store — these tests
-            # cover the rec/ lifecycle, packs.write has its own suite
+                                                                     
+                                                                     
             mock.patch.object(act, "_write_pack"),
             mock.patch.object(platform, "_cua_live", return_value=True),
-            # Recording cases run on a known benign Notes surface. An
-            # unidentified window still needs consent (tested below).
+                                                                     
+                                                                     
             mock.patch.object(platform, "active_window", return_value={
                 "class": "org.example.notes", "title": "Synthetic notes"}),
             mock.patch.object(cua_safety, "audit_default_path",
                               return_value=t / "cua.jsonl"),
             mock.patch.object(cua_safety, "kill_default_path",
                               return_value=t / "cua.kill"),
-            # U2: the verify ladder queries the real compositor before
-            # any frame read — keep these tests off the live session
+                                                                      
+                                                                    
             mock.patch.object(verify, "_clients", return_value=[]),
             mock.patch.object(verify, "_monitors", return_value=[]),
         ]
@@ -185,8 +162,6 @@ class RecCase(unittest.TestCase):
         return out, steps
 
     def fake_tools(self):
-        """tools.run stand-in: click/move 'dispatch' a driver turn dir
-        at dispatch time, like the real writer."""
         def run(name, arg, cfg, harness=None):
             if name == "click":
                 x, y = (int(v) for v in arg.split("@")[0].split(",")[:2])
@@ -207,8 +182,8 @@ class TestSessionLabel(RecCase):
         c = cua.Cua()
         c.click(10, 20)
         c.move_cursor(1, 2)
-        # generic call() is the seam zoom/verify_state wrappers were:
-        # the label rides the same way
+                                                                     
+                                      
         c.call("zoom", {"window_id": 1, "x1": 0, "y1": 0,
                         "x2": 5, "y2": 5})
         c.call("verify_state", {"pid": 1, "window_id": 2,
@@ -220,10 +195,8 @@ class TestSessionLabel(RecCase):
             self.assertEqual(args["session"], "wisp")
 
     def test_default_session_resolves_at_call_time(self):
-        # F14: the session= default is a sentinel resolved at call
-        # time — rebinding cua.SESSION after the client exists (what
-        # clicklab does per run) must change the label every later
-        # call sends
+                                                                  
+                                                                    
         c = cua.Cua()
         try:
             cua.SESSION = "clicklab-x"
@@ -233,7 +206,7 @@ class TestSessionLabel(RecCase):
         tool, args = self.driver.argv[-1]
         self.assertEqual(tool, "click")
         self.assertEqual(args["session"], "clicklab-x")
-        # session=None still sends a sessionless call
+                                                     
         c.call("list_monitors", session=None)
         self.assertNotIn("session", self.driver.argv[-1][1])
 
@@ -255,8 +228,8 @@ class TestSessionLabel(RecCase):
         self.assertEqual(args["session"], "wisp")
 
     def test_system_click_argv_carries_session(self):
-        # end-to-end through the toolbelt: system.click -> registry ->
-        # CuaBackend -> Cua.call — the label rides the whole path
+                                                                      
+                                                                 
         from wisp.tools import system
         with system.pointer_context(user_request="click at 5,6@logical"):
             out = tools.run("click", "5,6@logical", DRIVE)
@@ -270,8 +243,8 @@ class TestLifecycle(RecCase):
     def test_unknown_surface_without_consent_records_no_injected_action(self):
         replies = [_msg(calls=[_call("click", "10,20@logical")]),
                    _msg(content="done"),
-                   _msg(content="done")]  # retry nudge answered
-        with mock.patch.object(platform, "active_window", return_value={}), \
+                   _msg(content="done")]                        
+        with mock.patch.object(platform, "active_window", return_value={}),\
                 mock.patch.object(tools, "run") as run:
             out, steps = self.run_loop(replies)
         run.assert_not_called()
@@ -293,7 +266,7 @@ class TestLifecycle(RecCase):
         self.assertEqual(tools_seen[-1], "stop_recording")
         self.assertEqual(self.driver.starts, 1)
         self.assertEqual(self.driver.stops, 1)
-        # output dir is rec/<turn-id> and 0700
+                                              
         rec_args = dict(self.driver.argv)["start_recording"]
         d = pathlib.Path(rec_args["output_dir"])
         self.assertEqual(d.name, "t-rec1")
@@ -329,7 +302,7 @@ class TestLifecycle(RecCase):
     def test_error_still_stops_recording(self):
         replies = [_msg(calls=[_call("click", "10,20@logical")]),
                    _msg(content="done"),
-                   _msg(content="done")]  # retry nudge answered
+                   _msg(content="done")]                        
 
         def run(name, arg, cfg, harness=None):
             raise RuntimeError("boom")
@@ -338,9 +311,8 @@ class TestLifecycle(RecCase):
         self.assertEqual(self.driver.stops, 1)
 
     def test_bound_cancelled_token_still_reaches_stop(self):
-        # the turn's cancel token is tripped mid-step: stop() must run
-        # unbound so stop_recording still reaches the daemon — a call
-        # under the dead token would raise Cancelled before spawning
+                                                                      
+                                                                     
         tok = cancel.CancelToken()
 
         def run(name, arg, cfg, harness=None):
@@ -351,8 +323,8 @@ class TestLifecycle(RecCase):
                    _msg(content="done")]
         steps = []
         _trace.set_turn("t-cancel")
-        with mock.patch.object(act, "_post", side_effect=replies), \
-                mock.patch.object(tools, "run", side_effect=run), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
+                mock.patch.object(tools, "run", side_effect=run),\
                 cancel.bind(tok):
             out = act.run_act_loop("do it", DRIVE, steps_out=steps)
         self.assertTrue(out.startswith("INTERRUPTED"), out)
@@ -379,9 +351,8 @@ class TestAttribution(RecCase):
             self.assertEqual(s["route"], "global_input")
             self.assertEqual(s["transport"],
                              "linux_wayland_virtual_pointer")
-            # U2: a recorded step now carries the ladder's verdict —
-            # this fake writes no frames and the cfg brain has no
-            # vision, so abstention -> judge-unavailable -> unverifiable
+                                                                    
+                                                                 
             self.assertEqual(s["verdict"], "unverifiable")
             self.assertEqual(s["verify"]["verdict"], "unverifiable")
             self.assertFalse(s["verify"]["corroborated"])
@@ -391,9 +362,8 @@ class TestAttribution(RecCase):
                         .endswith("turn-00002"))
 
     def test_interleaved_move_cursor_never_misattributes(self):
-        # step 3 is a second click AFTER the interleaved move — newest-
-        # dir matching would hand it the move's turn-00002; tool+args
-        # matching must not
+                                                                       
+                                                                     
         replies = [_msg(calls=[_call("click", "10,20@logical")]),
                    _msg(calls=[_call("move", "30,40@logical")]),
                    _msg(calls=[_call("click", "50,60@logical")]),
@@ -411,8 +381,8 @@ class TestAttribution(RecCase):
         self.assertEqual(json.loads(d3.read_text())["tool"], "click")
 
     def test_late_dir_is_matched_by_bounded_wait(self):
-        # dir appears ~250 ms after the dispatch reply — the matcher
-        # polls for it rather than giving up instantly
+                                                                    
+                                                      
         def run(name, arg, cfg, harness=None):
             x, y = (int(v) for v in arg.split("@")[0].split(",")[:2])
             at = time.time() + 0.25
@@ -442,8 +412,8 @@ class TestAttribution(RecCase):
             self.assertNotIn("verdict", s)
 
     def test_non_cua_mutating_tool_is_not_recorded(self):
-        # type_text/scroll go through wtype/ydotool — no turn dir
-        # exists for them; the step records the explicit seed
+                                                                 
+                                                             
         replies = [_msg(calls=[_call("type_text", "hi")]),
                    _msg(calls=[_call("scroll", "down")]),
                    _msg(content="done")]
@@ -487,7 +457,7 @@ class TestSweep(RecCase):
         stray.write_text("x")
         dropped = record.sweep_orphans()
         self.assertEqual(sorted(dropped), ["t-old1", "t-old2"])
-        # orphan directories only — a stray file isn't a turn record
+                                                                    
         self.assertEqual([p.name for p in root.iterdir()],
                          ["stray.txt"])
         evs = [e for e in self.trace_events("record")
@@ -532,7 +502,7 @@ class TestRecorderDirect(RecCase):
         hit = rec.match_turn("click", 7, 8, since=time.time() - 1)
         self.assertIsNotNone(hit)
         self.assertEqual(hit[0], d)
-        # a claimed dir never matches twice
+                                           
         self.assertIsNone(
             rec.match_turn("click", 7, 8, since=time.time() - 1,
                            wait_s=0.2))
@@ -543,11 +513,11 @@ class TestRecorderDirect(RecCase):
     def test_match_filters_tool_and_coords(self):
         rec = record.begin("t-direct2")
         self.driver.action("move_cursor", 30, 40)
-        # wrong tool -> no match
+                                
         self.assertIsNone(rec.match_turn("click", 30, 40,
                                          since=time.time() - 1,
                                          wait_s=0.1))
-        # wrong coords -> no match
+                                  
         self.assertIsNone(rec.match_turn("move_cursor", 99, 99,
                                          since=time.time() - 1,
                                          wait_s=0.1))
@@ -565,10 +535,8 @@ class TestRecorderDirect(RecCase):
         rec.stop()
 
     def test_mono_watermark_rejects_predispatch_dir(self):
-        # F11: same tool+coords and a fresh epoch ts — within the 2 s
-        # skew window `since` can't exclude it. Only the driver-side
-        # monotonic stamp exposes it as an earlier dispatch's dir
-        # (e.g. one that landed after its own step's wait lapsed).
+                                                                     
+                                                                    
         rec = record.begin("t-mono")
         wm = time.monotonic()
         self.driver.action("click", 7, 8,
@@ -581,30 +549,30 @@ class TestRecorderDirect(RecCase):
     def test_mono_watermark_admits_post_dispatch_dir(self):
         rec = record.begin("t-mono2")
         wm = time.monotonic()
-        self.driver.action("click", 7, 8)   # ms stamps after wm
+        self.driver.action("click", 7, 8)                       
         hit = rec.match_turn("click", 7, 8, since=time.time() - 1,
                              since_mono=wm, wait_s=0.2)
         self.assertIsNotNone(hit)
         rec.stop()
 
     def test_ensure_retries_a_failed_mint(self):
-        # F19: one transient mint failure must not latch _dead — the
-        # bounded retry revives the session and the recorder stays live
+                                                                    
+                                                                       
         rec = record.begin("t-ensure")
         self.assertEqual(self.driver.mints, 1)
-        # force the renewal window — _touched = 0 only works when the
-        # host's monotonic clock (uptime) already exceeds RENEW_AFTER_S
+                                                                     
+                                                                       
         rec._touched = time.monotonic() - record.RENEW_AFTER_S - 1
         self.driver.fail_mints = 1
         rec.ensure()
         self.assertTrue(rec.active)
-        self.assertEqual(self.driver.mints, 3)      # mint + fail + retry
-        self.assertEqual(self.driver.starts, 2)     # re-armed recording
+        self.assertEqual(self.driver.mints, 3)                           
+        self.assertEqual(self.driver.starts, 2)                         
         rec.stop()
 
     def test_ensure_dead_after_retry_exhausted(self):
-        # F19: a real outage still marks the recorder dead after the
-        # one bounded retry, and the gap is traced
+                                                                    
+                                                  
         rec = record.begin("t-ensure2")
         rec._touched = time.monotonic() - record.RENEW_AFTER_S - 1
         self.driver.fail_mints = 10

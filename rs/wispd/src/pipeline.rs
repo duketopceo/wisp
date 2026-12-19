@@ -1,5 +1,5 @@
-//! Listen cycle: record -> whisper -> route (Jev|chat) -> execute.
-//! Parity with wisp/pipeline.py, incl. timing_ms + decisions.jsonl.
+
+
 use crate::{brain, config::Cfg, learn, memory, recall, session,
             state::State, tools};
 use serde_json::{json, Value};
@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-/// Shared choice channel for await_choice / act-confirm.
+
 pub struct ChoiceCtl {
     pub pick: Mutex<String>,
     pub event: std::sync::Condvar,
@@ -35,7 +35,7 @@ impl ChoiceCtl {
 }
 
 pub fn build_questions(cfg: &Cfg) -> Value {
-    // parity with wisp/pipeline.py::JEV_QUESTIONS
+    
     let tools_desc: serde_json::Map<String, Value> = tools::describe()
         .iter()
         .map(|(n, d)| (n.clone(), json!(d)))
@@ -77,12 +77,12 @@ pub fn build_questions(cfg: &Cfg) -> Value {
 }
 
 fn app_criteria(_cfg: &Cfg) -> Value {
-    // parity with build_questions in wisp/pipeline.py: harness catalog
-    // when present (with frequency hints), else the static map
+    
+    
     const NONE: &str = "no application — the user is asking a question, \
                         chatting, or the request is unclear";
-    // harness apps augment the defaults (terminal/files/...), never
-    // replace them — otherwise "open the terminal" has no candidate
+    
+    
     let mut c = serde_json::Map::new();
     for (k, d) in [
         ("none", NONE),
@@ -123,9 +123,7 @@ fn notify(msg: &str) {
     }
 }
 
-/// Breathing darkness: sample mic RMS via the platform sampler,
-/// publish `level` for the overlay — parity with
-/// wisp/pipeline.py::_amplitude_sampler.
+
 fn amplitude_sampler(st: Arc<State>, stop: Arc<AtomicBool>) {
     use std::io::Read;
     let Some(mut cmd) = crate::platform::sampler_cmd(None)
@@ -159,8 +157,7 @@ fn amplitude_sampler(st: Arc<State>, stop: Arc<AtomicBool>) {
     let _ = proc.wait();
 }
 
-/// A live toggle capture — the recorder runs unbounded until
-/// `record_stop` (second press or the [audio] seconds watchdog).
+
 pub struct RecHandle {
     pub child: std::process::Child,
     pub out: std::path::PathBuf,
@@ -169,8 +166,8 @@ pub struct RecHandle {
 }
 
 pub fn record_start(st: &Arc<State>) -> Result<RecHandle, String> {
-    // keep wav under the user-only config dir — /tmp is
-    // shared/predictable (Python uses CFG_DIR too)
+    
+    
     let dir = crate::config::cfg_dir();
     std::fs::create_dir_all(&dir).ok();
     let out = dir.join("utterance.wav");
@@ -194,9 +191,7 @@ pub fn record_start(st: &Arc<State>) -> Result<RecHandle, String> {
                    t0: std::time::Instant::now() })
 }
 
-/// SIGINT the recorder so the WAV header finalizes (taskkill fallback
-/// on Windows — sox can't flush a header on forced kill there; the wav
-/// body is still usable by whisper).
+
 pub fn record_stop(rec: &mut RecHandle, st: &Arc<State>)
                    -> Result<std::path::PathBuf, String> {
     if rec.child.try_wait().ok().flatten().is_none() {
@@ -243,8 +238,7 @@ fn record_finish(out: &std::path::Path, st: &Arc<State>)
     }
 }
 
-/// Bounded capture for standalone `wispd listen` — no daemon to
-/// toggle-stop, so it self-caps at [audio] seconds (Python parity).
+
 fn record(cfg: &Cfg, st: &Arc<State>) -> Result<std::path::PathBuf, String> {
     let mut rec = record_start(st)?;
     let deadline = std::time::Instant::now()
@@ -259,9 +253,7 @@ fn record(cfg: &Cfg, st: &Arc<State>) -> Result<std::path::PathBuf, String> {
     record_stop(&mut rec, st)
 }
 
-/// OpenAI-compatible /audio/transcriptions — Groq, OpenAI, vLLM, etc.
-/// Key comes from .env/env via stt.key_env (parity with
-/// _transcribe_openai).
+
 fn transcribe_openai(wav: &std::path::Path, cfg: &Cfg)
                      -> Result<String, String> {
     let key = crate::config::env_key(&cfg.stt_key_env)
@@ -279,8 +271,8 @@ fn transcribe_openai(wav: &std::path::Path, cfg: &Cfg)
          "Content-Disposition: form-data; name=\"model\"");
     push(&mut body, "");
     push(&mut body, &cfg.stt_model);
-    // Groq rejects prompts over 896 chars — trim at the last term
-    // boundary so a vocab term isn't clipped mid-word.
+    
+    
     let prompt = if cfg.stt_prompt.chars().count() > 896 {
         let head: String = cfg.stt_prompt.chars().take(896).collect();
         head.rsplit_once(',').map(|(h, _)| h).unwrap_or(&head).to_string()
@@ -308,7 +300,7 @@ fn transcribe_openai(wav: &std::path::Path, cfg: &Cfg)
     let url = format!("{}/audio/transcriptions",
                       cfg.stt_base_url.trim_end_matches('/'));
     let mut resp = ureq::post(&url)
-        .header("User-Agent", "wisp/1.0") // edge blocks default UAs
+        .header("User-Agent", "wisp/1.0") 
         .header("Authorization", &format!("Bearer {key}"))
         .header("Content-Type",
                 &format!("multipart/form-data; boundary={boundary}"))
@@ -338,7 +330,7 @@ fn transcribe(wav: &std::path::Path, cfg: &Cfg) -> Result<String, String> {
             .arg(&cfg.whisper_model)
             .args(["-nt", "-nc", "-et", "2.40", "-lpt", "-1.00", "-f"])
             .arg(wav),
-        120)  // Python: subprocess.run(timeout=120)
+        120)  
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "whisper timed out".to_string())?;
     Ok(String::from_utf8_lossy(&out.stdout).split_whitespace()
@@ -357,7 +349,6 @@ fn log_decision(rec: &Value) {
 }
 
 
-
 fn capture_screen_b64() -> Option<String> {
     let dir = crate::config::runtime_dir();
     std::fs::create_dir_all(&dir).ok();
@@ -370,14 +361,14 @@ fn capture_screen_b64() -> Option<String> {
         return None;
     }
     let bytes = std::fs::read(&f).ok()?;
-    std::fs::remove_file(&f).ok();  // Python unlinks after reading
+    std::fs::remove_file(&f).ok();  
     Some(format!("data:image/png;base64,{}", base64::Engine::encode(
         &base64::engine::general_purpose::STANDARD, bytes)))
 }
 
 fn fuzzy_app(text: &str, answers: &Value) -> String {
-    // Pull an app name out of "open discord" when Jev picks none —
-    // normalized substring match against the app candidates.
+    
+    
     let lower = text.to_lowercase();
     let verbs = ["switch to", "bring up", "pull up", "show me", "open",
                  "launch", "start", "close", "quit", "focus", "run"];
@@ -420,7 +411,7 @@ fn fuzzy_app(text: &str, answers: &Value) -> String {
 }
 
 fn complex_launch(text: &str) -> bool {
-    // 'open discord' → false; 'open X on/in/and Y' → true (act route)
+    
     let lower = text.to_lowercase();
     let verbs = ["open", "launch", "start", "go to", "pull up",
                  "bring up", "switch to"];
@@ -433,9 +424,8 @@ fn complex_launch(text: &str) -> bool {
 }
 
 fn auto_pick(answers: &Value) -> Option<String> {
-    // Timeout fallback for clarify prompts: take Jev's top candidate
-    // along the safe axis only — app picks resolve which app; action
-    // picks auto-taken only for launch/answer, never run_shell.
+    
+    
     let top = |q: &str| -> Option<String> {
         answers.pointer(&format!("/{q}/probabilities"))
             .and_then(|p| p.as_object())
@@ -461,16 +451,14 @@ fn auto_pick(answers: &Value) -> Option<String> {
 }
 
 fn is_low_confidence(answers: &Value, cfg: &Cfg) -> bool {
-    // parity: Python gates on the app question's own confidence field
+    
     answers.get("app").and_then(|a| a.get("confidence"))
         .and_then(|v| v.as_f64())
         .map(|s| s < cfg.confidence_ambiguous)
         .unwrap_or(false)
 }
 
-/// Strip a leading dictate command prefix; keep the rest verbatim.
-/// Parity with wisp/pipeline.py::dictation_text — the prefix must be
-/// followed by a separator, so "typesetter" is not "type"+"setter".
+
 fn dictation_text(text: &str) -> String {
     const PREFIXES: &[&str] = &[
         "take dictation", "dictation", "dictate", "type this",
@@ -494,8 +482,7 @@ fn dictation_text(text: &str) -> String {
     text.trim().to_string()
 }
 
-/// Canned reply when the answer model fails — parity with
-/// wisp/pipeline.py::answer_text.
+
 fn canned_reply(transcript: &str) -> String {
     let low = transcript.to_lowercase();
     if low.contains("what can") || low.contains("help")
@@ -537,7 +524,7 @@ fn ask_chat(transcript: &str, cfg: &Cfg, session: &str,
             .ok_or_else(|| "empty chat reply".to_string()))
 }
 
-/// Bounded tool-call loop — parity with wisp/act.py.
+
 fn act_loop(task: &str, cfg: &Cfg, st: &State, ctl: &ChoiceCtl) -> String {
     const MAX_STEPS: usize = 8;
     const MAX_ERRORS: u32 = 2;
@@ -553,7 +540,7 @@ fn act_loop(task: &str, cfg: &Cfg, st: &State, ctl: &ChoiceCtl) -> String {
     let mut steps: Vec<(String, String, String)> = vec![];
     let mut errors = 0u32;
 
-    // U6: act needs a tool-capable brain — explicit SKIP otherwise
+    
     if !brain::supports_tools(cfg) {
         let p = brain::provider(cfg);
         return format!("SKIP (brain provider '{}' does not support \
@@ -585,7 +572,7 @@ fn act_loop(task: &str, cfg: &Cfg, st: &State, ctl: &ChoiceCtl) -> String {
                 .and_then(|v| v.get("arg").and_then(|a| a.as_str())
                     .map(String::from))
                 .unwrap_or_default();
-            // gate — same order as Python: denylist, allow_shell, confirm
+            
             let tier = tools::risk_of(&name);
             let result = if tier == "shell" && tools::denied(&arg) {
                 "REFUSED (denylisted command)".to_string()
@@ -646,11 +633,7 @@ fn tail(steps: &[(String, String, String)]) -> String {
         .collect::<Vec<_>>().join("; ")
 }
 
-/// Full listen cycle — contract states: listening→transcribing→deciding
-/// →(awaiting_choice)→acting→done|error.
-/// `wav` set → toggle mode: the daemon already captured between two
-/// presses (state "listening" was published at first press), so skip
-/// recording. `None` → bounded standalone capture.
+
 pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
                   running: Arc<AtomicBool>,
                   wav: Option<std::path::PathBuf>) -> i32 {
@@ -694,7 +677,7 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
             return Err("stopping".into());
         }
 
-        // route: jev (default) | chat (straight to answer model) | off
+        
         let mut context = active_window_text();
         let session_text = session::as_text(&session::tail(cfg.session_turns));
         if !session_text.is_empty() {
@@ -720,8 +703,7 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
                    "answers": answers}),
             Some(t0.elapsed().as_millis() as i64));
 
-        // transcript rescue: "open discord" with app=none shouldn't
-        // clarify-prompt — the app name is right there in the words
+        
         let mut answers = answers;
         if answers.pointer("/app/choice")
             .and_then(|v| v.as_str())
@@ -732,15 +714,15 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
                 answers["app"]["choice"] = json!(fa);
             }
         }
-        // complex-launch rescue: 'open X on the Y page' is computer
-        // use, not a bare launch — Jev over-picks on the 'open' keyword
+        
+        
         if answers.pointer("/route/choice").and_then(|v| v.as_str())
             == Some("launch") && complex_launch(&text)
         {
             answers["route"]["choice"] = json!("act");
         }
-        // low-confidence → choice prompt (parity: labels are
-        // app:X / action:Y from each question's probabilities)
+        
+        
         let low_conf = is_low_confidence(&answers, cfg);
         let mut corrected = false;
         if low_conf {
@@ -768,7 +750,7 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
                 let pick = ctl.wait(30).or_else(|| auto_pick(&answers));
                 st.transition("acting", &[("choices", json!([]))]);
                 if let Some(pick) = pick {
-                    // apply_choice: rewrite the app or action choice
+                    
                     let value = pick.split_once(':')
                         .map(|(_, v)| v).unwrap_or("");
                     if let Some(a) = answers.get_mut(
@@ -794,10 +776,8 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
         }
 
         st.transition("acting", &[]);
-        // execute() — parity with wisp/pipeline.py route-aware dispatch.
-        // Risk gate applies to mutating work only; a plain launch or a
-        // text answer is never blocked (Jev's launch score band straddles
-        // the navigational/mutating line).
+        
+        
         let route = answers.pointer("/route/choice")
             .and_then(|v| v.as_str()).unwrap_or("").to_string();
         let action = answers.pointer("/action/choice")
@@ -806,8 +786,8 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
             .and_then(|v| v.as_str()).unwrap_or("").to_string();
         let risk = answers.pointer("/risk/score")
             .and_then(|v| v.as_f64()).unwrap_or(2.0);
-        // dictation is self-confirming — the transcript is the user's
-        // own instruction, so it skips the risk gate like launch/answer
+        
+        
         let tool_choice = answers.pointer("/tool/choice")
             .and_then(|v| v.as_str()).unwrap_or("");
         let mut gated = !matches!(route.as_str(), "launch" | "answer" | "dictation")
@@ -825,9 +805,8 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
         } else if route == "act" {
             act_loop(&text, cfg, st, ctl)
         } else if route == "dictation" {
-            // type the spoken words; a leading dictate keyword is a
-            // command prefix, not content — strip it (mutating tier →
-            // the gated risk check above already applied)
+            
+            
             tools::run("type_text", &dictation_text(&text), cfg)
         } else if route == "learn" {
             act_loop(&format!(
@@ -842,7 +821,7 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
                 .and_then(|v| v.as_str()).unwrap_or("");
             let tier = tools::risk_of(name);
             if name == "launch" {
-                // launch takes the resolved app name, not the transcript
+                
                 if app.is_empty() || app == "none" {
                     return Ok("SKIP (launch but no app identified)"
                         .to_string());
@@ -852,9 +831,8 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
             if tier == "shell" && !cfg.allow_shell {
                 "BLOCKED (shell tool needs allow_shell=true in config)".into()
             } else if tier == "shell" {
-                // Jev returns no free-text args — `text` is the raw
-                // transcript; executing it verbatim runs the sentence
-                // as a command. The act loop composes a real argv.
+                
+                
                 act_loop(&text, cfg, st, ctl)
             } else if tier == "mutating" && risk > cfg.risk_threshold {
                 format!("BLOCKED (tool {name:?} needs confirmation)")
@@ -864,16 +842,16 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
                 format!("BLOCKED (tool {name:?} needs confirmation)")
             }
         } else if route == "launch" || action == "launch" {
-            // ahead of the app=="none" answer catch-all — a confident
-            // launch with no named app must not be silently answered
+            
+            
             if app.is_empty() || app == "none" {
                 "SKIP (launch route but no app identified)".into()
             } else {
                 tools::run("launch", &app, cfg)
             }
         } else if route == "answer" || action == "answer" || app == "none" {
-            // screen_b64 parity: screenshot when needs>=0.7 or the
-            // answer route fired
+            
+            
             let needs = route == "answer"
                 || answers.pointer("/needs_screen/noul")
                     .and_then(|v| v.as_f64()).unwrap_or(0.0) >= 0.7;
@@ -959,7 +937,6 @@ pub fn run_listen(cfg: &Cfg, st: &Arc<State>, ctl: &ChoiceCtl,
         }
     }
 }
-
 
 
 fn active_window_text() -> String {

@@ -1,8 +1,3 @@
-"""cua pointer backend and notification checks: cua *, notify test.
-
-Nothing here starts or stops the cua-driver service. `cua enable` and
-`cua disable` only edit the [pointer] backend key in wisp's config.
-"""
 import os
 import pathlib
 import shutil
@@ -89,7 +84,7 @@ def cua_test(ctx, a):
         s = socket.socket(socket.AF_UNIX)
         s.settimeout(2)
         try:
-            s.connect(str(sock))  # connect only; nothing is sent
+            s.connect(str(sock))                                 
             conn = True
         except OSError as e:
             check("socket accepts connections", False, str(e))
@@ -210,16 +205,14 @@ def notify_test(ctx, a):
     except ImportError:
         send = None
     if send is not None:
-        # W18 notifier: dedupe, replace-id, actions, quiet hours
-        # send(msg, level, *, cfg, key=...) returns a decision string
-        # ("sent" | "disabled" | "quiet" | "deduped" ...) and delivers
-        # async, so unique key defeats dedupe and join() waits for it.
+                                                                
+                                                                     
         r = send(body, "info", cfg=ctx.cfg, key=f"notify-test:{time.time()}")
         getattr(getattr(_n, "_default", None), "join", lambda *a: None)()
         ok = r in ("sent", True)
         return ctx.emit({"sent": ok, "via": "wisp.notify"},
                         "sent" if ok else None)
-    # TODO(W18): drop this fallback once wisp/notify.py is on the branch.
+                                                                         
     from .. import platform
     cmd = platform.notify_cmd("Wisp", body)
     if not cmd or not shutil.which(cmd[0]):

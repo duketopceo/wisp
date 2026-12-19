@@ -1,4 +1,3 @@
-"""Sense collector + suggestion miner tests."""
 import json
 import pathlib
 import tempfile
@@ -19,7 +18,7 @@ class TestSense(unittest.TestCase):
             f = pathlib.Path(td) / "activity.jsonl"
             with mock.patch.object(sense, "_window",
                                    return_value={"app": "discord",
-                                                 "title": "#general"}), \
+                                                 "title": "#general"}),\
                  mock.patch.object(sense, "_dayflow_tail",
                                    return_value=[{"title": "coding",
                                                   "category": "dev",
@@ -32,7 +31,7 @@ class TestSense(unittest.TestCase):
     def test_tick_empty_when_no_sources(self):
         with tempfile.TemporaryDirectory() as td:
             f = pathlib.Path(td) / "activity.jsonl"
-            with mock.patch.object(sense, "_window", return_value={}), \
+            with mock.patch.object(sense, "_window", return_value={}),\
                  mock.patch.object(sense, "_dayflow_tail",
                                    return_value=[]):
                 rec = sense.tick(self._cfg(), {}, path=f)
@@ -42,7 +41,7 @@ class TestSense(unittest.TestCase):
     def test_dayflow_skipped_when_disabled(self):
         with tempfile.TemporaryDirectory() as td:
             f = pathlib.Path(td) / "activity.jsonl"
-            with mock.patch.object(sense, "_window", return_value={}), \
+            with mock.patch.object(sense, "_window", return_value={}),\
                  mock.patch.object(sense, "_dayflow_tail") as df:
                 sense.tick(self._cfg(dayflow="false"), {}, path=f)
             df.assert_not_called()
@@ -51,13 +50,13 @@ class TestSense(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             f = pathlib.Path(td) / "activity.jsonl"
             seen = {}
-            with mock.patch.object(sense, "_window", return_value={}), \
+            with mock.patch.object(sense, "_window", return_value={}),\
                  mock.patch.object(sense, "_dayflow_tail",
                                    return_value=[{"title": "x"}]) as df:
                 cfg = self._cfg(dayflow_every="3")
                 for _ in range(4):
                     sense.tick(cfg, seen, path=f)
-            # first tick always samples, then every 3rd → ticks 1,4 = 2
+                                                                       
             self.assertEqual(df.call_count, 2)
 
     def test_read_window_filters_old(self):
@@ -98,7 +97,7 @@ class TestSuggest(unittest.TestCase):
                           "model": "openrouter:test/cheap"}}
 
     def test_sparse_window_never_calls_model(self):
-        with mock.patch.object(sense, "read_window", return_value=[]), \
+        with mock.patch.object(sense, "read_window", return_value=[]),\
              mock.patch("wisp.brain.chat") as chat:
             self.assertEqual(suggest.mine(self._cfg()), [])
         chat.assert_not_called()
@@ -115,9 +114,9 @@ class TestSuggest(unittest.TestCase):
     def test_jev_no_shortcircuits_model(self):
         win = [{"ts": "2999-01-01T00:00:00+00:00",
                 "window": {"app": "a", "title": "t"}}] * 6
-        with mock.patch.object(sense, "read_window", return_value=win), \
+        with mock.patch.object(sense, "read_window", return_value=win),\
              mock.patch.object(suggest, "_worth_mining",
-                               return_value=False), \
+                               return_value=False),\
              mock.patch("wisp.brain.chat") as chat:
             self.assertEqual(suggest.mine(self._cfg()), [])
         chat.assert_not_called()
@@ -129,9 +128,9 @@ class TestSuggest(unittest.TestCase):
         payload = json.dumps({"suggestions": [
             {"title": "morning check", "evidence": "daily",
              "routine": "open discord", "confidence": 0.8}]})
-        with mock.patch.object(sense, "read_window", return_value=win), \
+        with mock.patch.object(sense, "read_window", return_value=win),\
              mock.patch.object(suggest, "_worth_mining",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch("wisp.brain.chat",
                         return_value={"content": payload}):
             out = suggest.mine(self._cfg(), state=st)
@@ -144,13 +143,13 @@ class TestSuggest(unittest.TestCase):
         win = [{"ts": "x"}] * 6
         payload = json.dumps({"suggestions": [
             {"title": "t", "routine": "open discord"}]})
-        with mock.patch.object(sense, "read_window", return_value=win), \
+        with mock.patch.object(sense, "read_window", return_value=win),\
              mock.patch.object(suggest, "_worth_mining",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch("wisp.brain.chat",
                         return_value={"content": payload}):
             first = suggest.mine(self._cfg())
-            again = suggest.mine(self._cfg())  # same key → deduped
+            again = suggest.mine(self._cfg())                      
             key = first[0]["key"]
             suggest.suppress(key)
             never = suggest.mine(self._cfg())
@@ -160,9 +159,9 @@ class TestSuggest(unittest.TestCase):
 
     def test_malformed_output_discarded(self):
         win = [{"ts": "x"}] * 6
-        with mock.patch.object(sense, "read_window", return_value=win), \
+        with mock.patch.object(sense, "read_window", return_value=win),\
              mock.patch.object(suggest, "_worth_mining",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch("wisp.brain.chat",
                         return_value={"content": "not json"}):
             self.assertEqual(suggest.mine(self._cfg()), [])
@@ -174,9 +173,9 @@ class TestSuggest(unittest.TestCase):
              .strftime("%Y-%m-%d"), "calls": 48}))
         cfg = self._cfg()
         cfg["sense"]["max_calls_per_day"] = "48"
-        with mock.patch.object(sense, "read_window", return_value=win), \
+        with mock.patch.object(sense, "read_window", return_value=win),\
              mock.patch.object(suggest, "_worth_mining",
-                               return_value=True), \
+                               return_value=True),\
              mock.patch("wisp.brain.chat") as chat:
             self.assertEqual(suggest.mine(cfg), [])
         chat.assert_not_called()
@@ -189,7 +188,7 @@ class TestSuggest(unittest.TestCase):
         self.assertIn("never", out)
         self.assertIn("abc",
                       suggest.NEVER_FILE.read_text())
-        # the card's stream entry resolves on the same call
+                                                           
         st.action_resolve.assert_called_once_with(
             "suggestion", status="cancelled", reason="never")
 
@@ -233,7 +232,7 @@ class TestAgentGuards(unittest.TestCase):
     def test_concurrency_cap(self):
         with tempfile.TemporaryDirectory() as td:
             tf = pathlib.Path(td) / "tasks.jsonl"
-            # three live-looking pids — init of our own process is alive
+                                                                        
             import os
             pid = os.getpid()
             tf.write_text("".join(
@@ -248,7 +247,7 @@ class TestAgentGuards(unittest.TestCase):
             self.assertIn("agent limit", out)
 
     def test_model_flag_position(self):
-        # --model lands after 'run': ori opencode run --model X
+                                                               
         cfg = {"brain": {"agent_runtime": "opencode"},
                "agents": {"model": "m/x"}}
         with mock.patch.object(agents.shutil, "which",
@@ -263,10 +262,10 @@ class TestAgentGuards(unittest.TestCase):
         real = agents._pstart(pid)
         self.assertTrue(real)
         self.assertTrue(agents._alive(pid, real))
-        self.assertFalse(agents._alive(pid, "999999999"))  # reused pid
+        self.assertFalse(agents._alive(pid, "999999999"))              
 
     def test_automate_after_snooze_finds_routine(self):
-        # status-only mark lines must not hide the routine
+                                                          
         self.sug.write_text(
             json.dumps({"key": "k1", "title": "t",
                         "routine": "open discord", "status": "new"})
@@ -301,9 +300,9 @@ class TestAgentGuards(unittest.TestCase):
             cfg = {"agent": {"task_timeout_s": "60",
                              "max_concurrent": "3"}}
             real_kill = os.kill
-            # _alive probes with signal 0 — keep it working; only the
-            # SIGTERM in _reap_expired is intercepted
-            with mock.patch.object(agents.os, "killpg", create=True), \
+                                                                     
+                                                     
+            with mock.patch.object(agents.os, "killpg", create=True),\
                  mock.patch.object(
                      agents.os, "kill",
                      side_effect=lambda p, s: real_kill(p, s)
@@ -314,9 +313,6 @@ class TestAgentGuards(unittest.TestCase):
 
 
 class TestWindowSeam(unittest.TestCase):
-    """The collector must read the focused window through the platform
-    seam. It used to shell hyprctl directly, so macOS recorded no window
-    at all — silently, forever."""
 
     def test_routes_through_platform(self):
         with mock.patch("wisp.platform.active_window",

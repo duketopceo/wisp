@@ -1,5 +1,3 @@
-"""W10: scripts/cua/install.sh under a fake HOME. curl, systemctl and
-hyprctl are stubs on PATH; nothing real runs, no network."""
 import hashlib
 import io
 import os
@@ -24,7 +22,6 @@ def stub(path, name, body=""):
 
 
 def make_tar(path, members, prefix=""):
-    """members: {name: bytes}; the driver goes in as an executable."""
     with tarfile.open(path, "w:gz") as t:
         for name, data in members.items():
             ti = tarfile.TarInfo(prefix + name)
@@ -189,8 +186,8 @@ class Installer(unittest.TestCase):
         self.assertEqual(self.r.binary.read_bytes(), PAYLOAD)
 
     def test_replacing_a_running_driver_stops_it_first(self):
-        # copying over a running executable fails with "Text file busy";
-        # the service is stopped before the copy and restarted after it
+                                                                        
+                                                                       
         self.r.binary.parent.mkdir(parents=True)
         self.r.binary.write_bytes(b"old")
         p = self.r.run()

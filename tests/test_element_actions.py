@@ -1,5 +1,3 @@
-"""U2: element actions (press_el / type_el / focus_el), re-verify before
-act, and snap. Fake Atspi only; no bus, no compositor."""
 import pathlib
 import sys
 import unittest
@@ -8,16 +6,15 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from wisp import (cancel, cua_safety, element_actions as ea,  # noqa: E402
+from wisp import (cancel, cua_safety, element_actions as ea,              
                   elements as el, grounding, policy, send, tools)
-from tests.test_elements import FOCUS, FakeAtspi, Node  # noqa: E402
-from wisp import elementtree as et  # noqa: E402
+from tests.test_elements import FOCUS, FakeAtspi, Node              
+from wisp import elementtree as et              
 
 START = 777
 
 
 class ANode(Node):
-    """Node with writable interfaces that record what was done to them."""
 
     def __init__(self, *a, editable_text=False, **kw):
         super().__init__(*a, **kw)
@@ -57,8 +54,6 @@ class ANode(Node):
 
 
 def make(**over):
-    """A frame with: 0 Save (click), 1 Plain (no action), 2 Name (entry),
-    3 Off (disabled), 4 Label-ish text (editable false)."""
     save = ANode("Save", "push button", (10, 10, 60, 24), actions=["click"])
     plain = ANode("Plain", "push button", (80, 10, 60, 24))
     name = ANode("Name", "entry", (10, 50, 200, 24),
@@ -113,7 +108,7 @@ class Actions(unittest.TestCase):
         self.env = Env(self.frame)
 
     def test_press_calls_doaction_and_never_moves_pointer(self):
-        with mock.patch("wisp.tools.system.click") as clk, \
+        with mock.patch("wisp.tools.system.click") as clk,\
                 mock.patch("wisp.tools.system.move") as mv:
             out = self.env.call(ea.press_el, n_of(self.env, "Save"))
         self.assertTrue(out.startswith("PRESSED"), out)
@@ -124,7 +119,7 @@ class Actions(unittest.TestCase):
     def test_press_prefers_the_documented_action_order(self):
         out = self.env.call(ea.press_el, n_of(self.env, "Pick"))
         self.assertTrue(out.startswith("PRESSED"), out)
-        self.assertEqual(self.n["combo"].done, ["activate"])  # not toggle
+        self.assertEqual(self.n["combo"].done, ["activate"])              
 
     def test_press_goes_through_the_send_boundary(self):
         seen = []
@@ -200,7 +195,7 @@ class Reverify(unittest.TestCase):
         return self.env.call(ea.press_el, self.arg, table=self.tab, **kw)
 
     def test_a_moved_frame_gives_stale_target_and_no_input_ae1(self):
-        self.n["save"].ext = (10, 40, 60, 24)        # 30 px lower
+        self.n["save"].ext = (10, 40, 60, 24)                     
         out = self.act()
         self.assertIn("stale_target", out)
         self.assertEqual(self.n["save"].done, [])
@@ -290,7 +285,7 @@ class Safety(unittest.TestCase):
     def test_always_human_trips_each_tool(self):
         for n in self.NEW:
             with self.subTest(n):
-                arg = "#2 are you a robot" if n == "type_el" \
+                arg = "#2 are you a robot" if n == "type_el"\
                     else "#2 captcha"
                 self.assertEqual(policy.hard_stop(n, arg), "always_human")
                 self.assertIn("REFUSED", policy.preempted(n, arg, {}) or "")
@@ -360,7 +355,7 @@ class Snap(unittest.TestCase):
     def test_snap_never_moves_onto_a_different_element(self):
         big = et.Element("Wide", "push button", (100, 100, 200, 24))
         small = et.Element("Tiny", "push button", (195, 105, 10, 10))
-        # point in Wide only; Wide's centre (200,112) lies inside Tiny
+                                                                      
         out = grounding.snap_target(self.tgt(110, 104),
                                     tree=self.tree(small, big))
         self.assertEqual((out.x, out.y), (110, 104))
@@ -383,7 +378,6 @@ class Snap(unittest.TestCase):
 
 
 class SnapContract(unittest.TestCase):
-    """The click guard in tools.system._pointer."""
 
     CFG = {"pointer": {"mode": "drive"}}
 
@@ -399,21 +393,21 @@ class SnapContract(unittest.TestCase):
         def at_point(x, y, cfg=None):
             seen.append((x, y))
             return hit
-        with mock.patch.object(system, "_resolve_target", return_value=t), \
-                mock.patch.object(grounding, "target_at_point", at_point), \
+        with mock.patch.object(system, "_resolve_target", return_value=t),\
+                mock.patch.object(grounding, "target_at_point", at_point),\
                 mock.patch.object(grounding, "pixel_grounded_ok",
-                                  return_value=False), \
+                                  return_value=False),\
                 mock.patch.object(grounding, "snap_target",
-                                  side_effect=lambda tg, *a, **k: tg), \
+                                  side_effect=lambda tg, *a, **k: tg),\
                 mock.patch("wisp.points.monitors", return_value=[
                     {"name": "A", "x": 0, "y": 0, "width": 800,
-                     "height": 600, "scale": 1}]), \
-                mock.patch("wisp.points.on_screen", return_value=True), \
+                     "height": 600, "scale": 1}]),\
+                mock.patch("wisp.points.on_screen", return_value=True),\
                 mock.patch("wisp.delivery.resolve_backend",
-                           return_value="ydotool"), \
-                mock.patch("wisp.pointer.Registry", return_value=reg), \
+                           return_value="ydotool"),\
+                mock.patch("wisp.pointer.Registry", return_value=reg),\
                 mock.patch.object(system, "_human_coordinates",
-                                  return_value=human), \
+                                  return_value=human),\
                 mock.patch.object(system._vp, "is_isolated",
                                   return_value=False):
             out = system.click("105,103", self.CFG)
@@ -423,7 +417,7 @@ class SnapContract(unittest.TestCase):
         out, reg, seen = self.run_click(hit=None)
         self.assertTrue(out.startswith("REFUSED"), out)
         reg.click.assert_not_called()
-        self.assertEqual(seen, [(105, 103)])   # asked at the ORIGINAL point
+        self.assertEqual(seen, [(105, 103)])                                
 
     def test_a_snapped_click_with_independent_evidence_runs(self):
         hit = grounding.Target(105, 103, "global", 0.9, "a11y", "Save", "",
@@ -458,7 +452,6 @@ class V2Surface(unittest.TestCase):
         self.assertFalse(tools.V3_ONLY & names(None))
         self.assertTrue(tools.V3_ONLY <= names({"act": {"engine": "v3"}}))
         self.assertFalse(tools.V3_ONLY & set(tools.describe()))
-
 
 
 if __name__ == "__main__":

@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""W28: wisp/settings_schema.py is the one settings table.
-
-It generates the CLI `config` help and validation, the daemon-side check
-in config.set_config, and shell-plugin/lib/settings_schema.js (the Panel
-field table and validators). These tests pin each consumer to the schema
-so they cannot drift.
-"""
 import contextlib
 import io
 import json
@@ -21,15 +14,15 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "scripts" / "assets"))
 
-import jsnode  # noqa: E402
-from cli_env import CliEnv  # noqa: E402
+import jsnode              
+from cli_env import CliEnv              
 
-from wisp import config, settings_schema as S  # noqa: E402
-import gen_settings  # noqa: E402
+from wisp import config, settings_schema as S              
+import gen_settings              
 
 HELP_DIR = HERE / "golden" / "cli_help"
 
-# (key, value, code): the daemon, CLI and Panel must all agree
+                                                              
 TABLE = [
     ("budget.daily_usd", "2.50", ""),
     ("budget.daily_usd", "", ""),
@@ -81,8 +74,8 @@ TABLE = [
     ("cua.kill_switch", 'tr"ue', "chars"),
     ("cua.kill_switch", "a\nb", "chars"),
     ("cua.kill_switch", "a\\b", "chars"),
-    # not in the schema: writable (provider sections), but the Panel
-    # cannot edit it
+                                                                    
+                    
     ("whisper_cpp.model", "x", ""),
 ]
 
@@ -138,8 +131,8 @@ class TestSchemaShape(unittest.TestCase):
         import re
         import tomllib
         parsed = tomllib.loads(config.DEFAULT_CONFIG)
-        # These documented fallbacks must remain absent from persisted defaults:
-        # budget preserves its legacy alias, pointer preserves explicit choice.
+                                                                                
+                                                                               
         inherited = {"budget.daily_usd", "pointer.mode"}
         for f in S.FIELDS:
             sec, _, name = f.key.partition(".")
@@ -165,14 +158,12 @@ class TestSchemaShape(unittest.TestCase):
 
 
 class TestUiMetadata(unittest.TestCase):
-    """Category, label, help and unit on every key, shared by the
-    settings window, `config keys` and the Panel."""
 
     def test_every_field_has_a_known_category(self):
         for f in S.FIELDS:
             self.assertIn(f.category, S.CATEGORIES, f.key)
         self.assertEqual(set(S._CATEGORY), set(S.KEYS))
-        # every category has at least one key, so no empty sidebar page
+                                                                       
         self.assertEqual({f.category for f in S.FIELDS}, set(S.CATEGORIES))
 
     def test_every_field_has_label_and_help_copy(self):
@@ -185,8 +176,8 @@ class TestUiMetadata(unittest.TestCase):
             self.assertIn(f"set.cat.{c}", wcopy.STRINGS)
 
     def test_pages_are_apart_from_categories(self):
-        # one-surface U3: a page key never doubles as a config category, so
-        # `wispd settings --category <name>` opens exactly one entry
+                                                                           
+                                                                    
         self.assertEqual(set(S.PAGES) & set(S.CATEGORIES), set())
         self.assertEqual(S.PAGES, S.MANAGE_PAGES + S.STATUS_PAGES)
         self.assertEqual(S.SIDEBAR, S.MANAGE_PAGES + S.CATEGORIES + S.STATUS_PAGES)
@@ -206,8 +197,6 @@ class TestUiMetadata(unittest.TestCase):
         self.assertEqual(set(S._CATEGORY), set(S.KEYS))
 
     def test_hybrid_model_keys_are_declared_with_no_new_daemon_keys(self):
-        """The keys the daemon already reads for the answer model chain
-        (hosted OpenRouter default, local models optional) are editable."""
         for key in ("brain.default", "brain.fallback", "brain.allow_paid",
                     "brain.first_token_s", "brain.agent_runtime",
                     "local.enabled", "brain.router"):
@@ -269,19 +258,19 @@ class TestValidation(unittest.TestCase):
     def test_set_config_validates_in_the_daemon_path(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = pathlib.Path(d)
-            with mock.patch.object(config, "CFG_DIR", cfg), \
+            with mock.patch.object(config, "CFG_DIR", cfg),\
                     mock.patch.object(config, "CFG_FILE", cfg / "c.toml"):
                 for key, val, code in TABLE:
                     sec, _, name = key.rpartition(".")
                     if code in ("", "unknown"):
-                        # unknown keys stay writable (provider sections)
+                                                                        
                         config.set_config(sec, name, val.strip())
                         continue
                     with self.assertRaises(ValueError, msg=(key, val)):
                         config.set_config(sec, name, val)
                 bad = (cfg / "c.toml").read_text()
                 self.assertNotIn("fly", bad)
-                # the rejected cua.max_per_turn value; other keys may default to 900
+                                                                                    
                 self.assertNotRegex(bad, r"(?m)^max_per_turn\s*=\s*\"?900")
 
     def test_cli_rejects_with_e_bad_config(self):
@@ -342,7 +331,7 @@ class TestGeneratedJs(unittest.TestCase):
     def test_drift_is_detected(self):
         with tempfile.TemporaryDirectory() as d:
             out = pathlib.Path(d) / "settings_schema.js"
-            with mock.patch.object(gen_settings, "OUT", out), \
+            with mock.patch.object(gen_settings, "OUT", out),\
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(gen_settings.main(["--check"]), 1)
                 gen_settings.main([])
@@ -395,7 +384,7 @@ class TestGeneratedJs(unittest.TestCase):
         self.assertEqual(jsnode.call("Sch.validate('made.up_key', 'x')",
                                      Sch="settings_schema"),
                          "ui.err.unknown")
-        # the Settings model the surfaces import answers the same way
+                                                                     
         self.assertEqual(jsnode.call("S.validate('hotkey.mod', 'SUPER')",
                                      S="settings"), "")
         self.assertEqual(jsnode.call("S.validate('made.up_key', 'x')",

@@ -1,23 +1,3 @@
-"""Watchable browser lane (B14): work in the user's own Chromium.
-
-Ships behind `[browser] lane = "extension"`, off by default. The Wisp
-extension (browser-extension/, an original MV3 extension) reaches this
-module through Chrome native messaging: the browser starts `wispd nmhost`,
-which relays to a 0600 Unix socket (browser_nm.py). Nothing runs until the
-user presses Connect in the extension, each task gets its own tab group
-beside the user's tabs, and Stop in the extension ends the lane for the
-turn. The older loopback HTTP transport with a one-time pairing code stays
-for one release so an already-loaded unpacked extension keeps working.
-
-Rules this module keeps (docs/BROWSER_LANE.md):
-  - without pairing, every call fails with a setup message and does nothing
-  - password, one-time-code and card fields are read but never filled
-    (cua_safety.sensitive_field here, lib.js in the page)
-  - refs come from one snapshot epoch; an older one is refused
-  - at most MAX_STEPS steps in a batch, only http(s) pages are opened
-  - the socket accepts only the extension's origin and a loopback Host,
-    so a web page cannot talk to it (no DNS-rebinding, no CORS reach)
-"""
 import base64
 import hmac
 import http.server
@@ -37,15 +17,13 @@ MAX_STEPS = 20
 CODE_TTL_S = 300
 MAX_BAD_CODES = 5
 POLL_WAIT_S = 20.0
-ALIVE_S = 45.0              # the extension polled this recently = paired
+ALIVE_S = 45.0                                                           
 CALL_TIMEOUT_S = 60.0
-MAX_BODY = 8 * 1024 * 1024  # a proof screenshot rides in one result
+MAX_BODY = 8 * 1024 * 1024                                          
 STEP_OPS = ("open", "snapshot", "click", "fill", "scroll", "wait_for",
             "screenshot", "keep", "done")
 
-# Why a `keep` step leaves a tab open (extension protocol.ts KEEP_REASONS).
-# A kept tab is a cost in the user's window, so the reason is a closed set
-# and the end-of-task summary accounts for every kept tab by it.
+                                                                           
 KEEP_REASONS = ("comparison", "reference", "later", "distraction")
 
 MSG_OFF = ("SKIP (the browser lane is off: set [browser] lane = \"extension\" "
@@ -80,7 +58,6 @@ def setup_message(code: str) -> str:
 
 
 class Lane:
-    """The pairing state, the command queue and the loopback server."""
 
     def __init__(self, port: int = 0, clock=time.monotonic):
         self._clock = clock
@@ -94,17 +71,17 @@ class Lane:
         self._token = ""
         self._last_poll = None
         self._cmds: queue.Queue = queue.Queue()
-        self._waiting: dict = {}          # command id -> (event, [result])
+        self._waiting: dict = {}                                           
         self._seq = 0
-        self._native = None               # the connected native client, if any
+        self._native = None                                                    
         self._native_server = None
-        self.stopped = threading.Event()  # Stop pressed in the extension
+        self.stopped = threading.Event()                                 
         self.turn = ""
-        self.epoch = 0                    # latest snapshot epoch seen
-        self.sensitive: set = set()       # refs of the latest snapshot
+        self.epoch = 0                                                
+        self.sensitive: set = set()                                    
         self.refs: set = set()
 
-    # -- server ---------------------------------------------------------
+                                                                         
     def start(self) -> int:
         if self._server is not None:
             return self.port
@@ -130,7 +107,6 @@ class Lane:
                 self.wfile.write(data)
 
             def _gate(self) -> bool:
-                """Loopback Host and the extension's Origin, or nothing."""
                 host = self.headers.get("Host", "")
                 if host not in (f"127.0.0.1:{lane.port}",
                                 f"localhost:{lane.port}"):
@@ -163,7 +139,7 @@ class Lane:
                 body = self._body()
                 if path == "/pair":
                     tok = lane.pair(str(body.get("code", "")))
-                    return self._send(200, {"token": tok}) if tok \
+                    return self._send(200, {"token": tok}) if tok\
                         else self._send(403, {"error": "bad or expired code"})
                 if not lane.authorized(self.headers.get("X-Wisp-Token", "")):
                     return self._send(401, {"error": "token"})
@@ -200,9 +176,8 @@ class Lane:
         if ns is not None:
             ns.close()
 
-    # -- native messaging transport -----------------------------------------
+                                                                             
     def start_native(self, path=None, **kw) -> pathlib.Path:
-        """Serve the native messaging relay on a 0600 Unix socket."""
         from . import browser_nm
         with self._lock:
             if self._native_server is not None:
@@ -215,13 +190,10 @@ class Lane:
         return server.path
 
     def native_attach(self, token: object) -> None:
-        """A native client is connected: that is a paired lane."""
         with self._lock:
             self._native = token
 
     def native_detach(self, token: object) -> None:
-        """The client is gone. Calls still waiting on it end now with a
-        reason, not after the call timeout."""
         with self._lock:
             if self._native is not token:
                 return
@@ -233,12 +205,10 @@ class Lane:
             ev.set()
 
     def requeue(self, cmd: dict) -> None:
-        """Put a command back that was taken but could not be sent."""
         self._cmds.put(cmd)
 
-    # -- pairing ----------------------------------------------------------
+                                                                           
     def new_code(self) -> str:
-        """A fresh six-digit one-time code (replaces any earlier one)."""
         with self._lock:
             self._code = f"{secrets.randbelow(10 ** 6):06d}"
             self._code_at = self._clock()
@@ -246,16 +216,13 @@ class Lane:
             return self._code
 
     def live_code(self) -> str:
-        """The code still inside its window, else a new one."""
         with self._lock:
-            ok = self._code and self._clock() - self._code_at < CODE_TTL_S \
+            ok = self._code and self._clock() - self._code_at < CODE_TTL_S\
                 and self._bad < MAX_BAD_CODES
             code = self._code if ok else ""
         return code or self.new_code()
 
     def pair(self, code: str) -> str:
-        """Session token for a right code; '' otherwise. A code works
-        once, for CODE_TTL_S, and five wrong guesses burn it."""
         with self._lock:
             live = (self._code and self._bad < MAX_BAD_CODES
                     and self._clock() - self._code_at < CODE_TTL_S)
@@ -279,10 +246,10 @@ class Lane:
         with self._lock:
             if self._native is not None:
                 return True
-            return bool(self._token) and self._last_poll is not None \
+            return bool(self._token) and self._last_poll is not None\
                 and self._clock() - self._last_poll < ALIVE_S
 
-    # -- commands -----------------------------------------------------------
+                                                                             
     def next_command(self, wait: float):
         with self._lock:
             self._last_poll = self._clock()
@@ -302,7 +269,6 @@ class Lane:
             slot[0].set()
 
     def stop(self) -> None:
-        """Stop pressed: this turn's pending calls end now."""
         self.stopped.set()
         with self._lock:
             slots = list(self._waiting.values())
@@ -310,9 +276,6 @@ class Lane:
             ev.set()
 
     def begin_turn(self, turn: str) -> bool:
-        """A new turn clears a Stop and closes the last turn's tab group.
-        Returns True when it cleared a Stop (the next command tells the
-        extension to resume)."""
         with self._lock:
             if turn == self.turn:
                 return False
@@ -332,8 +295,6 @@ class Lane:
         self._cmds.put(cmd)
 
     def call(self, cmd: dict, timeout: float = CALL_TIMEOUT_S) -> dict:
-        """Send one command and wait for its result. Returns the result
-        dict, or {"ok": False, "error": "stopped"|"timeout"}."""
         if self.stopped.is_set():
             return {"ok": False, "error": "stopped"}
         ev = threading.Event()
@@ -354,7 +315,7 @@ class Lane:
             return {"ok": False, "error": "timeout"}
         return slot[1][0]
 
-    # -- snapshot bookkeeping ------------------------------------------------
+                                                                              
     def note_snapshot(self, snap: dict) -> None:
         els = snap.get("elements") or []
         with self._lock:
@@ -369,7 +330,6 @@ _LANE_LOCK = threading.Lock()
 
 
 def get_lane(cfg: dict | None = None) -> Lane:
-    """The process-wide lane, its socket started on first use."""
     global _LANE
     with _LANE_LOCK:
         if _LANE is None:
@@ -377,22 +337,16 @@ def get_lane(cfg: dict | None = None) -> Lane:
         _LANE.start()
         try:
             _LANE.start_native()
-        except OSError as e:     # the legacy transport still works
+        except OSError as e:                                       
             from .. import errlog
             errlog.record("tool_failed", e)
         return _LANE
 
 
-# -- the tool -------------------------------------------------------------------
-
 _REF = re.compile(r"^(\d+):(\d+)$")
 
 
 def parse_steps(arg: str):
-    """(steps, error). `arg` is JSON ({"steps": [...]}, a list, or one
-    step) or one shorthand line: `snapshot`, `open <url>`, `click <ref>`,
-    `fill <ref> <text>`, `wait_for <text>`, `scroll [dy]`, `screenshot`,
-    `keep`, `done`."""
     a = (arg or "").strip()
     if not a:
         return None, "no steps"
@@ -429,8 +383,6 @@ def parse_steps(arg: str):
 
 
 def check_steps(steps: list, lane: Lane | None = None) -> str:
-    """Refusal reason, or '' when the whole batch may be sent. Runs
-    before anything leaves this process, so a refused batch does nothing."""
     if not steps:
         return "no steps"
     if len(steps) > MAX_STEPS:
@@ -448,7 +400,7 @@ def check_steps(steps: list, lane: Lane | None = None) -> str:
                 return (f"step {i}: only http and https pages can be "
                         "opened")
         if op == "snapshot":
-            snap_epoch, refs, sens = -1, set(), set()   # ok until it runs
+            snap_epoch, refs, sens = -1, set(), set()                     
         if op == "keep":
             why_val = s.get("why")
             if why_val is None:
@@ -476,8 +428,8 @@ def check_steps(steps: list, lane: Lane | None = None) -> str:
 
 
 def _fmt_snapshot(r: dict) -> str:
-    # Everything here is written by the page, including the title and every element name and value, so each goes
-    # through `clean` and the page text goes through the fence as its own labelled block.
+                                                                                                                
+                                                                                         
     title, _ = framing.clean(str(r.get("title", "")), 300)
     lines = [f"page {title!r} {r.get('url', '')} "
              f"(tab {r.get('tab')}, epoch {r.get('epoch')})"]
@@ -513,7 +465,6 @@ def _save_proof(png_b64: str, task: str, n: int, out_dir) -> str:
 
 def run(arg: str, cfg: dict | None = None, *, lane: Lane | None = None,
         out_dir=None) -> str:
-    """The `browser` tool. One call is one batch of up to MAX_STEPS steps."""
     cfg = cfg or {}
     if not enabled(cfg):
         return MSG_OFF

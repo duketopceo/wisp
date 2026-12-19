@@ -3,8 +3,7 @@ import QtTest
 import "../../../shell-plugin/components"
 import "../harness"
 
-// The real DrawLayer's pen: only full motion animates, and a turn that stops
-// speaking finishes every mark at once.
+
 TestCase {
   id: tc
   name: "drawPen"
@@ -89,8 +88,7 @@ TestCase {
     compare(repeater().count, 0)
   }
 
-  // an arrow spanning the whole coordinate range would need a 65k canvas:
-  // it keeps its head and gets a canvas no larger than the cap
+  
   function test_a_huge_mark_gets_a_canvas_no_larger_than_the_cap() {
     svc = createTemporaryObject(svcC, tc)
     svc.tokens = tokens()

@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Bake assets/shaders/*.frag into shell-plugin/shaders/*.frag.qsb (the
-# plugin directory is what `wispd install` copies) and record each source
-# hash in assets/shaders/<name>.frag.sha256 so tests/test_assets_baked.py
-# can tell when the committed .qsb is stale.
-#   scripts/assets/bake_shaders.sh          bake and write hashes
-#   scripts/assets/bake_shaders.sh --check  exit 1 if a hash is stale
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 src="$root/assets/shaders"

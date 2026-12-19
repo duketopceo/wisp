@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""W5: replay harness with CUA, Hyprland, notify and systemctl fakes.
-
-A fixture's ``fakes`` block selects which fakes a turn gets; the turn's
-PATH is only the fake bin dir. Also covers fixture-relative path
-resolution and the leak guard. Offline: loopback + temp dirs only."""
 import copy
 import json
 import os
@@ -19,10 +14,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import fakes  # noqa: E402
-import harness_helpers as hh  # noqa: E402
-from harness import _child, runner  # noqa: E402
-from wisp import realinput  # noqa: E402
+import fakes              
+import harness_helpers as hh              
+from harness import _child, runner              
+from wisp import realinput              
 
 FIXTURES = ROOT / "tests" / "fixtures" / "turns"
 
@@ -45,8 +40,8 @@ class CuaTurnTest(unittest.TestCase):
 
     def test_element_free_model_point_stays_refused(self):
         fx = hh.load("act_click_cua")
-        # Remove only the explicitly declared window/element evidence.
-        # No fallback metadata is invented by the fake or the harness.
+                                                                      
+                                                                      
         fx["fakes"]["cua"] = {}
         res = runner.run_turn(fx)
         self.assertFalse(any(c["tool"] == "click"
@@ -71,44 +66,43 @@ class CuaTurnTest(unittest.TestCase):
                          ["start_session", "start_recording",
                           "list_windows", "list_windows", "get_window_state", "click",
                           "stop_recording"])
-        # the tool result the brain saw on its next call
+                                                        
         self.assertIn("SKIP (click failed via cua)",
                       json.dumps(res.chat_calls()[1]["body"]))
 
 
 class HostInputTest(unittest.TestCase):
-    """Replay never senses the host's input (see _child.hermetic_realinput)."""
 
     def setUp(self):
         realinput._stop_for_test()
         self.addCleanup(realinput._stop_for_test)
-        # hermetic_realinput rebinds _create by plain assignment
+                                                                
         self.addCleanup(setattr, realinput, "_create", realinput._create)
 
     def test_replay_ignores_host_input(self):
-        host_r, host_w = os.pipe()          # stands in for /dev/input
+        host_r, host_w = os.pipe()                                    
         self.addCleanup(os.close, host_r)
         self.addCleanup(os.close, host_w)
-        cursor = iter(range(0, 10**6, 50))  # a mouse that keeps moving
+        cursor = iter(range(0, 10**6, 50))                             
         violations = []
         with mock.patch.object(realinput, "real_devices",
-                               lambda *a, **k: [host_r]), \
+                               lambda *a, **k: [host_r]),\
                 mock.patch.object(realinput, "_hypr_cursor_pos",
                                   lambda: (next(cursor), 0)):
             _child.hermetic_realinput(violations)
             realinput.begin({"pointer": {"mode": "drive"}})
-            realinput.arm()                  # a dispatch is in flight
+            realinput.arm()                                           
             for _ in range(5):
                 os.write(host_w, b"key")
                 time.sleep(0.02)
             self.assertFalse(realinput.yielded(),
                              "host input reached the replay's watch")
-            realinput.check()                # must not raise Cancelled
+            realinput.check()                                          
         self.assertEqual(violations, [])
 
     def test_seam_flags_any_host_input_read(self):
         violations = []
-        with mock.patch.object(realinput, "real_devices", lambda *a: []), \
+        with mock.patch.object(realinput, "real_devices", lambda *a: []),\
                 mock.patch.object(realinput, "_hypr_cursor_pos",
                                   lambda: None):
             _child.hermetic_realinput(violations)

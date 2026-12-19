@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Compile the owned icon set into shell-plugin/lib/icons.js (plan KTD4).
-
-Sources are hand-authored SVGs: assets/icons/src/*.svg (15 UI icons, 7 bar
-glyphs, beacon) plus assets/brand/mark.svg. Each is checked
-against DESIGN-v2 5.6 (16px viewBox, one path, currentColor, 1.5px stroke,
-square caps and mitred joins; fills and round caps only on the mark
-family), optimized with svgo when it is on PATH, and written as path data
-plus stroke metadata.
-
-    python scripts/assets/build_icons.py              # write icons.js
-    python scripts/assets/build_icons.py --sheet DIR  # review contact sheets
-"""
 import json
 import pathlib
 import re
@@ -25,7 +13,7 @@ MARK = ROOT / "assets" / "brand" / "mark.svg"
 OUT = ROOT / "shell-plugin" / "lib" / "icons.js"
 SVG_NS = "{http://www.w3.org/2000/svg}"
 
-# Names allowed to fill: the mark, its filled bar states and the beacon. Round caps/joins: the mark family only (mark, bar-*).
+                                                                                                                              
 FILLED = {"mark", "beacon", "bar-listening", "bar-thinking",
           "bar-acting", "bar-needs-you", "bar-error"}
 
@@ -43,8 +31,6 @@ def _name(path: pathlib.Path) -> str:
 
 
 def validate(path: pathlib.Path) -> dict:
-    """Check one source SVG; return {d, fill, stroke, width, cap, join,
-    dash}. Raises IconError naming the file."""
     path = pathlib.Path(path)
     name = _name(path)
 
@@ -97,7 +83,6 @@ def validate(path: pathlib.Path) -> dict:
 
 
 def _optimize(path: pathlib.Path, d: str) -> str:
-    """svgo-optimized path data (same geometry, compact syntax)."""
     if not shutil.which("svgo"):
         return re.sub(r"\s+", " ", d)
     out = subprocess.run(
@@ -138,8 +123,6 @@ def render() -> str:
     ])
 
 
-# --- review contact sheet --------------------------------------------------
-
 BAR_STATES = [("bar-idle", "idle"), ("bar-listening", "listening"),
               ("bar-thinking", "deciding"), ("bar-acting", "acting"),
               ("bar-needs-you", "awaiting_choice"), ("bar-error", "error"),
@@ -175,7 +158,7 @@ def sheet_svg(icons, theme_name, res) -> str:
     parts.append(f'<text x="12" y="{y + 8}" fill="{t["ink"]}" {font}>'
                  f'{theme_name} ({res["mode"]}) bar 26px, glyph 16px</text>')
     y += 18
-    # the bar strip at real size: 26px tall, 16px glyphs, status words
+                                                                      
     parts.append(f'<rect x="0" y="{y}" width="100%" height="26" '
                  f'fill="{t["canvas"]}" stroke="{t["keyline"]}"/>')
     x = 12
@@ -187,12 +170,12 @@ def sheet_svg(icons, theme_name, res) -> str:
                      f' {font}>{word}</text>')
         x += 28 + 7 * len(word)
     y += 40
-    # bar glyphs + mark family at 16 / 24 / 48
+                                              
     fam = [n for n, _ in BAR_STATES] + ["mark", "beacon"]
     for size in (16, 24, 48):
         x = 12
         for name in fam:
-            color = t["ember"] if icons[name]["fill"] or name == "mark" \
+            color = t["ember"] if icons[name]["fill"] or name == "mark"\
                 else t["ink"]
             st = dict(BAR_STATES).get(name)
             if st:
@@ -200,7 +183,7 @@ def sheet_svg(icons, theme_name, res) -> str:
             parts.append(_glyph(icons[name], x, y, size, color))
             x += max(size, 16) + 14
         y += size + 14
-    # UI icons at 16 / 24 / 48 in ink, with labels at 16
+                                                        
     ui = sorted(n for n in icons if n not in fam)
     for size in (16, 24, 48):
         x = 12

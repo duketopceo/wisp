@@ -1,6 +1,5 @@
-// Panel Memory tab: imported skills and the recent decision ledger. Both
-// lists are data the Panel hands in (read once from skills.json and
-// decisions.jsonl by the shell side); this item only draws them.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -10,7 +9,7 @@ Column {
   property var service: null
   readonly property real ts: service ? service.textScale : 1
   property var skills: []
-  // [{ts, route, text, res, failed}]
+  
   property var decisions: []
   property int maxSkills: 8
   property int maxDecisions: 8

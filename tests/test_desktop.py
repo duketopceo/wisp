@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Launcher entry, desktop actions and idempotent desktop install (W27)."""
 import configparser
 import pathlib
 import shutil
@@ -12,7 +11,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import desktop  # noqa: E402
+from wisp import desktop              
 
 SRC = ROOT / "assets" / "desktop" / "wisp.desktop"
 SIZES = (16, 24, 32, 48, 64, 128, 256, 512)
@@ -26,7 +25,6 @@ def parse(text):
 
 
 class Runner:
-    """Stub for subprocess: records calls, pretends tools exist."""
     def __init__(self, present=("update-desktop-database",
                                 "gtk-update-icon-cache")):
         self.calls = []
@@ -74,8 +72,8 @@ class TestTemplate(unittest.TestCase):
                          "/o/wispd trigger")
         self.assertEqual(cp["Desktop Action Stop"]["Exec"],
                          "/o/wispd interrupt")
-        # the main entry opens the settings window (Home page) through
-        # `wispd settings`, the same command as the Settings action
+                                                                      
+                                                                   
         self.assertEqual(cp["Desktop Action Settings"]["Exec"],
                          "/o/wispd settings")
         self.assertEqual(cp["Desktop Entry"]["Exec"], "/o/wispd settings")
@@ -138,14 +136,14 @@ class TestInstall(unittest.TestCase):
                  if p.is_file()}
         self.assertEqual(before, after)
         self.assertEqual(res["written"], [])
-        self.assertEqual(r.calls, [])  # nothing changed: no cache refresh
+        self.assertEqual(r.calls, [])                                     
         self.assertEqual(list(self.app.parent.glob("*.bak*")), [])
 
     def test_upgrade_of_managed_file_no_backup(self):
         self.go()
         self.app.write_text(self.app.read_text().replace(
             "Name=Wisp\n", "Name=Wisp\n", 1))
-        # simulate an older managed version: rewrite with valid marker
+                                                                      
         old = desktop.stamp("[Desktop Entry]\nName=Old\n")
         self.app.write_text(old)
         self.go()
@@ -216,12 +214,12 @@ class TestInstall(unittest.TestCase):
         spec = importlib.util.spec_from_loader("wispd_mod", loader)
         w = importlib.util.module_from_spec(spec)
         loader.exec_module(w)
-        with mock.patch.object(config, "HOME", self.home), \
-             mock.patch.object(w.subprocess, "run"), \
+        with mock.patch.object(config, "HOME", self.home),\
+             mock.patch.object(w.subprocess, "run"),\
              mock.patch("wisp.platform.current", return_value="linux"):
             w.install_files()
         self.assertIn("Actions=Listen;Stop;Settings;", self.app.read_text())
-        with mock.patch.object(config, "HOME", self.home), \
+        with mock.patch.object(config, "HOME", self.home),\
              mock.patch("wisp.platform.current", return_value="linux"):
             before = self.app.read_text()
             w.install_files(dry_run=True)

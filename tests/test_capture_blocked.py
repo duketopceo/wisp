@@ -1,12 +1,11 @@
-"""R13: no screenshot while a sensitive window is focused."""
 import pathlib
 import sys
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import cua_safety, stage_capture  # noqa: E402
-from wisp.tools import system  # noqa: E402
+from wisp import cua_safety, stage_capture              
+from wisp.tools import system              
 
 
 def win(app, title=""):
@@ -34,15 +33,15 @@ class CaptureBlockedTest(unittest.TestCase):
 
     def test_capture_screen_takes_no_shot_for_a_sensitive_window(self):
         with mock.patch.object(cua_safety, "_live_window",
-                               return_value=win("bitwarden")), \
-                mock.patch("wisp.platform.screenshot_cmd") as cmd, \
+                               return_value=win("bitwarden")),\
+                mock.patch("wisp.platform.screenshot_cmd") as cmd,\
                 mock.patch("wisp.config.load_config", return_value={}):
             self.assertIsNone(stage_capture.capture_screen())
         cmd.assert_not_called()
 
     def test_screenshot_tool_skips_for_a_sensitive_window(self):
         with mock.patch.object(cua_safety, "_live_window",
-                               return_value=win("pinentry-gtk")), \
+                               return_value=win("pinentry-gtk")),\
                 mock.patch("wisp.platform.screenshot_cmd") as cmd:
             out = system.screenshot("", {})
         self.assertTrue(out.startswith("SKIP (screenshot skipped"), out)

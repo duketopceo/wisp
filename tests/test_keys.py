@@ -1,8 +1,3 @@
-"""W24: keyboard submap and Esc stop.
-
-The submap is generated Lua (golden files under tests/golden/keys/) sent
-through the W7 registry in wisp/hypr.py; a fake Hyprland records what the
-compositor would receive. Nothing here touches a live session."""
 import json
 import pathlib
 import re
@@ -21,9 +16,9 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
-from fakes.hypr import FakeHypr  # noqa: E402
-from hypr_util import reset_binds  # noqa: E402
-from wisp import cancel, config, hypr, ipc, keys, state as state_mod  # noqa: E402
+from fakes.hypr import FakeHypr              
+from hypr_util import reset_binds              
+from wisp import cancel, config, hypr, ipc, keys, state as state_mod              
 
 GOLDEN = HERE / "golden" / "keys"
 RUNNER = ["/usr/bin/python3", "/opt/wisp/wisp/fastkey.py",
@@ -81,12 +76,12 @@ class TestGeneration(unittest.TestCase):
             hypr.define_submap_lua('w"', [hypr.SubmapBind("escape", ["x"])])
 
     def test_no_modifier_free_chords_only_inside_the_submap(self):
-        # never a bare key in the global map. Every generated bind
-        # lives inside define_submap(...)
+                                                                  
+                                         
         lua = hypr.define_submap_lua("wisp", keys.entries("choose:9", RUNNER))
         self.assertTrue(lua.startswith('hl.define_submap("wisp", function()'))
         self.assertEqual(lua.count("hl.define_submap("), 1)
-        self.assertEqual(lua.count("hl.bind("), 11)  # esc, return, 1..9
+        self.assertEqual(lua.count("hl.bind("), 11)                     
 
 
 @unittest.skipUnless(hasattr(socket, "AF_UNIX"),
@@ -99,7 +94,7 @@ class TestRegistry(unittest.TestCase):
     def test_conflict_with_foreign_wisp_submap_is_reported_not_clobbered(self):
         foreign = {"modmask": 0, "submap": "wisp", "key": "escape",
                    "description": "my own thing"}
-        with FakeHypr(binds_handler([foreign])) as f, \
+        with FakeHypr(binds_handler([foreign])) as f,\
              mock.patch("atexit.register"):
             with self.assertRaises(hypr.HyprError) as cm:
                 hypr.define_submap("wisp", keys.entries("stop", RUNNER))
@@ -109,7 +104,7 @@ class TestRegistry(unittest.TestCase):
     def test_own_stale_binds_are_not_a_conflict(self):
         own = {"modmask": 0, "submap": "wisp", "key": "escape",
                "description": "wisp:sub:wisp:escape"}
-        with FakeHypr(binds_handler([own])) as f, \
+        with FakeHypr(binds_handler([own])) as f,\
              mock.patch("atexit.register"):
             h = hypr.define_submap("wisp", keys.entries("stop", RUNNER))
         self.assertTrue(h.startswith("wisp:"))
@@ -281,7 +276,7 @@ class TestKeySuspendHook(unittest.TestCase):
                     yield
                     seen.append("enter")
                 return cm()
-        with mock.patch.object(keys, "ACTIVE", K()), \
+        with mock.patch.object(keys, "ACTIVE", K()),\
              mock.patch.object(system._cancel, "run",
                                side_effect=lambda *a, **k: seen.append("run")
                                or mock.Mock(returncode=0)):
@@ -290,9 +285,6 @@ class TestKeySuspendHook(unittest.TestCase):
 
 
 class TestEscStopsWithinBudget(unittest.TestCase):
-    """Harness: the exact command the Esc bind runs, executed as a real
-    process against a real daemon handler, cancels the in-flight turn
-    inside the W9 stop budget (150 ms) measured key to cancelled."""
 
     BUDGET_S = 0.150
 
@@ -329,7 +321,7 @@ class TestEscStopsWithinBudget(unittest.TestCase):
                "choice_event": threading.Event(), "choice_pick": ""}
         token = cancel.CancelToken()
         ctl["token"] = token
-        # an in-flight child the cancel path must kill (a cua call)
+                                                                   
         child = subprocess.Popen(["sleep", "30"])
         self.addCleanup(child.kill)
         token.register_pid(child)

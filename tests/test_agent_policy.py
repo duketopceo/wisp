@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""ACP permission policy (U6, KTD6): one deterministic allow/ask/refuse
-per tool call, following [agent] autonomy, with per-session state for
-the edited-build-files rule."""
 import pathlib
 import shutil
 import sys
@@ -11,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import agent_policy  # noqa: E402
+from wisp import agent_policy              
 
 CWD = "/work/proj"
 OUT = "/work/out"
@@ -65,7 +62,7 @@ class PolicyTable(unittest.TestCase):
             (call("execute", "omaseal get x"), "refuse"),
             (call("execute", "ori login"), "refuse"),
             (call("read", path=CWD + "/.env"), "refuse"),
-            # review: expansion and flags must not slip past the path check
+                                                                           
             (call("execute", "cat $HOME/.ssh/id_rsa"), "ask"),
             (call("execute", "cat {/etc/passwd,x}"), "ask"),
             (call("execute", "ls *.py"), "ask"),
@@ -110,7 +107,7 @@ class PolicyTable(unittest.TestCase):
         self.assertEqual(sp.classify(call("execute", "ls")), "allow")
 
     def test_edited_source_demotes_build_commands(self):
-        # a runner executes agent-written source too
+                                                    
         sp = agent_policy.SessionPolicy(CWD, OUT, "autonomous")
         sp.note_edit(call("edit", path=CWD + "/src/a.py"))
         self.assertEqual(sp.classify(call("execute", "pytest -q")), "ask")
@@ -122,7 +119,6 @@ class PolicyTable(unittest.TestCase):
         self.assertEqual(sp.classify(call("execute", "pytest -q")), "allow")
 
     def test_written_test_file_demotes_every_runner(self):
-        """The reviewed attack: write test_payload.py, then run it."""
         runners = ["python3 -m unittest test_payload",
                    "python -m pytest test_payload.py", "pytest -q",
                    "python3 -m unittest discover", "npm test",
@@ -179,8 +175,6 @@ class PolicyTable(unittest.TestCase):
 
 
 class ScratchWritableRoot(unittest.TestCase):
-    """U4: an unnamed run's scratch dir is a writable root, and it is the
-    only deliberate hole in the DATA_DIR write refusal."""
 
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
@@ -205,8 +199,8 @@ class ScratchWritableRoot(unittest.TestCase):
             "allow")
 
     def test_scratch_is_refused_without_being_registered(self):
-        # the same path with no scratch root: DATA_DIR is refused for
-        # writes, which is exactly why the root has to be registered
+                                                                     
+                                                                    
         sp = self.sp(None)
         self.assertEqual(
             sp.classify(call("edit", path=str(self.scratch / "a.py"))),
@@ -222,10 +216,8 @@ class ScratchWritableRoot(unittest.TestCase):
             "refuse")
 
     def test_shell_path_argument_under_scratch_is_allowed(self):
-        # `python3 x.py` is ask either way (not a build cmd); what changes is
-        # that the path no longer escalates it to a refusal-class ask, and a
-        # read of the scratch file goes out as allow rather than being
-        # unparseable-relative-to-DATA_DIR
+                                                                             
+                                                                            
         sp = self.sp(str(self.scratch))
         self.assertEqual(
             sp.classify(call("execute", "cat " + str(self.scratch / "gen.py"))),

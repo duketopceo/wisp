@@ -1,31 +1,3 @@
-"""`wispd update`: fetch the latest tagged release, verify it, show what
-would change, and install only on an explicit yes.
-
-Never automatic: nothing in the daemon calls this. A download is checked
-against the SHA-256 the release publishes (the asset digest GitHub
-records, or a `SHA256SUMS` asset, or `--sha256`); a mismatch or a missing
-digest aborts before anything is unpacked into the install. Every download
-also requires independent GitHub/Sigstore attestation verification using
-the trusted installed bootstrap helper and independently installed gh,
-bound to this repository's release workflow, exact tag and source commit.
-Missing authentication cannot be bypassed with --force or --sha256.
-`--dry-run` downloads into a temp dir, prints authentication, digest and
-files that would change, and deletes it again: nothing persistent is written.
-
-It also never goes backwards. The release is compared with what is
-installed (version numbers when the install is a release, otherwise the
-installed commit against the release tag through GitHub's compare API);
-a release that is older, the same, diverged from the install, or cannot be
-compared is refused before anything is downloaded, unless `--force`.
-
-An applied update is a transaction over the Wisp-managed files in the opt
-dir (never config, keys, memories or other user data): they are copied to
-`~/.local/state/wisp/update/<id>/` with a manifest before anything is
-replaced, checked against the verified tree afterwards, and `--rollback`
-restores them. Attributable shell plugin files and selected unit templates
-are included. Desktop entries/icons, launchers, binds and service-manager
-state remain outside this managed-file backup, not a filesystem snapshot.
-"""
 import hashlib
 import json
 import os
@@ -46,8 +18,8 @@ from . import config, deploy, preflight, svc
 
 REPO = "duketopceo/wisp"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
-# GitHub's "latest" never names a pre-release, so an install that is on a
-# release candidate looks for the next one in the full list instead
+                                                                         
+                                                                   
 API_LIST = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 DOWNLOAD_PREFIX = f"https://github.com/{REPO}/releases/download/"
 MAX_BYTES = 400 * 1024 * 1024
@@ -58,7 +30,9 @@ SHOW = 20
 
 
 class UpdateError(Exception):
-    """A user-facing reason the update stopped."""
+
+
+    pass
 
 
 def asset_name() -> str:
@@ -99,7 +73,6 @@ def fetch_json(url: str):
 
 
 def fetch_file(url: str, dest) -> str:
-    """Download `url` to `dest`; the SHA-256 of what was written."""
     if not url.startswith(DOWNLOAD_PREFIX):
         raise UpdateError("The release points outside its own repository.")
     with open(dest, "wb") as f:
@@ -129,10 +102,6 @@ _VER = re.compile(r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[0-9A-Za-z.\-]+)?(\+.*)?$"
 
 
 def parse_version(s) -> tuple | None:
-    """(major, minor, patch, release-flag, pre-release ids) of "v1.2.3",
-    ordered per semver: a pre-release ("1.2.3-rc.2") sorts below its
-    release, and its dot-separated ids compare numerically when numeric
-    ("rc.2" < "rc.10"). None when `s` is no version."""
     m = _VER.match(str(s or "").strip())
     if not m:
         return None
@@ -150,9 +119,6 @@ def is_prerelease(s) -> bool:
 
 
 def latest_release(fetch_json=None, installed=None) -> dict:
-    """The release an update should consider: GitHub's latest, or, when
-    the install is a pre-release, the highest-versioned published release
-    including pre-releases."""
     fetch_json = fetch_json or globals()["fetch_json"]
     rec = installed if installed is not None else installed_record()
     if not is_prerelease(rec.get("ref")):
@@ -170,9 +136,6 @@ def latest_release(fetch_json=None, installed=None) -> dict:
 
 
 def ordering(tag: str, *, fetch_json=fetch_json, installed=None) -> str:
-    """How the release `tag` stands against the install: "newer" (safe to
-    install), "same", "older", "diverged" (the install has commits the
-    release lacks and the release has others) or "unknown" (cannot tell)."""
     rec = installed if installed is not None else installed_record()
     have, want = parse_version(rec.get("ref")), parse_version(tag)
     if have and want:
@@ -187,7 +150,7 @@ def ordering(tag: str, *, fetch_json=fetch_json, installed=None) -> str:
         status = str(cmp.get("status") or "")
     except (OSError, ValueError, UpdateError, AttributeError):
         return "unknown"
-    # compare is base...head: the install is the head
+                                                     
     return {"identical": "same", "ahead": "older", "behind": "newer",
             "diverged": "diverged"}.get(status, "unknown")
 
@@ -209,7 +172,6 @@ def opt_dir() -> pathlib.Path:
 
 def _digest_for(asset: dict, release: dict, name: str, fetch_text,
                 override: str | None) -> tuple[str, str]:
-    """(sha256 hex, where it came from)."""
     if override:
         d = override.strip().lower().removeprefix("sha256:")
         if not re.fullmatch(r"[0-9a-f]{64}", d):
@@ -231,12 +193,11 @@ def _digest_for(asset: dict, release: dict, name: str, fetch_text,
 
 
 def _hashes(base: pathlib.Path) -> dict:
-    """{relative path: sha256} for the tracked files under `base`."""
     out = {}
     for d in TRACKED_DIRS:
         top = base / d
         for p in sorted(top.rglob("*")) if top.is_dir() else []:
-            if p.is_file() and "__pycache__" not in p.parts \
+            if p.is_file() and "__pycache__" not in p.parts\
                     and not p.is_symlink():
                 out[str(p.relative_to(base))] = _sha(p)
     for f in TRACKED_FILES:
@@ -248,10 +209,10 @@ def _hashes(base: pathlib.Path) -> dict:
 
 def diff(new_root: pathlib.Path, installed: pathlib.Path) -> dict:
     new, old = _hashes(new_root), _hashes(installed)
-    # Plugin is external on installed systems; all core resources (including
-    # newly introduced resource directories) still belong in the preview.
+                                                                            
+                                                                         
     tracked = set(TRACKED_DIRS)
-    if installed.is_dir() and any(installed.iterdir()) \
+    if installed.is_dir() and any(installed.iterdir())\
             and not (installed / "shell-plugin").is_dir():
         tracked.discard("shell-plugin")
     new = {k: v for k, v in new.items()
@@ -291,15 +252,15 @@ def _extract(tarball, dest: pathlib.Path) -> pathlib.Path:
             seen, total = set(), 0
             for m in tf:
                 p = pathlib.PurePosixPath(m.name)
-                if p.is_absolute() or ".." in p.parts or "\\" in m.name \
-                        or not (m.isfile() or m.isdir()) \
+                if p.is_absolute() or ".." in p.parts or "\\" in m.name\
+                        or not (m.isfile() or m.isdir())\
                         or m.name in seen or len(seen) >= 50000:
                     raise UpdateError("The release contains an unsafe archive member.")
                 seen.add(m.name)
                 total += m.size
                 if total > 1024 * 1024 * 1024:
                     raise UpdateError("The expanded release exceeds the size limit.")
-            # All members validated before the first extraction write.
+                                                                      
             tf.extractall(dest, filter="data")
     except (tarfile.TarError, OSError) as e:
         raise UpdateError(f"The download is not a valid archive ({e}).")
@@ -310,11 +271,6 @@ def _extract(tarball, dest: pathlib.Path) -> pathlib.Path:
 
 
 def _trusted_bootstrap():
-    """Load only this installation's helper, never a downloaded candidate.
-
-    Compile the local module directly so dry runs do not create bytecode files.
-    Its trust is inherited from the running installation/source checkout.
-    """
     base = pathlib.Path(__file__).resolve().parents[1]
     helper = _safe(base, "scripts/bootstrap/install.py")
     if helper is None or not helper.is_file():
@@ -336,10 +292,6 @@ def _trusted_bootstrap():
 def check(*, sha256: str | None = None, fetch_json=fetch_json,
           fetch_file=fetch_file, fetch_text=fetch_text, installed=None,
           workdir=None, refuse_older: bool = False) -> dict:
-    """Download, verify and diff the latest release into `workdir`.
-    Raises UpdateError before anything outside `workdir` is touched; with
-    `refuse_older` a release that is not newer than the install is refused
-    before the download."""
     release = latest_release(fetch_json, installed)
     tag = str(release.get("tag_name") or "")
     if not tag:
@@ -401,13 +353,9 @@ def check(*, sha256: str | None = None, fetch_json=fetch_json,
 
 
 def install(root: pathlib.Path, run=subprocess.run) -> int:
-    """`wispd install` from the verified tree (the documented release
-    install); it does not restart the daemon."""
     r = run([sys.executable, str(root / "wispd"), "install"], cwd=str(root))
     return r.returncode
 
-
-# -- the transaction -----------------------------------------------------
 
 OPT_DIRS = ("wisp", "shells", "assets", "bin", "scripts/units",
             "scripts/cua", "scripts/bootstrap", "docs")
@@ -430,7 +378,6 @@ def plugin_managed(home=None, opt=None) -> bool:
 
 
 def plugin_plan(root, home=None, opt=None) -> dict:
-    """Copy only source-owned files; keep additions and detected user edits."""
     home, opt = home or config.HOME, opt or opt_dir()
     previous = {}
     try:
@@ -462,7 +409,6 @@ def plugin_record(plan) -> bytes:
 
 
 def _external(root: pathlib.Path) -> dict:
-    """Expected external writes, keyed by explicit ownership namespace."""
     out = {}
     for rel, digest in plugin_plan(root)["owned"].items():
         out["@plugin/" + rel] = digest
@@ -501,16 +447,12 @@ def _sha(p: pathlib.Path) -> str:
 
 
 def _managed(base: pathlib.Path, *, staged: bool = False) -> dict:
-    """{relative path: sha256} of the managed regular files under `base`.
-    `staged` reads a release tree, where build_harness.py lives in
-    scripts/ and there is no deploy.json. Symlinks and bytecode caches are
-    never managed."""
     out = {}
     for d in OPT_DIRS:
         top = base / d
-        for p in sorted(top.rglob("*")) if top.is_dir() \
+        for p in sorted(top.rglob("*")) if top.is_dir()\
                 and not top.is_symlink() else []:
-            if "__pycache__" in p.parts or p.is_symlink() \
+            if "__pycache__" in p.parts or p.is_symlink()\
                     or not p.is_file():
                 continue
             out[str(p.relative_to(base))] = _sha(p)
@@ -525,8 +467,6 @@ def _managed(base: pathlib.Path, *, staged: bool = False) -> dict:
 
 
 def _safe(opt: pathlib.Path, rel: str) -> pathlib.Path | None:
-    """`opt/rel` when it is a relative path that stays inside `opt` with no
-    symlink along the way; otherwise None."""
     r = pathlib.PurePosixPath(rel)
     if r.is_absolute() or ".." in r.parts or not r.parts:
         return None
@@ -568,8 +508,6 @@ def _save(man: dict, phase: str | None = None) -> None:
 
 def protect(opt: pathlib.Path, root: pathlib.Path, frm: str, to: str,
             service_active: bool, state: pathlib.Path | None = None) -> dict:
-    """Copy the managed files now in `opt` to the state dir and write the
-    manifest (phase `staged`). Reads only managed paths."""
     state = state or state_dir()
     for part in (state.parent, state):
         _mkdir(part)
@@ -614,27 +552,21 @@ def _manifests(state: pathlib.Path) -> list:
     return out
 
 
-# Phases where the managed files may be half way between two versions.
-# `restored-partial` is settled: a rollback that only left files the user
-# changed, which stay kept on every later run.
 UNSETTLED = ("applying", "verify-failed", "restore-incomplete")
 
 
 def unfinished(state: pathlib.Path | None = None) -> dict | None:
-    """The newest manifest that is not in a settled phase."""
     ms = _manifests(state or state_dir())
     last = ms[-1] if ms else None
     return last if last and last["phase"] in UNSETTLED else None
 
 
 def verify(man: dict, opt: pathlib.Path, tag: str) -> list:
-    """Reasons the install does not match the verified tree; [] when it
-    does. deploy.json is hashed after its tag write."""
     now = _managed(opt)
     bad = []
     for rel, h in man["owned"].items():
         p = _path(opt, rel)
-        actual = (_sha(p) if p and p.is_file() else None) \
+        actual = (_sha(p) if p and p.is_file() else None)\
             if rel.startswith("@") else now.get(rel)
         if actual != h:
             bad.append(f"{rel} differs from the release")
@@ -646,10 +578,6 @@ def verify(man: dict, opt: pathlib.Path, tag: str) -> list:
 
 
 def plan_rollback(man: dict, opt: pathlib.Path) -> dict:
-    """{restore, remove, keep}: what a rollback would do. Outside an
-    interrupted apply a file changed since the update is the user's and is
-    kept; inside one, anything that is not the old content is leftover, and a
-    path the update would have created is removed whatever it holds."""
     interrupted = man["phase"] in UNSETTLED
     kept = set(man.get("kept", []))
     restore, remove, keep = [], [], []
@@ -664,8 +592,8 @@ def plan_rollback(man: dict, opt: pathlib.Path) -> dict:
         cur = _sha(p) if p.is_file() else None
         if cur == was:
             continue
-        if (interrupted and not rel.startswith("@")) \
-                or (cur is None and not rel.startswith("@")) \
+        if (interrupted and not rel.startswith("@"))\
+                or (cur is None and not rel.startswith("@"))\
                 or cur == man["owned"].get(rel):
             restore.append(rel)
         else:
@@ -687,8 +615,6 @@ def plan_rollback(man: dict, opt: pathlib.Path) -> dict:
 
 
 def ipc_ok(opt: pathlib.Path, run=subprocess.run) -> bool:
-    """Does the installed daemon answer? A fresh process, so no module of
-    the replaced package is used."""
     try:
         r = run([sys.executable, str(opt / "wispd"), "status", "--quiet"],
                 capture_output=True, timeout=15)
@@ -714,10 +640,9 @@ def restart_service(run=subprocess.run) -> bool:
 
 
 def outside_changes(root: pathlib.Path, home=None) -> list:
-    """External plugin/unit changes, called out separately in the preview."""
     home = home or config.HOME
     out = []
-    plug = home / ".config" / "omarchy" / "plugins" \
+    plug = home / ".config" / "omarchy" / "plugins"\
         / "io.github.duketopceo.wisp"
     new = root / "shell-plugin"
     if new.is_dir() and plug.is_dir():
@@ -739,7 +664,6 @@ def outside_changes(root: pathlib.Path, home=None) -> list:
 
 
 def _remember_kept(man: dict, plan: dict) -> None:
-    """Files a rollback left alone stay left alone on every later run."""
     man["kept"] = sorted(set(man.get("kept", []))
                          | {rel for rel, _ in plan["keep"]})
 
@@ -747,8 +671,6 @@ def _remember_kept(man: dict, plan: dict) -> None:
 def rollback(*, confirm=None, emit_text=print, restart: bool = False,
              state: pathlib.Path | None = None, opt: pathlib.Path | None = None,
              run=subprocess.run) -> dict:
-    """Restore the newest update's managed files, on a yes. Idempotent: a
-    restored update is reported and left alone."""
     state = state or state_dir()
     ms = _manifests(state)
     if not ms:
@@ -788,12 +710,12 @@ def rollback(*, confirm=None, emit_text=print, restart: bool = False,
         dst = _path(opt, rel)
         src = _safe(pathlib.Path(man["dir"]) / "files", rel)
         try:
-            if dst is None or src is None or not src.is_file() \
+            if dst is None or src is None or not src.is_file()\
                     or _sha(src) != man["before"][rel]:
                 raise OSError("unsafe or damaged backup; kept")
             dst.parent.mkdir(parents=True, exist_ok=True)
-            # Exclusive, unpredictable creation prevents a preseeded symlink
-            # redirecting recovery writes outside the managed directory.
+                                                                            
+                                                                        
             fd, name = tempfile.mkstemp(prefix=f".{dst.name}.", suffix=".tmp",
                                         dir=dst.parent)
             tmp = pathlib.Path(name)
@@ -867,8 +789,6 @@ def rollback(*, confirm=None, emit_text=print, restart: bool = False,
 def run_update(*, dry_run: bool, sha256: str | None = None, confirm=None,
                emit_text=print, force: bool = False, restart: bool = False,
                **seams) -> dict:
-    """The whole flow; returns the result dict (`applied` says whether the
-    install ran). `confirm(prompt) -> bool` must be an explicit user yes."""
     install_fn = seams.pop("install_fn", install)
     state = seams.pop("state", None)
     probe = seams.pop("preflight_fn", None) or (lambda: preflight.run(
@@ -932,7 +852,7 @@ def run_update(*, dry_run: bool, sha256: str | None = None, confirm=None,
         _save(man, "applied")
         bad = verify(man, opt, res["version"])
         if bad:
-            _save(man, "verify-failed")   # rollback restores every file
+            _save(man, "verify-failed")                                 
             raise UpdateError(
                 "The installed files do not match the verified release ("
                 + "; ".join(bad[:5]) + "). The update is not verified. "

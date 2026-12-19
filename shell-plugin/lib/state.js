@@ -1,18 +1,9 @@
 .pragma library
 .import "status.js" as Status
 
-// Pure reducer behind WispService.qml: wispd state contract
-// (docs/IPC_CONTRACT.md) in, one normalized view out. No Quickshell
-// imports, so it runs under qmltestrunner and node
-// (tests/test_state_reader.py). Every apply* returns
-// { view, ok, resync, refused }: ok=false means the input changed nothing
-// (bad JSON, duplicate, old); resync=true means take a fresh snapshot;
-// refused=true means the server declined the subscription (use the file).
 
-// Highest contract_version this reader understands; a newer daemon is
-// still read (additive fields) but flagged contractNewer.
 var CONTRACT_VERSION = 2
-var STALE_AFTER_MS = 20000  // above the W3 bus heartbeat (15 s) so long turns never flag stale between beats
+var STALE_AFTER_MS = 20000  
 var STATUSES = ["idle", "listening", "transcribing", "deciding",
   "awaiting_choice", "acting", "speaking", "suggestion", "done", "error"]
 var ERROR_CODES = ["jev_down", "brain_down", "stt_down", "ground_down",
@@ -22,15 +13,15 @@ var ERROR_CODES = ["jev_down", "brain_down", "stt_down", "ground_down",
 var TOPICS = ["state", "health", "tasks", "events"]
 var CUA_PHASES = ["aim", "click", "done"]
 var META_KEYS = ["seq", "updated_at", "turn_id"]
-// action stream (contract v2): statuses are a closed set — anything
-// else renders done; kinds are open and render generically
+
+
 var ACTION_STATUSES = ["queued", "in_flight", "awaiting", "done",
   "failed", "cancelled"]
 var ACTIONS_CAP = 50
 
 function subscribeRequest() { return { cmd: "subscribe", topics: TOPICS } }
 
-// Reconnect delay for attempt n (0 based): 500 ms doubling, capped 15 s.
+
 function backoffMs(attempt) {
   var n = Number(attempt)
   if (!isFinite(n) || n < 0) n = 0
@@ -58,14 +49,7 @@ function isObj(x) { return x !== null && typeof x === "object" && !Array.isArray
 function str(x) { return typeof x === "string" ? x : "" }
 function arr(x) { return Array.isArray(x) ? x : [] }
 
-// state.confirm (additive, W25): {prompt_id, prompt, timeout_s, kind}
-// while a confirm waits. Anything without a prompt id is not a card.
-// `allow` and `deny` snapshot the offered picks *with the card* — a
-// diff that empties `choices` after the card published must not change
-// what a click sends (allow is the first offer, deny the last). `kind`
-// is "confirm" on older cores, "handoff" for a T3 user-takes-over card,
-// "question" for the act loop's ask_user (U4 — options carries the
-// offered picks verbatim; empty means free-text).
+
 function finiteNum(x) {
   var n = Number(x)
   return isFinite(n) && n > 0 ? n : 0
@@ -84,25 +68,19 @@ function normalizeConfirm(c, choices) {
     detail: str(c.detail),
     timeoutS: isFinite(t) && t > 0 ? t : 0,
     kind: str(c.kind) || "confirm",
-    // countdown (U9): the daemon's clock. deadlineTs is epoch seconds,
-    // remainingS is the held time left while paused
+    
+    
     deadlineTs: finiteTs(c.deadline_ts),
     paused: c.paused === true,
     remainingS: finiteNum(c.remaining_s),
     options: opts,
     allow: opts.length > 0 ? opts[0] : "",
     deny: opts.length > 0 ? opts[opts.length - 1] : "",
-    // picks between allow and deny — U3's "always" session grant
+    
     middle: opts.length > 2 ? opts.slice(1, -1) : [] }
 }
 
-// state.actions (additive, U2): the unified lifecycle stream — one
-// {id, kind, label, status, target, reason, undo_ref, at} entry per
-// dispatch, tool call, prompt, pick, interrupt, label and suggestion.
-// Awaiting prompt entries also carry `options` and `prompt_id`; input
-// entries carry `delivery` (U5: background|pointer|guide). Unknown
-// kinds pass through; an unknown status reads as done; non-objects are
-// dropped. Capped at the last ACTIONS_CAP like the daemon's list.
+
 function normalizeActions(list) {
   var out = []
   var items = arr(list)
@@ -128,14 +106,7 @@ function normalizeActions(list) {
     : out
 }
 
-// The card is a state IN the stream: the newest awaiting entry of kind
-// confirm — but only while it is the live prompt (its prompt_id equals
-// the top-level one). A prompt that ended without its entry resolving
-// (a stale-turn drop, an older daemon) closes the card with prompt_id
-// rather than parking a dead card. Other awaiting kinds (clarify
-// choices, suggestion cards, act-loop questions) stay in the list —
-// only a confirm demotes to the card path. `confirm` still publishes
-// for old daemons and supplies the timeout seconds the entry lacks.
+
 function confirmFromActions(actions, confirm, promptId) {
   for (var i = actions.length - 1; i >= 0; i--) {
     var a = actions[i]
@@ -161,36 +132,25 @@ function confirmFromActions(actions, confirm, promptId) {
   return confirm
 }
 
-// UI-side prompt id guard: a reply goes to the daemon only when it names
-// the prompt the view currently shows and picks one of its choices, or
-// when it is a suggestion-card pick. Suggestions carry no prompt id and
-// the daemon resolves them before the prompt broker (wispd): a bare
-// `suggestion:<act>` pick passes only while a suggestion card is live
-// and offers it; a fully keyed `suggestion:<act>:<key>` pick passes at
-// any time — the key addresses a row in suggestions.jsonl and a stale
-// key ends in a safe SKIP server-side. Any other reply for a prompt
-// that was answered, timed out or replaced is dropped here (the daemon
-// refuses a stale id as well: stale_prompt).
+
 function acceptChoice(view, pick, promptId) {
   if (!view || typeof pick !== "string" || pick === "") return false
   if (pick.indexOf("suggestion:") === 0) {
     var rest = pick.slice("suggestion:".length)
     var sep = rest.indexOf(":")
-    if (sep > 0 && rest.slice(sep + 1) !== "") return true  // keyed pick
+    if (sep > 0 && rest.slice(sep + 1) !== "") return true  
     return view.status === "suggestion"
         && view.choices.indexOf(pick) >= 0
   }
   if (!promptId || view.promptId !== promptId) return false
   if (view.status !== "awaiting_choice") return false
   if (view.choices.indexOf(pick) >= 0) return true
-  // the card snapshots its offers with the prompt — validate against
-  // them when a diff already emptied the live choices array
+  
+  
   if (view.confirm && view.confirm.promptId === promptId
       && view.confirm.options.indexOf(pick) >= 0) return true
-  // a question card with no offered picks resolves on ANY non-empty
-  // pick (docs/IPC_CONTRACT.md "Question card"): the typed or spoken
-  // answer goes through verbatim. The card is the live prompt only when
-  // the confirm block or an awaiting stream entry says `question`.
+  
+  
   if (view.choices.length !== 0) return false
   if (view.confirm && view.confirm.kind === "question") return true
   for (var i = view.actions.length - 1; i >= 0; i--) {
@@ -201,7 +161,7 @@ function acceptChoice(view, pick, promptId) {
   return false
 }
 
-// Raw snapshot object -> view fields (defaults, clamps, closed sets).
+
 function normalize(raw) {
   var st = str(raw.status) || "idle"
   var status = STATUSES.indexOf(st) >= 0 ? st : "idle"
@@ -243,16 +203,13 @@ function normalize(raw) {
   }
 }
 
-// state.note (additive, gap-closure U1): live paper payload
-// {conv_id, path, raw, objects, plan, closed, rendered}. Null/absent
-// means no paper yet; malformed objects degrade to null so older cores
-// stay quiet.
+
 function normalizeNote(n) {
   if (n === null || n === undefined) return null
   if (!isObj(n)) return null
   var closed = !!n.closed
-  // Missing conv_id must stay null — never coerce to the string
-  // "undefined" / "" that QML would treat as a real id.
+  
+  
   var conv = n.conv_id
   return {
     convId: typeof conv === "string" && conv !== "" ? conv : null,
@@ -265,14 +222,7 @@ function normalizeNote(n) {
   }
 }
 
-// cua.target stream event (docs/IPC_CONTRACT.md "cua.target"): data is
-// {x, y, window, label, confidence, phase, delivery}. x and y are
-// screen pixels (finite numbers), window and label strings, confidence
-// 0..1, phase one of CUA_PHASES (default "aim"), delivery the channel
-// the aim would use ("background"|"pointer"|"guide", U5 — "" when the
-// event predates it). Returns the normalized target, null for the
-// explicit clear (x and y both null), or undefined when malformed
-// (the event is ignored and the current target stays).
+
 function normalizeTarget(d) {
   if (!isObj(d)) return undefined
   if (d.x === null && d.y === null) return null
@@ -286,7 +236,7 @@ function normalizeTarget(d) {
     phase: phase, delivery: str(d.delivery) }
 }
 
-// Statuses in which a target may be shown; anything else drops it.
+
 var TARGET_STATUSES = ["acting", "deciding", "awaiting_choice"]
 
 function copy(o) { var r = {}; for (var k in o) r[k] = o[k]; return r }
@@ -294,15 +244,14 @@ function copy(o) { var r = {}; for (var k in o) r[k] = o[k]; return r }
 function build(prev, raw, source, nowMs, changed) {
   var v = copy(prev)
   var n = normalize(raw)
-  // a diff that left actions/choices alone carries the same raw array —
-  // reuse the normalized copy so QML var bindings see an identical value
-  // and don't re-render the run card / chips on every unrelated diff
+  
+  
   if (prev.raw) {
     if (raw.actions === prev.raw.actions) n.actions = prev.actions
     if (raw.choices === prev.raw.choices) n.choices = prev.choices
   }
-  // a diff that dropped `choices` while the same confirm prompt is still
-  // pending must not blank the picks the card already snapshotted
+  
+  
   if (n.confirm !== null && prev.confirm !== null
       && n.confirm.promptId === prev.confirm.promptId) {
     if (n.confirm.allow === "") n.confirm.allow = prev.confirm.allow
@@ -326,7 +275,7 @@ function result(view, ok, resync, refused) {
   return { view: view, ok: ok, resync: !!resync, refused: !!refused }
 }
 
-// Full snapshot (state.json, status reply, or stream snapshot).
+
 function applySnapshot(view, snap, nowMs, source) {
   if (!isObj(snap)) return result(view, false)
   var n = normalize(snap)
@@ -343,7 +292,7 @@ function applySnapshot(view, snap, nowMs, source) {
   return result(build(view, snap, source, nowMs, true), true)
 }
 
-// Stream event: {type:"state", seq, diff} or {type:"event", name, data}.
+
 function applyEvent(view, ev, nowMs) {
   if (!isObj(ev)) return result(view, false)
   if (ev.type === "state") {
@@ -388,8 +337,7 @@ function applyEvent(view, ev, nowMs) {
   return result(view, false)
 }
 
-// One newline-delimited message from the daemon (stream line, status
-// reply, or a bare state object).
+
 function applyMessage(view, text, nowMs, source) {
   var t = String(text || "").replace(/^\s+|\s+$/g, "")
   if (!t) return result(view, false)
@@ -422,7 +370,7 @@ function applyMessage(view, text, nowMs, source) {
   return result(view, false)
 }
 
-// Daemon gone or file unreadable: keep the last content, read offline.
+
 function markOffline(view, nowMs) {
   var v = copy(view)
   v.status = "offline"
@@ -434,17 +382,14 @@ function markOffline(view, nowMs) {
   return v
 }
 
-// Stream dropped but the daemon may be fine (resync, overflow, restart):
-// keep status and content, let the file fallback or a new subscription
-// supply the next snapshot.
+
 function markDisconnected(view) {
   var v = copy(view)
   v.connection = "none"
   return v
 }
 
-// A busy turn whose snapshot has not changed for afterMs. Heartbeats
-// (heartbeat_at) and any state diff count as change; pings do not.
+
 function isStale(view, nowMs, afterMs) {
   if (view.offline) return false
   if (Status.BUSY.indexOf(view.status) < 0) return false
@@ -452,10 +397,7 @@ function isStale(view, nowMs, afterMs) {
   return nowMs - view.changedAtMs > limit
 }
 
-// First line of `text` that parses as a JSON reply object carrying an
-// `ok` field — the CLI's `--json` envelope ({"ok":bool,"data"/"error"})
-// or a raw daemon reply ({"ok":bool,"error":"..."}). Null when nothing
-// parseable arrived.
+
 function _jsonReply(text) {
   var lines = String(text || "").split("\n")
   for (var i = 0; i < lines.length; i++) {
@@ -469,13 +411,7 @@ function _jsonReply(text) {
   return null
 }
 
-// One-shot action subprocess (wispd choice/label/interrupt/trigger
-// --json, or a systemctl call) -> {ok, error, text}. `error` is the
-// typed daemon or CLI code without the E_ prefix (stale_prompt, busy,
-// not_offered — "" when nothing typed arrived); `text` is the human
-// line (the result on success, the message on a refusal). Nonzero exit
-// with no parseable output still reports the first stderr line so a
-// failure is never silent.
+
 function actionResult(exitCode, stdout, stderr) {
   var code = Number(exitCode)
   if (!isFinite(code)) code = 1

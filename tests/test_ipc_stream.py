@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""IPC push stream (W3): `subscribe` over the unix socket."""
 import json
 import pathlib
 import socket
@@ -12,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import ipc, state as state_mod, trace  # noqa: E402
+from wisp import ipc, state as state_mod, trace              
 
 
 class StreamCase(unittest.TestCase):
@@ -81,8 +80,8 @@ class SubscribeTest(StreamCase):
         self.assertEqual(seqs[0], snap["seq"] + 1)
 
     def test_action_diffs_ride_the_same_stream(self):
-        # the lifecycle stream is just another diff field — a
-        # mutation fans out as the whole capped list, in seq order
+                                                             
+                                                                  
         self.serve()
         f = self.open()
         self.line(f)
@@ -174,7 +173,7 @@ class SubscribeTest(StreamCase):
         self.wait_subs(1)
         f.close()
         f.sock.close()
-        # the server notices on its next write (ping or event)
+                                                              
         t = self.bus.begin_turn()
         self.bus.publish(t, status="acting")
         end = time.monotonic() + 3
@@ -196,7 +195,7 @@ class BackpressureTest(StreamCase):
         for f in (slow, good):
             self.line(f), self.line(f)
         self.wait_subs(2)
-        # `good` drains concurrently; `slow` never reads
+                                                        
         got = []
 
         def drain():
@@ -209,7 +208,7 @@ class BackpressureTest(StreamCase):
         t = self.bus.begin_turn()
         for i in range(400):
             self.bus.publish(t, transcript="x" * 60000 + str(i))
-            time.sleep(0.003)  # `good` keeps up at this pace
+            time.sleep(0.003)                                
             if self.bus.subscriber_count() == 1:
                 break
         self.assertEqual(self.bus.subscriber_count(), 1)
@@ -221,7 +220,7 @@ class BackpressureTest(StreamCase):
         self.line(f), self.line(f)
         self.wait_subs(1)
         sub = self.bus._subs[0]
-        sub._cv.acquire()  # stall the writer so the queue overflows
+        sub._cv.acquire()                                           
         try:
             t = self.bus.begin_turn()
             for i in range(6):
@@ -261,7 +260,7 @@ class BackpressureTest(StreamCase):
 
 class ClientTest(StreamCase):
     def test_client_yields_events_and_stops_on_close(self):
-        self.serve(ping_s=0.05)  # server notices the hangup on a ping
+        self.serve(ping_s=0.05)                                       
         it = ipc.subscribe(sock_file=self.sock, timeout=3)
         first = next(it)
         self.assertEqual(first["type"], "hello")

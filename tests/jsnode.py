@@ -1,11 +1,3 @@
-"""Run the pure-JS shell-plugin libs (.pragma library) under node.
-
-The QML libs have no Quickshell imports, so node can execute them for the
-Python-side parity and reader tests. `call(lib, expr)` loads
-shell-plugin/lib/<lib>.js (the `.pragma library` line is stripped) and
-returns the JSON of `expr` evaluated in its scope. Tests skip when node
-is not installed.
-"""
 import json
 import pathlib
 import shutil
@@ -41,8 +33,6 @@ process.stdout.write(JSON.stringify(vm.runInContext(expr, ctx)));
 
 
 def call(expr: str, **libs) -> object:
-    """Evaluate `expr` with each lib exposed as a namespace, e.g.
-    call("Copy.statusWord('idle')", Copy="copy")."""
     paths = {k: str(LIB / f"{v}.js") for k, v in libs.items()}
     p = subprocess.run([NODE, "-e", _DRIVER, json.dumps(paths), expr],
                        capture_output=True, text=True, timeout=30)

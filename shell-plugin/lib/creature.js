@@ -1,19 +1,12 @@
 .pragma library
 .import "status.js" as Status
 
-// Creature state model (DESIGN-v2 5.5, Ember U7). Pure data and functions:
-// the 13 states and their target vectors, the client-derived transients,
-// the timing rules, and the quantizers that cap redraw rate. No colors:
-// tint comes from service.tokens in Creature.qml. Runs under qmltestrunner
-// and node.
 
 var STATES = ["offline", "idle", "listening", "transcribing", "thinking",
   "speaking", "acting", "awaiting_choice", "suggestion", "confirmed",
   "didnt_understand", "error", "done"]
 
-// energy: brightness 0..1. cohesion: 1 is a clean disc, low frays the
-// edge. heat: 0 ember, 1 core-white warm (urgency). gaze: unit offset of
-// the wick and core, x right, y down. tempo: what moves, if anything.
+
 var VECTORS = {
   offline:          { energy: 0.05, cohesion: 0.3,  heat: 0.0, gaze: [0, 0.6],   tempo: "none" },
   idle:             { energy: 0.25, cohesion: 0.9,  heat: 0.1, gaze: [0, -0.1],  tempo: "flicker" },
@@ -30,15 +23,14 @@ var VECTORS = {
   done:             { energy: 0.25, cohesion: 0.9,  heat: 0.1, gaze: [0, -0.1],  tempo: "settle" }
 }
 
-// States that run a continuous clock (acting travels on position springs,
-// not on the shader clock). Idle and done only flicker, capped.
+
 var CONTINUOUS = ["listening", "thinking", "speaking"]
-var FLICKER_HZ = 10        // idle redraw cap (R19)
-var CONTINUOUS_HZ = 60     // ceiling for continuous states, even at 120 Hz
+var FLICKER_HZ = 10        
+var CONTINUOUS_HZ = 60     
 
 var TIMING = {
   confirmedMs: 260,
-  shakeMs: 300,            // two cycles
+  shakeMs: 300,            
   beckonMs: 600,
   beckonGapMs: 8000,
   beckonMax: 2,
@@ -53,19 +45,14 @@ var TRANSIENT = { confirmed: TIMING.confirmedMs, didnt_understand: TIMING.shakeM
 
 function isState(s) { return STATES.indexOf(s) >= 0 }
 
-// Reducer status (plus the client-derived pieces) -> creature state.
-// `transient` wins while it is set; an error that has outlived
-// errorReturnMs reads as idle (`errorSettled`). Unknown maps to offline.
+
 function stateFor(status, transient, errorSettled) {
   if (isState(transient) && TRANSIENT.hasOwnProperty(transient)) return transient
   if (status === "error") return errorSettled ? "idle" : "error"
   return Status.creatureState(status)
 }
 
-// Transient a status change should start, or "". confirmed: a pending
-// choice resolved (it left awaiting_choice for anything but an error).
-// didnt_understand: the turn ended on a result that translated to that
-// state (copy table RESULT_RULES, state field).
+
 function transition(prevStatus, status, resultState) {
   if (prevStatus === status) return ""
   if (prevStatus === "awaiting_choice" && status !== "error" && status !== "offline")
@@ -82,11 +69,7 @@ function copyVec(v) {
 
 function clamp01(x) { x = Number(x); return !isFinite(x) ? 0 : Math.max(0, Math.min(1, x)) }
 
-// Uniform values for one frame. level is the mic RMS (listening only),
-// envelope an optional TTS envelope 0..1 (speaking), beckon 0..1 a decaying
-// pulse, shake -1..1. Mode: "full" animates everything, "reduced" changes
-// brightness and heat only (no gaze, no fray motion), "off" is the static
-// mark: the target vector with no live inputs.
+
 function uniforms(state, level, envelope, mode, beckon, shake) {
   var v = copyVec(VECTORS[isState(state) ? state : "offline"])
   var e = v.energy
@@ -102,18 +85,14 @@ function uniforms(state, level, envelope, mode, beckon, shake) {
   return v
 }
 
-// Synthetic speaking rhythm when no TTS envelope exists: 5 Hz, low
-// amplitude (+-0.1 of energy, far below a high-contrast flash), so
-// luminance change stays within the 3 Hz rule. Reduced motion becomes one
-// slow 0.5 Hz pulse. Returns an envelope 0..1.
+
 function speakingEnvelope(tSeconds, mode) {
   if (mode === "off") return 0.5
   if (mode === "reduced") return 0.5 + 0.2 * Math.sin(2 * Math.PI * 0.5 * tSeconds)
   return 0.5 + 0.2 * Math.sin(2 * Math.PI * 5 * tSeconds)
 }
 
-// Idle flicker: three incommensurate sines, never near 0.2 Hz at visible
-// amplitude, total under 3% luminance. Returns -0.03..0.03.
+
 function flicker(tSeconds) {
   return 0.012 * Math.sin(tSeconds * 7.31) + 0.009 * Math.sin(tSeconds * 13.07 + 1.3)
     + 0.009 * Math.sin(tSeconds * 3.77 + 4.1)
@@ -125,13 +104,10 @@ function needsClock(state, mode) {
   return mode === "full" && (CONTINUOUS.indexOf(state) >= 0 || flickers(state))
 }
 
-// Tone token by creature state (halo and body color), from the status table.
+
 function toneToken(state) { return Status.creatureToken(state) }
 
-// Clock step in seconds for a state at a display refresh rate: idle and
-// done flicker at FLICKER_HZ whatever the display does; continuous states
-// follow the display up to CONTINUOUS_HZ (a 120 Hz panel does not double
-// the uniform rate).
+
 function clockStep(state, hz) {
   if (CONTINUOUS.indexOf(state) >= 0) {
     var r = Number(hz)
@@ -146,16 +122,14 @@ function quantize(tSeconds, state, hz) {
   return Math.floor(tSeconds / s) * s
 }
 
-// Beckon: at most TIMING.beckonMax pulses, TIMING.beckonGapMs apart,
-// then still. Start offsets in ms.
+
 function beckonPlan() {
   var out = []
   for (var i = 0; i < TIMING.beckonMax; i++) out.push(i * TIMING.beckonGapMs)
   return out
 }
 
-// Where the creature sits at the end of the shake: horizontal offset in
-// px for a normalized phase 0..1 (2 cycles, decaying).
+
 function shakeOffset(phase, amplitudePx) {
   var p = clamp01(phase)
   return amplitudePx * Math.sin(p * 4 * Math.PI) * (1 - p)

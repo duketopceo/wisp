@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Gauntlet mode in dev runs (U5): arm profiles, sandbox typing by
-window address, skill create/edit, the cumulative spend file and the
-named-arm report. The pipeline, the compositor and the brain are fakes;
-nothing here touches the desktop, the network or any key."""
 import json
 import os
 import pathlib
@@ -14,11 +10,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp  # noqa: E402
-import test_devrun as td  # noqa: E402
-from wisp import (config, context, cua_safety, devjudge, devreport,  # noqa: E402
+import shorttmp              
+import test_devrun as td              
+from wisp import (config, context, cua_safety, devjudge, devreport,              
                   devrun, devsession, gauntlet, ledger, policy, trace)
-from wisp.tools import system  # noqa: E402
+from wisp.tools import system              
 
 WIN = "0xaaa1"
 OTHER = "0xbbb2"
@@ -69,12 +65,12 @@ class TestSandboxTyping(GauntletBase):
             emit.assert_not_called()
 
     def test_a_window_the_driver_did_not_spawn_is_refused_and_stops(self):
-        self.focused = OTHER           # same class, different address
+        self.focused = OTHER                                          
         with mock.patch.object(trace, "emit") as emit:
             out = policy.gate("type_text", "hello", self.rcfg, None)
         self.assertTrue(out.startswith("REFUSED (gauntlet sandbox"), out)
         self.assertEqual(emit.call_args[0][1], "gate_stop")
-        # the runner reads that stop as the task's outcome
+                                                          
         self.assertEqual(devrun.classify("ACTED", [out]), "stopped")
 
     def test_no_registered_window_refuses_everything(self):
@@ -92,8 +88,8 @@ class TestSandboxTyping(GauntletBase):
     def test_focus_moving_after_the_gate_stops_before_the_keystroke(self):
         self.assertIsNone(policy.gate("type_text", "secret", self.rcfg,
                                       None))
-        self.focused = OTHER           # moves between gate and keystroke
-        with mock.patch.object(system._cancel, "run") as run, \
+        self.focused = OTHER                                             
+        with mock.patch.object(system._cancel, "run") as run,\
                 mock.patch.object(trace, "emit") as emit:
             out = system.type_text("secret", self.rcfg)
             key_out = system.key("enter", self.rcfg)
@@ -103,8 +99,8 @@ class TestSandboxTyping(GauntletBase):
         self.assertEqual(emit.call_args[0][1], "gate_stop")
 
     def test_super_and_alt_chords_never_leave_the_window(self):
-        # they are handled by the compositor's binds, so a sandbox window
-        # in focus does not make them safe
+                                                                         
+                                          
         for chord in ("super+q", "super+return", "alt+tab", "meta+d"):
             out = policy.gate("key", chord, self.rcfg, None)
             self.assertIn("compositor", out, chord)
@@ -123,8 +119,8 @@ class TestSandboxTyping(GauntletBase):
         self.assertNotIn("type_text", self.rcfg["dev"]["deny_tools"])
 
     def test_a_confirm_gate_in_a_gauntlet_run_answers_no(self):
-        # a sensitive surface is not pre-approved: it reaches the normal
-        # gate, and an unattended run has no one to ask
+                                                                        
+                                                       
         with mock.patch.object(cua_safety, "sensitive_surface",
                                lambda *a, **k: "stripe"):
             out = policy.gate("type_text", "x", self.rcfg, None)
@@ -206,7 +202,7 @@ class TestSpend(GauntletBase):
         a = gauntlet.Spend(self.dir / "s.jsonl", 10)
         a.add(1.25, "task")
         a.add(0.5, "judge")
-        b = gauntlet.Spend(self.dir / "s.jsonl", 10)    # a later process
+        b = gauntlet.Spend(self.dir / "s.jsonl", 10)                     
         self.assertAlmostEqual(b.total(), 1.75)
         self.assertAlmostEqual(b.remaining(), 8.25)
 
@@ -232,7 +228,7 @@ class TestSpend(GauntletBase):
 
     def test_both_arms_stop_at_the_same_case(self):
         sp = gauntlet.Spend(self.grant["spend_file"], 10)
-        sp.add(9.30, "task")           # 0.70 left; two arms need 0.50/case
+        sp.add(9.30, "task")                                               
         a = self.profile("alpha", act_max_usd="0.25")
         b = self.profile("beta", act_max_usd="0.25")
 
@@ -245,7 +241,7 @@ class TestSpend(GauntletBase):
                      run_listen=spend_one, judge=self.judge,
                      profiles=[a, b], grant=self.grant)
         self.assertTrue(devrun.wait(10))
-        # case one ran for both arms (0.70 -> 0.10); case two never started
+                                                                           
         self.assertEqual([c["typed"] for c in self.calls], ["one", "one"])
         self.assertIn("spend cap", devrun.last_summary()["cap_stop"])
 
@@ -297,7 +293,7 @@ class TestReport(GauntletBase):
         self.assertTrue(r["ok"], r)
         self.assertTrue(devrun.wait(10))
         self.assertEqual(r["tasks"], 4)
-        # arms interleave per task: hybrid, openrouter, hybrid, openrouter
+                                                                          
         self.assertEqual([c["cfg"]["ground"]["vlm_brain"].split(":")[0]
                           for c in self.calls],
                          ["ollama", "openrouter"] * 2)
@@ -331,14 +327,14 @@ class TestJudgeKey(unittest.TestCase):
         empty_bin = pathlib.Path(td_.name) / "bin"
         empty_bin.mkdir()
         with mock.patch.object(config, "ENV_FILE",
-                               pathlib.Path(td_.name) / "none.env"), \
+                               pathlib.Path(td_.name) / "none.env"),\
                 mock.patch.dict(os.environ, {
                     "PATH": str(empty_bin),
                     "OPENROUTER_API_KEY": "sk-eval"}, clear=True):
             cfg = devjudge.judge_cfg({}, "m")
             ref = cfg[f"brain.{devjudge.PROVIDER}"]["key_env"]
             self.assertEqual(config.load_env_key(ref), "sk-eval")
-        # the default key's keyring entry is never in the judge's list
+                                                                      
         self.assertNotIn("keyring://", devjudge.EVAL_KEY)
 
 
@@ -348,17 +344,17 @@ class TestAppSkillEvent(unittest.TestCase):
                 "body": "Use the toolbox.", "path": "/x"}
         cfg = {"act": {"context": "full"}, "agent": {}}
         with mock.patch("wisp.platform.active_window",
-                        return_value={"class": "gimp", "title": "t"}), \
+                        return_value={"class": "gimp", "title": "t"}),\
                 mock.patch.object(context, "_last_dayflow",
-                                  return_value=""), \
-                mock.patch.object(context, "windows_map", return_value=""), \
-                mock.patch.object(context, "app_skills", return_value=[]), \
-                mock.patch("wisp.inventory.summary", return_value=""), \
+                                  return_value=""),\
+                mock.patch.object(context, "windows_map", return_value=""),\
+                mock.patch.object(context, "app_skills", return_value=[]),\
+                mock.patch("wisp.inventory.summary", return_value=""),\
                 mock.patch("wisp.skills.match_app_skill_info",
-                           return_value=info), \
+                           return_value=info),\
                 mock.patch.object(trace, "emit") as emit:
             out = context.snapshot(cfg)
-        # The body sits inside the app_skill fence rather than after a bare header: it is data, not instruction.
+                                                                                                                
         self.assertIn("<<<app_skill\nUse the toolbox.\napp_skill>>>", out)
         self.assertIn("[app_skill] ", out)
         evs = [c for c in emit.call_args_list if c[0][1] == "app_skill"]
@@ -370,22 +366,22 @@ class TestAppSkillEvent(unittest.TestCase):
     def test_no_match_emits_nothing(self):
         cfg = {"act": {"context": "full"}, "agent": {}}
         with mock.patch("wisp.platform.active_window",
-                        return_value={"class": "x", "title": "t"}), \
+                        return_value={"class": "x", "title": "t"}),\
                 mock.patch.object(context, "_last_dayflow",
-                                  return_value=""), \
-                mock.patch.object(context, "windows_map", return_value=""), \
-                mock.patch.object(context, "app_skills", return_value=[]), \
-                mock.patch("wisp.inventory.summary", return_value=""), \
+                                  return_value=""),\
+                mock.patch.object(context, "windows_map", return_value=""),\
+                mock.patch.object(context, "app_skills", return_value=[]),\
+                mock.patch("wisp.inventory.summary", return_value=""),\
                 mock.patch("wisp.skills.match_app_skill_info",
-                           return_value=None), \
+                           return_value=None),\
                 mock.patch.object(trace, "emit") as emit:
             context.snapshot(cfg)
         self.assertFalse([c for c in emit.call_args_list
                           if c[0][1] == "app_skill"])
 
 ONE = [{"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1}]
-# a scale-2 laptop panel (logical 1728x1080) with a scale-1 monitor to its
-# right: the screenshot is one canvas at the highest scale (2)
+                                                                          
+                                                              
 TWO = [{"x": 0, "y": 0, "width": 3456, "height": 2160, "scale": 2},
        {"x": 1728, "y": 0, "width": 2560, "height": 1440, "scale": 1}]
 
@@ -439,13 +435,13 @@ class TestAnswerPointScoring(unittest.TestCase):
     def test_two_monitor_point_on_the_first_monitor_is_wrong_monitor(self):
         over = dict(monitors=TWO, expect_point={
             "rect": [2300, 300, 200, 60], "monitor": 2})
-        # canvas px (4800, 660) -> logical (2400, 330), on monitor 2
+                                                                    
         self.assertEqual(self.score("1969 [POINT:4800,660:x]", **over),
                          "correct")
-        # canvas px (800, 660) -> logical (400, 330), on monitor 1
+                                                                  
         self.assertEqual(self.score("1969 [POINT:800,660:x]", **over),
                          "wrong-monitor")
-        # right monitor, wrong spot
+                                   
         self.assertEqual(self.score("1969 [POINT:4400,1500:x]", **over),
                          "wrong-point")
 

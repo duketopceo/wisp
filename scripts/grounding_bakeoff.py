@@ -1,25 +1,4 @@
 #!/usr/bin/env python3
-"""Grounding model bake-off (U8): which pointing model is right most often,
-and at what cost per case.
-
-    python scripts/grounding_bakeoff.py --list-cases
-    python scripts/grounding_bakeoff.py --fake                  # offline
-    OPENROUTER_API_KEY=... python scripts/grounding_bakeoff.py \
-        --live --cap 0.80 --models qwen/qwen3-vl-8b-instruct,...
-
-Cases are synthetic screens drawn here with PIL (no real screenshots, no
-personal data), deterministic from `CONTENT_SEED` and the case id. The
-pool is split once, from `--seed`, into a tuning set and a held-out set;
-the two never overlap and only the held-out set is scored. Each case is
-sent the way production sends it (`Shot.letterboxed`, the same prompt as
-`grounding._vlm_locate`) and the reply is parsed by
-`grounding.parse_vlm_reply`, so a conversion bug shows up as a miss.
-
-A run has a hard spend cap. It stops before the call that could cross it,
-prints the table so far (with n per row) and exits 3. Synthetic cases are
-a weak signal: flat, high-contrast, English labels, no real app chrome.
-Treat a ranking as a screen for candidates, not as a measured default.
-"""
 from __future__ import annotations
 
 import argparse
@@ -40,29 +19,27 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+from PIL import Image, ImageDraw, ImageFont              
 
-from wisp import grounding  # noqa: E402
+from wisp import grounding              
 
-CONTENT_SEED = 8_0042          # case content; independent of the split seed
-POOL = 120                     # cases drawn in total
-HELD_OUT_SHARE = 0.4           # share of the pool held out, by hash
-# Source canvases (w, h): 16:9, 16:10, 4:3, ultrawide, two portraits. The
-# last four force a letterbox pad against the three pointing resolutions.
+CONTENT_SEED = 8_0042                                                       
+POOL = 120                                           
+HELD_OUT_SHARE = 0.4                                                
+                                                                         
+                                                                         
 CANVASES = ((1920, 1080), (1440, 900), (1600, 1200), (2560, 1080),
             (1080, 1920), (1200, 1600))
 LABELS = ("Save", "Cancel", "Export", "Settings", "Share", "Print",
           "Undo", "Redo", "Upload", "Archive", "Rename", "Delete",
           "Refresh", "Search", "Filter", "Sort", "Invite", "Publish")
-MODES = ("direct", "labels")   # labels: prompt also lists visible labels
-# Per-call reserve before any cost is observed: bounds the first call's
-# overshoot. Measured in the pilot call, see docs/ACCURACY.md.
+MODES = ("direct", "labels")                                             
+                                                                       
+                                                              
 FIRST_CALL_RESERVE_USD = 0.01
-MAX_TOKENS = 256               # room for a short reasoning preamble
+MAX_TOKENS = 256                                                    
 CHAT = "https://openrouter.ai/api/v1/chat/completions"
 
-
-# ------------------------------------------------------------- cases
 
 @dataclasses.dataclass(frozen=True)
 class Case:
@@ -70,9 +47,9 @@ class Case:
     width: int
     height: int
     target: str
-    rect: tuple            # (x0, y0, x1, y1) source pixels, the target's
-    labels: tuple          # every label drawn, in draw order
-    rects: tuple = ()      # every button rect, same order as labels
+    rect: tuple                                                          
+    labels: tuple                                            
+    rects: tuple = ()                                               
 
     @property
     def center(self) -> tuple:
@@ -80,7 +57,7 @@ class Case:
                 (self.rect[1] + self.rect[3]) / 2)
 
     def hit(self, x: float, y: float) -> bool:
-        return self.rect[0] <= x <= self.rect[2] \
+        return self.rect[0] <= x <= self.rect[2]\
             and self.rect[1] <= y <= self.rect[3]
 
 
@@ -91,9 +68,6 @@ def _bucket(seed: int, cid: int) -> float:
 
 def split(seed: int, pool: int = POOL,
           share: float = HELD_OUT_SHARE) -> tuple[list, list]:
-    """(tuning ids, held-out ids): a partition of range(pool), the
-    held-out ids picked by hash of (seed, id). Same seed, same split;
-    the sets cannot overlap."""
     held = sorted(i for i in range(pool) if _bucket(seed, i) < share)
     hs = set(held)
     return [i for i in range(pool) if i not in hs], held
@@ -131,7 +105,6 @@ def _font(size: int):
 
 @functools.lru_cache(maxsize=64)
 def render(case: Case) -> bytes:
-    """PNG of the synthetic screen for `case`."""
     rnd = random.Random(f"{CONTENT_SEED}:paint:{case.cid}")
     bg = tuple(rnd.randint(225, 245) for _ in range(3))
     im = Image.new("RGB", (case.width, case.height), bg)
@@ -150,16 +123,6 @@ def render(case: Case) -> bytes:
     return buf.getvalue()
 
 
-# ------------------------------------------------- coordinate conventions
-#
-# Each model family documents its own pointing coordinates. Scoring them all
-# as absolute pixels of the sent image made every normalized model read as
-# a miss (a harness bug, not a model score). The prompt asks each model for
-# its documented convention and `to_pixel_reply` converts the answer back to
-# pixels of the SENT image before `grounding.parse_vlm_reply` maps it home.
-#   px       absolute pixels of the sent image   (Qwen2.5-VL, UI-TARS)
-#   norm1000 integers 0-1000 of width/height     (Qwen3-VL, Gemini, Gemma)
-#   frac     decimals 0.0-1.0                    (Llama 4 answers this way)
 CONVENTIONS = ("px", "norm1000", "frac")
 MODEL_CONVENTION = (
     ("qwen3-vl", "norm1000"), ("gemini", "norm1000"), ("gemma", "norm1000"),
@@ -179,11 +142,6 @@ _TAG = grounding._POINT_TAG
 
 
 def to_pixel_reply(text: str, box, convention: str) -> str:
-    """`[POINT:a,b:label]` in `convention` -> the same tag in pixels of the
-    sent image. norm1000 is production's own conversion
-    (`grounding.to_pixel_reply`); frac is handled here because production
-    parses decimals natively. Prose, NONE and out-of-range numbers come
-    back untouched and score as the miss they are."""
     if convention == "norm1000":
         return grounding.to_pixel_reply(text, box, convention)
     if convention != "frac" or not text:
@@ -205,8 +163,6 @@ _RANGE_TEXT = {
 }
 
 
-# ----------------------------------------------------------- prompts
-
 def build_prompt(case: Case, box: "grounding.Letterbox", mode: str,
                  convention: str = "px") -> str:
     p = grounding._VLM_POINT_PROMPT.format(
@@ -226,8 +182,6 @@ def build_prompt(case: Case, box: "grounding.Letterbox", mode: str,
     return p
 
 
-# ---------------------------------------------------------- providers
-
 @dataclasses.dataclass
 class Reply:
     text: str
@@ -237,9 +191,6 @@ class Reply:
 
 
 class FakeProvider:
-    """Right on `right` of every 10 cases (by case id), exactly on the
-    target in the SENT image's coordinates; otherwise points at the
-    opposite corner. Never touches the network."""
 
     def __init__(self, name: str, right: int, cost_usd: float = 0.0001,
                  convention: str = "px"):
@@ -257,14 +208,12 @@ class FakeProvider:
             x, y = x / box.width * 1000, y / box.height * 1000
         elif self.convention == "frac":
             x, y = x / box.width, y / box.height
-        a, b = (f"{x:.3f}", f"{y:.3f}") if self.convention == "frac" \
+        a, b = (f"{x:.3f}", f"{y:.3f}") if self.convention == "frac"\
             else (str(round(x)), str(round(y)))
         return Reply(f"[POINT:{a},{b}:{case.target}]", self.cost, 0.01)
 
 
 class OpenRouterProvider:
-    """Live provider through OpenRouter chat completions. The key comes
-    from the environment and is never printed or logged."""
 
     def __init__(self, model: str, key: str, timeout: float = 60.0,
                  convention: str | None = None):
@@ -292,19 +241,15 @@ class OpenRouterProvider:
             return Reply("", 0.0, time.monotonic() - t0, f"http {e.code}")
         except (urllib.error.URLError, OSError, ValueError) as e:
             return Reply("", 0.0, time.monotonic() - t0,
-                         type(e).__name__)   # a miss, cost unknown
+                         type(e).__name__)                         
         text = ((doc.get("choices") or [{}])[0].get("message") or {}
                 ).get("content") or ""
         cost = float((doc.get("usage") or {}).get("cost") or 0.0)
         return Reply(str(text).strip(), cost, time.monotonic() - t0)
 
 
-# ------------------------------------------------------------- scoring
-
 def score(case: Case, box, reply_text: str) -> dict:
-    """{hit, err_px}: the parsed point in source pixels against the
-    target rect. No point (None, padding, off-image) is a miss."""
-    r = grounding.parse_vlm_reply(reply_text, box, case.target) \
+    r = grounding.parse_vlm_reply(reply_text, box, case.target)\
         if reply_text and reply_text.upper() != "NONE" else None
     if r is None:
         return {"hit": False, "err_px": None}
@@ -314,7 +259,6 @@ def score(case: Case, box, reply_text: str) -> dict:
 
 
 def pctl(vals: list, q: float):
-    """Nearest-rank percentile of `vals` (None when empty)."""
     if not vals:
         return None
     v = sorted(vals)
@@ -322,9 +266,6 @@ def pctl(vals: list, q: float):
 
 
 def table(rows: dict) -> list:
-    """Rank rows {(model, mode): {n, hits, cost, lat}} by first-try
-    accuracy (every case is one attempt), then median latency, then cost
-    per case."""
     out = []
     for (model, mode), r in rows.items():
         n = r["n"]
@@ -349,10 +290,6 @@ def table(rows: dict) -> list:
 
 def run(cases, providers, modes=MODES, cap_usd: float = 0.80,
         on_call=None) -> dict:
-    """Case-major loop so a partial run stays balanced across rows.
-    Stops BEFORE a call whose worst-case cost could cross `cap_usd`
-    (the largest cost seen so far, or FIRST_CALL_RESERVE_USD before any)
-    and returns what it has with `stopped=True`."""
     rows = {(p.name, m): {"n": 0, "hits": 0, "cost": 0.0, "lat": [],
                           "empty": 0,
                           "conv": getattr(p, "convention", "px")}
@@ -393,7 +330,7 @@ def render_table(res: dict) -> str:
              f"{'p50 s':>7}{'p95 s':>7}{'$/case':>10}{'empty':>6}"]
     for r in res["rows"]:
         acc = "-" if r["accuracy"] is None else f"{r['accuracy']:.2f}"
-        pc = "-" if r["cost_per_case_usd"] is None \
+        pc = "-" if r["cost_per_case_usd"] is None\
             else f"{r['cost_per_case_usd']:.6f}"
         p50 = "-" if r["latency_p50_s"] is None else f"{r['latency_p50_s']:.2f}"
         p95 = "-" if r["latency_p95_s"] is None else f"{r['latency_p95_s']:.2f}"
@@ -407,7 +344,7 @@ def render_table(res: dict) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("--seed", type=int, default=20261105,
                     help="split seed (default: the dated one in the docs)")
     ap.add_argument("--cases", type=int, default=24,

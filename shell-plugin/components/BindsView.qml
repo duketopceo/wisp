@@ -1,8 +1,5 @@
-// Binds page of the settings window: the hold-to-talk chord and the Hyprland
-// binds wisp registered (`wispd binds --json` data, passed in by the app).
-// Binds that belong to a submap (W24: Esc stops, Enter confirms, number keys
-// choose) get their own list; without W24 the view says the submap is not
-// installed instead of showing an empty list.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/manage.js" as Manage
@@ -12,8 +9,8 @@ Column {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // the title and its line; a settings-window page hides them and
-  // shows its own heading
+  
+  
   property bool titled: true
   property var binds: null
 

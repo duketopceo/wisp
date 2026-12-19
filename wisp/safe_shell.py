@@ -1,29 +1,3 @@
-"""Safe shell: single read-only or create-only commands that run without
-`[agent] allow_shell` and without a confirmation card.
-
-The act loop asks for `shell` often for things that change nothing (list a
-folder, read a file, check a binary) or only add something new (make a
-folder). Those used to stop on "shell disabled", and the model then told the
-user it could not do the task. This module classifies a command line as
-`"read"`, `"create"` or `None` (not safe; the ordinary shell gate applies)
-and runs a safe one itself, never through `bash -c`.
-
-A line is safe only when all of these hold (the shape of the gauntlet's
-`scripts/gauntlet/rsh`):
-
-- one program from the allowlist, by bare name, resolved from fixed
-  directories (never PATH), with only its listed short options;
-- no shell syntax at all, except a leading `~` or `~/` on an argument,
-  which is expanded to `$HOME` here (the only expansion);
-- every path argument, after expansion and `os.path.realpath`, lies under
-  `$HOME` or `/tmp`, has no dot-prefixed component below `$HOME` (so
-  `~/.ssh`, `~/.config`, `~/.local/share`, browser profiles and shell
-  history are out), and matches none of the credential patterns.
-
-Anything else is not safe and goes through the normal `allow_shell` and
-confirmation path, where a credential-path read is a hard stop
-(`policy.hard_stop`).
-"""
 import fnmatch
 import os
 import re
@@ -36,25 +10,24 @@ READ = ("ls", "pwd", "cat", "head", "tail", "wc", "echo", "date", "stat",
         "uname", "whoami", "grep", "which", "df", "free", "uptime",
         "hostname")
 CREATE = ("mkdir", "touch")
-# the only short option letters each program accepts (digits are counts,
-# as in `head -5`); long options are refused, as in rsh
+                                                                        
+                                                       
 OPT_LETTERS = {"ls": "alhR1dFtrS", "cat": "n", "head": "nc", "tail": "nc",
                "wc": "lwcm", "echo": "n", "uname": "asrmo", "stat": "",
                "pwd": "", "date": "", "whoami": "", "mkdir": "p",
                "touch": "", "grep": "inwcvlh", "which": "", "df": "hT",
                "free": "hm", "uptime": "p", "hostname": ""}
-# programs that take no operands at all (`hostname NAME` would rename)
+                                                                      
 NO_OPERANDS = ("pwd", "whoami", "hostname", "uptime", "free", "uname")
-# programs whose non-option arguments are paths
+                                               
 PATH_ARGS = ("ls", "cat", "head", "tail", "wc", "stat", "mkdir", "touch",
              "grep", "df")
 BIN_DIRS = ("/usr/bin", "/bin")
 SAFE_ENV = ("LANG", "LC_ALL", "TERM")
-# anything that could chain, redirect, substitute or glob, and any control
-# character (a NUL would also crash realpath); `~` is handled separately
-# (leading position only)
+                                                                          
+                                                                        
 _SYNTAX = re.compile(r"[;&|<>`$*?\[\]{}()\\!\x00-\x1f\x7f]")
-# file names that hold credentials wherever they sit
+                                                    
 CREDENTIAL_NAMES = (".env", ".env.*", "*.pem", "*.key", "id_*", ".netrc",
                     ".git-credentials", "*.kdbx", "*keyring*",
                     "*credential*", "*secret*", "*password*", "*token*",
@@ -69,7 +42,6 @@ def _home() -> str:
 
 
 def _expand(arg: str, home: str) -> str | None:
-    """`~` or `~/x` -> under $HOME; `~user` and any other tilde -> None."""
     if arg == "~":
         return home
     if arg.startswith("~/"):
@@ -85,8 +57,6 @@ def _under(path: str, root: str) -> bool:
 
 def path_problem(path: str, cwd: str | None = None,
                  home: str | None = None) -> str | None:
-    """Why `path` (already tilde-expanded) is not safe to touch, or None.
-    Checks the realpath, so a symlink or `..` cannot reach around it."""
     home = home or _home()
     try:
         real = os.path.realpath(os.path.join(cwd or home, path))
@@ -99,7 +69,7 @@ def path_problem(path: str, cwd: str | None = None,
     parts = [] if rel == "." else rel.split(os.sep)
     if any(p.startswith(".") for p in parts):
         return "hidden or config path"
-    # every component, so a file inside a `secrets/` folder counts too
+                                                                      
     if any(fnmatch.fnmatch(p.lower(), pat)
            for p in parts for pat in CREDENTIAL_NAMES):
         return "credential file"
@@ -107,11 +77,6 @@ def path_problem(path: str, cwd: str | None = None,
 
 
 def credential_path(cmd: str) -> bool:
-    """True when a shell line names a path a safe read would refuse as
-    hidden or a credential store (`~/.ssh/...`, `.env`, `id_*`, …).
-    `policy.hard_stop` treats such a read as a credentials hard stop.
-    Unlike `check`, it reads the paths of any program (`rm ~/.ssh/id_rsa`
-    too), so it does its own split instead of reusing `check`."""
     try:
         argv = shlex.split(str(cmd or ""))
     except ValueError:
@@ -128,8 +93,6 @@ def credential_path(cmd: str) -> bool:
 
 
 def check(cmd: str) -> tuple:
-    """(kind, argv, why): kind is "read" or "create" with the expanded
-    argv, or None with the reason the line is not safe."""
     line = str(cmd or "").strip()
     if not line:
         return None, None, "empty"
@@ -166,7 +129,7 @@ def check(cmd: str) -> tuple:
     if prog in PATH_ARGS:
         paths = [a for a in out[1:] if not a.startswith("-")]
         if prog == "grep" and paths:
-            paths = paths[1:]          # the first operand is the pattern
+            paths = paths[1:]                                            
         if prog in CREATE and not paths:
             return None, None, "nothing to create"
         for p in paths:
@@ -177,7 +140,6 @@ def check(cmd: str) -> tuple:
 
 
 def classify(cmd: str) -> str | None:
-    """"read", "create" or None."""
     return check(cmd)[0]
 
 
@@ -190,9 +152,6 @@ def _resolve(prog: str) -> str | None:
 
 
 def run(cmd: str, cfg: dict | None = None) -> str:
-    """Run a safe line and return the `shell` tool's result text. Fails
-    closed: a line that is not safe is refused, never handed to a shell.
-    A create obeys `[cua] dry_run` and the kill switch, as input does."""
     kind, argv, why = check(cmd)
     if kind is None:
         return f"REFUSED (not a safe shell command: {why})"

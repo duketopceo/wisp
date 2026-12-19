@@ -1,9 +1,5 @@
-// Panel Now tab: the run card first (U8 — intent, live step, interrupt,
-// terminal summary), then goal, what was heard, the answer, the step
-// list, choice chips, stop, the yes/no label row and, after a wrong
-// rating, its one-line note. Reads everything
-// from `service`; actions leave as signals (the Panel wires them to the
-// service).
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/steps.js" as Steps
@@ -13,8 +9,8 @@ Column {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // The service must not reserve a week's delivery while another tab is
-  // selected (or while the panel is closed).
+  
+  
   onVisibleChanged: { if (service) service.recapVisible = visible; }
   Component.onCompleted: { if (service) service.recapVisible = visible; }
   signal choose(string pick)
@@ -26,8 +22,8 @@ Column {
   readonly property var tk: service ? service.tokens : ({})
   readonly property var run: service ? service.run : ({
     present: false, active: false, question: null, key: "" })
-  // a terminal card hides on its own "hide"; a new run (new key) shows
-  // again — the dismissal dies with the run it was for
+  
+  
   property string dismissedRun: ""
   readonly property bool runShown: run.present
     && (run.active || dismissedRun !== run.key)
@@ -40,21 +36,21 @@ Column {
     && !runShown
   readonly property string noteBody: service.note && service.note.rendered
     ? service.note.rendered : ""
-  // the step/action display is the lifecycle stream when a v2 daemon
-  // feeds it; `steps` is the same list on older cores
+  
+  
   readonly property var stepRows: service.actions.length > 0
     ? Steps.actionRows(service.actions, service.status, service.promptId)
     : Steps.rows(service.steps, service.busy)
   readonly property bool judgeable: !service.busy && service.status !== "offline"
     && (service.result !== "" || service.transcript !== "")
-  // The label verdict's ack: service.lastAction while a label click is
-  // the newest event (a state change after it ends the row's moment).
+  
+  
   readonly property var labelAck: service.lastAction
     && service.lastAction.verb === "label"
     && service.lastAction.at >= service.view.changedAtMs
     ? service.lastAction : null
-  // a refused choice/interrupt/trigger needs its own nudge — without it
-  // a stale pick closes the panel looking like it went through
+  
+  
   readonly property var actionNack: service.lastAction
     && service.lastAction.pending === false
     && service.lastAction.ok === false
@@ -114,8 +110,7 @@ Column {
     maxLines: 8
   }
 
-  // paper surface (gap-closure U2): rendered note (plan strip + tiles /
-  // letter). Plan markers clear from `rendered` when the note closes.
+  
   Text {
     textFormat: Text.PlainText
     visible: root.noteBody !== ""
@@ -155,7 +150,7 @@ Column {
   }
 
   Flow {
-    // a live question carries its picks inside the run card
+    
     visible: root.service.choices.length > 0 && root.run.question === null
     width: parent.width
     spacing: M.scale.space.sm
@@ -193,9 +188,7 @@ Column {
     font.pixelSize: M.fontSize("label", root.ts)
   }
 
-  // the run card owns its interrupt while a run is non-terminal; this
-  // stop stays for busy turns that have no run yet (listening through
-  // deciding) and for speaking
+  
   Item {
     width: parent.width
     visible: !root.run.active
@@ -230,8 +223,7 @@ Column {
     }
   }
 
-  // a wrong rating's optional one-line note (state.rate_prompt): Enter
-  // saves it onto the rated turn, Esc skips
+  
   RateNote {
     visible: root.service.ratePrompt !== null
     width: parent.width

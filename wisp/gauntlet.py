@@ -1,37 +1,3 @@
-"""Gauntlet mode for dev runs (KTD5-KTD8, KTD12).
-
-A gauntlet run is a dev run (wisp.devrun) with three extra allowances,
-granted only on the run's own config copy and only when the driver
-(scripts/gauntlet.py) asks for them over IPC:
-
-  - `type_text` and `key`, but only while the focused window is one of
-    the sandbox windows the driver spawned. Identity is the Hyprland
-    window address, never a class or a workspace, and it is read again
-    from the compositor immediately before each keystroke, so focus
-    moving off the sandbox between the policy check and the key stops
-    the task without typing;
-  - `skill_manage` create and edit (delete, write_file and remove_file
-    stay refused), so a learn turn can save an app skill;
-  - trajectories, so a second try can lean on the first.
-
-  - `shell`, but only through the sandbox's restricted read-only shell
-    (scripts/gauntlet/rsh) in the sandbox workspace, and only when the
-    driver registered that workspace; `allow_shell` itself stays false;
-  - clicks without a confirmation, but only while the focused window is
-    a registered sandbox window and the surface is not sensitive. The
-    live hit test is skipped too (the sandbox apps expose no controls),
-    so `click_guard` replaces it: a click at model coordinates runs only
-    when every visible window under the point is a registered sandbox
-    window (at least one), and no clickable layer surface covers it.
-    Fails closed; the menu cases register no window and are refused.
-
-Everything else in the dev run stays: the deny list, `wait_for_choice =
-None` (every other confirm gate answers no) and the shell switch.
-
-Also here: arm profiles (flat TOML files of section.key overrides, one
-per configuration under test) and the persistent cumulative spend file
-that caps a whole gauntlet across invocations (R13).
-"""
 import json
 import os
 import pathlib
@@ -43,15 +9,15 @@ from . import cua_safety, points
 
 PROFILE_DIR = (pathlib.Path(__file__).resolve().parent.parent
                / "docs" / "dev-tasks" / "profiles")
-# sections a profile may not carry: the run owns them
+                                                     
 _RESERVED_SECTIONS = ("dev", "traj")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 TYPING_TOOLS = ("type_text", "key")
 SKILL_OPS = ("create", "edit")
-# gauntlet allowances on top of devrun.ALLOW_TOOLS
+                                                  
 EXTRA_TOOLS = frozenset(TYPING_TOOLS + ("skill_manage",))
 DEFAULT_CAP_USD = 10.0
-# a run with no `agents.act_max_usd` still reserves this much per task
+                                                                      
 DEFAULT_TASK_STOP_USD = 0.25
 
 
@@ -60,11 +26,7 @@ def is_gauntlet(cfg) -> bool:
                ).lower() == "true"
 
 
-# -- arm profiles ---------------------------------------------------------
-
 def parse_flat(text: str) -> dict:
-    """The flat `[section]` / `key = "value"` subset config.toml uses
-    (a dotted table name like `[brain.openrouter]` is one section)."""
     out: dict = {}
     section = None
     for raw in text.splitlines():
@@ -81,9 +43,6 @@ def parse_flat(text: str) -> dict:
 
 
 def load_profile(ref: str) -> tuple:
-    """(label, {section: {key: value}}) for a profile name (a file under
-    docs/dev-tasks/profiles/) or a path to a profile file. Raises
-    ValueError on an unknown or malformed profile."""
     ref = str(ref or "").strip()
     if _NAME.fullmatch(ref):
         path = PROFILE_DIR / f"{ref}.toml"
@@ -103,14 +62,11 @@ def load_profile(ref: str) -> tuple:
 
 
 def apply_profile(cfg: dict, profile: dict) -> None:
-    """Overlay a profile on `cfg` in place (the caller owns the copy)."""
     for sec, kv in (profile or {}).items():
         cfg.setdefault(sec, {}).update(kv)
 
 
 def task_stop_usd(cfg: dict) -> float:
-    """What one task may spend: the arm's `agents.act_max_usd`, or the
-    default reservation when it sets none."""
     try:
         v = float(str(((cfg or {}).get("agents") or {}).get(
             "act_max_usd", "")).strip())
@@ -119,12 +75,7 @@ def task_stop_usd(cfg: dict) -> float:
     return v if v > 0 else DEFAULT_TASK_STOP_USD
 
 
-# -- spend ----------------------------------------------------------------
-
 class Spend:
-    """The gauntlet's cumulative spend file: one JSON line per charge,
-    appended under an O_APPEND write so overlapping invocations (the
-    click probe, a rerun) all count. The total is the sum of the file."""
 
     def __init__(self, path, cap_usd: float = DEFAULT_CAP_USD):
         self.path = pathlib.Path(path)
@@ -148,7 +99,6 @@ class Spend:
         return max(0.0, self.cap - self.total())
 
     def add(self, usd, kind: str, **meta) -> None:
-        """Record a charge (`kind`: task, judge, probe, learn...)."""
         try:
             usd = max(0.0, float(usd))
         except (TypeError, ValueError):
@@ -164,13 +114,8 @@ class Spend:
             os.close(fd)
 
     def can_afford(self, stops) -> bool:
-        """True when the cap still covers every per-task stop in `stops`
-        (all the arms of the next case), so a nearly spent cap stops
-        every arm at the same case."""
         return self.remaining() + 1e-9 >= sum(float(s) for s in stops)
 
-
-# -- the sandbox typing check ---------------------------------------------
 
 def _norm_addr(a) -> str:
     a = str(a or "").strip().lower()
@@ -185,16 +130,12 @@ def sandbox_windows(cfg: dict) -> frozenset:
 
 
 def focused_address() -> str:
-    """The focused window's Hyprland address, read now."""
     from . import hypr
     w = hypr.query("activewindow")
     return _norm_addr(w.get("address")) if isinstance(w, dict) else ""
 
 
 def sandbox_refusal(cfg: dict) -> str | None:
-    """None when the focused window is a registered sandbox window, else
-    the refusal text. Fails closed: no registered window, an unreadable
-    compositor or an empty focus all refuse."""
     allowed = sandbox_windows(cfg)
     if not allowed:
         return "REFUSED (gauntlet: no sandbox window is registered)"
@@ -217,15 +158,13 @@ _CHORD_REFUSAL = ("REFUSED (gauntlet: super and alt chords reach the "
 
 
 def _global_chord(arg: str) -> bool:
-    """A chord with super/meta/cmd/alt is handled by the compositor's own
-    binds (close, launch, move), not by the focused sandbox window."""
     parts = str(arg or "").lower().replace(" ", "").split("+")
     return len(parts) > 1 and any(
         m in ("super", "meta", "cmd", "alt", "mod4", "win")
         for m in parts[:-1])
 
 
-RSH = pathlib.Path(__file__).resolve().parent.parent \
+RSH = pathlib.Path(__file__).resolve().parent.parent\
     / "scripts" / "gauntlet" / "rsh"
 RSH_SAFE_ENV = ("PATH", "LANG", "LC_ALL", "TERM")
 CLICK_TOOLS = ("click",)
@@ -237,16 +176,10 @@ def sandbox_root(cfg: dict) -> str:
 
 
 def shell_sandboxed(name: str, cfg: dict) -> bool:
-    """True for the `shell` tool in a gauntlet run that registered a
-    sandbox workspace: that call runs through rsh (`rsh_run`)."""
     return name == "shell" and is_gauntlet(cfg) and bool(sandbox_root(cfg))
 
 
 def rsh_run(cmd: str, cfg: dict) -> str:
-    """Run one shell line through the sandbox's rsh (read-only
-    allowlist, no shell syntax, paths inside the workspace, scrubbed
-    environment) and return the `shell` tool's result text. Fails
-    closed: no gauntlet run or no sandbox root refuses."""
     root = sandbox_root(cfg)
     if not (is_gauntlet(cfg) and root and RSH.is_file()):
         return "REFUSED (gauntlet: shell runs only through the sandbox rsh)"
@@ -268,8 +201,6 @@ def rsh_run(cmd: str, cfg: dict) -> str:
 
 
 def preempt(name: str, arg: str, cfg: dict) -> str | None:
-    """The gauntlet's hard preempts (policy.preempted): typing needs a
-    sandbox window in focus; skill_manage is create and edit only."""
     if not is_gauntlet(cfg):
         return None
     if name == "key" and _global_chord(arg):
@@ -284,9 +215,6 @@ def preempt(name: str, arg: str, cfg: dict) -> str | None:
 
 
 def pre_approved(name: str, arg: str, cfg: dict, state=None) -> bool:
-    """True when the unattended gate need not ask: a typing step into a
-    sandbox window on a surface that is not sensitive (the sandbox
-    check already ran in `preempt`), or a skill create or edit."""
     if not is_gauntlet(cfg):
         return False
     if name == "skill_manage":
@@ -294,22 +222,16 @@ def pre_approved(name: str, arg: str, cfg: dict, state=None) -> bool:
     if name in TYPING_TOOLS:
         return not cua_safety.sensitive_surface(cfg, state=state)
     if shell_sandboxed(name, cfg):
-        return True         # rsh is read-only and confined to the sandbox
+        return True                                                       
     if name in CLICK_TOOLS:
-        # identity by window address, read now; a sensitive surface (a
-        # matched token) still stops. An unreadable title ("unknown",
-        # a popup menu) does not: the sandbox identity is already known.
+                                                                      
+                                                                     
         if sandbox_refusal(cfg) is not None:
             return False
         return cua_safety.sensitive_surface(cfg, state=state) in ("", "unknown")
     return False
 
 
-# Full-screen overlays that take no input over the click point: the
-# wallpaper, the notification layer, and Wisp's own `wisp-points`
-# overlay (Companion.qml), whose input mask covers only its pill and
-# bubble. Counting them refused every gauntlet click (live run
-# gauntlet-20261102-051957: 98 refusals).
 _PASSIVE_LAYERS = frozenset(("omarchy-background", "omarchy-notifications",
                              "wisp-points"))
 
@@ -333,13 +255,6 @@ def _visible_ws(mons) -> set:
 
 
 def click_refusal(cfg: dict, x, y) -> str | None:
-    """None when a click at global logical (x, y) lands on a registered
-    sandbox window, else the refusal text. Reads the compositor now
-    (hyprctl clients/monitors/layers; `at`/`size` are the same logical
-    coordinates `click` converts to). Fails closed: no registered window,
-    an unreadable compositor, no window under the point, any visible
-    non-sandbox window under it, or a clickable layer surface (the bar,
-    the menu or launcher) over it all refuse."""
     allowed = sandbox_windows(cfg)
     if not allowed:
         return "REFUSED (gauntlet: no sandbox window is registered)"
@@ -357,7 +272,7 @@ def click_refusal(cfg: dict, x, y) -> str | None:
     vis = _visible_ws(mons)
     under = []
     for c in clients:
-        if not isinstance(c, dict) or not c.get("mapped") \
+        if not isinstance(c, dict) or not c.get("mapped")\
                 or c.get("hidden"):
             continue
         ws = (c.get("workspace") or {}).get("id")
@@ -376,10 +291,10 @@ def click_refusal(cfg: dict, x, y) -> str | None:
     for per_mon in layers.values():
         levels = per_mon.get("levels") if isinstance(per_mon, dict) else None
         for lvl, items in (levels or {}).items():
-            if str(lvl) in ("0", "1"):      # background/bottom: below windows
+            if str(lvl) in ("0", "1"):                                        
                 continue
             for l in items or []:
-                if not isinstance(l, dict) \
+                if not isinstance(l, dict)\
                         or l.get("namespace") in _PASSIVE_LAYERS:
                     continue
                 for ox, oy in offs:
@@ -397,9 +312,6 @@ def click_refusal(cfg: dict, x, y) -> str | None:
 
 
 def click_guard(cfg: dict, x, y) -> str | None:
-    """The check right before a click is sent (see `click_refusal`). A
-    refusal is traced as a gate stop, like `keystroke_guard`, so the
-    runner ends the task as stopped. None outside a gauntlet run."""
     if not is_gauntlet(cfg):
         return None
     out = click_refusal(cfg, x, y)
@@ -411,13 +323,9 @@ def click_guard(cfg: dict, x, y) -> str | None:
 
 
 def keystroke_guard(cfg: dict, arg: str = "") -> str | None:
-    """The check right before a keystroke is sent: the same sandbox
-    identity test as the policy gate, run again because focus can move
-    in between. A refusal is traced as a gate stop, so the runner ends
-    the task as stopped."""
     if not is_gauntlet(cfg):
         return None
-    out = (_CHORD_REFUSAL if _global_chord(arg) else None) \
+    out = (_CHORD_REFUSAL if _global_chord(arg) else None)\
         or sandbox_refusal(cfg)
     if out and (cfg.get("dev") or {}).get("run_id"):
         from . import trace
@@ -426,28 +334,22 @@ def keystroke_guard(cfg: dict, arg: str = "") -> str | None:
     return out
 
 
-# -- offline teaching harness (U1) ---------------------------------------------
-#
-# Scores recorded planner replies against expected kind and target region.
-# It never calls a model and never touches the network: a case without a
-# recorded reply is an error, not a skip.
-
 TEACH_FIXTURES = (pathlib.Path(__file__).resolve().parent.parent
                   / "tests" / "fixtures" / "teach")
-# Slack, in capture pixels, around the expected region before a point counts
-# as a miss. Measured from the U1 fixtures: the smallest labelled control is
-# 24x24 px in a 640x400 capture, so one half of that. U4 owns the real
-# click radius; this is only the scoring tolerance.
+                                                                            
+                                                                            
 TEACH_REGION_SLACK_PX = 12
 TEACH_KINDS = ("click", "hover", "area", "handle", "motion", "voice-confirm")
-# score classes, in the order the table prints them
+                                                   
 CORRECT, WRONG_TARGET, WRONG_KIND, NO_ELEMENT = (
     "correct", "wrong-target", "wrong-kind", "no-element")
 TEACH_CLASSES = (CORRECT, WRONG_TARGET, WRONG_KIND, NO_ELEMENT)
 
 
 class TeachCaseError(ValueError):
-    """A teach case is malformed or has no recorded reply."""
+
+
+    pass
 
 
 def _norm(s) -> str:
@@ -455,10 +357,6 @@ def _norm(s) -> str:
 
 
 def _first_item(raw: str):
-    """The first usable step object in a reply, parsed the way
-    walkthrough_run.parse_steps does (first JSON object, fences and prose
-    tolerated, entries without text dropped). Kind is read from here
-    because parse_steps does not carry it yet."""
     text = (raw or "").strip()
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
@@ -478,9 +376,6 @@ def _first_item(raw: str):
 
 
 class TeachCase:
-    """One loaded case. `ax_tree` and `guide` are hooks for later units
-    (U7 recorded accessibility tree, U9 app guide); absent by default and
-    not used by scoring yet."""
 
     def __init__(self, root: pathlib.Path, data: dict, raw_reply: str):
         self.root, self.data, self.raw_reply = root, data, raw_reply
@@ -512,7 +407,7 @@ def load_teach_case(case_dir) -> TeachCase:
         raise TeachCaseError(
             f"{data['id']}: expected_kind {data['expected_kind']!r} is not "
             f"one of {TEACH_KINDS}")
-    if data["expected_kind"] != "voice-confirm" \
+    if data["expected_kind"] != "voice-confirm"\
             and not data.get("expected_target"):
         raise TeachCaseError(f"{data['id']}: expected_target is required "
                              f"for kind {data['expected_kind']!r}")
@@ -533,15 +428,13 @@ def load_teach_case(case_dir) -> TeachCase:
 
 
 def _point_for(case: TeachCase, item: dict):
-    """Label-first, like walkthrough_run.snap_point: the recorded element
-    with that label, else the reply's own x/y, else None."""
     label = _norm(item.get("label"))
     if label:
         for e in case.elements:
             if _norm(e.get("label")) == label:
                 x, y, w, h = e["rect"]
                 return (x + w / 2.0, y + h / 2.0)
-    if isinstance(item.get("x"), (int, float)) \
+    if isinstance(item.get("x"), (int, float))\
             and isinstance(item.get("y"), (int, float)):
         return (float(item["x"]), float(item["y"]))
     return None
@@ -556,9 +449,6 @@ def _in_region(pt, target: dict) -> bool:
 
 
 def score_teach_case(case: TeachCase) -> dict:
-    """First-step verdict for one case. Order: no-element, wrong-target,
-    wrong-kind, correct. A reply that omits `kind` when the case expects
-    one is wrong-kind (the planner's kind field is optional today)."""
     item = _first_item(case.raw_reply)
     got_kind = _norm(item.get("kind")) if item else ""
     pt = _point_for(case, item) if item else None
@@ -595,8 +485,6 @@ class TeachTable:
         return c
 
     def target_only(self) -> int:
-        """Cases whose first step lands on the right target, whatever the
-        kind: how much of the miss is the optional kind field."""
         return sum(1 for r in self.rows if r["target_ok"])
 
     def render(self) -> str:
@@ -615,41 +503,19 @@ class TeachTable:
 
 
 def score_teach_cases(directory=None) -> TeachTable:
-    """Score every case directory under `directory` (default: the checked
-    in fixtures). Raises TeachCaseError for a case with no recorded reply
-    or a malformed one. Offline: reads files only."""
     root = pathlib.Path(directory or TEACH_FIXTURES)
     dirs = sorted(p for p in root.iterdir()
-                  if p.is_dir() and (p / "case.json").exists()) \
+                  if p.is_dir() and (p / "case.json").exists())\
         if root.is_dir() else []
     if not dirs:
         raise TeachCaseError(f"no teach cases under {root}")
     return TeachTable([score_teach_case(load_teach_case(d)) for d in dirs])
 
 
-# -- offline answer-and-point harness (U10) ----------------------------------
-#
-# Scores a recorded companion reply (answer text plus point tags in the
-# wisp/points.py grammar) against answer-contains checks and a point-in-region
-# check. Offline like the teach harness: a case carries its own reply, which is
-# HAND-AUTHORED (like scripts/gen_teach_fixtures.py output), not a model
-# recording. The hermetic suite only proves the scoring works; the pass-rate
-# gate is NOT set here. It comes from the first owner-run live baseline, so
-# ANSWER_POINT_GATE stays None until then.
-#
-# A case is one JSONL row of docs/dev-tasks/gauntlet.jsonl with
-# "kind": "answer_point" (the sandbox driver's loader skips those rows):
-#   id, question, reply (raw model text), monitors ([{x,y,width,height,scale}],
-#   the layout the screenshot was taken on), expect_answer (substrings, all
-#   must appear, case-insensitive), expect_point {rect: [x,y,w,h] in logical
-#   coords, monitor: optional 1-based index into `monitors`}.
-# The reply's point is a raw-canvas pixel of the shared screenshot, mapped to
-# logical coords with points.raw_canvas_to_logical; the first point is scored.
-
 ANSWER_POINT_KIND = "answer_point"
 ANSWER_POINT_CASES = (pathlib.Path(__file__).resolve().parent.parent
                       / "docs" / "dev-tasks" / "gauntlet.jsonl")
-ANSWER_POINT_GATE = None    # set from the first owner-run live baseline
+ANSWER_POINT_GATE = None                                                
 (AP_CORRECT, AP_WRONG_ANSWER, AP_WRONG_POINT, AP_WRONG_MONITOR,
  AP_NO_POINT) = ("correct", "wrong-answer", "wrong-point", "wrong-monitor",
                  "no-point")
@@ -670,7 +536,6 @@ def _is_num(v) -> bool:
 
 
 def parse_answer_point_case(data) -> AnswerPointCase:
-    """Validate one case dict. Raises TeachCaseError when malformed."""
     if not isinstance(data, dict):
         raise TeachCaseError("an answer-point case is a JSON object")
     cid = data.get("id")
@@ -687,7 +552,7 @@ def parse_answer_point_case(data) -> AnswerPointCase:
         raise bad("monitors must list at least one monitor")
     for m in mons:
         if not isinstance(m, dict) or not all(
-                _is_num(m.get(k)) for k in ("x", "y", "width", "height")) \
+                _is_num(m.get(k)) for k in ("x", "y", "width", "height"))\
                 or m["width"] <= 0 or m["height"] <= 0:
             raise bad("each monitor needs numeric x, y, width, height")
     ans = data.get("expect_answer")
@@ -710,8 +575,6 @@ def parse_answer_point_case(data) -> AnswerPointCase:
 
 
 def score_answer_point(case: AnswerPointCase) -> dict:
-    """Verdict for one case. Order: wrong-answer, no-point, wrong-monitor,
-    wrong-point, correct."""
     text, pts = points.extract(case.reply)
     got = _norm(text)
     base = {"id": case.id, "point": None, "monitor": None}
@@ -755,8 +618,6 @@ class AnswerPointTable:
 
 
 def load_answer_point_cases(path=None) -> list:
-    """The answer-point rows of a JSONL file (comment, blank and other-kind
-    rows skipped). Raises TeachCaseError naming the line."""
     p = pathlib.Path(path or ANSWER_POINT_CASES)
     try:
         lines = p.read_text(encoding="utf-8").splitlines()

@@ -1,17 +1,3 @@
-"""Suggestion miner — turn the activity window into "automate this?"
-cards.
-
-Pipeline per tick: read the recent activity window → local density gate
-→ one budgeted batch call to the
-configured `[sense] model` (defaults to a cheap remote, or a local
-Gemma-class model via ollama/mlx) → dedup against never-list and prior
-suggestions → surface the top pick on state.json so the orb/GUI can
-ask. Nothing ever auto-executes: approval routes through the act loop,
-"never" persists forever.
-
-Guardrails (S6): `max_calls_per_day` caps paid calls, a failed tick is
-logged and dropped, malformed model output is discarded.
-"""
 import hashlib
 import json
 import threading
@@ -79,7 +65,6 @@ def _existing_keys() -> set:
 
 
 def _budget_ok(cfg: dict) -> bool:
-    """max_calls_per_day ceiling — resets at local midnight."""
     cap = int(cfg.get("sense", {}).get("max_calls_per_day", "48"))
     today = datetime.now().strftime("%Y-%m-%d")
     b = _load_json(_BUDGET_FILE, {})
@@ -97,7 +82,6 @@ def _budget_ok(cfg: dict) -> bool:
 
 
 def _sense_cfg(cfg: dict) -> dict:
-    """cfg copy with the brain pointed at [sense] model."""
     model = cfg.get("sense", {}).get(
         "model", "openrouter:google/gemini-2.5-flash")
     out = dict(cfg)
@@ -106,17 +90,14 @@ def _sense_cfg(cfg: dict) -> dict:
 
 
 def _worth_mining(window: list, cfg: dict, log) -> bool:
-    """A local prefilter; the sense model judges repeated-workflow evidence."""
     return len(window) >= 6
 
 
 def mine(cfg: dict, state=None, log=None) -> list:
-    """One mining pass → new suggestions (also publishes the top one to
-    state for the orb card). Empty list = nothing worth asking."""
     log = log or (lambda m: None)
     bus = state if isinstance(state, _state.StateBus) else None
-    # the turn that is current NOW: if a new turn begins while the model
-    # is thinking, the publish below is dropped by the bus, not shown
+                                                                        
+                                                                     
     turn_id = bus.current_turn() if bus else None
     window = sense.read_window(
         hours=float(cfg.get("sense", {}).get("window_h", "3")))
@@ -168,8 +149,8 @@ def mine(cfg: dict, state=None, log=None) -> list:
                      "suggestion:never"],
             result=f"suggestion: {top.get('title', '')}")
         try:
-            # the card is also a stream entry, resolved by kind when the
-            # user's pick lands in resolve_pick
+                                                                        
+                                               
             _state.action_add(state, "suggestion", top.get("title", ""),
                               status="awaiting", options=card["choices"],
                               target=top["key"], turn=turn_id)
@@ -183,9 +164,6 @@ def mine(cfg: dict, state=None, log=None) -> list:
 
 
 def resolve_pick(pick: str, cfg: dict, state=None, log=None) -> str:
-    """User answered a suggestion card. Pick is
-    'suggestion:<act>' (current card) or 'suggestion:<act>:<key>'
-    (a specific pending suggestion from the GUI/TUI list)."""
     log = log or (lambda m: None)
     parts = pick.split(":")
     kind = parts[1].strip() if len(parts) > 1 else ""
@@ -206,7 +184,7 @@ def resolve_pick(pick: str, cfg: dict, state=None, log=None) -> str:
         _mark(key, "accepted")
         _state.action_resolve(state, "suggestion", status="done",
                               reason="accepted")
-        return ("RUN " + rec["routine"])  # caller runs the act loop
+        return ("RUN " + rec["routine"])                            
     _mark(key, "snoozed")
     _state.action_resolve(state, "suggestion", status="cancelled",
                           reason="snoozed")
@@ -214,8 +192,6 @@ def resolve_pick(pick: str, cfg: dict, state=None, log=None) -> str:
 
 
 def _find_suggestion(key: str) -> dict | None:
-    """Latest merged record for a key — later lines may be status-only
-    marks ({key,status,ts}) so merge like pending() does."""
     merged = None
     try:
         for line in SUGGESTIONS_FILE.read_text().splitlines():
@@ -241,7 +217,6 @@ def _mark(key: str, status: str) -> None:
 
 
 def pending(path=SUGGESTIONS_FILE) -> list:
-    """Latest-status suggestions for GUI/TUI surfaces."""
     latest = {}
     try:
         for line in path.read_text().splitlines():
@@ -259,16 +234,14 @@ def pending(path=SUGGESTIONS_FILE) -> list:
 
 
 def run(cfg: dict, stop: threading.Event, state=None, log=None) -> None:
-    """Daemon thread: mine every [sense] mine_every_s (default 45min).
-    Single-flight, failure-swallowing, budget-capped via mine()."""
     log = log or (lambda m: None)
     every = int(cfg.get("sense", {}).get("mine_every_s", "2700"))
     while not stop.wait(max(300, every)):
-        if state is not None and getattr(state, "status", "") \
+        if state is not None and getattr(state, "status", "")\
                 in ("listening", "transcribing", "deciding",
                     "acting", "awaiting_choice", "speaking",
-                    "suggestion"):  # don't overwrite a card being read
-            continue  # don't pop a card mid-turn
+                    "suggestion"):                                     
+            continue                             
         try:
             new = mine(cfg, state=state, log=log)
             if new:

@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Print the offline latency bench next to its baseline as a table.
-
-    python3 scripts/bench_report.py [--slow frame=1.2]
-"""
 from __future__ import annotations
 
 import argparse
@@ -11,7 +7,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import bench_speed as bs  # noqa: E402
+import bench_speed as bs              
 
 
 def table(report: dict, baseline: dict) -> str:

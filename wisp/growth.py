@@ -1,9 +1,3 @@
-"""Private weekly recap. Local decision and usage logs only; no telemetry.
-
-The recap covers the last completed Monday-Sunday week in the user's local
-calendar. Ledger costs lack provenance, so recorded dollars are never called
-measured spend or billed totals.
-"""
 import json
 import math
 import os
@@ -13,7 +7,6 @@ from . import config, ledger, telemetry
 
 
 def weekly_recap(cfg, *, now=None, data_dir=None, claim=False):
-    """Build last week's card without modifying the source logs."""
     if str((cfg or {}).get("growth", {}).get(
             "weekly_recap", "false")).strip().lower() != "true":
         return {"enabled": False, "reason": "disabled", "card": None, "logs": {}}
@@ -46,8 +39,8 @@ def weekly_recap(cfg, *, now=None, data_dir=None, claim=False):
             if name == "legacy_usage":
                 converted = ledger._legacy_row(row)
                 if converted is not None:
-                    # The ledger adapter coerces unknown historical costs
-                    # to zero for compatibility. A recap must not do that.
+                                                                         
+                                                                          
                     converted["usd"] = row.get("cost")
                 row = converted
             try:

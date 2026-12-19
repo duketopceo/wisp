@@ -1,7 +1,5 @@
-//! Toolbelt parity port: same registry, tiers, denylist, results.
-//! Linux adapters shell out (grim/wtype/hyprctl/notify-send) — research
-//! showed enigo/xcap weaker than these on Wayland. macOS/Windows
-//! adapters (enigo/xcap/global-hotkey) land in Wave 4 behind cfg gates.
+
+
 use crate::config::Cfg;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -13,7 +11,7 @@ pub const SHELL_DENYLIST: &[&str] = &[
     "shutdown", "reboot",
 ];
 
-/// name -> (tier, description). Order matters for schema output.
+
 pub const REGISTRY: &[(&str, &str, &str)] = &[
     ("launch", "safe", "open an application"),
     ("focus", "safe", "focus a window by class"),
@@ -36,9 +34,7 @@ pub const REGISTRY: &[(&str, &str, &str)] = &[
     ("skill_view", "safe", "read a skill's full SKILL.md by name"),
 ];
 
-/// All tool entries — static REGISTRY plus skill_<name> tools from
-/// self-authored skills (parity: Python mutates REGISTRY at daemon
-/// start and resolves skill_* dynamically).
+
 pub fn entries() -> Vec<(String, &'static str, String)> {
     let mut v: Vec<(String, &'static str, String)> = REGISTRY
         .iter()
@@ -56,7 +52,7 @@ pub fn get(name: &str) -> Option<()> {
     REGISTRY.iter().find(|(n, _, _)| *n == name).map(|_| ())
 }
 
-/// Criteria text for Jev's tool question (name -> description).
+
 pub fn describe() -> std::collections::HashMap<String, String> {
     entries().into_iter().map(|(n, _, d)| (n, d)).collect()
 }
@@ -103,7 +99,7 @@ pub fn tool_schemas() -> Value {
 
 /// Try each command in order; `Some` = first output satisfying the
 /// platform's wm verdict (`platform::wm_ok`). Runs every command —
-/// later entries are fallbacks (hyprctl eval → legacy dispatch).
+
 fn try_cmds(cmds: &mut [Command]) -> Option<std::process::Output> {
     for c in cmds {
         if let Ok(o) = c.output() {
@@ -118,7 +114,7 @@ fn try_cmds(cmds: &mut [Command]) -> Option<std::process::Output> {
 pub fn which(bin: &str) -> bool {
     let sep = if cfg!(windows) { ';' } else { ':' };
     let candidates: Vec<String> = if cfg!(windows) {
-        // Executables on Windows are extension-carrying; PATHEXT order.
+        
         vec![format!("{bin}.exe"), format!("{bin}.cmd"),
              format!("{bin}.bat"), format!("{bin}.ps1"), bin.to_string()]
     } else {
@@ -170,8 +166,7 @@ fn resolve_apps(cfg: &Cfg) -> HashMap<String, String> {
     apps
 }
 
-/// Execute a tool. Gating happens upstream (act gate / pipeline); this
-/// is the bare executor, same result strings as Python.
+
 pub fn run(name: &str, arg: &str, cfg: &Cfg) -> String {
     let t0 = std::time::Instant::now();
     crate::trace::emit(&crate::trace::current(), "tool_call", "tool",
@@ -248,16 +243,16 @@ fn launch(app: &str, cfg: &Cfg) -> String {
         .join("../../bin")
         .join(binary);
     if !which(binary) && !local.exists() {
-        // terminal: fall back to the desktop's configured default
-        // (xdg-terminal-exec) — e.g. ghostty isn't packaged on Asahi
+        
+        
         if app == "terminal" && which("xdg-terminal-exec") {
             binname = "xdg-terminal-exec";
         } else {
             return format!("SKIP ({app} -> {binary:?} not installed)");
         }
     }
-    // platform launcher (Hyprland eval+dispatch on Linux, direct
-    // spawn on macOS) — verdict via wm_ok
+    
+    
     let mut cmds = crate::platform::launch_exec_cmds(binname);
     if try_cmds(&mut cmds).is_none() {
         return format!("SKIP (launch {binname} failed — {})",

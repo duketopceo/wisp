@@ -1,5 +1,5 @@
-//! Config: ~/.config/wisp/config.toml + .env secrets.
-//! Parity with wisp/config.py — same paths, same keys, same defaults.
+
+
 use serde::Deserialize;
 use std::process::Command;
 use std::collections::HashMap;
@@ -19,16 +19,16 @@ pub struct Cfg {
     pub voice_cmd: String,
     pub whisper_bin: PathBuf,
     pub whisper_model: PathBuf,
-    pub router: String, // jev | chat | off
-    // [stt] — "local" (whisper.cpp) or "openai" (OpenAI-compatible
-    // /audio/transcriptions: Groq, OpenAI, vLLM, ...)
+    pub router: String, 
+    
+    
     pub stt_provider: String,
     pub stt_base_url: String,
     pub stt_model: String,
     pub stt_key_env: String,
-    pub stt_prompt: String, // whisper `prompt` vocab-priming field
-    // [recall] embeddings — "none" = FTS5-only; any other provider hits
-    // an OpenAI-compatible /embeddings endpoint (OpenRouter default)
+    pub stt_prompt: String, 
+    
+    
     pub recall_provider: String,
     pub recall_base_url: String,
     pub recall_model: String,
@@ -50,9 +50,8 @@ pub fn cfg_dir() -> PathBuf {
     crate::platform::dirs(&dirs_home()).0
 }
 pub fn data_dir() -> PathBuf {
-    // XDG_DATA_HOME is a *parent* dir — the app dir is appended
-    // (parity with wisp/config.py; the platform default already ends
-    // in wisp)
+    
+    
     if let Ok(x) = std::env::var("XDG_DATA_HOME") {
         return PathBuf::from(x).join("wisp");
     }
@@ -116,11 +115,11 @@ pub fn load() -> Cfg {
             .unwrap_or(true),
         session_turns: inty(get(&f.agent, "session_turns"))
             .unwrap_or(8) as usize,
-        // [voice].enabled — TTS replies (Python: cfg["voice"]["enabled"])
+        
         voice_out: truthy(get(&f.voice, "enabled"))
             .unwrap_or(false),
-        // [voice].cmd — custom TTS argv (whitespace-split, `{text}`
-        // placeholder; empty = espeak default)
+        
+        
         voice_cmd: s(get(&f.voice, "cmd"), ""),
         stt_provider: s(get(&f.stt, "provider"), "local"),
         stt_base_url: s(get(&f.stt, "base_url"),
@@ -136,8 +135,8 @@ pub fn load() -> Cfg {
         recall_key_env: s(get(&f.recall, "key_env"),
                           "OPENROUTER_API_KEY"),
         whisper_bin: home.join("src/whisper.cpp/build/bin/whisper-cli"),
-        // audio.whisper_model is a filename under the whisper models
-        // dir (Python: whisper_model() joins WHISPER_HOME/models)
+        
+        
         whisper_model: get(&f.audio, "whisper_model")
             .and_then(|v| v.as_str())
             .map(|n| {
@@ -154,23 +153,15 @@ pub fn load() -> Cfg {
     }
 }
 
-/// Same starter config as Python's DEFAULT_CONFIG — seeded before a
-/// `config set` so a fresh file carries every documented key.
+
 const DEFAULT_CONFIG: &str = "[hotkey]\nmod = \"SUPER\"\nkey = \"D\"\n\n[audio]\nseconds = 60\n# whisper.cpp model filename under ~/src/whisper.cpp/models/\nwhisper_model = \"ggml-small.en.bin\"\n\n[agent]\nmodel = \"typesafe/jev-1.13\"\nanswer_model = \"meta-llama/llama-4-maverick\"\nsession_turns = 8\nscreenshots = true\nrisk_threshold = 1.5\nconfidence_instant = 0.95\nconfidence_ambiguous = 0.8\n\n[voice]\nenabled = false\n";
 
-/// Per-OS `[apps]` defaults, appended to DEFAULT_CONFIG at write time.
-///
-/// A Linux app name on macOS turns every launch into a SKIP, so the block
-/// is rendered for the host instead of frozen into the const. macOS values
-/// are launch *commands*, not bare names: the launcher probes
-/// `which(value.split()[0])` and no app bundle is on PATH while `open` is.
-/// The bundle name is single-quoted because `set_config` rejects a `"`.
+
 pub fn default_apps() -> Vec<(&'static str, &'static str)> {
     default_apps_for(crate::platform::current())
 }
 
-/// Testable form — mirrors the `*_for(os, ...)` convention in
-/// platform.rs, so tests never mutate the process-global WISP_OS.
+
 pub fn default_apps_for(os: crate::platform::Os)
         -> Vec<(&'static str, &'static str)> {
     use crate::platform::Os;
@@ -213,8 +204,7 @@ fn apps_toml_for(os: crate::platform::Os) -> String {
     s
 }
 
-/// The starter config a fresh box gets — DEFAULT_CONFIG plus the host's
-/// own `[apps]` block.
+
 pub fn default_config_text() -> String {
     default_config_text_for(crate::platform::current())
 }
@@ -223,14 +213,13 @@ pub fn default_config_text_for(os: crate::platform::Os) -> String {
     format!("{DEFAULT_CONFIG}{}", apps_toml_for(os))
 }
 
-/// Update one `section.key` in config.toml preserving comments/order.
-/// Appends the key under its section (or a new section) when absent.
+
 pub fn set_config(section: &str, key: &str, value: &str)
         -> Result<(), String> {
     if value.chars().any(|c| matches!(c, '"' | '\\' | '#' | '\n')) {
         return Err("config values may not contain \" \\ # or newline".into());
     }
-    // section may be nested ("brain.ollama"); key stays a bare name
+    
     let ok = |s: &str, dots: bool| !s.is_empty()
         && s.chars().all(|c| c.is_ascii_alphanumeric()
                          || c == '_' || c == '-'
@@ -286,8 +275,7 @@ pub fn set_config(section: &str, key: &str, value: &str)
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
-/// Resolve a secret: .env file first, then process environment
-/// (parity with Python load_env_key).
+
 pub fn env_key(name: &str) -> Option<String> {
     if let Some(ref_) = name.strip_prefix("omaseal://") {
         let (svc, acct) = ref_.split_once('/')?;
@@ -325,9 +313,7 @@ mod tests {
     use super::*;
     use crate::platform::Os;
 
-    // Exercised through the *_for(os) variants — no env mutation, so
-    // these never race the parallel contract test (see platform.rs).
-
+    
     #[test]
     fn apps_defaults_are_per_os() {
         let mac = default_apps_for(Os::MacOS);
@@ -350,14 +336,14 @@ mod tests {
         assert!(mac.contains("[apps]"));
         assert!(mac.contains("terminal = \"open -a 'Terminal'\""));
         assert!(!mac.contains("ghostty"), "Linux names leaked onto macOS");
-        // the shared head is untouched
+        
         assert!(mac.contains("mod = \"SUPER\""));
         assert!(mac.contains("enabled = false"));
     }
 
     #[test]
     fn linux_config_keeps_every_documented_key() {
-        // The v1.0 soak runs on Linux; this default must not drift.
+        
         let lin = default_config_text_for(Os::Linux);
         for k in ["browser", "terminal", "files", "vscode", "music",
                   "settings", "browser_new_tab"] {
@@ -369,8 +355,8 @@ mod tests {
 
     #[test]
     fn rendered_values_pass_set_config_validation() {
-        // set_config rejects a value holding " \ # or newline — the
-        // macOS map is single-quoted so it stays writable.
+        
+        
         for os in [Os::Linux, Os::MacOS, Os::Windows] {
             for (k, v) in default_apps_for(os) {
                 assert!(!v.contains('"'), "{k} on {os:?} would be rejected");

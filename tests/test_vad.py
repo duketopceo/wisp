@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""U14 / R17: RMS dBFS, the energy VAD, and the silence gate. Audio is
-generated in code (no fixtures, no model calls)."""
 import array
 import math
 import pathlib
@@ -11,7 +9,7 @@ import unittest
 import wave
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-from wisp import vad  # noqa: E402
+from wisp import vad              
 
 RATE = 16000
 
@@ -28,13 +26,11 @@ def silence(s: float, amp: int = 0) -> list:
 
 
 def fan(s: float, amp: float = 3000.0, seed: int = 1) -> list:
-    """Steady broadband-ish noise: constant envelope."""
     r = random.Random(seed)
     return [int(r.uniform(-1, 1) * amp) for _ in range(int(RATE * s))]
 
 
 def burst(s: float, amp: float = 9000.0, mod_hz: float = 4.0) -> list:
-    """Speech-like: a voiced tone with a syllable-rate envelope (deep dips)."""
     n = int(RATE * s)
     out = []
     for i in range(n):
@@ -47,7 +43,6 @@ def burst(s: float, amp: float = 9000.0, mod_hz: float = 4.0) -> list:
 
 
 def run(samples, v=None, frame_s=0.02):
-    """Feed samples through the VAD; return (events, vad)."""
     v = v or vad.EnergyVAD()
     return v.feed_pcm(pcm_of(samples), RATE), v
 
@@ -85,7 +80,7 @@ class VadScenarioTests(unittest.TestCase):
         ev, v = run(sig)
         at = end_time(ev)
         self.assertIsNotNone(at)
-        # speech ends at ~1.3 s; end is hangover (500 ms) later
+                                                               
         self.assertGreaterEqual(at, 1.3 + 0.45)
         self.assertLessEqual(at, 1.3 + 0.65)
         self.assertEqual(v.reason, "speech")
@@ -96,7 +91,7 @@ class VadScenarioTests(unittest.TestCase):
         ev, v = run(sig)
         at = end_time(ev)
         self.assertIsNotNone(at)
-        # the end is after the second burst (0.2+0.8+0.4+0.8 = 2.2 s)
+                                                                     
         self.assertGreater(at, 2.2)
         self.assertEqual(v.reason, "speech")
 
@@ -120,11 +115,11 @@ class VadScenarioTests(unittest.TestCase):
         self.assertFalse(v.ended)
 
     def test_mean_128_jitter_never_fires(self):
-        # 8-bit +-1 LSB jitter around 128, through the real sampler helper
+                                                                          
         from wisp import stage_capture
         r = random.Random(7)
         v = vad.EnergyVAD()
-        for _ in range(60):                       # 6 s of 100 ms windows
+        for _ in range(60):                                              
             w = bytes(128 + r.choice((-1, 0, 1)) for _ in range(800))
             self.assertIsNone(v.feed(stage_capture._u8_dbfs(w), 0.1))
         self.assertFalse(v.ended)
@@ -136,7 +131,7 @@ class VadScenarioTests(unittest.TestCase):
             self.assertIsNone(
                 v.feed(stage_capture._u8_dbfs(bytes([200] * 800)), 0.1))
         self.assertFalse(v.ended)
-        ev, v2 = run([6000] * (RATE * 6))        # 16-bit DC, 6 s
+        ev, v2 = run([6000] * (RATE * 6))                        
         self.assertIsNone(end_time(ev))
 
     def test_noise_after_speech_ends_after_800ms(self):
@@ -144,8 +139,8 @@ class VadScenarioTests(unittest.TestCase):
         ev, v = run(sig)
         at = end_time(ev)
         self.assertIsNotNone(at)
-        # noise starts at 1.3 s and must be cut about 1.5 s later (or
-        # sooner via the speech hangover), never held to the end
+                                                                     
+                                                                
         self.assertLessEqual(at, 1.3 + 1.7)
         self.assertIn(v.reason, ("noise", "speech"))
 
@@ -175,7 +170,7 @@ class VadScenarioTests(unittest.TestCase):
     def test_feed_level_api_matches_pcm_api(self):
         v = vad.EnergyVAD()
         out = None
-        for _ in range(45):                      # 4.5 s, no speech yet
+        for _ in range(45):                                            
             out = v.feed(-20.0, 0.1) or out
         self.assertEqual(v.reason, "noise")
         self.assertIsNotNone(out)
@@ -212,7 +207,7 @@ class SilenceGateTests(unittest.TestCase):
         self.assertFalse(vad.wav_is_silent(self._wav(sig)))
 
     def test_soft_speech_above_minus_60_is_not_gated(self):
-        # ~ -57 dBFS RMS: quiet but real; the old -55 gate dropped it
+                                                                     
         self.assertFalse(vad.wav_is_silent(self._wav(fan(1.0, amp=65))))
 
     def test_unreadable_file_fails_open(self):

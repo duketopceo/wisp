@@ -1,5 +1,3 @@
-"""U13 instant command grammar: anchored full-utterance matches run with no
-model call, through the same policy gate and tool path as a model action."""
 import pathlib
 import sys
 import unittest
@@ -7,7 +5,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import instant, stage_execute, stage_route  # noqa: E402
+from wisp import instant, stage_execute, stage_route              
 
 APPS = {"firefox": {"launch": "firefox"}}
 BROWSER = "firefox"
@@ -65,7 +63,7 @@ class Grammar(unittest.TestCase):
         for t, arg in cases.items():
             with self.subTest(t=t):
                 self.assertEqual(m(t).arg, arg)
-                self.assertIsNone(m(t, TERMINAL))     # not a browser
+                self.assertIsNone(m(t, TERMINAL))                    
                 self.assertIsNone(m(t, ""))
 
     def test_filler_is_normalized(self):
@@ -78,7 +76,7 @@ class Grammar(unittest.TestCase):
         a = m("open github.com")
         self.assertEqual((a.tool, a.arg), ("launch", "github.com"))
         self.assertEqual(m("open the firefox app").arg, "firefox")
-        self.assertIsNone(m("open discord"))        # not in the catalog
+        self.assertIsNone(m("open discord"))                            
         self.assertIsNone(m("open github.com and sign in"))
         self.assertIsNone(m("open the settings page"))
 
@@ -119,7 +117,7 @@ class Grammar(unittest.TestCase):
                 self.assertIsNone(m(t))
 
     def test_again_repeats_the_last_instant_action(self):
-        self.assertIsNone(m("again"))               # nothing to repeat
+        self.assertIsNone(m("again"))                                  
         instant.remember(m("scroll down 2"), BROWSER)
         a = m("again")
         self.assertEqual((a.tool, a.arg),
@@ -194,7 +192,7 @@ class FastRouteWiring(unittest.TestCase):
             return stage_route.fast_route(text, APPS, cfg or {})
 
     def test_match_returns_tool_route_without_a_model(self):
-        with mock.patch("wisp.brain.chat", side_effect=AssertionError), \
+        with mock.patch("wisp.brain.chat", side_effect=AssertionError),\
                 mock.patch("wisp.brain.chat_stream",
                            side_effect=AssertionError):
             answers, rule = self.fast("scroll down")
@@ -219,7 +217,6 @@ class FastRouteWiring(unittest.TestCase):
 
 
 class Dispatch(unittest.TestCase):
-    """The match runs through policy.gate then tools.run, never around."""
 
     def setUp(self):
         instant.forget()
@@ -228,7 +225,7 @@ class Dispatch(unittest.TestCase):
 
     def run_it(self, gate_result):
         with mock.patch("wisp.policy.gate",
-                        return_value=gate_result) as gate, \
+                        return_value=gate_result) as gate,\
                 mock.patch("wisp.tools.run", return_value="KEY") as run:
             out = stage_execute.execute(
                 self.answers, {}, {}, detail="ctrl+equal", state=None,
@@ -248,7 +245,7 @@ class Dispatch(unittest.TestCase):
         out, gate, run = self.run_it(refusal)
         self.assertEqual(out, refusal)
         run.assert_not_called()
-        self.assertIsNone(instant.last())           # nothing to repeat
+        self.assertIsNone(instant.last())                              
 
     def test_non_instant_route_forgets_the_last_action(self):
         instant.remember(instant.Instant("scroll", "down", "scroll"),
@@ -263,14 +260,14 @@ class Dispatch(unittest.TestCase):
     def test_failed_run_forgets_the_previous_action(self):
         instant.remember(instant.Instant("scroll", "down", "scroll"),
                          BROWSER)
-        with mock.patch("wisp.policy.gate", return_value=None), \
+        with mock.patch("wisp.policy.gate", return_value=None),\
                 mock.patch("wisp.tools.run", return_value="SKIP (x)"):
             stage_execute.execute(self.answers, {}, {}, detail="x",
                                   state=None, confirm=None)
         self.assertIsNone(instant.last())
 
     def test_failed_run_is_not_remembered(self):
-        with mock.patch("wisp.policy.gate", return_value=None), \
+        with mock.patch("wisp.policy.gate", return_value=None),\
                 mock.patch("wisp.tools.run", return_value="SKIP (x)"):
             stage_execute.execute(self.answers, {}, {}, detail="x",
                                   state=None, confirm=None)
@@ -278,7 +275,7 @@ class Dispatch(unittest.TestCase):
 
     def test_unknown_tool_name_fails_closed(self):
         self.answers["instant"]["tool"] = "rm_everything"
-        with mock.patch("wisp.policy.gate") as gate, \
+        with mock.patch("wisp.policy.gate") as gate,\
                 mock.patch("wisp.tools.run") as run:
             out = stage_execute.execute(self.answers, {}, {}, detail="",
                                         state=None, confirm=None)
@@ -287,8 +284,6 @@ class Dispatch(unittest.TestCase):
         run.assert_not_called()
 
     def test_real_gate_still_asks_before_a_chord_runs(self):
-        """No gate mock: always_ask autonomy with no confirm channel must
-        stop the key press, so the instant path cannot skip the policy."""
         cfg = {"agent": {"autonomy": "always_ask"}}
         answers, _ = stage_route._instant_route("zoom in", None)
         with mock.patch("wisp.tools.run") as run:

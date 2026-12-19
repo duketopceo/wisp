@@ -1,4 +1,3 @@
-"""lint:lessons checkers — the checks exist and catch real regressions."""
 import importlib.util
 import pathlib
 import tempfile

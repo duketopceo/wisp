@@ -1,25 +1,4 @@
 #!/usr/bin/env python3
-"""Offline latency bench: deterministic, virtual clock, no sleeping, no models.
-
-Five scenarios (answer, click, element press, scroll, instant), 30 runs each
-with seed 1. Each step advances a virtual clock by an injected cost with
-+-15% jitter drawn from a seeded RNG. Lane choice is not scripted: the
-request text goes through the real `stage_route.fast_route` (and so
-`instant.match`). Each scenario's step plan is derived from the lane the
-router returns, so a regression in ANY scenario changes its plan: an instant
-or tool lane makes no model call; an answer lane is a first token; a model
-(act) lane is that scenario's act plan (frame, first token, decider for
-click). The element-press act plan reads a fake element table through
-`element_actions`, and takes no frame.
-
-    python3 scripts/bench_speed.py            # print the report as JSON
-    python3 scripts/bench_speed.py --check    # compare to the baseline; exit 1 on regression
-    python3 scripts/bench_speed.py --update   # rewrite docs/baselines/bench-speed.json
-
-The virtual clock has no noise, so the check does not apply the CI runner
-multiplier that wall-clock tests use (`tests/harness/latency.ci_scale`);
-it allows TOLERANCE (1%) over the baseline p50 on every scenario.
-"""
 from __future__ import annotations
 
 import argparse
@@ -32,8 +11,8 @@ import types
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from wisp import element_actions as _ea  # noqa: E402
-from wisp import instant, stage_route  # noqa: E402
+from wisp import element_actions as _ea              
+from wisp import instant, stage_route              
 
 SEED = 1
 RUNS = 30
@@ -46,8 +25,6 @@ DECIDER_DEFAULT = 800
 
 
 def decider_ms(path: pathlib.Path = PROBE) -> float:
-    """The U5 decider probe p50 (ms) from `path` when it exists and holds a
-    positive `p50_ms`; else 800. The probe is never run here."""
     try:
         v = float(json.loads(path.read_text()).get("p50_ms", 0))
     except (OSError, ValueError, AttributeError, TypeError):
@@ -55,11 +32,10 @@ def decider_ms(path: pathlib.Path = PROBE) -> float:
     return v if v > 0 else DECIDER_DEFAULT
 
 
-# Injected costs in ms.
 COSTS = {"stt": 300, "first_token": 1200, "decider": decider_ms(), "ack": 20,
          "frame": 300, "table_read": 0}
 
-# scenario -> utterance; the plan comes from the lane the router returns
+                                                                        
 SCENARIOS = {
     "answer": "what does this error mean",
     "click": "click the save button",
@@ -69,21 +45,19 @@ SCENARIOS = {
 }
 APPS = {"firefox": {"name": "Firefox"}}
 CFG = {"brain": {"fast_path": "true"}, "web": {"search": "false"}}
-# the plan when the router sends the turn to the model (act loop), by scenario
+                                                                              
 ACT_PLANS = {
     "answer": ["stt", "first_token", "frame", "ack"],
     "click": ["stt", "first_token", "frame", "decider", "ack", "frame"],
-    # the model picks "#N" off the element table it was shown; the press
-    # then reads the table and sends it. No frame.
+                                                                        
+                                                  
     "element_press": ["stt", "first_token", "table_read", "ack"],
-    "scroll": ["stt", "first_token", "ack", "frame"],     # settle frame
+    "scroll": ["stt", "first_token", "ack", "frame"],                   
     "instant": ["stt", "first_token", "frame", "ack"],
 }
 
 
 def lane(text: str) -> str:
-    """"instant", "tool" (bare launch/media), "answer" (plain question) or
-    "model" (the act loop), by the real router."""
     instant.forget()
     hit = stage_route.fast_route(text, APPS, CFG)
     if hit is None:
@@ -94,13 +68,12 @@ def lane(text: str) -> str:
 
 
 def steps(name: str, text: str) -> list:
-    """The step list for one run, from the lane the router picks."""
     ln = lane(text)
     if ln in ("instant", "tool"):
-        return ["stt", "ack"]               # no model call
+        return ["stt", "ack"]                              
     if ln == "answer":
-        return ["stt", "first_token"]       # the answer lane: tokens only
-    return list(ACT_PLANS[name])            # "model": the act loop
+        return ["stt", "first_token"]                                     
+    return list(ACT_PLANS[name])                                   
 
 
 def _table_read():
@@ -115,7 +88,6 @@ MODEL_STEPS = {"first_token", "decider"}
 
 
 def run(seed: int = SEED, runs: int = RUNS, slow: dict | None = None) -> dict:
-    """The bench report. `slow` multiplies a cost (e.g. {"frame": 1.2})."""
     rng = random.Random(seed)
     costs = dict(COSTS)
     for k, v in (slow or {}).items():
@@ -125,7 +97,7 @@ def run(seed: int = SEED, runs: int = RUNS, slow: dict | None = None) -> dict:
         plan = steps(name, text)
         totals, models = [], 0
         for _ in range(runs):
-            clock = 0.0                     # the virtual clock, in ms
+            clock = 0.0                                               
             for step in plan:
                 if step == "table_read":
                     assert _table_read()
@@ -151,7 +123,6 @@ def _pct(vals: list, p: float) -> float:
 
 
 def compare(report: dict, baseline: dict, tolerance: float = TOLERANCE) -> list:
-    """Regression messages; empty when every scenario is within tolerance."""
     bad = []
     for name, base in baseline.get("scenarios", {}).items():
         cur = report["scenarios"].get(name)
@@ -173,7 +144,7 @@ def dumps(report: dict) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(description='')
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--update", action="store_true")
     ap.add_argument("--seed", type=int, default=SEED)

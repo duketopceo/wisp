@@ -1,13 +1,3 @@
-"""What's new: the changelog, and the one-time card after an update.
-
-`CHANGELOG.md` is the source. Its first three lines under a version are
-that version's headline. After `wispd update` (or any install) records a
-different version than the one you last saw, the Panel shows a card with
-the headline and a link; closing the panel marks the version seen, so it
-shows once. The first install shows nothing: there is nothing "new" to a
-person who has just arrived. Nothing is fetched; the text is the
-installed file.
-"""
 import json
 import pathlib
 import re
@@ -21,7 +11,7 @@ URL = "https://github.com/duketopceo/wisp/blob/master/CHANGELOG.md"
 _HEAD = re.compile(r"^##\s+(Unreleased|v?\d+\.\d+\.\d+\S*)"
                    r"(?:\s+-\s+(\d{4}-\d{2}-\d{2}))?\s*$", re.I)
 _THANKS = re.compile(r"\s*\(thanks (@[A-Za-z0-9][A-Za-z0-9-]{0,38})\)\s*$")
-# a claim about how many people, with no source next to it
+                                                          
 _COUNT = re.compile(
     r"(?<![\w-])\d+(?:,\d{3})*(?:\.\d+)?\s*[km]?\s+(?:users|downloads|"
     r"installs|stars|"
@@ -30,7 +20,6 @@ _SOURCE = re.compile(r"\(source: https?://\S+\)")
 
 
 def changelog_path() -> pathlib.Path:
-    """The installed copy, else the one next to the source tree."""
     for p in (config.HOME / ".local" / "opt" / "wisp" / "CHANGELOG.md",
               pathlib.Path(__file__).resolve().parent.parent
               / "CHANGELOG.md"):
@@ -40,7 +29,6 @@ def changelog_path() -> pathlib.Path:
 
 
 def parse(text: str) -> list:
-    """[{version, date, lines: [{text, who}]}], newest first as written."""
     out, cur = [], None
     for raw in text.splitlines():
         m = _HEAD.match(raw.strip())
@@ -62,7 +50,6 @@ def parse(text: str) -> list:
 
 
 def lint(text: str) -> list:
-    """Problems with the changelog's own rules."""
     bad = []
     secs = parse(text)
     if not secs:
@@ -79,8 +66,6 @@ def lint(text: str) -> list:
 
 
 def find(sections: list, version: str) -> dict | None:
-    """The section for an installed version. A release tag matches its own
-    heading; a commit install (no tag) is the Unreleased section."""
     v = str(version or "").strip()
     if not v or v == "unknown":
         return None
@@ -112,14 +97,12 @@ def _save(d: dict, path) -> None:
 
 def card(version: str | None = None, text: str | None = None,
          path=None) -> dict | None:
-    """The card to show, or None. Records the version on a first install
-    (nothing is shown) and when the version has no changelog section."""
     from . import update
     path = path or STATE
     v = version if version is not None else update.installed_version()
     st = _load(path)
     if st is None:
-        _save({"seen": v}, path)        # first install: nothing is new
+        _save({"seen": v}, path)                                       
         return None
     if st.get("seen") == v:
         return None

@@ -1,8 +1,5 @@
-// Activity page of the settings window (one-surface U3, from the retired
-// console): open suggestions with their three answers, the turn log
-// (what it heard, how it routed, what it said) and learned corrections.
-// The rows come from lib/manage.js over the files the shell watches;
-// this item only draws them.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
@@ -10,11 +7,11 @@ Column {
   id: root
 
   property var service: null
-  // [{time, route, ms, you, wisp}] newest first (Manage.turnRows)
+  
   property var turns: []
-  // [{key, title, evidence}] (Manage.openSuggestions)
+  
   property var suggestions: []
-  // raw correction lines, newest first (Manage.correctionLines)
+  
   property var corrections: []
   signal answer(string pick)
 

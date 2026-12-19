@@ -1,17 +1,3 @@
-"""Verify ladder + verdict plumbing (U2).
-
-The cheap-first ladder runs every applicable rung over a recorded
-action's frames: `action_truth` refused -> refused (no compare); a
-deny-listed *visible* surface or an unreadable compositor window list
--> suppressed (the turn dir's frames are deleted); the masked pixel
-diff at the predicted region plus any registered channel rung vote ->
-corroborated verdicts; disagreement or mutual abstention escalates to
-the VLM judge — which can only land what it saw (unknown evidence
-never resolves to `landed`).
-
-Fixtures encode PNGs by hand (zlib+struct) so neither PIL nor
-ImageMagick is required to build them.
-"""
 import json
 import pathlib
 import shutil
@@ -26,31 +12,27 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import act, cancel, cua_safety, platform, realinput, record, \
-    tools  # noqa: E402
-from wisp import trace as _trace  # noqa: E402
-import wisp.verify as verify  # noqa: E402
+from wisp import act, cancel, cua_safety, platform, realinput, record,\
+    tools              
+from wisp import trace as _trace              
+import wisp.verify as verify              
 
 
 MONS = [{"x": 0, "y": 0, "width": 200, "height": 200, "scale": 1,
          "activeWorkspace": {"id": 1, "name": "1"}}]
 _GRAY = (110, 110, 110)
-# the masked-diff rung needs one backend: PIL in-process or ImageMagick
+                                                                       
 _HAVE_DIFF = bool(verify._PIL_AVAILABLE or shutil.which("magick")
                   or shutil.which("convert"))
 
 
 def _stub_frac(before, after, rect, st):
-    """Hash-equality diff for loop tests: identical frames -> 0.0
-    (missed), differing bytes -> 0.5 (landed). Keeps the full ladder
-    deterministic on boxes where cancel.run is faked for cua argv."""
-    same = pathlib.Path(before).read_bytes() \
+    same = pathlib.Path(before).read_bytes()\
         == pathlib.Path(after).read_bytes()
     return 0.0 if same else 0.5
 
 
 def _png_bytes(w, h, px):
-    """Minimal RGB8 PNG encoder — no PIL needed to build fixtures."""
     def chunk(tag, data):
         return (struct.pack(">I", len(data)) + tag + data
                 + struct.pack(">I", zlib.crc32(tag + data)))
@@ -64,7 +46,6 @@ def _png_bytes(w, h, px):
 
 
 def _write_png(path, w=200, h=200, blocks=()):
-    """Solid gray frame with optional white blocks."""
     def px(x, y):
         for x0, y0, x1, y1 in blocks:
             if x0 <= x < x1 and y0 <= y < y1:
@@ -74,7 +55,6 @@ def _write_png(path, w=200, h=200, blocks=()):
 
 
 def _turn_dir(root, seq=1, effect="delivered"):
-    """A driver-style turn-NNNNN dir: action.json with action_truth."""
     d = pathlib.Path(root) / f"turn-{seq:05d}"
     d.mkdir(parents=True, exist_ok=True)
     (d / "action.json").write_text(json.dumps({
@@ -100,7 +80,6 @@ def _step(d, name="click", arg="100,100@logical", effect="delivered",
 
 
 def call(step, **kw):
-    """verify.verdict with clean-window defaults injected."""
     kw.setdefault("clients", [])
     kw.setdefault("monitors", MONS)
     return verify.verdict(step, **kw)
@@ -130,7 +109,7 @@ class LadderCase(unittest.TestCase):
 @unittest.skipUnless(_HAVE_DIFF, "no PIL or ImageMagick diff backend")
 class Ladder(LadderCase):
     def test_unrecorded_step_returns_none(self):
-        # no turn_dir -> the U1 `not_recorded` seed stands
+                                                          
         self.assertIsNone(call({"tool": "click", "arg": "1,2"}))
 
     def test_refused_is_refused_without_any_compare(self):
@@ -154,7 +133,7 @@ class Ladder(LadderCase):
         vd = call(_step(d))
         self.assertEqual(vd["verdict"], "landed")
         self.assertEqual(vd["source"], "pixel")
-        # lone-source landed is down-weighted, not label-grade (R2a)
+                                                                    
         self.assertFalse(vd["corroborated"])
         self.assertEqual(vd["evidence"], str(d))
         self.assertEqual(vd["claim"]["kind"], "region")
@@ -165,7 +144,7 @@ class Ladder(LadderCase):
         vd = call(_step(d))
         self.assertEqual(vd["verdict"], "missed")
         self.assertEqual(vd["source"], "pixel")
-        # symmetric: a lone unchanged-region diff can't prove a miss
+                                                                    
         self.assertFalse(vd["corroborated"])
 
     def test_agreeing_rungs_corroborate(self):
@@ -212,8 +191,8 @@ class Ladder(LadderCase):
     def test_mutual_abstention_calls_judge_with_both_frames(self):
         d = _turn_dir(self.root)
         self.frames(d, changed=True)
-        # a name target with no coords -> no predicted region -> pixel
-        # abstains; no channel registered -> mutual abstention -> judge
+                                                                      
+                                                                       
         s = _step(d, arg="the menu icon", extra={"tool_arg": ""})
         s["arg"] = "the menu icon"
         seen = []
@@ -230,7 +209,7 @@ class Ladder(LadderCase):
         self.assertEqual(vd["source"], "judge")
 
     def test_ambiguous_fraction_abstains_to_judge(self):
-        # ~1% of the region changes: between missed_max and landed_min
+                                                                      
         d = _turn_dir(self.root)
         _write_png(d / "before.png")
         _write_png(d / "after.png", blocks=[(60, 60, 61, 160)])
@@ -285,8 +264,8 @@ class Ladder(LadderCase):
 @unittest.skipUnless(_HAVE_DIFF, "no PIL or ImageMagick diff backend")
 class Privacy(LadderCase):
     def test_deny_surface_visible_suppresses_and_deletes(self):
-        # a deny-listed client mapped on the visible workspace — it
-        # need NOT be focused: capture suppression keys on visibility
+                                                                   
+                                                                     
         d = _turn_dir(self.root)
         self.frames(d, changed=True)
         clients = [{"class": "1Password", "title": "Unlock",
@@ -296,7 +275,7 @@ class Privacy(LadderCase):
         self.assertEqual(vd["verdict"], "suppressed")
         self.assertEqual(vd["source"], "privacy")
         self.assertFalse(vd["corroborated"])
-        # zero frames survive; the suppression is itself recorded
+                                                                 
         self.assertEqual(list(d.glob("*.png")), [])
         ev = json.loads((d / "evidence.json").read_text())
         self.assertTrue(ev["privacy_suppressed"])
@@ -329,9 +308,8 @@ class Privacy(LadderCase):
         self.assertEqual(list(d.glob("*.png")), [])
 
     def test_spawned_deny_surface_deletes_the_frames(self):
-        # the click raised a credential dialog that post-dates the
-        # dispatch: the post-dispatch re-check finds it and the frames
-        # it landed in are deleted at the re-check
+                                                                  
+                                                                      
         d = _turn_dir(self.root)
         self.frames(d, changed=True)
         clients = [{"class": "gcr-prompter", "title": "Password",
@@ -479,9 +457,8 @@ class Postcondition(unittest.TestCase):
         self.assertEqual(c["kind"], "effect")
 
     def test_control_rect_never_enters_the_claim(self):
-        # F12: the unauthenticated channel's own rect must not set the
-        # pixel rung's diff box — a control target degrades to the
-        # neutral point-region claim (its x,y was compositor-validated)
+                                                                      
+                                                                  
         tgt = SimpleNamespace(x=140, y=130, rect=(100, 100, 80, 60),
                               label="Apply", source="control")
         c = verify.postcondition("click", "Apply", "140,130@logical",
@@ -489,7 +466,7 @@ class Postcondition(unittest.TestCase):
         self.assertEqual(c["kind"], "region")
         self.assertNotEqual(c["rect"][:2], [100, 100])
         self.assertEqual(c["point"], [140, 130])
-        # an a11y rect still enters as an element claim, provenance-tagged
+                                                                          
         tgt2 = SimpleNamespace(x=50, y=60, rect=(40, 50, 20, 12),
                                label="OK", source="a11y")
         c2 = verify.postcondition("click", "OK", "50,60@logical", tgt2)
@@ -498,12 +475,10 @@ class Postcondition(unittest.TestCase):
 
 
 class MoveAbstain(LadderCase):
-    """F7: a cursor move is position-only — scoring the destination
-    region minted a corroborated 'missed' on every move."""
 
     def test_move_abstains_not_missed(self):
         d = _turn_dir(self.root)
-        self.frames(d, changed=False)   # unchanged region = "missed"
+        self.frames(d, changed=False)                                
         s = _step(d, name="move", arg="30,40@logical")
         vd = call(s)
         self.assertEqual(vd["verdict"], "unverifiable")
@@ -511,8 +486,8 @@ class MoveAbstain(LadderCase):
         self.assertFalse(vd["corroborated"])
 
     def test_move_still_scores_a_refusal(self):
-        # a refused move keeps the action_truth verdict — abstention
-        # only covers the no-evidence case
+                                                                    
+                                          
         d = _turn_dir(self.root, effect="refused")
         s = _step(d, name="move", effect="refused")
         vd = call(s)
@@ -530,7 +505,7 @@ class MoveAbstain(LadderCase):
             return True
         out = verify.terminal_verdict(s, cfg={}, capture=cap,
                                       clients=[], monitors=MONS)
-        self.assertIsNone(out)            # recorded abstention stands
+        self.assertIsNone(out)                                        
         self.assertEqual(called, [])
 
     def test_driver_named_move_abstains_too(self):
@@ -542,8 +517,6 @@ class MoveAbstain(LadderCase):
 
 
 class SuppressJson(LadderCase):
-    """F10: suppression deletes the text evidence too — *_state.json
-    dumps and control_*.json channel snapshots."""
 
     def test_state_and_control_json_die_with_frames(self):
         d = _turn_dir(self.root)
@@ -562,13 +535,11 @@ class SuppressJson(LadderCase):
         ev = json.loads((d / "evidence.json").read_text())
         self.assertIn("control_before.json",
                       ev["suppression"]["deleted_frames"])
-        # evidence.json itself survives — it IS the suppression record
+                                                                      
         self.assertTrue(ev["privacy_suppressed"])
 
 
 class TerminalFreshClients(LadderCase):
-    """F6: terminal_verdict re-resolves the compositor lists for the
-    inner verdict — the T0 snapshot must not gate the final check."""
 
     def test_inner_verdict_reruns_a_callable(self):
         d = _turn_dir(self.root)
@@ -580,7 +551,7 @@ class TerminalFreshClients(LadderCase):
         def clients_fn():
             calls.append(1)
             if len(calls) == 1:
-                return []          # clean at the outer (T0) gate
+                return []                                        
             return [{"class": "gcr-prompter", "title": "x",
                      "mapped": True, "workspace": {"id": 1}}]
 
@@ -590,15 +561,14 @@ class TerminalFreshClients(LadderCase):
         vd = verify.terminal_verdict(s, cfg={}, capture=cap,
                                      clients=clients_fn,
                                      monitors=MONS)
-        # the callable ran at the outer gate AND inside verdict() —
-        # the deny surface spawned between them still suppresses
+                                                                   
+                                                                
         self.assertGreaterEqual(len(calls), 2)
         self.assertEqual(vd["verdict"], "suppressed")
 
     def test_inner_verdict_ignores_stale_outer_list(self):
-        # outer gate reads the T0 list (clean); the inner verdict gets
-        # the CALLABLE back, not that list — a deny surface that
-        # appeared after T0 is still caught at terminal time
+                                                                      
+                                                                
         d = _turn_dir(self.root)
         self.frames(d, changed=False)
         s = _step(d)
@@ -612,7 +582,7 @@ class TerminalFreshClients(LadderCase):
             return []
 
         def cap(path):
-            spawned["visible"] = True      # appears post-capture
+            spawned["visible"] = True                            
             _write_png(path, blocks=[(60, 60, 150, 150)])
             return True
         vd = verify.terminal_verdict(s, cfg={}, capture=cap,
@@ -622,10 +592,6 @@ class TerminalFreshClients(LadderCase):
 
 
 class FakeDriver:
-    """`cua-driver call` boundary fake (as in test_record) — records
-    argv, answers session/recording control calls; `action()` writes a
-    turn dir with action.json AND before/after frames like the real
-    writer."""
 
     def __init__(self, changed=False):
         self.argv = []
@@ -697,9 +663,6 @@ def _call(name, arg=""):
 
 
 class Loop(LadderCase):
-    """End-to-end through run_act_loop: the verdict is suffixed onto
-    the tool_result the model sees, lands on the step record, and the
-    terminal after-frame re-verifies the turn's final mutation."""
 
     def setUp(self):
         super().setUp()
@@ -712,12 +675,12 @@ class Loop(LadderCase):
             mock.patch.object(act.realinput, "begin",
                               return_value="off"),
             mock.patch.object(act, "_record_traj"),
-            # U4: keep durable packs off the real store — these tests
-            # cover the verdict ladder, packs.write has its own suite
+                                                                     
+                                                                     
             mock.patch.object(act, "_write_pack"),
             mock.patch.object(platform, "_cua_live", return_value=True),
-            # Verdict rendering is exercised on a benign Notes surface,
-            # not on an unidentified/financial app requiring fresh consent.
+                                                                       
+                                                                           
             mock.patch.object(platform, "active_window", return_value={
                 "class": "org.example.notes", "title": "Synthetic notes"}),
             mock.patch.object(cua_safety, "audit_default_path",
@@ -726,9 +689,8 @@ class Loop(LadderCase):
                               return_value=t / "cua.kill"),
             mock.patch.object(verify, "_clients", return_value=[]),
             mock.patch.object(verify, "_monitors", return_value=MONS),
-            # the loop still runs the whole ladder; only the pixel
-            # fraction is stubbed — cancel.run is faked for cua argv
-            # so a real ImageMagick call can't run here anyway
+                                                                  
+                                                                    
             mock.patch.object(verify, "_diff_frac",
                               side_effect=_stub_frac),
         ]
@@ -755,10 +717,10 @@ class Loop(LadderCase):
     def test_unknown_live_surface_without_confirmation_keeps_not_recorded(self):
         replies = [_msg(calls=[_call("click", "100,100@logical")]),
                    _msg(content="done"),
-                   _msg(content="done")]  # retry nudge answered
+                   _msg(content="done")]                        
         steps = []
-        with mock.patch.object(platform, "active_window", return_value={}), \
-                mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(platform, "active_window", return_value={}),\
+                mock.patch.object(act, "_post", side_effect=replies),\
                 mock.patch.object(tools, "run") as run:
             act.run_act_loop("click the thing", DRIVE, steps_out=steps)
         run.assert_not_called()
@@ -775,23 +737,23 @@ class Loop(LadderCase):
         _trace.set_turn("t-vfy1")
 
         def cap(path):
-            # the terminal after-frame: the effect finally rendered
+                                                                   
             _write_png(path, blocks=[(60, 60, 150, 150)])
             return True
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
                 mock.patch.object(tools, "run",
-                                  side_effect=self.fake_tools()), \
+                                  side_effect=self.fake_tools()),\
                 mock.patch.object(verify, "_capture",
                                   side_effect=cap):
             out = act.run_act_loop("click the thing", DRIVE,
                                    steps_out=steps)
         self.assertTrue(out.startswith("ACTED"), out)
         click = [s for s in steps if s["tool"] == "click"][0]
-        # mid-loop: the driver's after.png was unchanged -> missed,
-        # suffixed onto the result the model saw
+                                                                   
+                                                
         self.assertIn('"verdict":"missed"', click["result"])
-        # terminal re-check captured once more and the ladder flipped
-        # the step's verdict — the freshest evidence wins the record
+                                                                     
+                                                                    
         self.assertEqual(click["verdict"], "landed")
         self.assertEqual(click["verify"]["verdict"], "landed")
         self.assertTrue(click["verify"]["corroborated"] is False)
@@ -808,7 +770,7 @@ class Loop(LadderCase):
                    _msg(content="done")]
         steps = []
         _trace.set_turn("t-vfy2")
-        with mock.patch.object(act, "_post", side_effect=replies), \
+        with mock.patch.object(act, "_post", side_effect=replies),\
                 mock.patch.object(tools, "run",
                                   side_effect=self.fake_tools()):
             out = act.run_act_loop("type", DRIVE, steps_out=steps)

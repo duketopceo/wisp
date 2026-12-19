@@ -1,4 +1,3 @@
-"""Daemon discard paths use the capture owner's cleanup, never audio or I/O."""
 import importlib.machinery
 import importlib.util
 import pathlib

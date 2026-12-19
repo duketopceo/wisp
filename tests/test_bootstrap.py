@@ -1,4 +1,3 @@
-"""Offline bootstrap contract; all installs use isolated HOME and fake tools."""
 import contextlib
 import hashlib
 import importlib.util
@@ -34,11 +33,11 @@ class BootstrapTests(unittest.TestCase):
             home = pathlib.Path(td) / "home"
             home.mkdir()
             output = io.StringIO()
-            with mock.patch.dict(os.environ, {"HOME": str(home)}), \
-                    mock.patch("platform.system", return_value="Linux"), \
-                    mock.patch("platform.machine", return_value="aarch64"), \
-                    mock.patch("urllib.request.urlopen", side_effect=AssertionError("network")), \
-                    mock.patch("subprocess.run", side_effect=AssertionError("service")), \
+            with mock.patch.dict(os.environ, {"HOME": str(home)}),\
+                    mock.patch("platform.system", return_value="Linux"),\
+                    mock.patch("platform.machine", return_value="aarch64"),\
+                    mock.patch("urllib.request.urlopen", side_effect=AssertionError("network")),\
+                    mock.patch("subprocess.run", side_effect=AssertionError("service")),\
                     contextlib.redirect_stdout(output):
                 rc = bootstrap.main(["--version", "v1.0.0-rc.1", "--dry-run"])
             self.assertEqual(rc, 0)
@@ -68,23 +67,23 @@ class BootstrapTests(unittest.TestCase):
 
     def test_root_install_is_refused_before_network(self):
         bootstrap = self.load()
-        with mock.patch("os.geteuid", return_value=0), \
-                mock.patch("platform.system", return_value="Linux"), \
-                mock.patch("platform.machine", return_value="x86_64"), \
-                mock.patch("urllib.request.urlopen", side_effect=AssertionError("network")), \
+        with mock.patch("os.geteuid", return_value=0),\
+                mock.patch("platform.system", return_value="Linux"),\
+                mock.patch("platform.machine", return_value="x86_64"),\
+                mock.patch("urllib.request.urlopen", side_effect=AssertionError("network")),\
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(bootstrap.main(["--yes"]), 4)
 
     def test_unsafe_home_is_refused_before_network(self):
         bootstrap = self.load()
         for home in ("", "relative-home", "/"):
-            with self.subTest(home=home), \
-                    mock.patch.dict(os.environ, {"HOME": home, "SUDO_USER": ""}), \
-                    mock.patch("os.geteuid", return_value=1000), \
-                    mock.patch("platform.system", return_value="Linux"), \
-                    mock.patch("platform.machine", return_value="aarch64"), \
-                    mock.patch("urllib.request.urlopen") as network, \
-                    mock.patch("subprocess.run", side_effect=AssertionError("no process")), \
+            with self.subTest(home=home),\
+                    mock.patch.dict(os.environ, {"HOME": home, "SUDO_USER": ""}),\
+                    mock.patch("os.geteuid", return_value=1000),\
+                    mock.patch("platform.system", return_value="Linux"),\
+                    mock.patch("platform.machine", return_value="aarch64"),\
+                    mock.patch("urllib.request.urlopen") as network,\
+                    mock.patch("subprocess.run", side_effect=AssertionError("no process")),\
                     contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(bootstrap.main(["--yes"]), 4)
                 network.assert_not_called()
@@ -100,14 +99,14 @@ class BootstrapTests(unittest.TestCase):
             link.symlink_to(root, target_is_directory=True)
             dotdot = root / directory.parts[1] / ".."
             for home in (dotdot, link):
-                with self.subTest(home=home), \
-                        mock.patch.dict(os.environ, {"HOME": str(home), "SUDO_USER": ""}), \
-                        mock.patch("os.geteuid", return_value=1000), \
-                        mock.patch("platform.system", return_value="Linux"), \
-                        mock.patch("platform.machine", return_value="aarch64"), \
-                        mock.patch("shutil.which", return_value="/independent/gh"), \
-                        mock.patch("urllib.request.urlopen", return_value=io.BytesIO(b"{}")) as network, \
-                        mock.patch("subprocess.run", side_effect=AssertionError("no process")), \
+                with self.subTest(home=home),\
+                        mock.patch.dict(os.environ, {"HOME": str(home), "SUDO_USER": ""}),\
+                        mock.patch("os.geteuid", return_value=1000),\
+                        mock.patch("platform.system", return_value="Linux"),\
+                        mock.patch("platform.machine", return_value="aarch64"),\
+                        mock.patch("shutil.which", return_value="/independent/gh"),\
+                        mock.patch("urllib.request.urlopen", return_value=io.BytesIO(b"{}")) as network,\
+                        mock.patch("subprocess.run", side_effect=AssertionError("no process")),\
                         contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(bootstrap.main(["--yes"]), 4)
                     network.assert_not_called()
@@ -123,13 +122,13 @@ class BootstrapTests(unittest.TestCase):
             for home, error in cases:
                 stat = (mock.patch("os.stat", side_effect=error)
                         if error else contextlib.nullcontext())
-                with self.subTest(home=home, error=error), stat, \
-                        mock.patch.dict(os.environ, {"HOME": home, "SUDO_USER": ""}), \
-                        mock.patch("os.geteuid", return_value=1000), \
-                        mock.patch("platform.system", return_value="Linux"), \
-                        mock.patch("platform.machine", return_value="aarch64"), \
-                        mock.patch("urllib.request.urlopen") as network, \
-                        mock.patch("subprocess.run", side_effect=AssertionError("no process")), \
+                with self.subTest(home=home, error=error), stat,\
+                        mock.patch.dict(os.environ, {"HOME": home, "SUDO_USER": ""}),\
+                        mock.patch("os.geteuid", return_value=1000),\
+                        mock.patch("platform.system", return_value="Linux"),\
+                        mock.patch("platform.machine", return_value="aarch64"),\
+                        mock.patch("urllib.request.urlopen") as network,\
+                        mock.patch("subprocess.run", side_effect=AssertionError("no process")),\
                         contextlib.redirect_stdout(io.StringIO()) as output:
                     try:
                         code = bootstrap.main(["--yes"])
@@ -149,20 +148,20 @@ class BootstrapTests(unittest.TestCase):
             alias.symlink_to(home, target_is_directory=True)
             for error in (None, PermissionError(13, "denied"),
                           OSError(5, "I/O error")):
-                with self.subTest(error=error), \
-                        mock.patch.dict(os.environ, {"HOME": str(alias), "SUDO_USER": ""}), \
-                        mock.patch("os.geteuid", return_value=1000), \
-                        mock.patch("platform.system", return_value="Linux"), \
-                        mock.patch("platform.machine", return_value="aarch64"), \
+                with self.subTest(error=error),\
+                        mock.patch.dict(os.environ, {"HOME": str(alias), "SUDO_USER": ""}),\
+                        mock.patch("os.geteuid", return_value=1000),\
+                        mock.patch("platform.system", return_value="Linux"),\
+                        mock.patch("platform.machine", return_value="aarch64"),\
                         mock.patch("os.access", return_value=False,
-                                   side_effect=error) as access, \
-                        mock.patch("shutil.which", return_value="/independent/gh") as which, \
+                                   side_effect=error) as access,\
+                        mock.patch("shutil.which", return_value="/independent/gh") as which,\
                         mock.patch("urllib.request.urlopen",
-                                   return_value=io.BytesIO(b"{}")) as network, \
-                        mock.patch("subprocess.run") as process, \
-                        mock.patch("shutil.disk_usage") as disk, \
-                        mock.patch("tempfile.TemporaryDirectory") as staging, \
-                        contextlib.redirect_stdout(io.StringIO()) as output, \
+                                   return_value=io.BytesIO(b"{}")) as network,\
+                        mock.patch("subprocess.run") as process,\
+                        mock.patch("shutil.disk_usage") as disk,\
+                        mock.patch("tempfile.TemporaryDirectory") as staging,\
+                        contextlib.redirect_stdout(io.StringIO()) as output,\
                         contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(bootstrap.main(["--yes"]), 4)
                     self.assertIn("HOME", output.getvalue())
@@ -188,13 +187,13 @@ class BootstrapTests(unittest.TestCase):
     def test_missing_independent_verifier_refuses_before_network(self):
         bootstrap = self.load()
         output = io.StringIO()
-        with mock.patch("os.geteuid", return_value=1000), \
-                mock.patch.dict(os.environ, {"SUDO_USER": ""}), \
-                mock.patch("platform.system", return_value="Linux"), \
-                mock.patch("platform.machine", return_value="x86_64"), \
-                mock.patch("shutil.which", return_value=None), \
-                mock.patch("urllib.request.urlopen", return_value=io.BytesIO(b"{}")) as network, \
-                mock.patch("subprocess.run", side_effect=AssertionError("no payload")), \
+        with mock.patch("os.geteuid", return_value=1000),\
+                mock.patch.dict(os.environ, {"SUDO_USER": ""}),\
+                mock.patch("platform.system", return_value="Linux"),\
+                mock.patch("platform.machine", return_value="x86_64"),\
+                mock.patch("shutil.which", return_value=None),\
+                mock.patch("urllib.request.urlopen", return_value=io.BytesIO(b"{}")) as network,\
+                mock.patch("subprocess.run", side_effect=AssertionError("no payload")),\
                 contextlib.redirect_stdout(output):
             code = bootstrap.main(["--version", "v1.0.0-rc.1", "--yes"])
         self.assertEqual(code, 4)
@@ -209,12 +208,12 @@ class BootstrapTests(unittest.TestCase):
             "name": "wisp-linux-x86_64.tar.gz",
             "browser_download_url": bootstrap.DOWNLOAD + tag + "/wisp-linux-x86_64.tar.gz"}]}
         output = io.StringIO()
-        with mock.patch("os.geteuid", return_value=1000), \
-                mock.patch.dict(os.environ, {"SUDO_USER": ""}), \
-                mock.patch("platform.system", return_value="Linux"), \
-                mock.patch("platform.machine", return_value="x86_64"), \
-                mock.patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps(release).encode())) as fetch, \
-                mock.patch("subprocess.run", side_effect=AssertionError("install")), \
+        with mock.patch("os.geteuid", return_value=1000),\
+                mock.patch.dict(os.environ, {"SUDO_USER": ""}),\
+                mock.patch("platform.system", return_value="Linux"),\
+                mock.patch("platform.machine", return_value="x86_64"),\
+                mock.patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps(release).encode())) as fetch,\
+                mock.patch("subprocess.run", side_effect=AssertionError("install")),\
                 contextlib.redirect_stdout(output):
             self.assertEqual(bootstrap.main(["--version", tag, "--yes"]), 1)
         self.assertEqual(fetch.call_count, 1)
@@ -222,7 +221,6 @@ class BootstrapTests(unittest.TestCase):
 
     def attestation_refusal(self, *, bundle=True, help_flags=None,
                             commit="a" * 40, extra=()):
-        """Offline boundary fixture: verifier must refuse, payload forbidden."""
         bootstrap = self.load()
         tag, name, blob = "v1.0.0-rc.1", "wisp-linux-x86_64.tar.gz", b"not an executable archive"
         base = bootstrap.DOWNLOAD + tag + "/"
@@ -257,16 +255,16 @@ class BootstrapTests(unittest.TestCase):
             return subprocess.CompletedProcess(argv, 1, "", "untrusted signature")
 
         output = io.StringIO()
-        with tempfile.TemporaryDirectory() as td, \
+        with tempfile.TemporaryDirectory() as td,\
                 mock.patch.dict(os.environ, {"HOME": td, "SUDO_USER": "",
-                                             "GH_TOKEN": "private-sentinel"}), \
-                mock.patch("os.geteuid", return_value=1000), \
-                mock.patch("platform.system", return_value="Linux"), \
-                mock.patch("platform.machine", return_value="x86_64"), \
-                mock.patch("shutil.which", return_value="/independently-installed/gh"), \
-                mock.patch("urllib.request.urlopen", side_effect=response), \
-                mock.patch("subprocess.run", side_effect=runner), \
-                mock.patch.object(bootstrap, "extract", side_effect=AssertionError("payload forbidden")), \
+                                             "GH_TOKEN": "private-sentinel"}),\
+                mock.patch("os.geteuid", return_value=1000),\
+                mock.patch("platform.system", return_value="Linux"),\
+                mock.patch("platform.machine", return_value="x86_64"),\
+                mock.patch("shutil.which", return_value="/independently-installed/gh"),\
+                mock.patch("urllib.request.urlopen", side_effect=response),\
+                mock.patch("subprocess.run", side_effect=runner),\
+                mock.patch.object(bootstrap, "extract", side_effect=AssertionError("payload forbidden")),\
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
             try:
                 code = bootstrap.main(["--version", tag, "--yes", *extra])
@@ -379,14 +377,14 @@ class BootstrapTests(unittest.TestCase):
                 self.assertTrue(verified, "payload must never execute before trusted attestation verification")
                 return real_runner(argv, **kw)
 
-            with mock.patch.dict(os.environ, e.env, clear=True), \
-                    mock.patch("platform.system", return_value="Linux"), \
-                    mock.patch("platform.machine", return_value="x86_64"), \
-                    mock.patch("os.geteuid", return_value=1000), \
-                    mock.patch("urllib.request.urlopen", side_effect=response), \
-                    mock.patch("subprocess.run", side_effect=runner), \
-                    mock.patch("sys.stdin.isatty", return_value=True), \
-                    mock.patch("builtins.input", return_value="yes"), \
+            with mock.patch.dict(os.environ, e.env, clear=True),\
+                    mock.patch("platform.system", return_value="Linux"),\
+                    mock.patch("platform.machine", return_value="x86_64"),\
+                    mock.patch("os.geteuid", return_value=1000),\
+                    mock.patch("urllib.request.urlopen", side_effect=response),\
+                    mock.patch("subprocess.run", side_effect=runner),\
+                    mock.patch("sys.stdin.isatty", return_value=True),\
+                    mock.patch("builtins.input", return_value="yes"),\
                     contextlib.redirect_stdout(io.StringIO()):
                 rc = bootstrap.main(["--version", "v1.0.0-rc.1"])
             self.assertEqual(rc, 0)
@@ -399,16 +397,16 @@ class BootstrapTests(unittest.TestCase):
             self.assertTrue((e.home / ".config/omarchy/plugins/io.github.duketopceo.wisp/manifest.json").is_file())
             self.assertEqual(json.loads((opt / "deploy.json").read_text())["ref"],
                              "v1.0.0-rc.1")
-            # Exercise updater with the real staged installer, not mirror().
+                                                                            
             from wisp import config, deploy, update
             rec = json.loads((opt / "deploy.json").read_text())
             rec["ref"] = "v0.9.0"
             (opt / "deploy.json").write_text(json.dumps(rec))
-            with mock.patch.dict(os.environ, e.env, clear=True), \
-                    mock.patch.object(config, "HOME", e.home), \
-                    mock.patch.object(update, "asset_name", return_value="wisp-linux-x86_64.tar.gz"), \
-                    mock.patch("urllib.request.urlopen", side_effect=response), \
-                    mock.patch("subprocess.run", side_effect=runner), \
+            with mock.patch.dict(os.environ, e.env, clear=True),\
+                    mock.patch.object(config, "HOME", e.home),\
+                    mock.patch.object(update, "asset_name", return_value="wisp-linux-x86_64.tar.gz"),\
+                    mock.patch("urllib.request.urlopen", side_effect=response),\
+                    mock.patch("subprocess.run", side_effect=runner),\
                     contextlib.redirect_stdout(io.StringIO()):
                 result = update.run_update(
                     dry_run=False, confirm=lambda _: True,
@@ -418,7 +416,7 @@ class BootstrapTests(unittest.TestCase):
                 self.assertTrue(result["applied"])
                 self.assertTrue(result["verified"])
                 self.assertTrue(result["authenticated"])
-                self.assertEqual(len(verified), 2)  # bootstrap and update, not rollback
+                self.assertEqual(len(verified), 2)                                      
                 self.assertEqual(deploy.read()["commit"], "a" * 40)
                 restored = update.rollback(confirm=lambda _: True, emit_text=lambda _: None)
                 self.assertTrue(restored["rolled_back"], restored)

@@ -16,34 +16,22 @@ import "lib/scribble.js" as Scribble
 import "lib/dev.js" as Dev
 import "lib/metrics.js" as Metrics
 
-// WispService: the one reader of wispd state for every surface (Companion,
-// Panel, bar widget). Surfaces bind to this object (shell.serviceFor(
-// manifest.id)) and never open state.json, the socket or colors.toml
-// themselves.
-//
-// Transport (swappable, the reducer in lib/state.js is transport-neutral):
-//   1. push stream: unix socket, {"cmd":"subscribe"}, hello, snapshot,
-//      state diffs, events, pings (docs/IPC_CONTRACT.md "Push stream");
-//   2. fallback: state.json via FileView (watched; a 2 s poll runs only
-//      while a turn is active).
-// Contract handling: contract_version (newer than we know is flagged, still
-// read), seq (gaps and overflow reconnect for a fresh snapshot), turn_id,
-// and a stale flag when a busy turn stops changing for staleAfterMs.
+
 Item {
   id: root
 
   property var shell: null
   property var manifest: null
 
-  // --- configuration -------------------------------------------------
-  property int staleAfterMs: 20000  // W3 heartbeat is 15 s
+  
+  property int staleAfterMs: 20000  
   property bool streamEnabled: true
-  // [ui] motion from config ("full" | "reduced" | "off" | ""), and the
-  // Hyprland animations switch; resolved into motionMode.
+  
+  
   property string motionConfig: ""
   property bool animationsEnabled: true
 
-  // --- state (read-only to surfaces) ---------------------------------
+  
   property var view: Reader.initial()
   property string status: "offline"
   property string rawStatus: "offline"
@@ -52,27 +40,26 @@ Item {
   property string result: ""
   property var choices: []
   property string promptId: ""
-  // {promptId, prompt, timeoutS} while a confirm card waits, else null
+  
   property var confirm: null
   property var points: []
   property var drawings: []
   property var steps: []
-  // unified lifecycle stream (contract v2): [{id, kind, label, status,
-  // target, reason, undoRef, at, options?, promptId?}]. Supersedes
-  // `steps` where a v2 daemon feeds it; `steps` stays for older cores.
+  
+  
   property var actions: []
   property var teach: null
   property var suggestion: null
   property var guide: null
   property var chips: null
-  // paper surface (gap-closure U1): live note payload or null
-  // {convId, path, raw, objects, plan, closed, rendered}
+  
+  
   property var note: null
-  // cua.target stream event (docs/IPC_CONTRACT.md): where a CUA click
-  // will land, or null. Drives the cursor buddy; nothing renders when null.
+  
+  
   property var cuaTarget: null
-  // composer stream event: bumped each time the daemon asks the companion
-  // to open the typed composer (double Control); the host reacts to it.
+  
+  
   property int composerSeq: 0
   property var windowFocus: ({})
   property string goal: ""
@@ -83,105 +70,90 @@ Item {
   property string errorCode: ""
   property var health: ({})
   property var spend: ({})
-  // {turn} while a wrong rating waits for its optional note (state.rate_prompt)
+  
   property var ratePrompt: null
-  // the prompted turn id, "" when none: surfaces react to this, not to the
-  // object (normalize builds a fresh {turn} on every state message)
+  
+  
   readonly property string ratePromptTurn: ratePrompt ? String(ratePrompt.turn || "") : ""
-  // The bar pill's done rating window (U3): true for 8 s after a rateable
-  // turn finishes, closed by ratingTimer, a new turn or going offline.
-  // `pillHover` is set by the bar while the pointer is on the pill and
-  // pauses the window.
+  
+  
   property bool ratingWindowOpen: false
   property bool pillHover: false
-  // Scribble holds the whole screen while listening (OverlayLayer mask). The
-  // hold is the grab itself: taken on the listening edge, dropped when the
-  // turn leaves listening, is cancelled or interrupted, and by scribbleTimer
-  // a few seconds after the last stroke even if every signal is lost.
+  
+  
   property bool scribbleHeld: false
   function scribbleTouch() { if (scribbleHeld) scribbleTimer.restart(); }
-  property string mic: ""     // "open" while the opt-in wake word listens
+  property string mic: ""     
   property string turnId: ""
   property var seq: null
   property int contractVersion: 1
-  // "stream" | "file" | "none"
+  
   property string connection: "none"
   property bool offline: true
   property bool stale: false
   property bool contractNewer: false
   readonly property bool busy: Status.BUSY.indexOf(status) >= 0
-  // The newest run in the action stream (U8): intent, step cursor,
-  // in-flight step, outcome + mutation count, live ask_user question.
-  // {present, active, intent, key, steps, current, outcome, durationS,
-  // mutations, undoRefs, question} — lib/run.js; surfaces show nothing
-  // when present is false (empty stream, daemon restart).
+  
+  
   readonly property var run: Run.card(actions, status, promptId, stale,
     goal !== "" ? goal : transcript, Date.now())
-  // The last one-shot action through runAction(): {verb, pending, ok,
-  // message, at} — pending while the subprocess is in flight, then the
-  // terminal outcome (daemon refusal text or typed error code mapped
-  // to copy). A local refusal (stale pick, full queue) lands here too,
-  // so no click is ever silent.
+  
+  
   property var lastAction: null
 
-  // --- copy (wisp/copy.py via lib/copy.js) ----------------------------
+  
   readonly property string statusWord: Status.statusWord(status)
   readonly property string statusTone: Status.statusTone(status)
-  // The one live-state word every surface shows (pill, console status
-  // line, bar tooltip): reconnecting while stale, the typed message on an
-  // error, blocked for a blocked turn, else the status word.
+  
+  
   readonly property var wordView: Status.wordView(status, result, errorCode, stale)
   readonly property var resultView: Copy.translateResult(result)
   readonly property string errorMessage: errorCode !== "" ? Copy.errorMessage(errorCode) : ""
   readonly property string errorHint: errorCode !== "" ? Copy.errorHint(errorCode) : ""
-  // One line for banners: offline or newer-contract; "" when fine (a stale
-  // turn says so through wordView).
+  
+  
   readonly property string notice: offline ? Copy.string("state.offline")
     : contractNewer ? Copy.string("state.newer") : ""
 
-  // --- tokens and motion (lib/tokens.js, lib/motion.js) ----------------
+  
   property var tokens: Tokens.load("", "", "dark").tokens
   property string tokenSource: "fallback"
   property string themeMode: "dark"
-  // Family for text; surfaces and components bind font.family to it.
+  
   readonly property string fontFamily: Style.fontFamily
-  // Text-size multiplier for every surface, 1 to 2. One source for
-  // the in-shell plugin and the standalone configs: WISP_TEXT_SCALE in the
-  // shell's environment (unset or bad reads 1).
+  
+  
   readonly property real textScale: Metrics.textScale(Quickshell.env("WISP_TEXT_SCALE"))
   readonly property string motionMode: Motion.resolveMode(motionConfig, animationsEnabled)
 
-  // --- settings (W22): one-shot reads, writes through wispd config set ----
-  // Loaded when the Panel opens Settings; nothing here polls.
-  property var cuaStatus: null       // wispd cua status --json data
-  property var spendModels: []       // wispd spend --json models
-  property var configValues: ({})    // "section.key" -> value
-  property var configErrors: ({})    // key -> message from the daemon or validator
-  property string configSaved: ""    // key last written without error
-  // settings window: per-key write state, "queued" | "saving" |
-  // "saved" | "error" (lib/settings.js write queue rules)
+  
+  property var cuaStatus: null       
+  property var spendModels: []       
+  property var configValues: ({})    
+  property var configErrors: ({})    
+  property string configSaved: ""    
+  
+  
   property var configState: ({})
-  property var configQueue: []       // [{key, value}] waiting, one per key
-  // the config read exited (any code); configReadError is its first
-  // stderr line when it failed, "" otherwise
+  property var configQueue: []       
+  
+  
   property bool configLoaded: false
   property string configReadError: ""
-  property bool configAgain: false   // a read was asked for while one ran
-  // exit of the one-shot `wispd status --json`: -1 not read yet, 3 = the
-  // daemon is down (settings still read and write config.toml)
+  property bool configAgain: false   
+  
+  
   property int statusCode: -1
   readonly property bool settingsOffline: statusCode === 3
-  // connector list (`wispd connect list --json`, data.connectors):
-  // [{alias, name, connected}], its read state ("loading" | "ready" |
-  // "failed"), and the alias being connected with its per-alias errors
+  
+  
   property var connectorList: []
   property string connectorState: "loading"
   property string connectorError: ""
   property string connectorRunning: ""
   property var connectorErrors: ({})
 
-  // B31: one local-only recap read per panel open, never a poll.
-  // --claim reserves that completed week before the card is delivered.
+  
   property var weeklyRecap: null
   property bool recapReadRequested: false
   property bool recapSuppressed: false
@@ -193,22 +165,20 @@ Item {
     else recapSuppressed = false;
   }
 
-  // --- dev tab: local only, behind `[dev] panel` or a dev session ------
-  // One `wispd dev turns --json` and one `wispd dev runs --json` call per tab
-  // open and per refresh press, never on a timer and never with both off.
+  
   readonly property bool devPanel: configValues["dev.panel"] === "true"
-  // the dev session (state.dev), and whether the Dev tab exists: the session
-  // is on or the flag is
+  
+  
   readonly property bool devOn: Dev.sessionOn(view.raw)
   readonly property int devRunsLeft: Dev.runsLeft(view.raw)
   readonly property bool devTab: devPanel || devOn
-  // `wispd dev runs --json`, read with the turns on tab open and refresh
+  
   property var devRuns: null
   property bool devRunsLoading: false
   property string devRunsError: ""
-  property var devData: null         // parsed reply data, null until read
+  property var devData: null         
   property bool devLoading: false
-  property string devError: ""       // "" when fine, else a short code
+  property string devError: ""       
 
   signal stateApplied(var view)
   signal turnChanged(string turnId)
@@ -221,43 +191,38 @@ Item {
   readonly property string socketPath: runtimeDir + "/wisp/wispd.sock"
   readonly property string wispd: Quickshell.env("HOME") + "/.local/bin/wispd"
 
-  // --- public functions -------------------------------------------------
+  
   function ui(key) { return Copy.string(key); }
   function pickLabel(pick) { return Copy.pickLabel(pick); }
 
-  // Reply to the prompt the card shows (or a suggestion-card pick, which
-  // needs no prompt id — the daemon resolves those before the broker).
-  // A pick the view refuses — answered, timed out, replaced or never
-  // offered — still reaches a terminal state: the "that question
-  // expired" nudge in lastAction instead of a silent drop.
+  
   function sendChoice(pick, pid) {
     if (!Reader.acceptChoice(root.view, pick, pid)) {
       root.lastAction = { verb: "choice", pending: false, ok: false,
         message: Copy.errorMessage("stale_prompt"), at: Date.now() };
       return false;
     }
-    // The pick can be typed free text: it goes to the child's stdin, never
-    // onto the command line, which other local accounts can read.
+    
+    
     var cmd = [wispd, "choice", "--stdin"];
     if (pid) cmd = cmd.concat(["--prompt-id", pid]);
     return runAction(cmd.concat(["--json"]), "choice", null, String(pick));
   }
-  // Hold or release the confirm countdown (U9). The daemon owns the clock
-  // and caps the total hold; this only asks. No terminal action message:
-  // a missed hold costs nothing, the countdown just keeps running.
+  
+  
   function confirmHold(pid, held) {
     if (!pid || !root.confirm || root.confirm.promptId !== pid) return false;
     return runAction([wispd, "choice", held ? "--pause" : "--resume",
                       "--prompt-id", pid, "--json"], "confirm_hold");
   }
-  // Bar action while offline: start the user service (no daemon to ask).
+  
   function startDaemon() { return runAction(["systemctl", "--user", "start", "wispd.service"], "daemon"); }
-  // Interrupt never rides the action queue — an emergency stop that
-  // waits for 8 pending picks is no stop at all.
+  
+  
   property bool stopPending: false
   function interrupt() {
-    // let go at once: the stop must not wait on the daemon to give the
-    // screen back, and a cancelled turn gets no rating window
+    
+    
     scribbleHeld = false;
     ratingWindowOpen = false;
     if (stopProc.running) return true;
@@ -267,12 +232,10 @@ Item {
     return true;
   }
   function trigger() { return runAction([wispd, "trigger", "--json"], "trigger"); }
-  // A click on a part of a 3D card (B13): one typed question, a normal turn.
+  
   function askAbout(text) { return runAction([wispd, "ask", "--stdin", "--json"], "ask", null, String(text)); }
-  // Scribble to ask (B7): the strokes drawn while listening, handed to the
-  // daemon as a small file (wispd scribble). Its own subprocess: it must not
-  // queue behind, or flash a result in, the one action slot. A newer payload
-  // replaces one still waiting.
+  
+  
   property var scribblePending: null
   function scribble(payload) {
     if (scribbleProc.running) { root.scribblePending = payload; return; }
@@ -284,26 +247,24 @@ Item {
       : [root.wispd, "scribble", "set", "--json", JSON.stringify(p)];
     scribbleProc.running = true;
   }
-  // Rate a turn (U2): `turn` names the card's turn, `note` re-labels it with
-  // a typed note. The reply's typed status and the turn ride lastAction, so
-  // the card that asked can show its own receipt.
+  
+  
   function label(verdict, turn, note) {
     return runAction(Rate.labelCommand(wispd, verdict, turn || "", note || ""),
                      "label", { turn: turn || "", verdict: verdict },
                      note ? String(note) : null);
   }
-  // Esc on the note: close it without writing a label.
+  
   function skipRatePrompt() { return runAction(Rate.skipCommand(wispd), "label-skip"); }
 
-  // Read the settings inputs once (config, cua status, spend by model).
+  
   function loadSettings() {
     if (!cfgProc.running) cfgProc.running = true;
     if (!cuaProc.running) cuaProc.running = true;
     if (!spendProc.running) spendProc.running = true;
   }
 
-  // Settings window: open and Retry. Reruns the config and status reads;
-  // the pages show their loading line until the config read exits.
+  
   function retrySettings() {
     root.configLoaded = false;
     root.configReadError = "";
@@ -323,8 +284,7 @@ Item {
     if (!connListProc.running) connListProc.running = true;
   }
 
-  // `wispd connect add ALIAS` for one connector at a time; success re-reads
-  // the list, a failure leaves the stderr sentence on that alias's row.
+  
   function connectAdd(alias) {
     if (connAddProc.running || alias === "") return false;
     var errs = {};
@@ -346,8 +306,7 @@ Item {
     root.connectorErrors = errs;
   }
 
-  // Read the config alone (the Panel needs `[dev] panel` before it knows
-  // whether the Dev tab exists).
+  
   function loadConfig() {
     root.weeklyRecap = null;
     root.recapReadRequested = true;
@@ -372,13 +331,12 @@ Item {
 
   function disableRecap() {
     root.weeklyRecap = null;
-    // Do not let a claim already in flight restore the card after off.
+    
     root.recapSuppressed = true;
     return runAction([root.wispd, "recap", "--off", "--json"], "recap-off");
   }
 
-  // The Dev tab's reads (turns, then runs). Refused unless the flag or the
-  // session is on.
+  
   function loadDev() {
     if (!devTab) return;
     if (!devProc.running) {
@@ -395,11 +353,7 @@ Item {
     }
   }
 
-  // Validate, then `wispd config set KEY VALUE`. A rejected value or a
-  // daemon error lands in configErrors[key] and nothing is written. The
-  // value is put in schema format first (8 -> 8.00). Writes run one at a
-  // time through a FIFO with one entry per key; a write for a key that is
-  // queued or saving is ignored.
+  
   function configSet(key, value) {
     var states = configState;
     if (states[key] === "queued" || states[key] === "saving") return;
@@ -421,10 +375,7 @@ Item {
     pumpConfig();
   }
 
-  // The running write ended: record its state, then start the next one.
-  // Ends the write in flight. The next queued write starts from setProc's
-  // runningChanged (once the process has really stopped), never from here,
-  // so a late running=false cannot be taken for the next write's failure.
+  
   function finishSet(code, stderr) {
     if (!setActive) return;
     setActive = false;
@@ -444,15 +395,14 @@ Item {
     if (ok) configDirty = true;
   }
 
-  // Start the oldest queued write when none is running.
+  
   function settleSet() {
     if (setProc.running) return;
     if (setActive) finishSet(127, "");
     pumpConfig();
   }
 
-  // Start the oldest queued write. When none is left, read the config once
-  // so the rows show the daemon's values after a burst of writes.
+  
   function pumpConfig() {
     if (setProc.running || setActive) return;
     var n = Settings.nextWrite(configQueue, configState);
@@ -469,12 +419,12 @@ Item {
     setProc.running = true;
   }
 
-  // Re-read now: fresh stream snapshot when connected, else the file.
+  
   function refresh() {
     if (connection === "stream") reconnect();
     else stateView.reload();
   }
-  // Drop the socket and subscribe again (also the resync path).
+  
   function reconnect() {
     attempt = 0;
     sock.connected = false;
@@ -482,20 +432,17 @@ Item {
     reconnectTimer.restart();
   }
 
-  // --- internals --------------------------------------------------------
+  
   property int attempt: 0
   property bool refused: false
-  // Actions through runAction() are serial: while one subprocess is in flight
-  // the next commands queue in click order (8 deep — the daemon sees
-  // what the user clicked). A click past the cap refuses loudly via
-  // lastAction; nothing is dropped silently.
+  
+  
   property var actionQueue: []
   property string actionVerb: ""
 
   property var actionMeta: ({})
-  // Private text for the in-flight action's stdin (null: none). Typed
-  // answers and notes ride here, not in argv, which other local accounts
-  // can read while the process runs. One line: newlines become spaces.
+  
+  
   property var actionStdin: null
 
   function _line(s) { return s === null || s === undefined ? null : String(s).replace(/[\r\n]+/g, " "); }
@@ -509,7 +456,7 @@ Item {
     root.actionStdin = _line(stdin);
     root.actionVerb = verb || "";
     root.actionMeta = meta || {};
-    // a countdown hold is background noise: it never owns lastAction
+    
     if (verb !== "confirm_hold")
       root.lastAction = { verb: root.actionVerb, pending: true,
                           ok: false, message: "", at: Date.now(),
@@ -538,9 +485,8 @@ Item {
   }
 
   function finishAction(code) {
-    // confirm_hold never wrote lastAction, so its reply (stale_prompt,
-    // pause_exhausted) must not surface in the Now tab or overwrite the
-    // real choice result; it still frees the slot for the queue
+    
+    
     var hold = root.actionVerb === "confirm_hold";
     if (!hold && (!root.lastAction || root.lastAction.pending !== true)) return;
     if (!hold) {
@@ -617,21 +563,19 @@ Item {
     if (r.resync && root.connection === "stream") root.reconnect();
   }
 
-  // Stream gone (resync, overflow, restart): keep what we show and let the
-  // file fallback or the next subscription supply a snapshot.
+  
   function disconnected() {
     adopt({ view: Reader.markDisconnected(root.view), ok: true, resync: false, refused: false });
   }
 
-  // Socket failing repeatedly with no refusal: the daemon is not running,
-  // so a leftover state.json must not be read as live.
+  
   readonly property bool daemonDown: streamEnabled && !refused && attempt >= 2 && connection !== "stream"
 
   function goOffline() {
     adopt({ view: Reader.markOffline(root.view, Date.now()), ok: true, resync: false, refused: false });
   }
 
-  // --- stream transport -----------------------------------------------
+  
   Socket {
     id: sock
     path: root.socketPath
@@ -680,7 +624,7 @@ Item {
     }
   }
 
-  // A refused subscription (older daemon) is retried once a minute.
+  
   Timer {
     interval: 60000
     running: root.refused && root.streamEnabled
@@ -688,7 +632,7 @@ Item {
     onTriggered: root.refused = false
   }
 
-  // --- file fallback ----------------------------------------------------
+  
   FileView {
     id: stateView
     path: root.stateFile
@@ -706,7 +650,7 @@ Item {
     }
   }
 
-  // Poll only while a turn is active and the stream is not carrying it.
+  
   Timer {
     interval: 2000
     running: root.connection !== "stream" && root.status !== "idle" && root.status !== "offline"
@@ -714,9 +658,7 @@ Item {
     onTriggered: stateView.reload()
   }
 
-  // The done rating window: one single-shot, armed on the done edge (the
-  // window opening), paused while the pill is hovered, off once it fires or
-  // a new turn closes the window. Never runs at idle.
+  
   Timer {
     id: ratingTimer
     interval: B.WINDOW_MS
@@ -725,8 +667,7 @@ Item {
     onTriggered: root.ratingWindowOpen = false
   }
 
-  // The hard cap on a scribble hold: single-shot, runs only while held, so
-  // a lost release signal gives the screen back (click-through) in seconds.
+  
   Timer {
     id: scribbleTimer
     interval: Scribble.HOLD_MS
@@ -735,7 +676,7 @@ Item {
     onTriggered: root.scribbleHeld = false
   }
 
-  // Stale check ticks only while busy (nothing to age when idle).
+  
   Timer {
     interval: 1000
     running: root.busy
@@ -743,7 +684,7 @@ Item {
     onTriggered: root.stale = Reader.isStale(root.view, Date.now(), root.staleAfterMs)
   }
 
-  // --- theme tokens -----------------------------------------------------
+  
   readonly property string themeDir: Commons.Color.currentThemePath
 
   function loadTokens() {
@@ -773,8 +714,7 @@ Item {
     onLoaded: root.loadTokens()
   }
 
-  // Omarchy swaps the theme directory and then pushes only these colors,
-  // so a file watch alone can miss the change: re-read on either signal.
+  
   Connections {
     target: Commons.Color
     function onAccentChanged() { colorsView.reload(); }
@@ -785,18 +725,17 @@ Item {
 
   property string setKey: ""
   property string setValue: ""
-  // a config write is in flight (set when it starts, cleared when it ends)
+  
   property bool setActive: false
-  // a write succeeded since the last config read
+  
   property bool configDirty: false
 
   Process {
     id: setProc
     stderr: StdioCollector { id: setErr }
     onExited: function (code, status) { root.finishSet(code, setErr.text); }
-    // settle a tick after the process stops, whichever of exited and
-    // runningChanged comes first: a write still in flight then means a
-    // spawn failure (no exited); then start the next queued write
+    
+    
     onRunningChanged: { if (!setProc.running) Qt.callLater(root.settleSet); }
   }
 
@@ -835,7 +774,7 @@ Item {
     }
   }
 
-  // one-shot daemon probe for the settings window: exit 3 = daemon down
+  
   Process {
     id: statusProc
     command: [root.wispd, "status", "--json"]
@@ -871,7 +810,7 @@ Item {
     id: connAddProc
     stderr: StdioCollector { id: connAddErr }
     onExited: function (code) { root.finishConnect(code, connAddErr.text); }
-    // a tick later, so a normal exit is recorded first in either order
+    
     onRunningChanged: {
       if (!connAddProc.running) Qt.callLater(function () {
         if (!connAddProc.running) root.finishConnect(127, "");
@@ -891,7 +830,7 @@ Item {
     command: [root.wispd, "cua", "status", "--json"]
     stdout: StdioCollector { id: cuaOut }
     onExited: function (code) {
-      // exit 4 (cua selected but down) still carries the data
+      
       try { root.cuaStatus = JSON.parse(cuaOut.text).data || null; } catch (e) { root.cuaStatus = null; }
     }
   }
@@ -916,7 +855,7 @@ Item {
       if (r.ok) { root.devData = r.data; root.devError = ""; }
       else root.devError = r.error || "error";
     }
-    // a spawn failure flips running without exited
+    
     onRunningChanged: {
       if (!devProc.running && root.devLoading) {
         root.devLoading = false;
@@ -943,28 +882,25 @@ Item {
     }
   }
 
-  // The one action subprocess (see run/lastAction): stdout+stderr are
-  // collected so a daemon refusal or a spawn failure reaches the
-  // surfaces as a typed result, never silence.
+  
   Process {
     id: actionProc
     command: [root.wispd, "status"]
-    // stdin stays open for the whole run: a command that takes typed text
-    // reads one line from it (--stdin), the others never read it.
+    
+    
     stdinEnabled: true
     onStarted: root.writeActionStdin()
     stdout: StdioCollector { id: actionOut }
     stderr: StdioCollector { id: actionErr }
     onExited: function (code, status) { root.finishAction(code); }
-    // A spawn failure emits runningChanged without exited — resolve the
-    // pending action (and drain the queue) instead of pending forever.
+    
+    
     onRunningChanged: {
       if (!actionProc.running) root.finishAction(127);
     }
   }
 
-  // The preempt lane for interrupt(): a second Process so the stop
-  // command reaches the daemon while actionProc is mid-flight.
+  
   Process {
     id: stopProc
     command: [root.wispd, "interrupt", "--json"]
@@ -982,7 +918,7 @@ Item {
                            : Copy.errorMessage("internal")),
                           at: Date.now() };
     }
-    // spawn failure: running flips false without exited
+    
     onRunningChanged: {
       if (!stopProc.running && root.stopPending) {
         root.stopPending = false;

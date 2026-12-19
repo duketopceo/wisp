@@ -1,22 +1,3 @@
-"""One act-loop v3 run: stream a reply, run its commands, settle, repeat.
-
-A model turn streams one reply of one command per line. The stream thread
-only parses (`commands.LineParser`) and enqueues; this thread, the loop
-thread, takes commands off the queue and runs each through the same gate
-and tool dispatch v2 uses (`act._gate`, `guard.run`, `tools.run`), so a
-slow action never stalls the SSE read.
-
-After a click, element press, Enter or `open`, the loop waits up to
-`[act] settle_s` for a changed frame (`settle.wait_changed`). A reply
-whose action changed nothing cannot finish: `done` in that turn is
-refused. The same lines with no change twice earns feedback and a third
-time ends the run as STALLED (stuck). `done` keeps v2's verify-before-
-done: the unsupported-claim guard, a fresh frame when the screen was
-touched, and `_terminal_verify` on the way out.
-
-Caps: v2's steps, seconds, USD, errors and 3 images, plus MAX_TURNS model
-turns. `send.release_all()` runs on every exit.
-"""
 import json
 import queue
 import threading
@@ -44,8 +25,6 @@ def _num(cfg, key, default, cast=float):
 
 
 def _sig_tool(cmd):
-    """Command -> (tool name, tool arg), or None for the loop's own verbs
-    (wait, say, done). A verb with no registered tool returns ("", why)."""
     v, a = cmd.verb, cmd.args
     if v in ("wait", "say", "done"):
         return None
@@ -82,11 +61,12 @@ def _needs_settle(cmd) -> bool:
 
 
 class _Abandon(Exception):
-    """Raised in the stream callback to drop a reply nobody will read."""
+
+
+    pass
 
 
 class _Stream(threading.Thread):
-    """chat_stream on its own thread; callbacks parse and enqueue only."""
 
     def __init__(self, stream, messages, cfg, parser, turn_id, kw):
         super().__init__(daemon=True)
@@ -111,7 +91,7 @@ class _Stream(threading.Thread):
                               on_delta=self._delta, timeout=60, **self.kw)
             if not self.abandon:
                 self.parser.finish((res or {}).get("content") or "")
-        except BaseException as e:  # noqa: BLE001 - handed to the loop
+        except BaseException as e:                                     
             self.error = e
         finally:
             self.finished.set()
@@ -122,9 +102,6 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
         steps_out: list | None = None, ask=None, *, user_request: str = "",
         lang: str = "", out_dir: str | None = None,
         _stream=None, _frame=None, _sleep=None, _clock=None, _table=None, _decider=None):
-    """Same signature and result strings as `act.run_act_loop`. The
-    underscore keywords are test seams: a stream function, a frame
-    source, sleep/clock, an element-table reader and a decider (`wisp.decide`)."""
     from .. import act, brain, goals as _goals
     stream = _stream or brain.chat_stream
     frame = _frame or (lambda: settle.grim_frame())
@@ -143,7 +120,7 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
     finally:
         try:
             send.release_all()
-        except Exception:  # noqa: BLE001 - release must not mask the result
+        except Exception:                                                   
             pass
 
 
@@ -227,11 +204,9 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     gate_ctx = policy.gate_ctx()
     early_on = watch.early_done_on(cfg)
     replan_armed = watch.replan_armed(cfg, dec)
-    replan_drops = {"n": 0}          # per run; watch.MAX_DROPS then off
+    replan_drops = {"n": 0}                                             
     if watch.risk_check_on(cfg):
         def _risk(name, arg):
-            """p of the decider's `risk` for the next action; any failure
-            is 1.0 (ask). Read by policy only after the name floor."""
             url = watch.shot_url(lambda: tools.run(
                 "screenshot", "", cfg, harness)) if vision else None
             v = dec.risk(st.get("table_text", ""), cfg, frame=url,
@@ -249,8 +224,6 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     feedback: list = []
 
     def attach_shot(why="", first=False):
-        """A fresh frame for the model; only when the provider sees
-        images. Returns the SHOT result."""
         shot = tools.run("screenshot", "", cfg, harness)
         if vision and shot.startswith("SHOT "):
             act._attach_image(messages, shot[5:].strip(), cfg, why=why)
@@ -277,30 +250,26 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             from .. import elements, stage_capture
             seq = stage_capture.current_frame_seq()
             table = elements.read_table(seq)
-            # the table the model was shown backs #N actions and the
-            # name floor for this turn's commands
+                                                                    
+                                                 
             st["table"] = table
             gate_ctx["element"] = table
             return table.render(seq)
-        except Exception:  # noqa: BLE001 - no tree, no table
+        except Exception:                                    
             return ""
 
     def fresh_table():
-        """The table text for the replan question. Unlike read_table it
-        stores nothing: the queued #N commands still mean the table the
-        model was shown."""
         if table_fn is not None:
             return table_fn() or ""
         try:
             from .. import elements, stage_capture
             seq = stage_capture.current_frame_seq()
             return elements.read_table(seq).render(seq)
-        except Exception:  # noqa: BLE001
+        except Exception:                
             return ""
 
     def run_command(cmd, reply_text, rest_blocked):
-        """Execute one tool command. Returns (result, changed|None)."""
-        gen = send.generation()      # a stop/real input after this wins
+        gen = send.generation()                                         
         mapped = _sig_tool(cmd)
         if mapped is None:
             return None, prompt.NO_TOOL.format(verb=cmd.verb), None
@@ -308,13 +277,13 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         base = frame() if _needs_settle(cmd) else None
         aid = _state.action_add(state, "tool", name, target=arg,
                                 undo_ref=policy.undo_ref(name, arg, cfg))
-        hard_before = gate_ctx["hard_declined"]
+        hard_before = gate_ctx.get("hard_declined", False)
         refused = act._gate(name, arg, cfg, confirm, state=state, batch=(),
                             ctx=gate_ctx)
         hard_no = gate_ctx["hard_declined"] and not hard_before
         if refused is None:
             refused = route_guards.pre_dispatch(name, arg, steps)
-        tool_arg, dispatched_at, tgt, aim_mono, mono = \
+        tool_arg, dispatched_at, tgt, aim_mono, mono =\
             arg, None, None, None, None
         if refused is None:
             _state.action_set(state, aid, status="in_flight")
@@ -345,7 +314,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 from .. import grounding
                 grounding.emit_target(state, None)
                 raise
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:                
                 from .. import grounding
                 grounding.emit_target(state, None)
                 result = f"ERROR ({e})"
@@ -358,7 +327,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         if name == "screenshot" and result.startswith("SHOT "):
             st["dirty"] = False
         elif name == "observe" and vision and result.startswith("SHOT "):
-            # inspect: the model sees the crop (not click coordinates)
+                                                                      
             act._attach_image(messages, result[5:].strip(), cfg,
                               coords=False)
         elif name in act._SCREEN_CHANGING and not result.startswith(
@@ -392,12 +361,13 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         if not result.endswith("declined by user)"):
             st["errors"] = st["errors"] + 1 if act._blocked(result) else 0
         if act._blocked(result):
-            st["hard"] = st["hard"] or hard_no or bool(
-                policy.hard_stop(name, arg, cfg)) or "kill switch" in \
-                result.lower()
+            st["hard"] = (
+                st["hard"] or hard_no or bool(policy.hard_stop(name, arg, cfg))
+                or "kill switch" in result.lower())
         changed = None
-        if _needs_settle(cmd) and not act._blocked(result) and \
-                not result.startswith(("ERROR", "SKIP", "DRYRUN")):
+        blocked = act._blocked(result)
+        if (_needs_settle(cmd) and not blocked
+                and not result.startswith(("ERROR", "SKIP", "DRYRUN"))):
             changed = settle.wait_changed(
                 base, settle_s, frame=frame, sleep=sleep, clock=clock,
                 check=lambda: cancel.check())
@@ -464,8 +434,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             worker = _Stream(stream, messages, cfg, parser,
                              _trace.current(), stream_kw)
             worker.start()
-            changed_any = None      # True / False / None (unknown)
-            nochange = []           # raw lines whose action changed nothing
+            changed_any = None                                     
+            nochange = []                                                   
             blocked = skipping = stale = finished = False
             early_hit = False
             reply = ""
@@ -536,14 +506,14 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                         continue
                     step, result, changed = run_command(item, reply, False)
                     if step is None:
-                        # no tool for the verb: feedback, not a crash
+                                                                     
                         rejected += 1
                         feedback.append(f"Rejected: {item.raw} ({result})")
                         continue
                     ran += 1
                     lines.append(item.raw)
                     if worker.finished.is_set() and parser.queue.empty():
-                        rw.disarm()      # nothing queued behind it
+                        rw.disarm()                                
                     else:
                         rw.dispatched()
                     feedback.append(f"{item.raw} -> {result[:200]}")
@@ -559,14 +529,14 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                             want_traj = True
                             return out
                     if changed is not None:
-                        changed_any = bool(changed_any) or changed \
+                        changed_any = bool(changed_any) or changed\
                             if changed_any is not None else changed
                     if changed is False:
                         nochange.append(item.raw)
                         feedback.append(prompt.NO_CHANGE.format(raw=item.raw))
                     if changed or item.verb == "click":
                         stale = True
-                if not early_hit and ed is not None and not (ran or finished) \
+                if not early_hit and ed is not None and not (ran or finished)\
                         and ed.hit():
                     early_hit = True
             except BaseException:
@@ -576,9 +546,9 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 worker.abandon = True
             worker.join(5)
             err = worker.error
-            # early-done needs a clean last dispatch: nothing refused,
-            # blocked or skipped in this reply
-            prev_changed = bool(ran and changed_any) \
+                                                                      
+                                              
+            prev_changed = bool(ran and changed_any)\
                 and not (blocked or skipping)
             if isinstance(err, cancel.Cancelled):
                 _goals.record_steps(steps)
@@ -589,7 +559,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     raise err
                 feedback.append(prompt.STREAM_FAILED.format(
                     n=ran, why=str(err)[:120]))
-                finished = False     # a cut reply cannot finish the task
+                finished = False                                         
 
             if early_hit:
                 verdict = _early_finish(
@@ -600,7 +570,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     out = verdict
                     want_traj = True
                     return out
-                st["early_failed"] = True      # one try per run
+                st["early_failed"] = True                       
                 messages.append({"role": "assistant", "content":
                                  "(reply dropped: the step looked done)"})
                 continue
@@ -644,18 +614,18 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     finally:
         try:
             act._terminal_verify(steps, cfg)
-        except Exception:  # noqa: BLE001
+        except Exception:                
             pass
         try:
             if want_traj and out is not None:
                 act._record_traj(task, harness, steps, out, cfg, recorder)
-        except Exception:  # noqa: BLE001
+        except Exception:                
             pass
         was_recorded = recorder.started
         recorder.stop()
         try:
             act._write_pack(recorder, task, steps, cfg, was_recorded, out)
-        except Exception:  # noqa: BLE001
+        except Exception:                
             pass
         realinput.finish()
 
@@ -663,8 +633,6 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
 def _handle_done(act, _goals, state, task, steps, vision, st, nochange,
                  feedback, messages, attach_shot, route_guards, start_focus,
                  done_cmd, reply):
-    """`done` earned or refused. Returns the result string, or None to
-    keep going (the refusal is already in `feedback`)."""
     if messages and reply.strip():
         messages.append({"role": "assistant", "content": reply.strip()})
     if nochange:
@@ -697,12 +665,6 @@ def _handle_done(act, _goals, state, task, steps, vision, st, nochange,
 def _early_finish(act, _goals, state, task, steps, vision, st, feedback,
                   messages, attach_shot, route_guards, start_focus, ed,
                   fresh):
-    """The decider says the task is done (p >= 0.8). End only through the
-    same checks a model `done` meets, on a fresh frame: the screen must
-    still be the one that was judged, then `_handle_done`. The fresh-
-    frame check stands in for the model's own look, so the "look again"
-    nudge is not repeated. Returns the result string, or None to keep
-    going (the refusal is in `feedback`)."""
     if not ed.unchanged(fresh):
         return None
     st["verify_used"] = True

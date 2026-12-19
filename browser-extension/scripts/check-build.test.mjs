@@ -1,5 +1,5 @@
-// Checks on the built extension. Run after `npm run build` (and
-// `npm run build:e2e` for the last test): `npm run check:build`.
+
+
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';

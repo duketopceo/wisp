@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""IPC tests: unix-socket server + client round-trips and failure modes."""
 import json
 import os
 import pathlib
@@ -11,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import ipc, state  # noqa: E402
+from wisp import ipc, state              
 
 
 def make_server(td, handler=None):
@@ -75,9 +74,6 @@ class TestIpc(unittest.TestCase):
 
 
 class TestPeerCred(unittest.TestCase):
-    """SO_PEERCRED attribution (U1): the handler sees {pid, uid} for a
-    Unix-socket peer and None where credentials cannot exist — TCP,
-    non-Linux, or a lookup failure — never a serve error."""
 
     def capture(self):
         got = {}
@@ -96,7 +92,7 @@ class TestPeerCred(unittest.TestCase):
                 srv.stop()
         if not hasattr(socket, "SO_PEERCRED"):
             self.assertIsNone(got["peer"])
-        else:  # same-process client -> our own pid/uid
+        else:                                          
             self.assertEqual(got["peer"],
                              {"pid": os.getpid(), "uid": os.getuid()})
 

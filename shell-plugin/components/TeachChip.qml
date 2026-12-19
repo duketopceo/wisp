@@ -1,9 +1,5 @@
-// TeachChip: the teaching step's caption, a "say continue" chip beside the
-// "2 of 5" step counter. Text only and click-through: no pointer or focus
-// handler, so the layer under it keeps every click. Ink on the raised
-// surface, the same pair as Chip, so contrast follows the theme (checked at
-// 4.5:1 on every fixture theme in tst_teach). Hidden when the step names no
-// chip and no counter, and at once when the step ends.
+
+
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../lib/metrics.js" as M
@@ -13,7 +9,7 @@ Item {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // Teach.view(): { chip, counter, visible }
+  
   property var step: null
 
   readonly property var tk: service ? service.tokens : ({})
@@ -24,7 +20,7 @@ Item {
   visible: shown
   width: row.implicitWidth
   height: row.implicitHeight
-  // never a focus target
+  
   focus: false
   activeFocusOnTab: false
 

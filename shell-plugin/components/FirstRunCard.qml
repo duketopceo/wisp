@@ -1,9 +1,5 @@
-// First-run card: the onboarding steps (microphone, local models, cua,
-// notifications, keybinding) with a state dot, the daemon's one-line
-// detail and the actions each state allows. todo: check and skip; skipped:
-// check again; done: undo; not available: nothing. Rows come from
-// lib/onboard.js (`wispd onboard --status`); the card emits run, skip,
-// undo and finish and never starts a service itself.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 import "../lib/onboard.js" as O
@@ -13,9 +9,9 @@ Rectangle {
 
   property var service: null
   readonly property real ts: service ? service.textScale : 1
-  // steps from `wispd onboard --status --json`
+  
   property var steps: []
-  // step ids skipped this session (a skip is never written)
+  
   property var skipped: []
   signal run(string id)
   signal skip(string id)

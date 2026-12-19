@@ -1,16 +1,3 @@
-"""`wispd bugreport`: one markdown file a maintainer can use.
-
-The file holds: the version and deployed commit, endpoint health, the last
-typed errors, how many trace events of each kind there were (counts, never
-content), the config with every value masked, and a blank "what happened"
-section. It is built only from fields that cannot carry what you said:
-no transcripts, replies, window titles, file names, notes, typed text,
-keys or paths. The whole text then goes through the same scrubber error
-reports use (tokens, home paths, long encoded blobs).
-
-Nothing is sent. You read the file and, if you want, open a GitHub issue
-yourself.
-"""
 import collections
 import platform as _platform
 import re
@@ -27,9 +14,6 @@ SECTIONS = ("version", "health", "errors", "trace", "config",
 
 
 def mask_config(cfg: dict) -> list:
-    """[(section, key, shown)] with values masked: `default` when it is
-    the shipped value, booleans and numbers as they are, anything else as
-    `set` with its length, secrets always `hidden`."""
     try:
         base = tomllib.loads(config.DEFAULT_CONFIG)
     except ValueError:
@@ -64,7 +48,7 @@ def mask_config(cfg: dict) -> list:
 
 
 def trace_kinds(events: list) -> list:
-    def name(v):        # code-defined names only, never free text
+    def name(v):                                                  
         v = str(v)
         return v if re.fullmatch(r"[a-z0-9_]{1,32}", v) else "other"
 
@@ -77,7 +61,7 @@ def trace_kinds(events: list) -> list:
 def _health(cfg: dict, probe) -> list:
     try:
         snap = probe(cfg)
-    except Exception as e:                       # a report must not fail
+    except Exception as e:                                               
         return [("probe", False, type(e).__name__)]
     return [(n, bool(h.get("ok")), h.get("code") or
              (f"{h['latency_ms']} ms" if h.get("latency_ms") is not None
@@ -112,7 +96,7 @@ def build(cfg: dict, n_errors: int = 10, probe=None, events=None,
     out += ["", f"## Last {n_errors} errors", ""]
     errs = errlog.recent(n_errors)
     out += [f"- {e['ts']} {e['code']}" + (f" ({e['exc']})" if e["exc"]
-                                          else "") for e in errs] \
+                                          else "") for e in errs]\
         or ["- none recorded"]
     out += ["", "## Trace events by kind", "",
             f"Counts over the last {TRACE_TAIL} events; no content.", ""]
@@ -124,6 +108,6 @@ def build(cfg: dict, n_errors: int = 10, probe=None, events=None,
     out += [f"- [{s}] {k} = {v}" for s, k, v in mask_config(cfg)]
     out += ["", "## What happened", "", "<!-- what you did, what you "
             "expected, what you saw -->", "", ""]
-    # scrub_text caps its input, so it runs a line at a time
+                                                            
     return "\n".join(report.scrub_text(ln) for ln in "\n".join(out)
                       .split("\n"))

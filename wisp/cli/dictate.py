@@ -1,5 +1,3 @@
-"""Dictation: personal corrections (`dictate correct`, `dictate list`) and
-the kept-words safety net (`dictate history|retry|copy|clear`)."""
 from .registry import CliError, GROUPS, command
 
 GROUPS["dictate"] = "Dictation modes and personal corrections"
@@ -41,7 +39,7 @@ def dictate_list(ctx, a):
     corr = dictate.corrections()
     seen = dictate._read().get("profiles_seen", {})
     lines = ["corrections:"]
-    lines += [f"  {h} -> {m}" for h, m in sorted(corr.items())] \
+    lines += [f"  {h} -> {m}" for h, m in sorted(corr.items())]\
         or ["  (none)"]
     lines.append("apps dictated into:")
     lines += [f"  {app} x{r.get('n', 0)}" for app, r in

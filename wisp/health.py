@@ -1,20 +1,3 @@
-"""Endpoint health: probe, publish, act on (backend U7, KTD8).
-
-`HealthRegistry` probes every configured *local* endpoint (Jev, each
-brain-chain entry, optional Ollama/UI-TARS, a loopback STT server) with
-a cheap request and a 500 ms timeout, every `[health] interval_s` while
-idle, on hotkey press when the last probe is stale, and right after a
-connection error. Results go out as the additive `health` field on the
-StateBus and a `health_changed` event on each transition.
-
-A probe counts any HTTP response (even 404/405) as up: the question is
-"is something listening and answering", not "is the route valid".
-Remote endpoints (openrouter.ai, Groq) are never probed — a probe would
-spend a network round trip and tells us nothing the real call won't.
-
-Other subsystems plug in with `register(name, fn)`; `fn` returns
-`{"ok": bool, "code": str|None}` (e.g. U5's `hypr.health()`).
-"""
 import http.client
 import threading
 import time
@@ -29,8 +12,8 @@ _LOOPBACK = ("localhost", "127.0.0.1", "::1")
 @dataclass
 class Endpoint:
     name: str
-    probe_url: str       # URL requested
-    code: str            # error code when down (jev_down, brain_down, ...)
+    probe_url: str                      
+    code: str                                                              
 
 
 def _is_local(url: str) -> bool:
@@ -47,7 +30,6 @@ def _hcfg(cfg: dict) -> dict:
 
 
 def endpoints(cfg: dict, jev_url: str | None = None) -> list:
-    """Configured local endpoints, in stable order."""
     jev_url = config.JEV_ENDPOINT if jev_url is None else jev_url
     out: list = []
     if jev_url and _is_local(jev_url):
@@ -84,25 +66,22 @@ class HealthRegistry:
         self.clock = clock
         self.interval_s = float(h.get("interval_s", "30"))
         self.press_stale_s = float(h.get("press_stale_s", "10"))
-        self.timeout_s = float(h.get("timeout_ms", "500")) / 1000.0 \
+        self.timeout_s = float(h.get("timeout_ms", "500")) / 1000.0\
             if timeout is None else timeout
         self._eps = {e.name: e for e in endpoints(cfg, jev_url)}
         self._hooks: dict = {}
         self._rows: dict = {}
-        self._seen: dict = {}          # name -> clock() of last probe
+        self._seen: dict = {}                                         
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._thread = None
 
-    # -- registration ----------------------------------------------------
-
+                                                                          
     def register(self, name: str, fn) -> None:
-        """Hook probe: fn() -> {"ok": bool, "code": str|None}."""
         with self._lock:
             self._hooks[name] = fn
 
-    # -- probing ---------------------------------------------------------
-
+                                                                          
     def _http_probe(self, ep: Endpoint) -> dict:
         u = urllib.parse.urlparse(ep.probe_url)
         t0 = time.monotonic()
@@ -153,31 +132,29 @@ class HealthRegistry:
             self._seen[name] = now
             old = self._rows.get(name)
             ok = bool(res.get("ok"))
-            changed = (old is None and not ok) or \
+            changed = (old is None and not ok) or\
                 (old is not None and old["ok"] != ok)
-            since = old["since"] if old and old["ok"] == ok \
+            since = old["since"] if old and old["ok"] == ok\
                 else _iso_now()
             self._rows[name] = {"ok": ok, "since": since,
                                 "latency_ms": res.get("latency_ms"),
                                 "code": None if ok else res.get("code")}
             first = old is None
             snap = self.snapshot()
-        # publish on first sight or a transition only — a latency wobble
-        # must not bump the state seq every 30 s
+                                                                        
+                                                
         if self.bus is not None and (first or changed):
             self.bus.publish(None, health=snap)
             if changed:
                 self.bus.emit_event("health_changed", name=name, ok=ok,
                                     code=self._rows[name]["code"])
 
-    # -- reads -----------------------------------------------------------
-
+                                                                          
     def snapshot(self) -> dict:
         with self._lock:
             return {k: dict(v) for k, v in self._rows.items()}
 
     def known_down(self, name: str, max_age: float | None = None) -> bool:
-        """True only when the last observation is recent AND down."""
         max_age = self.press_stale_s if max_age is None else max_age
         with self._lock:
             row = self._rows.get(name)
@@ -185,10 +162,8 @@ class HealthRegistry:
                 return False
             return self.clock() - self._seen[name] <= max_age
 
-    # -- schedule --------------------------------------------------------
-
+                                                                          
     def on_press(self) -> None:
-        """Hotkey press: refresh anything older than press_stale_s."""
         with self._lock:
             stale = [n for n in list(self._eps) + list(self._hooks)
                      if n not in self._seen
@@ -197,8 +172,6 @@ class HealthRegistry:
             self.probe(n)
 
     def report_failure(self, name: str, code: str) -> None:
-        """A real call just failed: mark down, then confirm by probing
-        right away so recovery is also noticed promptly."""
         if name in self._eps or name in self._hooks:
             self._record(name, {"ok": False, "code": code})
             self.probe(name)
@@ -231,11 +204,7 @@ def _iso_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-# -- `wispd models start` helpers (never run in tests) -------------------
-
 def units_to_start(cfg: dict, snap: dict) -> list:
-    """User systemd units behind endpoints that are down, from
-    `[health.units]` (endpoint name -> comma list of unit names)."""
     out: list = []
     for name, units in cfg.get("health.units", {}).items():
         if name in snap and not snap[name].get("ok"):

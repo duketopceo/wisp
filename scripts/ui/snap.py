@@ -1,27 +1,4 @@
 #!/usr/bin/env python3
-"""Ember snapshot harness (W20, Ember U5).
-
-Renders every window-free component in shell-plugin/components/ against
-every state fixture (tests/fixtures/states/*.json, run through the real
-lib/state.js reducer) on two themes, and compares the PNGs with the goldens
-in tests/qml/snapshots/ inside a per-component tolerance.
-
-    python scripts/ui/snap.py check [--only SUBSTR]   exit 1 on a diff
-    python scripts/ui/snap.py update [--only SUBSTR]  rewrite goldens
-    python scripts/ui/snap.py render OUTDIR           just render
-    python scripts/ui/snap.py sheet OUT.png [--only]  contact sheet
-    python scripts/ui/snap.py list
-
-Renderer: `qml tests/qml/harness/Snap.qml` (Qt Quick, no compositor). The
-environment is forced headless and deterministic (render_env): offscreen
-platform, software scene graph, UTC, a private fontconfig that sees only the
-bundled Liberation Mono, fixed theme tokens, a fixed scale factor per pass,
-and motion off in the FixtureService. It never opens a Wayland or X window;
-Snap.qml itself exits 2 when the platform is not offscreen.
-
-Exit codes: 0 ok, 1 diffs or missing goldens, 2 renderer error, 3 skipped
-(no qml runner or no PIL).
-"""
 import argparse
 import json
 import os
@@ -42,35 +19,27 @@ FONTS = ROOT / "tests" / "qml" / "fonts"
 
 EXIT_OK, EXIT_DIFF, EXIT_ERROR, EXIT_SKIPPED = 0, 1, 2, 3
 
-# theme name -> fixture theme directory (tokens come from its expected.json,
-# the same file the token adapter tests use)
+                                                                            
 THEMES = {"dark": "vantablack", "light": "catppuccin-latte"}
 SCALES = (1, 2)
-# Named window sizes for scenes that must hold at real screen sizes (the
-# settings window): logical width and height, and the output scale the
-# machine runs them at. A variant picks one with `_viewport`; it renders in
-# both themes at that scale only, and its width and height replace any the
-# scene sets.
+                                                                        
+                                                                      
 VIEWPORTS = {
     "laptop": {"width": 1728, "height": 1080, "scale": 2},
     "ultrawide": {"width": 3440, "height": 1440, "scale": 1},
 }
-VARIANT_FIXTURE = "idle"  # state a variant-mode component renders under
+VARIANT_FIXTURE = "idle"                                                
 
 
 @dataclass(frozen=True)
 class Tolerance:
-    """A pixel is bad when any channel differs by more than `channel`
-    (0 to 255); the image passes when at most `fraction` of its pixels are
-    bad. Absorbs antialiasing and font rasterisation drift between Qt or
-    freetype builds, nothing structural."""
     channel: int
     fraction: float
 
 
 DEFAULT_TOLERANCE = Tolerance(channel=8, fraction=0.004)
-# Per-component overrides. Text-heavy components get more room for glyph
-# edge drift; the creature is soft-edged discs.
+                                                                        
+                                               
 TOLERANCE = {
     "Answer": Tolerance(10, 0.012),
     "Bubble": Tolerance(10, 0.010),
@@ -91,7 +60,7 @@ TOLERANCE = {
     "SpendView": Tolerance(10, 0.012),
     "AuditView": Tolerance(10, 0.012),
     "BindsView": Tolerance(10, 0.012),
-    # settings window Status and management pages (one-surface U3)
+                                                                  
     "ManagePage": Tolerance(10, 0.012),
     "ManagePageNarrow": Tolerance(10, 0.012),
     "HomeView": Tolerance(10, 0.012),
@@ -101,9 +70,9 @@ TOLERANCE = {
     "Creature": Tolerance(12, 0.008),
     "Companion": Tolerance(12, 0.006),
     "DrawLayer": Tolerance(12, 0.006),
-    "AskChips": Tolerance(10, 0.012),   # text only
-    "WhatsNewCard": Tolerance(10, 0.012),   # wrapped text
-    "Card": Tolerance(10, 0.012),   # picture resampling and the source line text
+    "AskChips": Tolerance(10, 0.012),              
+    "WhatsNewCard": Tolerance(10, 0.012),                 
+    "Card": Tolerance(10, 0.012),                                                
 }
 
 
@@ -117,7 +86,7 @@ def scenes():
 
 def find_runner():
     env = os.environ.get("WISP_QML", "").strip()
-    if env:                  # e.g. "python3 scripts/ui/qml_pyside6.py"
+    if env:                                                            
         return env
     p = shutil.which("qml")
     if p:
@@ -144,8 +113,6 @@ def theme_tokens(theme):
 
 
 def cases(only=None):
-    """The full matrix, in stable order. Case id is
-    <theme>/<scale>x/<Component>__<fixture or variant>."""
     out = []
     fixtures = {n: json.loads((FIXTURES / f"{n}.json").read_text())
                 for n in fixture_names()}
@@ -164,12 +131,12 @@ def cases(only=None):
                     props = dict(scene.get("props", {}))
                     props.update(extra)
                     vp = VIEWPORTS.get(props.pop("_viewport", ""))
-                    # a named viewport runs at its own scale in both themes;
-                    # any other variant follows the scale2 rule
+                                                                            
+                                                               
                     if (vp["scale"] != scale) if vp else skip_scale2:
                         continue
-                    # a variant may pick another state fixture and add
-                    # fixture mods (e.g. a cua.target event)
+                                                                      
+                                                            
                     fx = props.pop("_state", fx)
                     raw = dict(fixtures[fx])
                     mods = raw.pop("_fixture", {})
@@ -192,7 +159,6 @@ def cases(only=None):
 
 
 def render_env(base=None, scale=1, fonts_conf=None):
-    """Headless, deterministic environment for the renderer."""
     env = dict(os.environ if base is None else base)
     for k in ("WAYLAND_DISPLAY", "DISPLAY", "XDG_SESSION_TYPE",
               "QT_QPA_PLATFORMTHEME", "QT_STYLE_OVERRIDE", "QT_QPA_FONTDIR"):
@@ -225,9 +191,6 @@ def _write_fonts_conf(directory):
 
 
 def render(out_dir, only=None, runner=None):
-    """Render the matrix (or the cases whose id contains `only`) into
-    out_dir/<id>.png. Returns the written paths; raises RuntimeError when
-    the renderer fails."""
     runner = runner or find_runner()
     if runner is None:
         raise RuntimeError("qml runner not found")
@@ -274,7 +237,6 @@ class Result:
 
 
 def compare_images(a, b, tol):
-    """Compare two PIL images under `tol`."""
     if a.size != b.size:
         return Result(False, reason=f"size {a.size} vs {b.size}")
     from PIL import ImageChops
@@ -313,7 +275,6 @@ class Report:
 
 
 def compare_dir(out_dir, only=None):
-    """Compare rendered PNGs in out_dir with the goldens."""
     from PIL import Image
     out_dir = pathlib.Path(out_dir)
     report = Report()
@@ -337,10 +298,6 @@ def compare_dir(out_dir, only=None):
 
 
 def check(out_dir=None, only=None, runner=None):
-    """Render and compare. With no `out_dir` the renders go to a private
-    temp directory that is removed afterwards when everything matched; a
-    failing run keeps it (the path is printed by main) so the PNGs can be
-    looked at."""
     made = out_dir is None
     if made:
         out_dir = pathlib.Path(tempfile.mkdtemp(prefix="wisp-snap-"))
@@ -377,8 +334,6 @@ def update(only=None, runner=None):
 
 def contact_sheet(src_dir, out, only=None, theme="dark", scale=1,
                   max_width=1800):
-    """One band per component, tiles wrapped at max_width, label under each
-    tile, for eyeballing a whole run."""
     from PIL import Image, ImageDraw
     bands = {}
     for c in cases(only):
@@ -419,7 +374,7 @@ def contact_sheet(src_dir, out, only=None, theme="dark", scale=1,
 
 
 def main(argv=None, runner="auto"):
-    ap = argparse.ArgumentParser(prog="snap.py", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(prog="snap.py", description='')
     ap.add_argument("cmd", choices=["check", "update", "render", "sheet",
                                     "list"])
     ap.add_argument("target", nargs="?")

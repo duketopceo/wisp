@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""Replay one turn fixture through the real pipeline and print a timeline.
-
-    python scripts/replay_turn.py tests/fixtures/turns/ask.json
-    python scripts/replay_turn.py ask            # short name also works
-    python scripts/replay_turn.py ask --json     # machine-readable
-    python scripts/replay_turn.py scenarios.jsonl [name]   # many turns
-
-Paths may be relative (to the CWD); `audio` in a fixture is relative
-to the fixture file, never the CWD.
-
-Fake model servers run on 127.0.0.1 ephemeral ports; nothing leaves
-loopback and the live wispd/model services are never touched. Exit
-status is non-zero when the fixture's `expect` block is not met.
-"""
 import json
 import pathlib
 import sys
@@ -21,13 +7,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from harness import runner  # noqa: E402
+from harness import runner              
 
 
 def main(argv: list) -> int:
     args = [a for a in argv if not a.startswith("--")]
     if not args:
-        print(__doc__)
+        print('')
         return 2
     try:
         rows = runner.load_fixtures(args[0])
@@ -69,7 +55,6 @@ def main(argv: list) -> int:
 
 
 def _many(rows: list, as_json: bool) -> int:
-    """A .jsonl scenario file: run each line, one summary row apiece."""
     rc, out = 0, []
     for fx in rows:
         res = runner.run_turn(fx)

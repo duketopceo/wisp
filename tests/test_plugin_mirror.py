@@ -1,5 +1,3 @@
-"""B15: the Omarchy marketplace mirror, and `wispd install --from-plugin`
-(nothing is edited until the user says yes)."""
 import json
 import os
 import pathlib
@@ -11,8 +9,8 @@ import unittest
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "scripts"))
-import cli_env  # noqa: E402
-import plugin_mirror as pm  # noqa: E402
+import cli_env              
+import plugin_mirror as pm              
 
 ROOT = HERE.parent
 PLUGIN_ID = "io.github.duketopceo.wisp"
@@ -52,7 +50,7 @@ class Mirror(unittest.TestCase):
         self.assertFalse(m["id"].startswith("omarchy."))
         src = json.loads((ROOT / "shell-plugin" / "manifest.json").read_text())
         m["version"] = src["version"]
-        self.assertEqual(m, src)              # nothing else differs
+        self.assertEqual(m, src)                                    
 
     def test_manifest_matches_the_files(self):
         m = json.loads((self.out / "manifest.json").read_text())
@@ -113,7 +111,6 @@ class Mirror(unittest.TestCase):
 
 
 class Validator(unittest.TestCase):
-    """The ported checks of `omarchy plugin validate` refuse what it does."""
 
     def setUp(self):
         td = tempfile.TemporaryDirectory()
@@ -157,7 +154,6 @@ class Validator(unittest.TestCase):
 
 
 class FromPlugin(unittest.TestCase):
-    """`wispd install --from-plugin`: the plan first, no edit unasked."""
 
     def setUp(self):
         self.e = cli_env.CliEnv()
@@ -207,8 +203,8 @@ class FromPlugin(unittest.TestCase):
         self.assertTrue((self.opt / "wisp").is_dir())
         text = self.bindings.read_text()
         self.assertIn("wisp-trigger start", text)
-        self.assertTrue(text.startswith(self.before))   # the user's line kept
-        # the plugin folder is omarchy's (a git checkout): untouched
+        self.assertTrue(text.startswith(self.before))                         
+                                                                    
         self.assertEqual(sorted(p.name for p in self.plugin.iterdir()),
                          ["owned-by-omarchy.txt"])
 

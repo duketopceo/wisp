@@ -1,9 +1,3 @@
-"""U6: early-done and replan watch for act loop v3 (wisp/actloop/watch.py),
-and the `[decider] risk_check` hook in the v3 loop.
-
-Fakes only: a scripted stream, a clock-driven fake screen, a fake decider.
-No model is called and nothing sleeps for real.
-"""
 import sys
 import threading
 import time
@@ -13,10 +7,10 @@ from unittest import mock
 
 sys.path.insert(0, ".")
 sys.path.insert(0, "tests")
-from wisp import act, actloop, decide, send, settings_schema, tools  # noqa: E402
-from wisp.actloop import watch  # noqa: E402
-import frames as fr  # noqa: E402
-import test_actloop as base  # noqa: E402
+from wisp import act, actloop, decide, send, settings_schema, tools              
+from wisp.actloop import watch              
+import frames as fr              
+import test_actloop as base              
 
 
 def setUpModule():
@@ -29,7 +23,7 @@ def tearDownModule():
     _P.stop()
 
 
-POPUP = fr.frame((0, 0, 50, 40, 255))      # a big dialog: diff about 0.35
+POPUP = fr.frame((0, 0, 50, 40, 255))                                     
 OTHER = fr.frame((60, 30, 30, 20, 255))
 
 
@@ -38,7 +32,6 @@ def verdict(question, p, ok=True, source="model"):
 
 
 class FakeDecider:
-    """Stands in for wisp.decide; records every question."""
 
     def __init__(self, done=0.0, replan=0.0, risk=0.0, replan_exc=None,
                  replan_verdict=None, risk_exc=None, risk_verdict=None):
@@ -73,15 +66,12 @@ class FakeDecider:
 
 
 def join_thread(name, timeout=3.0):
-    """Wait for the named worker. The watch starts it before the stream, so
-    one that is not listed has already finished."""
     for t in threading.enumerate():
         if t.name == name:
             t.join(timeout)
 
 
 class TimedScreen:
-    """Frames that depend on the fake clock: `plan` is [(t, frame)]."""
 
     def __init__(self, clock, plan):
         self.clock, self.plan = clock, plan
@@ -108,8 +98,8 @@ class WRig(base.Rig):
         return super().stream(messages, cfg, on_delta=on_delta, **kw)
 
     def go(self, task="do it"):
-        with mock.patch.object(tools, "run", side_effect=self.run_tool), \
-             base.ordinary_window(), \
+        with mock.patch.object(tools, "run", side_effect=self.run_tool),\
+             base.ordinary_window(),\
              mock.patch.object(send, "release_all") as rel:
             self.released = rel
             return actloop.run(
@@ -128,7 +118,7 @@ class EarlyDone(unittest.TestCase):
     def rig(self, replies, done=0.85, **kw):
         rig = WRig(self, replies, decider=FakeDecider(done=done),
                    cfg=early_cfg(), **kw)
-        # turn 2's stream starts only once the decider's answer is in
+                                                                     
         rig.hook = lambda i: join_thread("early-done") if i == 1 else None
         return rig
 
@@ -140,13 +130,13 @@ class EarlyDone(unittest.TestCase):
         self.assertTrue(r.startswith("ACTED"), r)
 
     def test_unchanged_frame_does_not_end_the_task(self):
-        # 0.85 would end it, but the click changed nothing so it never asks
+                                                                           
         rig = self.rig(['click 1 1', 'type "a"\ndone "x"'],
                        react=False)
         rig.hook = None
         r = rig.go()
         self.assertEqual(rig.decider.asked("task_done"), [])
-        self.assertEqual(len(rig.streams), 2)    # the model's own turn ran
+        self.assertEqual(len(rig.streams), 2)                              
         self.assertEqual([c[0] for c in rig.calls], ["click", "type_text"])
         self.assertTrue(r.startswith("ACTED"), r)
 
@@ -156,8 +146,8 @@ class EarlyDone(unittest.TestCase):
                         'done "never asked"'], react=True)
         r = rig.go()
         self.assertEqual(len(rig.decider.asked("task_done")), 1)
-        self.assertEqual(len(rig.streams), 2)           # nothing more sent
-        self.assertEqual([c[0] for c in rig.calls], ["click"])  # turn 2 dropped
+        self.assertEqual(len(rig.streams), 2)                              
+        self.assertEqual([c[0] for c in rig.calls], ["click"])                  
         self.assertTrue(r.startswith("ACTED (1 steps)"), r)
         self.assertIn(watch.EARLY_SUMMARY, r)
         rig.released.assert_called()
@@ -255,8 +245,8 @@ class Replan(unittest.TestCase):
         return rig
 
     def test_popup_mid_queue_at_0_7_drops_the_rest(self):
-        # the click's own reaction (MENU at 0.2 s) is settled by 0.3 s;
-        # a popup lands at 1.4 s, inside the wait
+                                                                       
+                                                 
         rig = self.rig(['click 1 1\nwait 1500\ntype "a"\ndone "x"',
                         'done "ok"'],
                        [(0, fr.BLANK), (0.2, fr.MENU), (1.4, POPUP)])
@@ -264,7 +254,7 @@ class Replan(unittest.TestCase):
         self.assertEqual([c[0] for c in rig.calls], ["click"])
         self.assertEqual(len(rig.decider.asked("needs_replan")), 1)
         self.assertIn(watch.REPLAN_FEEDBACK, rig.fed_back(1))
-        self.assertIn('type "a"', rig.fed_back(1))      # told it was skipped
+        self.assertIn('type "a"', rig.fed_back(1))                           
         self.assertTrue(r.startswith("ACTED"), r)
 
     def test_decider_timeout_during_a_popup_also_drops(self):
@@ -298,8 +288,8 @@ class Replan(unittest.TestCase):
         self.assertTrue(r.startswith("ACTED"), r)
 
     def test_wisps_own_last_action_does_not_trigger_a_replan(self):
-        # the screen reacts to the click inside the settle window; the
-        # next line goes out well inside the quiet window
+                                                                      
+                                                         
         rig = self.rig(['click 1 1\ntype "a"\ndone "x"'],
                        [(0, fr.BLANK), (0.2, fr.MENU)])
         r = rig.go()
@@ -308,8 +298,8 @@ class Replan(unittest.TestCase):
         self.assertTrue(r.startswith("ACTED"), r)
 
     def test_a_late_reaction_inside_the_quiet_window_is_the_actions(self):
-        # settle ends at 0.3 s with no change; the app answers at 0.9 s,
-        # under 1 s after the dispatch finished
+                                                                        
+                                               
         rig = self.rig(['click 1 1\nwait 700\ntype "a"\ndone "x"',
                         'done "y"'],
                        [(0, fr.BLANK), (0.8, POPUP)],
@@ -359,7 +349,7 @@ class ReplanWatchUnit(unittest.TestCase):
         self.assertEqual(len(asked), 1)
         w2, clock2, screen2, asked2 = self.make(verdict("needs_replan", 0.1))
         w2.dispatched()
-        clock2.t = 0.1                  # before the first poll is due
+        clock2.t = 0.1                                                
         screen2["f"] = POPUP
         self.assertFalse(w2.poll())
         self.assertEqual(asked2, [])
@@ -426,7 +416,7 @@ class ReplanArming(unittest.TestCase):
         t = rig.clock
 
         def f():
-            # a new, different screen every 1.4 s
+                                                 
             return popups[int(t.t // 1.4) % len(popups)]
         rig.frame_fn = f
         rig.go()
@@ -496,12 +486,12 @@ class RiskCheck(unittest.TestCase):
         rig, confirm, _ = self.run_rig(dec, True)
         self.assertEqual(len(dec.asked("risk")), 1)
         self.assertEqual(len(confirm.prompts), 1)
-        # the decider saw the element table the model was shown and the
-        # action about to run
+                                                                       
+                             
         _, table, step = dec.asked("risk")[0]
         self.assertEqual(table, self.TABLE)
         self.assertEqual(step, "click 1,1")
-        self.assertEqual([c[0] for c in rig.calls], ["click"])  # said yes
+        self.assertEqual([c[0] for c in rig.calls], ["click"])            
 
     def test_a_no_to_the_risk_ask_skips_the_action(self):
         dec = FakeDecider(risk=0.9)

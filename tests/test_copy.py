@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Shared UI copy (DESIGN-v2 5.9; plan U2, KTD7).
-
-wisp/copy.py is the one source; scripts/assets/gen_copy.py writes
-shell-plugin/lib/copy.js from it. These tests pin the vocabulary and fail
-when the generated file is stale.
-"""
 import functools
 import pathlib
 import re
@@ -18,8 +12,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts" / "assets"))
 
-from wisp import copy as wcopy  # noqa: E402
-import gen_copy  # noqa: E402
+from wisp import copy as wcopy              
+import gen_copy              
 
 DASHES = ("—", "–")
 
@@ -52,7 +46,7 @@ class TestStatusWords(unittest.TestCase):
         self.assertEqual(wcopy.word_view("done", "ACTED ok"),
                          ("done", "ok"))
         self.assertEqual(wcopy.word_view("done", ""), ("done", "ok"))
-        # only a finished turn is rewritten; every other status keeps its word
+                                                                              
         for s in wcopy.STATUS:
             if s != "done":
                 self.assertEqual(wcopy.word_view(s, "BLOCKED (x)"),
@@ -157,8 +151,6 @@ class TestErrors(unittest.TestCase):
 
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestJsParity(unittest.TestCase):
-    """copy.js is generated, but its interpreter functions are
-    hand-written; run both sides over one matrix so they cannot drift."""
 
     RESULTS = ["SKIP (launch route but no app identified)",
                "BLOCKED (tool 'x' needs confirmation)",
@@ -217,7 +209,7 @@ class TestJsParity(unittest.TestCase):
         self.assertEqual(self.js("Copy.ERRORS"),
                          {k: list(v) for k, v in wcopy.ERRORS.items()})
         self.assertEqual(self.js("Copy.STRINGS"), wcopy.STRINGS)
-        # the status words live in the one status table, not in copy.js
+                                                                       
         self.assertEqual(
             {s: [self.js(f"Status.statusWord({s!r})"),
                  self.js(f"Status.statusTone({s!r})")]
@@ -239,12 +231,9 @@ class TestGenerated(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 
-# A literal key read through Copy.string("...") or ui("...") in the shell
-# surfaces or the Python readers. string() returns an unknown key verbatim,
-# so a missing key ships as raw text ("state.stale") instead of failing.
 KEY_READ = re.compile(r"""(?:\bstring|\bui)\(\s*["']([a-z][\w.]*)["']\s*\)""")
-# The settings window's Status pages; each must read at least one key, so
-# the scan below cannot silently stop covering them.
+                                                                         
+                                                    
 STATUS_PAGES = ("shell-plugin/components/HealthSection.qml",
                 "shell-plugin/components/SpendView.qml")
 

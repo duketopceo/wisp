@@ -1,13 +1,7 @@
 import QtQuick
 import QtQuick.Window
 
-// Snapshot renderer (scripts/ui/snap.py drives it):
-//   qml Snap.qml -- <manifest.json> <out-dir>
-// For each case in the manifest it builds one component against a
-// FixtureService (state view from lib/state.js, theme tokens, fixed font,
-// motion off), grabs the item to <out-dir>/<case id>.png and quits. It is
-// headless by contract: it exits 2 unless Qt runs on the offscreen platform,
-// so a stray Wayland or X session can never get a window from the tests.
+
 Window {
   id: win
   visible: true
@@ -52,11 +46,11 @@ Window {
     for (var k in stage.children) stage.children[k].destroy();
     svc.tokens = c.tokens;
     svc.themeMode = c.theme;
-    // a scene sets the host text scale with `_fixture.textScale`; every
-    // other case renders at 1, so no case leaks into the next
+    
+    
     svc.textScale = c.mods && c.mods.textScale ? c.mods.textScale : 1;
     svc.load(c.snapshot, c.mods);
-    // a scene may name a harness-only composition (relative to this file)
+    
     var comp = Qt.createComponent(c.source ? c.source
       : "../../../shell-plugin/components/" + c.component + ".qml");
     if (comp.status !== Component.Ready) {
@@ -69,7 +63,7 @@ Window {
     var props = {};
     for (var k in c.props) {
       var v = c.props[k];
-      // "@fixtures/x.png": a file under tests/fixtures, as a file URL
+      
       if (typeof v === "string" && v.indexOf("@fixtures/") === 0)
         v = Qt.resolvedUrl("../../fixtures/" + v.slice(10));
       props[k] = v;
@@ -101,8 +95,8 @@ Window {
     var c = cases[next];
     var host = renderCase(c);
     if (host === null) { next += 1; step.restart(); return; }
-    // a scene with a Canvas names a settle time: the canvas paints on a
-    // later frame than the one that created it
+    
+    
     if (c.settle > 0) {
       settleTimer.host = host;
       settleTimer.c = c;
@@ -122,8 +116,8 @@ Window {
   }
 
   function grab(host, c) {
-    // after a settle, size the host from its item again: a positioner
-    // re-lays out on the frame after a wrapped line settles its width
+    
+    
     if (c.settle > 0) {
       var item = host.children[0];
       host.width = Math.ceil(item.width) + 2 * c.pad;

@@ -1,7 +1,5 @@
-// Switch for a bool setting (U3). Shows `checked` and emits
-// commit("true") or commit("false") on click or Space; the host saves the
-// value and passes it back. Hover, pressed and focus come from input
-// unless a caller (or the snapshot harness) sets them.
+
+
 import QtQuick
 import "../lib/metrics.js" as M
 
