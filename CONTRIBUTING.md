@@ -14,7 +14,7 @@ pip install sqlite-vec pillow     # test dependencies
 python3 wispd doctor              # include its output in bug reports
 ```
 
-Read `docs/ARCHITECTURE.md`, `docs/DEV_MODE.md` and `AGENTS.md` first.
+Read [`docs/README.md`](docs/README.md), `docs/ARCHITECTURE.md`, `docs/DEV_MODE.md` and `AGENTS.md` first.
 
 ## Run the tests
 

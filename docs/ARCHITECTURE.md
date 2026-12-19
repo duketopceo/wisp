@@ -23,7 +23,7 @@ flowchart TD
     subgraph TOOLS[toolbelt — wisp/tools/]
         DESK["desktop: launch/focus/workspace<br/>(focus-first on running apps,<br/>normalized class/title match)"]
         SYS["system: click/type/key/screenshot<br/>notify/shell/file ops"]
-        GND["grounding chain<br/>a11y → ui-tars :8081 → jev vision"]
+        GND["grounding chain<br/>control → a11y → vlm → uitars"]
         SYS --> GND
         CUA["cua-driver (rust) + cua-hyprland<br/>plugin — window-local inject,<br/>never seizes real cursor"]
         SYS --> CUA
