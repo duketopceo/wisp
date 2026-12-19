@@ -17,15 +17,15 @@ The Linux voice companion for any window and any user. Hold a key or double-tap 
 
 ### Fixed decisions
 
-| Decision | Choice |
-|---|---|
-| Hosted brain | OpenRouter default (`[brain] default`); coding agents via OpenCode (optional Codex/Claude Code) |
-| Routing | `router = act` with regex `[brain] fast_path` in front; **no** Jev/pplx decision service on the routing path |
-| Rust core | `rs/wispd/` frozen parity; Python `wispd` is the shipping daemon |
-| Computer use | After companion, dictation, voice, agents, connectors; grounding chain `control,a11y,vlm,uitars` (saved configs may still name `jev`) |
-| v1 gate | `wispd eval` over owner labels (`[eval] since = "2026-11-03"`, ≥50 turns, ≥60% right first time) |
-| Domain | `wisp.observer` is the intended primary domain — **not yet shipped** (no verified DNS/HTTPS/bootstrap receipt) |
-| Trial proxy | Off until eval gate passes; BYOK stays default |
+| Decision | Status | Choice |
+|---|---|---|
+| Hosted brain | Decided | OpenRouter default (`[brain] default`); coding agents via OpenCode (optional Codex/Claude Code) |
+| Routing | Decided | `router = act` with regex `[brain] fast_path` in front; **no** Jev/pplx decision service on the routing path |
+| Rust core | Decided | `rs/wispd/` frozen parity; Python `wispd` is the shipping daemon |
+| Computer use | Decided | After companion, dictation, voice, agents, connectors; grounding chain `control,a11y,vlm,uitars` (saved configs may still name `jev`) |
+| v1 gate | Decided | `wispd eval` over owner labels (`[eval] since = "2026-11-03"`, ≥50 turns, ≥60% right first time) |
+| Domain | Pending | `wisp.observer` is the intended primary domain — **not yet shipped** (no verified DNS/HTTPS/bootstrap receipt) |
+| Trial proxy | Deferred | Off until eval gate passes; BYOK stays default |
 
 ## Platform matrix
 
@@ -40,15 +40,15 @@ The Linux voice companion for any window and any user. Hold a key or double-tap 
 
 Each area has a CE child plan; land as separate PRs. "Lean HC" = HeyClicky placement/behaviour with Wisp's look.
 
-| # | Area | Child plan |
+| Area | Status | Notes |
 |---|---|---|
-| 1 | Companion core | `docs/plans/2026-11-08-1749-feat-wisp-companion-core-plan.md` (**shipped**) |
-| 2 | Hygiene & defaults | `docs/plans/2026-11-08-1607-feat-wisp-linux-companion-rescope-plan.md` |
-| 3–4 | Dictation + voice | `docs/plans/2026-11-14-0100-feat-dictation-voice-uplift-plan.md` |
-| 5,7–8 | Agents, memory, home | `docs/plans/2026-11-14-0100-feat-agents-memory-home-plan.md` |
-| 6,11 | Connectors + proxy spec | `docs/plans/2026-11-14-0100-feat-connectors-proxy-bundle-plan.md` |
-| 9 | Engine / SDK | Brainstorm after v1 |
-| 10 | Clicking / CUA polish | `docs/plans/2026-11-07-1500-feat-wisp-v2-computer-use-plan.md` |
+| 1. Companion core | Shipped | `docs/plans/2026-11-08-1749-feat-wisp-companion-core-plan.md` (merged in #349, shipped in `v1.0.0-rc.3`) |
+| 2. Hygiene & defaults | Open | `docs/plans/2026-11-08-1607-feat-wisp-linux-companion-rescope-plan.md` (direction merged in #348; units still open) |
+| 3–4. Dictation + voice | Open | `docs/plans/2026-11-14-0100-feat-dictation-voice-uplift-plan.md` |
+| 5, 7–8. Agents, memory, home | Open | `docs/plans/2026-11-14-0100-feat-agents-memory-home-plan.md` |
+| 6, 11. Connectors + proxy spec | Open | `docs/plans/2026-11-14-0100-feat-connectors-proxy-bundle-plan.md` |
+| 9. Engine / SDK | Deferred | Brainstorm after v1 |
+| 10. Clicking / CUA polish | In progress | `docs/plans/2026-11-07-1500-feat-wisp-v2-computer-use-plan.md` (partly shipped: #340 #341 #345 #347) |
 
 Consolidated sequencing: `docs/plans/2026-11-14-0200-feat-wisp-full-roadmap-plan.md`.
 
@@ -58,65 +58,62 @@ Consolidated sequencing: `docs/plans/2026-11-14-0200-feat-wisp-full-roadmap-plan
 
 **Goal:** Tag **`v1.0.0`** only after evidence, not RC momentum. Prereleases (`v1.0.0-rc.*`) do not waive this phase.
 
+| Item | Status | Notes |
+|---|---|---|
+| Unit 0.1 — Owner gauntlet rerun | Open | Fresh gauntlet score on isolated Hyprland session after #307–#310 fixes |
+| Unit 0.2 — Refusal / attempt behaviour (owner) | Open | Live desktop sign-off on close-the-gap U1 (#442) |
+| Unit 0.3 — Latency receipt | Open | `wispd trace digest` on owner ultrawide after U2 (#445) |
+| Unit 0.4 — Clean-box install | Open | `wispd onboard` and `wispd doctor` pass on clean Omarchy box (hosted keys only) |
+| Unit 0.5 — Label gate (50+ @ 60%) | Open | `wispd eval` over ≥50 owner-labelled turns since 2026-11-03 (35 historical, 9 right first time / 26%) |
+| Unit 0.6 — Tag stable v1.0.0 | Blocked | Requires Units 0.1–0.5 |
+
 ### Unit 0.1 — Owner gauntlet rerun
 
-| | |
-|---|---|
-| **Goal** | Fresh gauntlet score on the isolated Hyprland session after #307–#310 fixes |
-| **Approach** | Run gauntlet in dev mode on isolated session; record next to `docs/research/2026-11-02-gauntlet-reruns.md` |
-| **Depends on** | `docs/ISOLATED_SESSION.md`, sandbox `rsh` (`mkdir`/`touch` allowed per owner 2026-11-15) |
-| **Acceptance** | Result logged with date, model, and case list; no false "done" from stale screenshots (#389 rules stay on) |
-| **Verification** | Owner receipt in PR or issue; `wispd dev runs` artifacts attached |
+- **Goal:** Fresh gauntlet score on the isolated Hyprland session after #307–#310 fixes.
+- **Approach:** Run gauntlet in dev mode on isolated session; record next to `docs/research/2026-11-02-gauntlet-reruns.md`.
+- **Depends on:** `docs/ISOLATED_SESSION.md`, sandbox `rsh` (`mkdir`/`touch` allowed per owner 2026-11-15).
+- **Acceptance:** Result logged with date, model, and case list; no false "done" from stale screenshots (#389 rules stay on).
+- **Verification:** Owner receipt in PR or issue; `wispd dev runs` artifacts attached.
 
 ### Unit 0.2 — Refusal / attempt behaviour (owner)
 
-| | |
-|---|---|
-| **Goal** | Live desktop confirms close-the-gap U1 (#442): attempt safe work, retry, fallback; hard stops still ask |
-| **Approach** | Varied real tasks across apps; compare to pre-#442 "I can't" transcripts in gate plan |
-| **Depends on** | U1 merged; #392 live lookup for weather/news |
-| **Acceptance** | Owner sign-off that refusal rate matches intent; hard stops (money, send, delete, credentials) still fail closed |
-| **Verification** | Labelled turns + short owner note; **not** judged output alone |
+- **Goal:** Live desktop confirms close-the-gap U1 (#442): attempt safe work, retry, fallback; hard stops still ask.
+- **Approach:** Varied real tasks across apps; compare to pre-#442 "I can't" transcripts in gate plan.
+- **Depends on:** U1 merged; #392 live lookup for weather/news.
+- **Acceptance:** Owner sign-off that refusal rate matches intent; hard stops (money, send, delete, credentials) still fail closed.
+- **Verification:** Labelled turns + short owner note; **not** judged output alone.
 
 ### Unit 0.3 — Latency receipt
 
-| | |
-|---|---|
-| **Goal** | Screenshot path stays within budget after U2 (#445) |
-| **Approach** | `wispd trace digest` on owner ultrawide; compare to `docs/research/2026-11-29-screenshot-time.md` |
-| **Depends on** | #402 single encode + U2 luma fast path |
-| **Acceptance** | Owner records before/after or confirms ~2.5 s improvement holds on their layout |
-| **Verification** | Trace excerpt in gate thread |
+- **Goal:** Screenshot path stays within budget after U2 (#445).
+- **Approach:** `wispd trace digest` on owner ultrawide; compare to `docs/research/2026-11-29-screenshot-time.md`.
+- **Depends on:** #402 single encode + U2 luma fast path.
+- **Acceptance:** Owner records before/after or confirms ~2.5 s improvement holds on their layout.
+- **Verification:** Trace excerpt in gate thread.
 
 ### Unit 0.4 — Clean-box install
 
-| | |
-|---|---|
-| **Goal** | `wispd onboard` and `wispd doctor` pass on a clean Omarchy box, hosted keys only |
-| **Approach** | Fresh user or VM; follow `docs/INSTALL.md` release checklist |
-| **Depends on** | Published Linux archive or pinned ref install |
-| **Acceptance** | Both commands exit 0; plugin bind and one voice cycle |
-| **Verification** | Paste doctor output; checklist in `docs/INSTALL.md` |
+- **Goal:** `wispd onboard` and `wispd doctor` pass on a clean Omarchy box, hosted keys only.
+- **Approach:** Fresh user or VM; follow `docs/INSTALL.md` release checklist.
+- **Depends on:** Published Linux archive or pinned ref install.
+- **Acceptance:** Both commands exit 0; plugin bind and one voice cycle.
+- **Verification:** Paste doctor output; checklist in `docs/INSTALL.md`.
 
 ### Unit 0.5 — Label gate (50+ @ 60%)
 
-| | |
-|---|---|
-| **Goal** | `wispd eval` passes `[eval] gate_rate` over ≥**50** labelled turns since **2026-11-03** |
-| **Approach** | Real tasks; `wispd label walk`, bar thumbs, `wispd label set`; runbook `docs/runbooks/label-gate.md` |
-| **Depends on** | U3 (#448); judge output **never** counts as owner label |
-| **Acceptance** | `wispd eval` reports PASS for rate and count |
-| **Verification** | `wispd eval --json` pasted at tag time |
+- **Goal:** `wispd eval` passes `[eval] gate_rate` over ≥**50** labelled turns since **2026-11-03**.
+- **Approach:** Real tasks; `wispd label walk`, bar thumbs, `wispd label set`; runbook `docs/runbooks/label-gate.md`.
+- **Depends on:** U3 (#448); judge output **never** counts as owner label.
+- **Acceptance:** `wispd eval` reports PASS for rate and count.
+- **Verification:** `wispd eval --json` pasted at tag time.
 
 ### Unit 0.6 — Tag stable v1.0.0
 
-| | |
-|---|---|
-| **Goal** | Git tag `v1.0.0` after 0.1–0.5 |
-| **Approach** | `docs/RELEASING.md`; GitHub release notes from `CHANGELOG.md` |
-| **Depends on** | All owner gates above |
-| **Acceptance** | Release workflow green; Linux artifacts + Omarchy plugin |
-| **Verification** | Tag + install receipt on clean box |
+- **Goal:** Git tag `v1.0.0` after 0.1–0.5.
+- **Approach:** `docs/RELEASING.md`; GitHub release notes from `CHANGELOG.md`.
+- **Depends on:** All owner gates above.
+- **Acceptance:** Release workflow green; Linux artifacts + Omarchy plugin.
+- **Verification:** Tag + install receipt on clean box.
 
 **Current tally (historical, 2026-11-03):** 35 labelled turns, 9 right first time (26%). Most labels predate recent fixes — understates current rate. **Need ≥15 more owner labels** at gate threshold.
 
@@ -132,45 +129,43 @@ Consolidated sequencing: `docs/plans/2026-11-14-0200-feat-wisp-full-roadmap-plan
 
 Execute in area order (table above). Each phase links a CE plan; units inside those plans own file-level detail.
 
+| Item | Status | Notes |
+|---|---|---|
+| Unit 1.1 — Dictation + voice uplift | Open | `docs/plans/2026-11-14-0100-feat-dictation-voice-uplift-plan.md` |
+| Unit 1.2 — Agents, memory, home | Open | `docs/plans/2026-11-14-0100-feat-agents-memory-home-plan.md` |
+| Unit 1.3 — Connectors + proxy decision | Open | `docs/plans/2026-11-14-0100-feat-connectors-proxy-bundle-plan.md` |
+| Unit 1.4 — Grounding post-training | In progress | `docs/plans/2026-11-01-1139-feat-wisp-grounding-posttrain-plan.md` (U1–U3 done in #295) |
+| Unit 1.5 — UI overhaul remainder | In progress | `docs/plans/2026-10-31-1754-feat-wisp-ui-overhaul-plan.md` (U1–U5 merged; U6–U8 superseded by one-surface #422–#431; U9–U10 open) |
+
 ### Unit 1.1 — Dictation + voice uplift
 
-| | |
-|---|---|
-| **Goal** | Screen-aware compose, correction window, talk-back voice quality |
-| **Plan** | `docs/plans/2026-11-14-0100-feat-dictation-voice-uplift-plan.md` |
-| **Verification** | Unit tests + 10-turn voice eval script; no regression in `tests/test_dictate.py` |
+- **Goal:** Screen-aware compose, correction window, talk-back voice quality.
+- **Plan:** `docs/plans/2026-11-14-0100-feat-dictation-voice-uplift-plan.md`.
+- **Verification:** Unit tests + 10-turn voice eval script; no regression in `tests/test_dictate.py`.
 
 ### Unit 1.2 — Agents, memory, home
 
-| | |
-|---|---|
-| **Goal** | Named agents, run index, suggestions feed, unified home surface |
-| **Plan** | `docs/plans/2026-11-14-0100-feat-agents-memory-home-plan.md` |
-| **Verification** | U1–U4 tests; isolated-session overlay check for agent cards |
+- **Goal:** Named agents, run index, suggestions feed, unified home surface.
+- **Plan:** `docs/plans/2026-11-14-0100-feat-agents-memory-home-plan.md`.
+- **Verification:** U1–U4 tests; isolated-session overlay check for agent cards.
 
 ### Unit 1.3 — Connectors + proxy decision
 
-| | |
-|---|---|
-| **Goal** | Gmail/Calendar/Drive/Notion/Linear slice; custom MCP registry; proxy **spec only** until TRUST complete |
-| **Plan** | `docs/plans/2026-11-14-0100-feat-connectors-proxy-bundle-plan.md` |
-| **Verification** | Connector tests; `python3 scripts/gen_trust.py` + `tests/test_trust.py` before billing code |
+- **Goal:** Gmail/Calendar/Drive/Notion/Linear slice; custom MCP registry; proxy **spec only** until TRUST complete.
+- **Plan:** `docs/plans/2026-11-14-0100-feat-connectors-proxy-bundle-plan.md`.
+- **Verification:** Connector tests; `python3 scripts/gen_trust.py` + `tests/test_trust.py` before billing code.
 
 ### Unit 1.4 — Grounding post-training
 
-| | |
-|---|---|
-| **Goal** | Measurement-led click accuracy; switching default model is a **separate** decision |
-| **Plan** | `docs/plans/2026-11-01-1139-feat-wisp-grounding-posttrain-plan.md` (U1–U3 done in #295) |
-| **Verification** | Held-out probe + `docs/ACCURACY.md` update |
+- **Goal:** Measurement-led click accuracy; switching default model is a **separate** decision.
+- **Plan:** `docs/plans/2026-11-01-1139-feat-wisp-grounding-posttrain-plan.md` (U1–U3 done in #295).
+- **Verification:** Held-out probe + `docs/ACCURACY.md` update.
 
 ### Unit 1.5 — UI overhaul remainder
 
-| | |
-|---|---|
-| **Goal** | TUI + CLI output polish (one-surface plan **complete** #422–#431) |
-| **Plan** | `docs/plans/2026-10-31-1754-feat-wisp-ui-overhaul-plan.md` (U9–U10), terminal plan |
-| **Verification** | Golden CLI help + `tests/test_tui_render.py` |
+- **Goal:** TUI + CLI output polish (one-surface plan **complete** #422–#431).
+- **Plan:** `docs/plans/2026-10-31-1754-feat-wisp-ui-overhaul-plan.md` (U9–U10), terminal plan.
+- **Verification:** Golden CLI help + `tests/test_tui_render.py`.
 
 ---
 
@@ -180,45 +175,44 @@ Execute in area order (table above). Each phase links a CE plan; units inside th
 
 **Goal:** Match perceived responsiveness and control of closed assistants while keeping Wisp's per-turn capture, policy tiers, and Linux-first surfaces.
 
+| Item | Status | Notes |
+|---|---|---|
+| Unit 1b.1 — Mid-action steering and takeover pause | Planned | Depends on Phase 0 gate; extend interrupt/barge-in + `realinput` watch |
+| Unit 1b.2 — Change-triggered screen capture | Planned | Depends on U2 screenshot work (`docs/research/2026-11-29-screenshot-time.md`) |
+| Unit 1b.3 — Double-Esc stop, pointer speed, custom instructions | Planned | Hyprland bind + daemon handler, `[pointer]` speed key, instruction preamble |
+| Unit 1b.4 — Safety and privacy docs (assistant-class) | Planned | Expand `docs/PRIVACY.md` + README trust links; keep `docs/TRUST.md` generated |
+
 ### Unit 1b.1 — Mid-action steering and takeover pause
 
-| | |
-|---|---|
-| **Goal** | User can steer an in-flight act turn with short voice/text without starting over; injection pauses immediately on mouse/keyboard takeover |
-| **Approach** | Extend interrupt/barge-in + `realinput` watch: queued steering utterances, act-loop replan boundary, fail-closed when hard-stop tools are in flight |
-| **Depends on** | Phase 0 gate; existing `wispd interrupt`, voice pick, `speech` barge-in |
-| **Acceptance** | Replay fixtures for steer + resume; takeover aborts pointer delivery within one watch tick |
-| **Verification** | `tests/test_realinput.py`, act replay fixtures; owner clip on isolated session |
+- **Goal:** User can steer an in-flight act turn with short voice/text without starting over; injection pauses immediately on mouse/keyboard takeover.
+- **Approach:** Extend interrupt/barge-in + `realinput` watch: queued steering utterances, act-loop replan boundary, fail-closed when hard-stop tools are in flight.
+- **Depends on:** Phase 0 gate; existing `wispd interrupt`, voice pick, `speech` barge-in.
+- **Acceptance:** Replay fixtures for steer + resume; takeover aborts pointer delivery within one watch tick.
+- **Verification:** `tests/test_realinput.py`, act replay fixtures; owner clip on isolated session.
 
 ### Unit 1b.2 — Change-triggered screen capture
 
-| | |
-|---|---|
-| **Goal** | Fewer redundant full screenshots when the desktop has not meaningfully changed |
-| **Approach** | Hash or region diff on focus/title/DOM signal before act-step `grim`; keep press-time capture for answers; document trade-offs vs grounding accuracy |
-| **Depends on** | U2 screenshot work (`docs/research/2026-11-29-screenshot-time.md`) |
-| **Acceptance** | Trace shows skipped captures on no-op steps; no regression on gauntlet cases that need fresh pixels |
-| **Verification** | Trace span tests + gauntlet subset on isolated session |
+- **Goal:** Fewer redundant full screenshots when the desktop has not meaningfully changed.
+- **Approach:** Hash or region diff on focus/title/DOM signal before act-step `grim`; keep press-time capture for answers; document trade-offs vs grounding accuracy.
+- **Depends on:** U2 screenshot work (`docs/research/2026-11-29-screenshot-time.md`).
+- **Acceptance:** Trace shows skipped captures on no-op steps; no regression on gauntlet cases that need fresh pixels.
+- **Verification:** Trace span tests + gauntlet subset on isolated session.
 
 ### Unit 1b.3 — Double-Esc stop, pointer speed, custom instructions
 
-| | |
-|---|---|
-| **Goal** | Skydive-familiar **double-Esc** global stop; user-tunable pointer motion speed; persistent custom instructions block in config/memory surfaced in doctor |
-| **Approach** | Hyprland bind + daemon handler (arm CUA kill + interrupt act); `[pointer]` speed key; `[agent]` or memory file for instruction preamble |
-| **Depends on** | Submap/binds docs; no conflict with existing `Esc` choice submap |
-| **Acceptance** | Double-Esc documented in README; speed changes visible in guide/drive; instructions appear in `wispd context` |
-| **Verification** | Bind tests + config lint; manual bind receipt |
+- **Goal:** Skydive-familiar **double-Esc** global stop; user-tunable pointer motion speed; persistent custom instructions block in config/memory surfaced in doctor.
+- **Approach:** Hyprland bind + daemon handler (arm CUA kill + interrupt act); `[pointer]` speed key; `[agent]` or memory file for instruction preamble.
+- **Depends on:** Submap/binds docs; no conflict with existing `Esc` choice submap.
+- **Acceptance:** Double-Esc documented in README; speed changes visible in guide/drive; instructions appear in `wispd context`.
+- **Verification:** Bind tests + config lint; manual bind receipt.
 
 ### Unit 1b.4 — Safety and privacy docs (assistant-class)
 
-| | |
-|---|---|
-| **Goal** | One obvious path for reviewers: what is sent, when, and how to stop |
-| **Approach** | Expand `docs/PRIVACY.md` + README trust links; optional “Skydive comparison” table; keep `docs/TRUST.md` generated |
-| **Depends on** | `scripts/gen_trust.py` |
-| **Acceptance** | `tests/test_trust.py` green; research note linked from `docs/README.md` |
-| **Verification** | `python3 scripts/gen_trust.py --check`; docs lint |
+- **Goal:** One obvious path for reviewers: what is sent, when, and how to stop.
+- **Approach:** Expand `docs/PRIVACY.md` + README trust links; optional “Skydive comparison” table; keep `docs/TRUST.md` generated.
+- **Depends on:** `scripts/gen_trust.py`.
+- **Acceptance:** `tests/test_trust.py` green; research note linked from `docs/README.md`.
+- **Verification:** `python3 scripts/gen_trust.py --check`; docs lint.
 
 **Follow-up:** Detailed Freefall UI/voice notes from branch `feat/freefall-uplift` feed 1b.1–1b.3; track [OpenSky linux.md](https://github.com/saadkamal/opensky/blob/main/docs/linux.md) for Hyprland competitor drift only.
 
@@ -226,41 +220,40 @@ Execute in area order (table above). Each phase links a CE plan; units inside th
 
 ## Phase 2 — Cross-platform artifacts
 
+| Item | Status | Notes |
+|---|---|---|
+| Unit 2.1 — macOS arm64 DMG (release artifact) | In progress | Job fixed in #447/#449; signing credentials and live Mac checks are owner gates |
+| Unit 2.2 — Windows probes → product | Deferred | No v1 release claim; `docs/WINDOWS.md` stays experimental |
+| Unit 2.3 — Multi-OS parity | Parked | Revisit full ports after Linux v1 gate |
+
 ### Unit 2.1 — macOS arm64 DMG (release artifact)
 
-| | |
-|---|---|
-| **Goal** | Signed/notarized `.dmg` on every release that runs `mac-dmg` |
-| **Plan** | `docs/plans/2026-11-23-0014-feat-wisp-macos-arm64-dmg-plan.md` |
-| **Status** | Job fixed in #447/#449; **owner gates:** signing credentials, live Mac permission checks |
-| **Verification** | `tests/test_macos_dmg.py`, `tests/test_macos_workflow.py`; real Mac install receipt |
-| **Not claimed** | Feature parity with Linux; native hotkey/companion integration |
+- **Goal:** Signed/notarized `.dmg` on every release that runs `mac-dmg`.
+- **Plan:** `docs/plans/2026-11-23-0014-feat-wisp-macos-arm64-dmg-plan.md`.
+- **Status:** Job fixed in #447/#449; **owner gates:** signing credentials, live Mac permission checks.
+- **Verification:** `tests/test_macos_dmg.py`, `tests/test_macos_workflow.py`; real Mac install receipt.
+- **Not claimed:** Feature parity with Linux; native hotkey/companion integration.
 
 ### Unit 2.2 — Windows probes → product (deferred)
 
-| | |
-|---|---|
-| **Goal** | No v1 release claim; keep adapters honest in docs |
-| **Approach** | `WISP_OS=windows` tests only until a dedicated plan exists |
-| **Verification** | `tests/test_platform.py`, `tests/test_ipc_tcp.py`; `docs/WINDOWS.md` stays **experimental** |
+- **Goal:** No v1 release claim; keep adapters honest in docs.
+- **Approach:** `WISP_OS=windows` tests only until a dedicated plan exists.
+- **Verification:** `tests/test_platform.py`, `tests/test_ipc_tcp.py`; `docs/WINDOWS.md` stays **experimental**.
 
 ### Unit 2.3 — Multi-OS parity (parked)
 
-| | |
-|---|---|
-| **Goal** | Revisit full ports after Linux v1 gate |
-| **Research** | `docs/research/2026-10-31-multi-os-prep.md` |
+- **Goal:** Revisit full ports after Linux v1 gate.
+- **Research:** `docs/research/2026-10-31-multi-os-prep.md`.
 
 ---
 
 ## Phase 3 — Site, bootstrap, and domain (unverified)
 
-| | |
-|---|---|
-| **Goal** | Public homepage + one-line bootstrap at `wisp.observer` |
-| **Blockers** | Authenticated DNS, HTTPS, artifact checks, **install-command receipt** |
-| **Not claimed** | Release checksums alone are not a signing trust root; no signed-bootstrap claim without independent signing story |
-| **Docs** | `docs/HOSTING.md`, `docs/RELEASING.md` |
+| Item | Status | Notes |
+|---|---|---|
+| Public homepage + one-line bootstrap at `wisp.observer` | Blocked | **Not yet shipped.** Needs authenticated DNS, HTTPS, artifact checks, and install-command receipt (`docs/HOSTING.md`, `docs/RELEASING.md`) |
+
+- **Not claimed:** Release checksums alone are not a signing trust root; no signed-bootstrap claim without independent signing story.
 
 ---
 
@@ -268,12 +261,12 @@ Execute in area order (table above). Each phase links a CE plan; units inside th
 
 Major milestones already on `master` (see `CHANGELOG.md` for detail):
 
-- **Core:** OpenRouter defaults, act router (Jev routing removed #284), staged pipeline W30, IPC v1, verified install/update, one-surface UI (#422–#431), framing + job memory (#387), close-the-gap U1–U3 (#442, #445, #448).
-- **Surfaces:** Bar mark + live pill, companion overlay (pill, bubble, cursor buddy), Panel + settings window, embed contract (`docs/EMBED.md`).
-- **Agents:** ACP/OpenCode background agents (#241), MCP bridge, fail-closed permissions.
-- **Voice:** Groq Orpheus TTS with espeak fallback; streaming STT + barge-in.
-- **Safety:** CUA policy tiers, denylist, audit log, gauntlet + isolated session (#295).
-- **Quality:** Hermetic unit suite, QML snapshot goldens, docs lint (`tests/test_docs_lint.py`), TRUST generation.
+- [x] **Core:** OpenRouter defaults, act router (Jev routing removed #284), staged pipeline W30, IPC v1, verified install/update, one-surface UI (#422–#431), framing + job memory (#387), close-the-gap U1–U3 (#442, #445, #448).
+- [x] **Surfaces:** Bar mark + live pill, companion overlay (pill, bubble, cursor buddy), Panel + settings window, embed contract (`docs/EMBED.md`).
+- [x] **Agents:** ACP/OpenCode background agents (#241), MCP bridge, fail-closed permissions.
+- [x] **Voice:** Groq Orpheus TTS with espeak fallback; streaming STT + barge-in.
+- [x] **Safety:** CUA policy tiers, denylist, audit log, gauntlet + isolated session (#295), drawing geometry bounds and prompt-bound spoken answers (#462).
+- [x] **Quality:** Hermetic unit suite, QML snapshot goldens, docs lint (`tests/test_docs_lint.py`), TRUST generation, CI workflow tightening (#481), public docs reorganization (#482).
 
 Full narrative history: `docs/plans/` and prior ROADMAP revisions in git history.
 
@@ -281,12 +274,12 @@ Full narrative history: `docs/plans/` and prior ROADMAP revisions in git history
 
 ## Open decisions (resolved unless noted)
 
-| Topic | Decision |
-|---|---|
-| Gauntlet sandbox shell | **2026-11-15:** `rsh` allows `mkdir`/`touch` in sandbox only |
-| Default grounding chain | **2026-11-15:** `jev` out of default providers; may return as classifier, not click finder |
-| Click finder default | **2026-11-03 owner:** Hosted models for speed; local when fast enough (see gate plan research) |
-| Clacky extras | Recommend drop journaled organize + deferred auth for v1 |
+| Topic | Status | Decision |
+|---|---|---|
+| Gauntlet sandbox shell | Decided | **2026-11-15:** `rsh` allows `mkdir`/`touch` in sandbox only |
+| Default grounding chain | Decided | **2026-11-15:** `jev` out of default providers; may return as classifier, not click finder |
+| Click finder default | Decided | **2026-11-03 owner:** Hosted models for speed; local when fast enough (see gate plan research) |
+| Clacky extras | Open | Recommend drop journaled organize + deferred auth for v1 |
 
 ---
 
