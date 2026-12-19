@@ -19,7 +19,7 @@ class TestRegistry(unittest.TestCase):
     def test_all_registered_tools_describable(self):
         desc = tools.describe()
         for name in tools.REGISTRY:
-            if name in tools.LOOP_ONLY:
+            if name in tools.LOOP_ONLY or name in tools.V3_ONLY:
                                                                       
                                                                        
                 self.assertNotIn(name, desc)

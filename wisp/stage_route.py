@@ -109,12 +109,31 @@ def fast_route(text: str, apps: dict | None, cfg: dict):
     h = _route.heuristic(text, apps)
     if h["rule"] == "bare_launch":
         return _route.heuristic_answers(h), h["rule"]
+    inst = _instant_route(text, apps)
+    if inst:
+        return inst
     if h["rule"] in ("question_word", "question_mark")\
             and not _FAST_ACTION.search(text):
         if _needs_lookup_lane(text, cfg):
             return None                                                  
         return _route.heuristic_answers(h), h["rule"]
     return None
+
+
+def _instant_route(text: str, apps: dict | None):
+    from . import instant
+    hit = instant.match(text, apps)
+    if hit is None:
+        return None
+    return ({
+        "route": {"choice": "tool", "confidence": 0.99},
+        "action": {"choice": hit.tool, "confidence": 0.99},
+        "tool": {"choice": hit.tool, "confidence": 0.99},
+        "app": {"choice": "none", "confidence": 0.99},
+        "risk": {"score": 1.0},
+        "instant": {"tool": hit.tool, "arg": hit.arg, "rule": hit.rule,
+                    "browser": hit.browser},
+    }, "instant_" + hit.rule)
 
 
 def _needs_lookup_lane(text: str, cfg: dict) -> bool:
@@ -148,6 +167,8 @@ def route_stage(ctx) -> bool:
             resp = {"answers": fast[0]}
             if fast[0].get("media_arg"):
                 ctx.detail = fast[0]["media_arg"]
+            elif fast[0].get("instant"):
+                ctx.detail = fast[0]["instant"]["arg"]
         else:
                                                                       
                                                                           

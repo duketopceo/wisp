@@ -14,7 +14,13 @@ Type=notify
 NotifyAccess=main
 WatchdogSec=60
 TimeoutStartSec=120
-ExecStart=/usr/bin/python3 %h/.local/opt/wisp/wispd daemon
+# the Wisp venv (OpenRouter SDK, `wispd install`) when it exists and still
+# has PyGObject (`import gi`), else system Python. `%h` is passed as an
+# argument (`$1`), so a home with a space stays one word; `$$` is a literal
+# `$` to systemd; `exec` keeps the notify main pid
+ExecStart=/bin/sh -c 'h=$$1; py="$$h/.local/share/wisp/venv/bin/python"; { [ -x "$$py" ] && "$$py" -c "import gi" 2>/dev/null; } || py=/usr/bin/python3; exec "$$py" "$$h"/.local/opt/wisp/wispd daemon' sh %h
+# let up any key or button the daemon held when it died (wisp/send.py)
+ExecStopPost=-/usr/bin/python3 %h/.local/opt/wisp/wispd release-all
 Restart=on-failure
 # a second start exits 78 (wisp/instance.py): leave the first one alone
 RestartPreventExitStatus=78

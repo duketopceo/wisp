@@ -474,7 +474,9 @@ class TestConfirmCard(unittest.TestCase):
                              "timeoutS": 120, "kind": "confirm",
                              "options": ["run close: w1? — yes", "no"],
                              "allow": "run close: w1? — yes",
-                             "deny": "no", "middle": []})
+                             "deny": "no", "middle": [],
+                             "deadlineTs": 0, "paused": False,
+                             "remainingS": 0})
 
     def test_card_picks_survive_a_diff_that_empties_choices(self):
                                                                         

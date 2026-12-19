@@ -50,6 +50,16 @@ function str(x) { return typeof x === "string" ? x : "" }
 function arr(x) { return Array.isArray(x) ? x : [] }
 
 
+function finiteNum(x) {
+  var n = Number(x)
+  return isFinite(n) && n > 0 ? n : 0
+}
+
+function finiteTs(x) {
+  var n = Number(x)
+  return isFinite(n) ? n : 0
+}
+
 function normalizeConfirm(c, choices) {
   if (!isObj(c) || !str(c.prompt_id)) return null
   var t = Number(c.timeout_s)
@@ -58,6 +68,11 @@ function normalizeConfirm(c, choices) {
     detail: str(c.detail),
     timeoutS: isFinite(t) && t > 0 ? t : 0,
     kind: str(c.kind) || "confirm",
+    
+    
+    deadlineTs: finiteTs(c.deadline_ts),
+    paused: c.paused === true,
+    remainingS: finiteNum(c.remaining_s),
     options: opts,
     allow: opts.length > 0 ? opts[0] : "",
     deny: opts.length > 0 ? opts[opts.length - 1] : "",
@@ -102,6 +117,9 @@ function confirmFromActions(actions, confirm, promptId) {
         prompt: a.label || (confirm ? confirm.prompt : ""),
         detail: confirm ? confirm.detail : "",
         timeoutS: confirm !== null ? confirm.timeoutS : 0,
+        deadlineTs: confirm !== null ? confirm.deadlineTs : 0,
+        paused: confirm !== null ? confirm.paused : false,
+        remainingS: confirm !== null ? confirm.remainingS : 0,
         kind: "confirm",
         options: opts.length > 0 ? opts : (confirm ? confirm.options : []),
         allow: opts.length > 0 ? opts[0] : (confirm ? confirm.allow : ""),

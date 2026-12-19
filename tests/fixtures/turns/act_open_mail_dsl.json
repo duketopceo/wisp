@@ -1,0 +1,42 @@
+{
+  "audio": "act.wav",
+  "config": {
+    "act": {
+      "engine": "v3"
+    }
+  },
+  "description": "DSL form of act_open_mail on act engine v3: the model streams `open \"mail\"` then `done`; same launch stub, same expectations as the v2 fixture.",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent open my email"
+    },
+    "brain": {
+      "responses": [
+        {
+          "content": "open \"mail\""
+        },
+        {
+          "content": "done \"Opened your inbox in the browser.\""
+        }
+      ]
+    }
+  },
+  "expect": {
+    "tool_calls": [
+      "launch"
+    ],
+    "launch_calls": [
+      "mail"
+    ],
+    "steps_contain": [
+      "OPENED https://mail.google.com -> browseros"
+    ],
+    "result_prefix": "ACTED (1 steps)",
+    "brain_calls": 2
+  },
+  "launch_results": {
+    "mail": "OPENED https://mail.google.com -> browseros"
+  },
+  "name": "act_open_mail_dsl",
+  "scenario": "open mail in browser (dsl)"
+}

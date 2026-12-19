@@ -137,6 +137,160 @@ class WarmPath(unittest.TestCase):
         d.assert_called_once()
 
 
+class FakeHandle:
+    def __init__(self):
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+class Connector:
+
+    def __init__(self, gate=None):
+        self.calls, self.handles, self.gate = [], [], gate
+        self.entered = threading.Event()
+
+    def __call__(self, p):
+        self.calls.append(p["base_url"])
+        self.entered.set()
+        if self.gate is not None:
+            self.gate.wait(5)
+        h = FakeHandle()
+        self.handles.append(h)
+        return h
+
+
+PRE = {"voice": {"enabled": "true", "preconnect": "true"},
+       "stt": {"base_url": "https://stt.example/v1"},
+       "brain": {"default": "openrouter:vendor/default"}}
+
+
+class Preconnect(unittest.TestCase):
+    def setUp(self):
+        warm.discard()
+        self.addCleanup(warm.discard)
+        p = mock.patch.object(speech, "voice_enabled", return_value=False)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def run_warm(self, cfg, **extra):
+        rig, con = Rig(), extra.pop("connector", None) or Connector()
+        w = warm.begin(cfg, connect=con, **rig.kw())
+        w.join()
+        return w, con
+
+    def test_off_by_default_sends_and_opens_nothing(self):
+        w, con = self.run_warm(CFG)
+        self.assertEqual(con.calls, [])
+        self.assertEqual(w.connected, [])
+        self.assertFalse(warm.preconnect_enabled(CFG))
+
+    def test_off_never_reaches_the_real_connectors(self):
+        with mock.patch("wisp.cancel.preconnect") as c:
+            w = warm.begin(CFG, **Rig().kw())
+            w.join()
+        c.assert_not_called()
+
+    def test_on_opens_the_connection_the_route_will_use(self):
+        w, con = self.run_warm(PRE)
+        self.assertEqual(con.calls, ["https://openrouter.ai/api/v1"])
+        self.assertEqual(w.connected, con.calls)
+
+    def test_the_router_model_adds_no_second_connection_to_one_host(self):
+        cfg = {**PRE, "router": {"ambiguity_model":
+                                 "openrouter:vendor/small"}}
+        _, con = self.run_warm(cfg)
+        self.assertEqual(con.calls, ["https://openrouter.ai/api/v1"])
+
+    def test_a_router_model_on_another_host_is_warmed_too(self):
+        cfg = {**PRE, "router": {"ambiguity_model": "hosted:m"},
+               "brain.hosted": {"kind": "openai_compat",
+                                "base_url": "https://api.example.com/v1"}}
+        _, con = self.run_warm(cfg)
+        self.assertEqual(sorted(con.calls),
+                         ["https://api.example.com/v1",
+                          "https://openrouter.ai/api/v1"])
+
+    def test_on_for_a_local_brain_does_nothing(self):
+        for brain_cfg in (
+                {"default": "ollama:llama3"},
+                {"default": "cli:claude"},
+                {"default": "openai_compat:m",
+                 "openai_compat": {}},
+        ):
+            cfg = {**PRE, "brain": brain_cfg}
+            _, con = self.run_warm(cfg)
+            self.assertEqual(con.calls, [], brain_cfg)
+        for url in ("http://127.0.0.1:1234/v1", "http://localhost:8080/v1",
+                    "http://192.168.1.5:9000/v1", "http://[::1]:9/v1"):
+            cfg = {**PRE, "brain": {"default": "lan:m"},
+                   "brain.lan": {"kind": "openai_compat", "base_url": url}}
+            _, con = self.run_warm(cfg)
+            self.assertEqual(con.calls, [], url)
+
+    def test_a_remote_openai_compatible_host_is_warmed(self):
+        cfg = {**PRE, "brain": {"default": "hosted:m"},
+               "brain.hosted": {"kind": "openai_compat",
+                                "base_url": "https://api.example.com/v1"}}
+        _, con = self.run_warm(cfg)
+        self.assertEqual(con.calls, ["https://api.example.com/v1"])
+
+    def test_a_failing_connect_degrades_to_the_cold_path(self):
+        def boom(p):
+            raise OSError("unreachable")
+        rig = Rig()
+        w = warm.begin(PRE, connect=boom, **rig.kw())
+        w.join()
+        self.assertEqual(w.connected, [])
+        self.assertIn("stt.example", rig.resolved)                       
+
+    def test_a_cancelled_press_closes_what_it_opened(self):
+        w, con = self.run_warm(PRE)
+        self.assertEqual(len(con.handles), 1)
+        self.assertFalse(con.handles[0].closed)
+        warm.discard()
+        self.assertTrue(con.handles[0].closed)
+
+    def test_a_press_cancelled_mid_connect_discards_the_late_connection(self):
+        gate = threading.Event()
+        con = Connector(gate)
+        w = warm.begin(PRE, connect=con, **Rig().kw())
+        self.assertTrue(con.entered.wait(5))
+        warm.discard()                                                     
+        gate.set()
+        w._thread.join(5)
+        self.assertFalse(w._thread.is_alive())
+        self.assertEqual(len(con.handles), 1)
+        self.assertTrue(con.handles[0].closed)
+
+    def test_a_claimed_press_keeps_its_connection(self):
+        w, con = self.run_warm(PRE)
+        self.assertIs(warm.claim(), w)
+        self.assertFalse(con.handles[0].closed)
+        w.close()
+
+    def test_openrouter_through_the_sdk_connects_nothing(self):
+        p = brain.provider(PRE)
+        with mock.patch("wisp.openrouter_sdk.wanted", return_value=True),\
+             mock.patch("wisp.cancel.preconnect") as url:
+            self.assertIsNone(warm.connect(p))
+        url.assert_not_called()
+
+    def test_the_sdk_module_has_no_pool_preconnect(self):
+        from wisp import openrouter_sdk
+        for name in ("preconnect", "_open_pool_connection", "_PoolHandle"):
+            self.assertFalse(hasattr(openrouter_sdk, name), name)
+
+    def test_the_default_connector_uses_the_pool_for_other_hosts(self):
+        p = {"kind": "openai_compat", "name": "hosted", "model": "m",
+             "base_url": "https://api.example.com/v1"}
+        with mock.patch("wisp.cancel.preconnect",
+                        return_value="h") as url:
+            self.assertEqual(warm.connect(p), "h")
+        url.assert_called_once_with("https://api.example.com/v1")
+
+
 class ModelSplit(unittest.TestCase):
     def test_unset_keeps_the_exact_config_object(self):
         for role in ("fast", "teach"):

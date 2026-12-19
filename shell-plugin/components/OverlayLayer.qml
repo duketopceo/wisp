@@ -27,6 +27,8 @@ Item {
   property bool buddyWanted: false
   signal choose(string pick, int index)
   signal confirmChosen(string pick, string promptId)
+  
+  signal confirmHold(string promptId, bool held)
   signal moreClicked()
   signal verdict(string verdict, string turn)
   
@@ -70,6 +72,11 @@ Item {
   readonly property bool shown: scribbleActive || pillShown || bubbleShown || buddyShown || beacons.length > 0 || draw.count > 0 || teachChip.shown || cardShown || modelShown || chipsShown
   property alias teachChipItem: teachChip
   property alias pill: pill
+  
+  readonly property bool confirmPillShown: service !== null && confirmPill.v.show
+  property alias confirmPill: confirmPill
+  
+  property real clockMs: Date.now()
   property alias bubbleHost: bubbleHost
 
   Pill {
@@ -81,6 +88,20 @@ Item {
     anchors.bottom: parent.bottom
     anchors.bottomMargin: 96
     onChoose: function (pick, index) { root.choose(pick, index); }
+  }
+
+  
+  ConfirmPill {
+    id: confirmPill
+    objectName: "confirmPill"
+    service: root.service
+    card: root.service ? root.service.confirm : null
+    nowMs: root.clockMs
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.bottom: parent.bottom
+    anchors.bottomMargin: 96
+    onChoose: function (pick, promptId) { root.confirmChosen(pick, promptId); }
+    onHold: function (promptId, held) { root.confirmHold(promptId, held); }
   }
 
   

@@ -17,7 +17,8 @@ READ_CMDS = frozenset({
     "suggestions", "task_output", "task_artifacts", "devlog", "dev_runs",
 })
 MUTATING_CMDS = frozenset({
-    "agent", "task_cancel", "choice", "config", "memory", "stop",
+    "agent", "task_cancel", "choice", "confirm_pause", "config", "memory",
+    "stop",
     "interrupt", "listen", "ask", "label", "dictate_correct", "learn", "harness",
     "dev", "dev_run", "dev_stop",
 })
@@ -27,6 +28,17 @@ MARKED_PEER_CMDS = frozenset({"agent_tool"})
 SAFETY_CONFIG_KEYS = frozenset({
     "agent.allow_shell", "agent.autonomy", "agent.risk_threshold",
     "agents.act_max_usd", "pointer.mode",
+                                                                     
+                                           
+    "act.engine",
+                                                                        
+                                               
+    "act.early_done", "act.replan_watch",
+                                                                      
+                                                                
+    "decider.model", "decider.timeout_s", "decider.enabled",
+                                                                
+    "decider.risk_check",
                                                                       
                                                             
     "dev.gauntlet", "dev.sandbox_windows", "dev.spend_file",

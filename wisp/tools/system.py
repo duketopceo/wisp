@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 from .. import cancel as _cancel
+from .. import send as _send
 from .. import config
 from .. import delivery as _delivery
 from .. import gauntlet as _gauntlet
@@ -506,8 +507,11 @@ def type_text(text: str, cfg: dict | None = None) -> str:
                                                                          
     from .. import keys as _keys
     with _keys.suspended():
-        r = _cancel.run(cmd, input=text.encode("utf-8"),
+        out = _send.send(_cancel.run, cmd, input=text.encode("utf-8"),
                         capture_output=True, env=env)
+        if not out.sent:
+            return "STOPPED (stopped_before_send)"
+        r = out.value
     return "TYPED" if r.returncode == 0 else "SKIP (typer failed)"
 
 
@@ -515,6 +519,7 @@ _KEYCODES = {"esc": 1, "enter": 28, "tab": 15, "space": 57,
              "backspace": 14, "up": 103, "down": 108, "left": 105,
              "right": 106, "pageup": 104, "pagedown": 109,
              "home": 102, "end": 107, "delete": 111, "insert": 110,
+             "minus": 12, "equal": 13,                                   
                                                                
                                                                        
              **{f"f{i}": 58 + i for i in range(1, 11)},
@@ -551,6 +556,7 @@ _WTYPE_KEYS = {"esc": "Escape", "enter": "Return", "tab": "Tab",
                "space": "space", "backspace": "BackSpace", "up": "Up",
                "down": "Down", "left": "Left", "right": "Right",
                "pageup": "Prior", "pagedown": "Next", "home": "Home",
+               "minus": "minus", "equal": "equal",
                "end": "End", "delete": "Delete", "insert": "Insert",
                **{f"f{i}": f"F{i}" for i in range(1, 13)}}
 _WTYPE_MODS = {"ctrl": "ctrl", "control": "ctrl", "shift": "shift",
@@ -629,7 +635,10 @@ def _iso_key(name: str) -> str:
     argv = argv[:1] + _ISO_RELEASE + argv[1:]
     from .. import keys as _keys
     with _keys.suspended():
-        r = _cancel.run(argv, capture_output=True, env=env)
+        out = _send.send(_cancel.run, argv, capture_output=True, env=env)
+        if not out.sent:
+            return "STOPPED (stopped_before_send)"
+        r = out.value
     return "KEY" if r.returncode == 0 else "SKIP (wtype key failed)"
 
 
@@ -653,8 +662,11 @@ def key(arg: str, cfg: dict | None = None) -> str:
             return _iso_key(name)
         from .. import keys as _keys
         with _keys.suspended():                                          
-            r = _cancel.run(["ydotool", "key", *seq],
+            out = _send.send(_cancel.run, ["ydotool", "key", *seq],
                             capture_output=True, env=hypr_env())
+            if not out.sent:
+                return "STOPPED (stopped_before_send)"
+            r = out.value
         return "KEY" if r.returncode == 0 else "SKIP (ydotool key failed)"
     if (cfg or {}).get("screen", {}).get("dom_page"):
         r = _dom_eval(cfg, (
@@ -682,8 +694,11 @@ def key(arg: str, cfg: dict | None = None) -> str:
         return _iso_key(name)
     from .. import keys as _keys
     with _keys.suspended():                                                
-        r = _cancel.run(["ydotool", "key", f"{code}:1", f"{code}:0"],
+        out = _send.send(_cancel.run, ["ydotool", "key", f"{code}:1", f"{code}:0"],
                         capture_output=True, env=hypr_env())
+        if not out.sent:
+            return "STOPPED (stopped_before_send)"
+        r = out.value
     return "KEY" if r.returncode == 0 else "SKIP (ydotool key failed)"
 
 
@@ -938,6 +953,10 @@ return r
 """
 
 
+def cfg_snap(cfg: dict | None) -> bool:
+    return bool(((cfg or {}).get("pointer") or {}).get("snap", True))
+
+
 def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
                                                                         
                                                                       
@@ -991,6 +1010,9 @@ def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
     target = _resolve_target(arg, cfg)
     if target is None:
         return f"FAIL (could not resolve coordinates or ground target {arg!r})"
+    if do_click and cfg_snap(cfg):
+        from .. import grounding as _g
+        target = _g.snap_target(target, cfg)
     x, y = target.x, target.y
     from .. import platform, points
     mons = points.monitors()
@@ -1021,7 +1043,11 @@ def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
                 and not _vp.is_isolated(cfg)
                 and not _gauntlet.is_gauntlet(cfg)):
             from .. import grounding
-            if grounding.target_at_point(x, y, cfg) is None\
+                                                                         
+                                                          
+            sf = getattr(target, "snapped_from", None)
+            ex, ey = sf if isinstance(sf, tuple) else (x, y)
+            if grounding.target_at_point(ex, ey, cfg) is None\
                     and not grounding.pixel_grounded_ok(target, cfg):
                 return ("REFUSED (no element at model-chosen coordinates; "
                         "re-observe or name the target)")

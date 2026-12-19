@@ -13,6 +13,7 @@ import urllib.request
 from typing import Tuple
 
 from . import config
+from . import elementtree as _et
 
 try:
     from PIL import Image
@@ -63,6 +64,8 @@ class Target:
     label: str = ""
     window: str = ""
     rect: tuple | None = None                                           
+    snapped: bool = False                                           
+    snapped_from: tuple | None = None                              
 
     @property
     def element_backed(self) -> bool:
@@ -757,9 +760,26 @@ def _model_of(vcfg: dict) -> str:
     return spec.split(":", 1)[1].lower() if ":" in spec else spec.lower()
 
 
-def _wants_norm1000(vcfg: dict) -> bool:
-    m = _model_of(vcfg)
+def model_wants_norm1000(model: str) -> bool:
+    m = str(model or "").lower()
     return any(k in m for k in _NORM1000_MODELS)
+
+
+def _wants_norm1000(vcfg: dict) -> bool:
+    return model_wants_norm1000(_model_of(vcfg))
+
+
+def norm1000_to_px(x: float, y: float, width: int, height: int):
+    try:
+        a, b = float(x), float(y)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(a) and math.isfinite(b)
+            and 0 <= a <= 1000 and 0 <= b <= 1000)\
+            or width <= 0 or height <= 0:
+        return None
+    return (min(width - 1, int(round(a * width / 1000.0))),
+            min(height - 1, int(round(b * height / 1000.0))))
 
 
 def to_pixel_reply(text: str, box: Letterbox, convention: str) -> str:
@@ -948,6 +968,37 @@ def target_at_point(x: int, y: int, cfg: dict | None = None) -> Target | None:
             return Target(x, y, "global", c.confidence, c.source,
                           c.label, c.window, c.rect)
     return None
+
+
+_POSITIONAL_ROLES = frozenset({
+    "text", "entry", "password text", "terminal", "slider", "scroll bar",
+    "spin button", "progress bar", "canvas", "drawing area", "image",
+    "document text", "paragraph", "editbar", "table", "tree table",
+    "list", "tree", "document web", "document frame", "map"})
+
+
+def snap_target(target: "Target", cfg: dict | None = None, tree=None):
+    if target.frame not in ("global", "logical") or target.snapped\
+            or target.element_backed\
+            or target.source in ("control", "a11y"):
+        return target
+    try:
+        tree = tree if tree is not None else _et.default_tree()
+        el = tree.at_point(target.x, target.y)
+        if el is None or str(getattr(el, "role", "") or "")\
+                in _POSITIONAL_ROLES:
+            return target                                               
+        cx, cy = el.center
+        if not _et.contains(el.rect, cx, cy):
+            return target
+        if tree.at_point(cx, cy) is not el:
+            return target
+    except Exception:
+        return target
+    if (cx, cy) == (target.x, target.y):
+        return target
+    return dataclasses.replace(target, x=cx, y=cy, snapped=True,
+                               snapped_from=(target.x, target.y))
 
 
 _PIXEL_SOURCES = ("vlm", "uitars", "jev")

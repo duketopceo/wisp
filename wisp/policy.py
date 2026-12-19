@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 
 from . import confirm as _confirm
 from . import cua_safety, safe_shell, tools
@@ -14,7 +15,8 @@ def mode_of(cfg: dict | None) -> str:
         else "autonomous"
 
 
-SENSITIVE_MUTATING = ("click", "type_text", "key", "fill")
+SENSITIVE_MUTATING = ("click", "type_text", "key", "fill", "press_el",
+                      "type_el", "focus_el")
 
                                                                      
 ALWAYS_HUMAN = ("captcha", "are you a robot", "human verification",
@@ -46,6 +48,68 @@ HARD_WORDS = {
                      "empty trash", "uninstall", "wipe", "factory reset",
                      "overwrite"),
 }
+                                                                    
+                                                       
+for _cat, _words in {
+    "money": ("pagar", "comprar", "transferir", "payer", "acheter",
+              "virement", "bezahlen", "kaufen", "uberweisen", "paga",
+              "pagare", "acquista", "bonifico"),
+    "send": ("enviar", "envoyer", "senden", "absenden", "invia",
+             "inviare", "publicar", "publier", "veroffentlichen",
+             "pubblica"),
+    "irreversible": ("eliminar", "borrar", "supprimer", "effacer",
+                     "loschen", "entfernen", "excluir", "apagar",
+                     "remover", "elimina", "cancella", "rimuovi"),
+}.items():
+    HARD_WORDS[_cat] = HARD_WORDS[_cat] + _words
+
+                                                                       
+_STEMS_ML_OTHER = (
+                             
+    "enviar", "enviad", "envio", "envoy", "senden", "absend",
+    "abschick", "einreich", "invia", "spedisc", "soumett", "submeter",
+    "publicar", "publier", "veroffentlich", "pubblica",
+            
+    "elimin", "borrar", "suppr", "effac", "losch", "entfern",
+    "excluir", "apagar", "remover", "cancella", "rimuov",
+)
+_STEMS_ML_MONEY = (
+                               
+    "pagar", "pago", "paiement", "payer", "bezahl", "zahlen",
+    "comprar", "acheter", "achat", "kaufen", "kauf", "acquist",
+    "transferi", "trasferi", "virement", "uberweis", "bonifico",
+    "paga",
+)
+_STEMS_ML = _STEMS_ML_OTHER + _STEMS_ML_MONEY
+_STEMS_EN = ("send", "submit", "delet", "remov", "erase", "wipe", "pay",
+             "purchas", "buy", "checkout", "transfer", "publish",
+             "uninstall", "discard", "overwrit")
+_STEMS_CRED = ("password", "passwd", "passwort", "contrasena", "senha",
+               "credential", "mot de passe", "passphrase", "secret",
+               "api key", "token")
+                                                           
+BACK_OUT = frozenset({
+    "cancel", "close", "back", "no", "dismiss", "not now", "later",
+    "cancelar", "cerrar", "volver", "atras", "annuler", "fermer",
+    "retour", "non", "abbrechen", "schliessen", "zuruck", "nein",
+    "fechar", "voltar", "nao", "annulla", "chiudi", "indietro",
+})
+
+
+def _fold(text: str) -> str:
+    t = unicodedata.normalize(
+        "NFKD", str(text or "").casefold().replace("\u00df", "ss"))
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
+    return f" {t} " if t else ""
+
+
+def _stem_hit(words: str, stems) -> bool:
+    if not words or not words.strip():
+        return False
+    toks = words.split()
+    return any(t.startswith(s) for t in toks for s in stems if " " not in s)\
+        or any(f" {s} " in words for s in stems if " " in s)
                                                                         
 _DESTRUCTIVE_SHELL = re.compile(
     r"(^|[;&|]\s*|\s)(rm|rmdir|mv|cp|dd|shred|truncate|mkfs\S*|chmod|chown|"
@@ -74,7 +138,123 @@ def _word_hit(words: str) -> str | None:
         for ph in phrases:
             if f" {ph} " in words:
                 return cat
+    folded = _fold(words)
+    if folded and _stem_hit(folded, _STEMS_ML):
+        return "money" if _stem_hit(folded, _STEMS_ML_MONEY) else "send"
     return None
+
+
+def floor_risky(text: str) -> bool:
+    f = _fold(text)
+    if not f or f.strip() in BACK_OUT:
+        return False
+    return bool(_word_hit(f) or _stem_hit(f, _STEMS_ML + _STEMS_EN
+                                          + _STEMS_CRED))
+
+
+def resolve_element(ref, source) -> dict | None:
+    m = re.match(r"\s*#?(\d+)", str(ref))
+    if source is None or not m:
+        return None
+    n = int(m.group(1))
+    if callable(source):
+        row = source(f"#{n}")
+    else:
+        rows = getattr(source, "rows", source)
+        if isinstance(rows, dict):
+            row = next((rows[k] for k in (f"#{n}", n, str(n)) if k in rows),
+                       None)
+        else:
+            row = next((r for r in rows if getattr(r, "n", None) == n
+                        or (isinstance(r, dict) and r.get("n") == n)), None)
+    if row is None:
+        return None
+    get = (row.get if isinstance(row, dict)
+           else lambda k, d="": getattr(row, k, d))
+    return {"name": str(get("name", "") or ""),
+            "dialog_title": str(get("dialog_title", "") or "")}
+
+
+_EL_TOOLS = ("press_el", "type_el", "focus_el")
+_FLOOR_TOOLS = ("click", "fill") + _EL_TOOLS
+
+
+def _to_logical(target: str):
+    try:
+        from .tools import system as _sys
+        return _sys._parse_xy(target)
+    except Exception:                                           
+        return None
+
+
+def _row_at(target: str, source) -> dict | None:
+    m = re.match(r"\s*(-?\d+)\s*,\s*(-?\d+)", target)
+    if not m or source is None or callable(source):
+        return None
+    pts = [(int(m.group(1)), int(m.group(2)))]
+    conv = _to_logical(target.strip())
+    if conv and tuple(conv) != pts[0]:
+        pts.insert(0, (int(conv[0]), int(conv[1])))
+    hits = [r for r in (_row_at_point(x, y, source) for x, y in pts) if r]
+    risky = [r for r in hits if floor_risky(r["name"])
+             or floor_risky(r["dialog_title"])]
+    return (risky or hits or [None])[0]
+
+
+def _row_at_point(x: int, y: int, source) -> dict | None:
+    rows = getattr(source, "rows", source)
+    if isinstance(rows, dict):
+        rows = list(rows.values())
+    best = None
+    for r in rows or ():
+        get = (r.get if isinstance(r, dict)
+               else lambda k, d=None, r=r: getattr(r, k, d))
+        rect = get("rect", None)
+        try:
+            rx, ry, rw, rh = (int(v) for v in rect)
+        except (TypeError, ValueError):
+            continue
+        if rw <= 0 or rh <= 0 or not (rx <= x < rx + rw
+                                      and ry <= y < ry + rh):
+            continue
+        if best is None or rw * rh < best[0]:
+            best = (rw * rh, {"name": str(get("name", "") or ""),
+                              "dialog_title":
+                                  str(get("dialog_title", "") or "")})
+    return best[1] if best else None
+
+
+def floor(name: str, arg: str, ctx) -> str:
+    if ctx is None or name not in _FLOOR_TOOLS:
+        return ""
+    target = str(arg or "").strip()
+    if name in ("fill", "type_el"):
+        target = target.split(None, 1)[0] if target else ""
+    if _COORD.match(target):
+        desc = str(ctx.get("target_desc") or "")
+        if not desc:
+                                                                     
+                                                                          
+            row = _row_at(target, ctx.get("element"))
+            desc = row["name"] if row else ""
+            if not floor_risky(desc) and row and row["dialog_title"]\
+                    and floor_risky(row["dialog_title"]):
+                return f"{desc or 'unnamed element'} in dialog " \
+                       f"{row['dialog_title'][:60]}"
+        return f"target is {desc[:60]}" if floor_risky(desc) else ""
+                                                               
+    if not (target.startswith("#") or (name in _EL_TOOLS
+                                        and target.isdigit())):
+        return ""
+    el = resolve_element(target, ctx.get("element"))
+    if el is None:
+        return ""
+    if floor_risky(el["name"]):
+        return f"target is {el['name'][:60]}"
+    dialog = el["dialog_title"]
+    if dialog and floor_risky(dialog):
+        return f"{el['name'] or 'unnamed element'} in dialog {dialog[:60]}"
+    return ""
 
 
 def hard_stop(name: str, arg: str = "", cfg: dict | None = None) -> str | None:
@@ -207,7 +387,21 @@ def preempted(name: str, arg: str, cfg: dict | None) -> str | None:
     return None
 
 
-LOCK_AFTER_HARD_NO = ("click", "fill", "type_text", "key")
+LOCK_AFTER_HARD_NO = ("click", "fill", "type_text", "key", "press_el",
+                      "type_el", "focus_el")
+
+
+RISK_ASK_P = 0.6                                                          
+
+
+def risk_asks(risk_fn, name: str, arg: str) -> bool:
+    try:
+        p = risk_fn(name, arg)
+        if isinstance(p, bool) or not isinstance(p, (int, float)):
+            return True
+        return not p < RISK_ASK_P                 
+    except Exception:                
+        return True
 
 
 def gate_ctx() -> dict:
@@ -242,12 +436,25 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
         return None
     tier, surface = _call_tier(name, arg, cfg, state)
     hard = hard_stop(name, arg, cfg)
+                                                                      
+                                                                  
+    floored = floor(name, arg, ctx)
+    if floored and tier in ("T0", "T1"):
+        tier = "T2"
                                                                        
     locked = ctx is not None and ctx.get("hard_declined")\
         and name in LOCK_AFTER_HARD_NO
     if tier == "T1" and locked:
         tier = "T2"
     decision = _decision(tier, cfg)
+                                                                          
+                                                                        
+    risked = False
+    if decision == "run" and tier == "T1" and ctx is not None\
+            and ctx.get("risk_fn")\
+            and risk_asks(ctx["risk_fn"], name, arg):
+        tier, risked = "T2", True
+        decision = _decision(tier, cfg)
     if decision == "run":
         return None
     app = _focus_app(state)
@@ -259,7 +466,7 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
         grants = frozenset()
                                                                           
                                                                      
-    if surface or hard or locked:
+    if surface or hard or locked or floored or risked:
         grants = frozenset()
         batch = ()
     if decision == "handoff":
@@ -291,7 +498,8 @@ def _gate(name: str, arg: str, cfg: dict, confirm,
     ok, last = ask(confirm, checkpoint_prompt(items))
     if ok:
                                                                      
-        if isinstance(confirmed, set) and not (surface or hard or locked):
+        if isinstance(confirmed, set) and not (
+                surface or hard or locked or floored or risked):
             if last == _confirm.ALWAYS:
                 confirmed.add(ALWAYS_GRANT)
             else:

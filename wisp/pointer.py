@@ -10,6 +10,7 @@ from . import delivery as _delivery
 from . import hypr
 from . import platform
 from . import realinput
+from . import send as _send
 from . import vpointer as _vp
 
 NAMES = ("cua", "hyprcursor", "ydotool", "wlrctl", "vpointer", "guide")
@@ -106,10 +107,13 @@ def _run_argv(cmds: list) -> bool:
     for c in cmds:
         realinput.check()                                             
         try:
-            r = _cancel.run(c, capture_output=True, env=hypr_env(),
-                            timeout=_ARGV_TIMEOUT_S)
+            out = _send.send(_cancel.run, c, capture_output=True,
+                             env=hypr_env(), timeout=_ARGV_TIMEOUT_S)
         except (OSError, subprocess.SubprocessError):
             return False
+        if not out.sent:                             
+            return False
+        r = out.value
         if r.returncode != 0:
             return False
     return True

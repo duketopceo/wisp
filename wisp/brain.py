@@ -1,10 +1,12 @@
+import contextlib
 import json
 import time
 import urllib.request
 import urllib.error
 from urllib.parse import urlparse
 
-from . import cancel, config, errors_codes, ledger
+from . import cancel, config, errors_codes, ledger, openrouter_sdk
+from .openrouter_sdk import Unavailable
 from . import region as _region
 
                                                                        
@@ -244,13 +246,26 @@ def _ollama_msgs(messages: list) -> list:
     return msgs
 
 
-def _chat_one(p: dict, messages: list, tools, timeout, web=None) -> dict:
+def _sdk_key(p: dict) -> str:
+    return config.require_key(p["key_env"]) if p.get("key_env") else ""
+
+
+def _chat_one(p: dict, messages: list, tools, timeout, web=None,
+              response_format=None) -> dict:
     if p["kind"] == "cli":
         from . import clibrain
         return clibrain.chat(p, messages)
     if p["name"] == "trial":
         from . import trial
         messages, tools = trial.text_only(messages), None
+    if openrouter_sdk.wanted(p, web):
+        key = _sdk_key(p)
+        try:
+            return openrouter_sdk.chat(
+                p, key, messages, tools if _tools_ok(p) else None, timeout,
+                prefs=_provider_prefs(p), response_format=response_format)
+        except Unavailable:
+            pass                                                      
     base = p["base_url"].rstrip("/")
     if p["kind"] == "ollama":
         body = {"model": p["model"], "messages": _ollama_msgs(messages),
@@ -266,6 +281,8 @@ def _chat_one(p: dict, messages: list, tools, timeout, web=None) -> dict:
                 "ttft_ms": None, "latency_ms": lat_ms}
     body = {"model": p["model"], "messages": messages, "max_tokens": 600,
             "usage": {"include": True}}                                 
+    if response_format:
+        body["response_format"] = response_format
     if tools and _tools_ok(p):
         body["tools"] = tools
         body["tool_choice"] = "auto"
@@ -293,6 +310,14 @@ def _chat_one(p: dict, messages: list, tools, timeout, web=None) -> dict:
     return out
 
 
+def trace_stream(p: dict, headers_ms, ttft_ms, lat_ms, usage) -> None:
+    from . import trace
+    with contextlib.suppress(Exception):                                
+        trace.stream_spans(headers_ms, ttft_ms, lat_ms,
+                           int((usage or {}).get("out") or 0),
+                           provider=p.get("name"), model=p.get("model"))
+
+
 def _relax(r, timeout) -> None:
     try:
         r.fp.raw._sock.settimeout(timeout)
@@ -301,7 +326,8 @@ def _relax(r, timeout) -> None:
 
 
 def _stream_one(p: dict, messages: list, on_delta, timeout,
-                first_token_s: float, web=None) -> dict:
+                first_token_s: float, web=None,
+                max_tokens: int = 600, response_format=None) -> dict:
     if p["kind"] == "cli" or p["name"] == "trial":
                                                                        
                                
@@ -309,6 +335,15 @@ def _stream_one(p: dict, messages: list, on_delta, timeout,
         if on_delta and res.get("content"):
             on_delta(res["content"])
         return res
+    if openrouter_sdk.wanted(p, web):
+        key = _sdk_key(p)
+        try:
+            return openrouter_sdk.stream(
+                p, key, messages, on_delta, timeout, first_token_s,
+                max_tokens, prefs=_provider_prefs(p),
+                response_format=response_format)
+        except Unavailable:
+            pass                                                      
     base = p["base_url"].rstrip("/")
     ollama = p["kind"] == "ollama"
     if ollama:
@@ -317,9 +352,11 @@ def _stream_one(p: dict, messages: list, on_delta, timeout,
         url, headers = f"{base}/api/chat", {}
     else:
         body = {"model": p["model"], "messages": messages,
-                "max_tokens": 600, "stream": True,
+                "max_tokens": max_tokens, "stream": True,
                 "stream_options": {"include_usage": True},
                 "usage": {"include": True}}
+        if response_format:
+            body["response_format"] = response_format
         prefs = _provider_prefs(p)
         if prefs:
             body["provider"] = prefs
@@ -332,10 +369,12 @@ def _stream_one(p: dict, messages: list, on_delta, timeout,
         headers={"User-Agent": UA, "Content-Type": "application/json",
                  **headers}, method="POST")
     t0 = time.monotonic()
-    ttft_ms = None
+    pc0 = time.perf_counter()                                         
+    ttft_ms = headers_ms = None                                  
     acc, msg, usage, notes = "", {}, {}, []
     try:
         with cancel.urlopen(req, timeout=first_token_s) as r:
+            headers_ms = round((time.perf_counter() - pc0) * 1000)
             for raw in r:
                 cancel.check()
                 line = raw.decode("utf-8", "replace").strip()
@@ -399,6 +438,7 @@ def _stream_one(p: dict, messages: list, on_delta, timeout,
                  "out": len(acc) // 4, "cost": None}
     out = {"content": acc, "raw": msg or {"content": acc},
            "usage": usage, "ttft_ms": ttft_ms, "latency_ms": lat_ms}
+    trace_stream(p, headers_ms, ttft_ms, lat_ms, usage)
     if not ollama and _web_plugin(p, web):
         out["citations"] = citations_of(msg, notes)
     return out
@@ -524,15 +564,26 @@ def _run_chain(cfg: dict, fn, tools=None) -> dict:
 
 
 def chat(messages: list, cfg: dict, tools: list | None = None,
-         timeout: float = 60, web: bool | dict = False) -> dict:
+         timeout: float = 60, web: bool | dict = False,
+         response_format: dict | None = None) -> dict:
     kw = {"web": web} if web else {}
+    if response_format:
+        kw["response_format"] = response_format
     return _run_chain(
         cfg, lambda p: _chat_one(p, messages, tools, timeout, **kw), tools)
 
 
 def chat_stream(messages: list, cfg: dict, on_delta=None,
-                timeout: float = 60, web: bool | dict = False) -> dict:
-    ft = min(_first_token_s(cfg), timeout)
+                timeout: float = 60, web: bool | dict = False,
+                first_token_s: float | None = None,
+                max_tokens: int | None = None,
+                response_format: dict | None = None) -> dict:
+    ft = min(_first_token_s(cfg) if first_token_s is None
+             else float(first_token_s), timeout)
     kw = {"web": web} if web else {}
+    if max_tokens is not None:
+        kw["max_tokens"] = int(max_tokens)
+    if response_format:
+        kw["response_format"] = response_format
     return _run_chain(
         cfg, lambda p: _stream_one(p, messages, on_delta, timeout, ft, **kw))

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import time
 
                                                                           
 SETTLE_POLL_S = 0.3
@@ -48,6 +49,29 @@ class SettleWatch:
         if self.quiet_since is None:
             self.quiet_since = now
         return now - self.quiet_since >= self.window_s
+
+
+def wait_changed(after, timeout_s: float, *, frame=None, sleep=None,
+                 clock=None, check=None, threshold: float = SETTLE_DIFF,
+                 poll_s: float = SETTLE_POLL_S):
+    frame = frame or grim_frame
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    if after is None:
+        return None
+    end = clock() + max(0.0, timeout_s)
+    seen = False
+    while True:
+        if check is not None:
+            check()
+        cur = frame()
+        if cur is not None:
+            seen = True
+            if frame_diff(after, cur) >= threshold:
+                return True
+        if clock() >= end:
+            return False if seen else None
+        sleep(poll_s)
 
 
 _PPM = re.compile(rb"P6\s+(\d+)\s+(\d+)\s+255\s")

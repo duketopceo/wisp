@@ -180,9 +180,13 @@ def a11y_bus_ok(clock=time.monotonic) -> bool:
 class AtspiTree(ElementTree):
 
     def __init__(self, *, focused=None, clients=None, atspi=None,
-                 clock=time.monotonic):
+                 clock=time.monotonic, snap=True):
         self._focused_fn, self._clients_fn = focused, clients
         self._atspi, self._clock = atspi, clock
+                                                                            
+                                                                         
+        self._snap = snap
+        self._bound = None
         self._loaded = False
         self._state = (OK, "")
         self._name = ""
@@ -244,6 +248,10 @@ class AtspiTree(ElementTree):
     def texts(self) -> list:
         self._load()
         return self._texts
+
+    def bound(self):
+        self._load()
+        return self._bound if self._state[0] == OK else None
 
     def occluded(self, rect) -> bool:
         self._load()
@@ -324,7 +332,9 @@ class AtspiTree(ElementTree):
         app, frame = top
         self._name = app.get_name() or ""
         self._frame = (int(at[0]), int(at[1]), int(size[0]), int(size[1]))
-        self._walk(atspi, frame)
+        self._bound = (atspi, app, frame, self._frame)
+        if self._snap:
+            self._walk(atspi, frame)
 
     @staticmethod
     def _pick_toplevel(atspi, apps, title):

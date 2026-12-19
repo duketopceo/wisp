@@ -1,0 +1,253 @@
+import atexit
+import contextlib
+import contextvars
+import json
+import os
+import signal
+import subprocess
+import tempfile
+import threading
+import time
+
+from . import cancel as _cancel
+
+STOPPED = "stopped_before_send"
+LEASE_MAX_S = 5.0
+_RELEASE_TIMEOUT_S = 2.0
+
+_LOCK = threading.RLock()
+_GEN = 0
+_TIMERS: dict = {}
+_HANDLERS = False
+
+
+class SendOutcome:
+    __slots__ = ("sent", "value", "reason")
+
+    def __init__(self, sent: bool, value=None, reason: str = ""):
+        self.sent, self.value, self.reason = sent, value, reason
+
+    def __bool__(self) -> bool:
+        return self.sent
+
+    def __repr__(self) -> str:
+        return f"SendOutcome(sent={self.sent}, reason={self.reason!r})"
+
+
+def generation() -> int:
+    return _GEN
+
+
+def bump() -> None:
+    global _GEN
+    with _LOCK:
+        _GEN += 1
+
+
+def on_stop() -> None:
+    bump()
+    release_all()
+
+
+_PINNED = contextvars.ContextVar("wisp_send_gen", default=None)
+
+
+@contextlib.contextmanager
+def pinned(gen=None):
+    tok = _PINNED.set(generation() if gen is None else gen)
+    try:
+        yield
+    finally:
+        _PINNED.reset(tok)
+
+
+def send(fn, *args, gen=None, token=None, **kw) -> SendOutcome:
+    expire()
+    if gen is None:
+        gen = _PINNED.get()
+    tok = token if token is not None else _cancel.current()
+    if (tok is not None and tok.cancelled) or\
+            (gen is not None and gen != _GEN):
+        return SendOutcome(False, None, STOPPED)
+    return SendOutcome(True, fn(*args, **kw))
+
+
+def _dir() -> str:
+    base = os.environ.get("XDG_RUNTIME_DIR") or os.path.join(
+        tempfile.gettempdir(), f"wisp-{os.getuid()}")
+    return os.path.join(base, "wisp")
+
+
+def held_path() -> str:
+    return os.path.join(_dir(), "held.json")
+
+
+def _read() -> list:
+    try:
+        with open(held_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        return [e for e in data.get("held", []) if isinstance(e, dict)]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def _write(entries: list) -> None:
+    d = _dir()
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    tmp = os.path.join(d, f".held.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"held": entries}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, held_path())
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def held() -> list:
+    with _LOCK:
+        return _read()
+
+
+def key_release_argv(code: int) -> list:
+    return ["ydotool", "key", f"{int(code)}:0"]
+
+
+def button_release_argv(button: int = 0) -> list:
+    return ["ydotool", "click", hex(0x80 | int(button))]
+
+
+def hold(hold_id: str, fn, *args, release, gen=None, token=None,
+         lease_s: float = LEASE_MAX_S, **kw) -> SendOutcome:
+    lease = min(float(lease_s), LEASE_MAX_S)
+    with _LOCK:
+        tok = token if token is not None else _cancel.current()
+        if (tok is not None and tok.cancelled) or\
+                (gen is not None and gen != _GEN):
+            return SendOutcome(False, None, STOPPED)
+        entries = [e for e in _read() if e.get("id") != hold_id]
+        entries.append({"id": hold_id, "release": list(release),
+                        "deadline": time.time() + lease})
+        _write(entries)
+    _install_handlers()
+    try:
+        out = send(fn, *args, gen=gen, token=token, **kw)
+    except BaseException:
+        release_one(hold_id)
+        raise
+    if not out.sent:
+        release_one(hold_id)
+        return out
+    t = threading.Timer(lease, release_one, (hold_id,))
+    t.daemon = True
+    with _LOCK:
+        old = _TIMERS.pop(hold_id, None)
+        _TIMERS[hold_id] = t
+    if old:
+        old.cancel()
+    t.start()
+    return out
+
+
+def _run_release(argv) -> bool:
+    if not argv:
+        return True
+    try:
+        from .pipeline import hypr_env
+        env = hypr_env()
+    except Exception:
+        env = None
+    try:
+        return subprocess.run(argv, capture_output=True, env=env,
+                              timeout=_RELEASE_TIMEOUT_S).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+_RUNNER = _run_release                                   
+
+
+def release_one(hold_id: str) -> bool:
+    with _LOCK:
+        t = _TIMERS.pop(hold_id, None)
+        entries = _read()
+        mine = [e for e in entries if e.get("id") == hold_id]
+        if mine:
+            _write([e for e in entries if e.get("id") != hold_id])
+    if t:
+        t.cancel()
+    if not mine:
+        return False
+    ok = True
+    for e in mine:
+        if _RUNNER(e.get("release") or []) is False:
+            ok = False
+    return ok
+
+
+def release_all() -> int:
+    with _LOCK:
+        timers = list(_TIMERS.values())
+        _TIMERS.clear()
+        entries = _read()
+    for t in timers:
+        t.cancel()
+    failed, ok = [], []
+    for e in entries:
+        (failed if _RUNNER(e.get("release") or []) is False else ok).append(e)
+    if entries:
+        with _LOCK:
+            ids = {e.get("id") for e in ok}
+            _write([e for e in _read() if e.get("id") not in ids])
+    return len(ok)
+
+
+def expire(now: float | None = None) -> int:
+    now = time.time() if now is None else now
+    with _LOCK:
+        late = [e["id"] for e in _read()
+                if e.get("deadline", 0) <= now and "id" in e]
+    return sum(release_one(i) for i in late)
+
+
+def _install_handlers() -> None:
+    global _HANDLERS
+    if _HANDLERS:
+        return
+    _HANDLERS = True
+    atexit.register(release_all)
+    if threading.current_thread() is not threading.main_thread():
+        return
+    try:
+        prev = signal.getsignal(signal.SIGTERM)
+
+        def _term(signum, frame):
+            release_all()
+            if prev in (signal.SIG_DFL, signal.SIG_IGN):
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                os.kill(os.getpid(), signal.SIGTERM)
+            elif callable(prev):
+                prev(signum, frame)
+            else:
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                os.kill(os.getpid(), signal.SIGTERM)
+        signal.signal(signal.SIGTERM, _term)
+    except (ValueError, OSError):
+        pass
+
+
+def release_all_cli() -> int:
+    try:
+        n = release_all()
+    except Exception as e:                
+        print(f"wispd release-all: {e}")
+        return 0
+    if n:
+        print(f"released {n} held input(s)")
+    return 0

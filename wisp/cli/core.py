@@ -471,6 +471,12 @@ def _choice_args(p):
                    help="answer this prompt only")
     p.add_argument("--index", type=int, metavar="N",
                    help="1-based option number")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--pause", action="store_true",
+                   help="hold the confirm countdown (capped at 30 s in "
+                   "total, then it counts as no)")
+    g.add_argument("--resume", action="store_true",
+                   help="let the held confirm countdown run again")
 
 
 @command("choice", "Answer a pending prompt from the keyboard or a script",
@@ -478,6 +484,12 @@ def _choice_args(p):
           "wispd choice --prompt-id p1 --index 2"],
          {"pick": "str", "result": "str"}, args=_choice_args)
 def choice(ctx, a):
+    if a.pause or a.resume:
+        msg = {"cmd": "confirm_pause", "paused": bool(a.pause)}
+        if a.prompt_id:
+            msg["prompt_id"] = a.prompt_id
+        ctx.expect_ok(ctx.send(msg))
+        return ctx.emit({"pick": "", "result": ""})
     if a.stdin:
         a.pick = registry.read_stdin_line()
     msg = {"cmd": "choice", "pick": a.pick}

@@ -181,6 +181,23 @@ TestCase {
     compare(v.confirm.timeoutS, 30)
   }
 
+  function test_confirm_carries_the_countdown() {
+    
+    var v = S.applySnapshot(S.initial(), snap({ status: "awaiting_choice",
+      choices: ["y", "n"], prompt_id: "p4",
+      confirm: { prompt_id: "p4", prompt: "run?", timeout_s: 120,
+        deadline_ts: 2000.5, paused: true, remaining_s: 45 } }), 1, "file").view
+    compare(v.confirm.deadlineTs, 2000.5)
+    compare(v.confirm.paused, true)
+    compare(v.confirm.remainingS, 45)
+    
+    v = S.applySnapshot(S.initial(), snap({ status: "awaiting_choice",
+      choices: ["y", "n"], prompt_id: "p5",
+      confirm: { prompt_id: "p5", prompt: "run?", timeout_s: 30 } }), 1, "file").view
+    compare(v.confirm.deadlineTs, 0)
+    compare(v.confirm.paused, false)
+  }
+
   function test_confirm_snapshots_offered_picks() {
     
     

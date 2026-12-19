@@ -30,6 +30,7 @@ _CATEGORY = {
     "audio.seconds": "voice", "chips.enabled": "voice",
     "chips.days": "voice", "dictation.mode": "voice",
     "stt.provider": "voice", "voice.captions": "voice",
+    "voice.preconnect": "voice",
     "voice.enabled": "voice", "voice.provider": "voice",
     "voice.tts_voice": "voice", "quiet.on_calls": "voice",
     "pointer.mode": "pointer", "pointer.backend": "pointer",
@@ -52,6 +53,11 @@ _CATEGORY = {
     "browser.lane": "connectors", "browser.port": "connectors",
     "ui.theme": "advanced", "growth.weekly_recap": "advanced",
     "agents.writer_queue_max": "advanced",
+    "act.engine": "advanced", "act.first_token_s": "advanced",
+    "act.max_tokens": "advanced", "act.settle_s": "advanced",
+    "decider.model": "advanced", "decider.timeout_s": "advanced",
+    "decider.enabled": "advanced", "decider.risk_check": "advanced",
+    "act.early_done": "advanced", "act.replan_watch": "advanced",
     "packs.keep": "advanced", "packs.keep_days": "advanced",
     "packs.shots_keep": "advanced", "packs.shots_keep_days": "advanced",
     "dev.panel": "advanced", "dev.judge_cap_usd": "advanced",
@@ -70,7 +76,10 @@ _UNIT = {
     "agents.act_max_parse_misses": "bad replies",
     "agents.act_max_seconds": "seconds",
     "agents.writer_queue_max": "writes", "browser.port": "port",
-    "brain.first_token_s": "seconds", "packs.keep": "packs",
+    "brain.first_token_s": "seconds", "act.first_token_s": "seconds",
+    "act.max_tokens": "tokens", "act.settle_s": "seconds",
+    "decider.timeout_s": "seconds",
+    "packs.keep": "packs",
     "packs.keep_days": "days", "packs.shots_keep": "screenshots",
     "packs.shots_keep_days": "days", "verify.judge_timeout_s": "seconds",
     "verify.pixel_eps": "per channel", "verify.region_px": "pixels",
@@ -280,6 +289,43 @@ FIELDS = (
     _f("agents.act_max_usd", "usd", "0",
        "Per-run cap on model spend in USD added during the run "
        "(0 disables)"),
+    _f("act.engine", "choice", "v2",
+       "Which act loop runs desktop tasks: v2 (tool calls) or v3 (one "
+       "command per line, waits for the screen to change)",
+       choices=("v2", "v3")),
+    _f("act.early_done", "bool", "false",
+       "Let the decider end a v3 act task early when it is confident the "
+       "screen shows the task done. The usual done checks still run first"),
+    _f("act.replan_watch", "bool", "true",
+       "Drop the rest of a v3 act reply when the screen changes in a way "
+       "the queued commands miss. Needs the decider and a model key; "
+       "without them it stays off"),
+    _f("act.first_token_s", "int", "8",
+       "Seconds the v3 act loop waits for the model's first token",
+       min=1, max=60),
+    _f("act.max_tokens", "int", "400",
+       "Most tokens the model may write in one v3 act reply",
+       min=50, max=4000),
+    _f("act.settle_s", "text", "1.5",
+       "Seconds the v3 act loop waits for the screen to change after a "
+       "click, element press, Enter or open",
+       pattern=r"\d{1,2}(\.\d{1,2})?", hint="seconds such as 1.5"),
+    _f("decider.enabled", "bool", "true",
+       "Ask a cheap model whether a step is done, whether to replan and "
+       "whether an action is risky. Off uses the offline rules, which "
+       "ask whenever they are unsure"),
+    _f("decider.risk_check", "bool", "false",
+       "Ask the decider whether each action is risky before the act loop "
+       "runs it (v3). Adds one model call per low-risk action. A risky or "
+       "failed answer asks you first"),
+    _f("decider.model", "text", "google/gemini-2.5-flash-lite",
+       "OpenRouter model the decider asks (used only when the answer "
+       "model is on OpenRouter)",
+       pattern=r"[A-Za-z0-9_.:/-]+", hint="a model id such as vendor/model"),
+    _f("decider.timeout_s", "text", "2.5",
+       "Seconds the decider waits for an answer before it uses its safe "
+       "default (not done, stop, ask)",
+       pattern=r"\d{1,2}(\.\d{1,2})?", hint="seconds such as 2.5"),
     _f("agents.writer_queue_max", "int", "256",
        "Trajectory and recall writes held in memory before the oldest "
        "is dropped",
@@ -288,6 +334,10 @@ FIELDS = (
        "Show the answer text in the bubble while it is spoken (off: the "
        "voice is the answer; a muted speaker still shows it)",
        quick=True, label="ui.set.captions"),
+    _f("voice.preconnect", "bool", "false",
+       "While the key is held, open a secure connection to the answer "
+       "model's host so the first request skips the handshake (nothing is "
+       "sent; local models are skipped)"),
     _f("voice.enabled", "choice", "auto",
        "Spoken answers: auto speaks when a Groq key or a local voice "
        "exists, true always, false never",

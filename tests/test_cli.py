@@ -89,6 +89,13 @@ _METAVAR_OPT = re.compile(r"^( +)(-\w), (--[\w-]+) ([A-Z][A-Z_]*)", re.M)
 
 def _norm_help(text: str) -> str:
     text = _METAVAR_OPT.sub(r"\1\2 \4, \3 \4", text)
+    lines = text.splitlines()
+    if lines and lines[0].startswith("usage:"):
+        i = 1
+        while i < len(lines) and lines[i][:1] in (" ", "\t"):
+            lines[0] = lines[0].rstrip() + " " + lines[i].strip()
+            del lines[i]
+        text = "\n".join(lines)
     return re.sub(r" {2,}", " ", text)
 
 

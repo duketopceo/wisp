@@ -209,6 +209,13 @@ Item {
     return runAction(cmd.concat(["--json"]), "choice", null, String(pick));
   }
   
+  
+  function confirmHold(pid, held) {
+    if (!pid || !root.confirm || root.confirm.promptId !== pid) return false;
+    return runAction([wispd, "choice", held ? "--pause" : "--resume",
+                      "--prompt-id", pid, "--json"], "confirm_hold");
+  }
+  
   function startDaemon() { return runAction(["systemctl", "--user", "start", "wispd.service"], "daemon"); }
   
   
@@ -449,16 +456,23 @@ Item {
     root.actionStdin = _line(stdin);
     root.actionVerb = verb || "";
     root.actionMeta = meta || {};
-    root.lastAction = { verb: root.actionVerb, pending: true,
-                        ok: false, message: "", at: Date.now(),
-                        turn: root.actionMeta.turn || "", verdict: root.actionMeta.verdict || "" };
+    
+    if (verb !== "confirm_hold")
+      root.lastAction = { verb: root.actionVerb, pending: true,
+                          ok: false, message: "", at: Date.now(),
+                          turn: root.actionMeta.turn || "", verdict: root.actionMeta.verdict || "" };
     actionProc.command = cmd;
     actionProc.running = true;
   }
 
   function runAction(cmd, verb, meta, stdin) {
     if (actionProc.running) {
+      if (verb === "confirm_hold") {
+        actionQueue = actionQueue.filter(function (e) {
+          return e.verb !== "confirm_hold"; });
+      }
       if (actionQueue.length >= 8) {
+        if (verb === "confirm_hold") return false;
         root.lastAction = { verb: verb || "", pending: false, ok: false,
           message: Copy.errorMessage("busy"), at: Date.now() };
         return false;
@@ -471,7 +485,11 @@ Item {
   }
 
   function finishAction(code) {
-    if (!root.lastAction || root.lastAction.pending !== true) return;
+    
+    
+    var hold = root.actionVerb === "confirm_hold";
+    if (!hold && (!root.lastAction || root.lastAction.pending !== true)) return;
+    if (!hold) {
     var r = Reader.actionResult(code, actionOut.text, actionErr.text);
     var msg = r.text;
     if (Reader.ERROR_CODES.indexOf(r.error) >= 0)
@@ -481,6 +499,7 @@ Item {
     root.lastAction = { verb: root.actionVerb, pending: false,
                         ok: r.ok, message: msg, at: Date.now(), status: r.status || "",
                         turn: root.actionMeta.turn || "", verdict: root.actionMeta.verdict || "" };
+    }
     if (root.actionQueue.length > 0) {
       var nxt = root.actionQueue[0];
       root.actionQueue = root.actionQueue.slice(1);

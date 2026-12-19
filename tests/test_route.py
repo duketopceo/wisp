@@ -172,6 +172,15 @@ class FastRouteTest(unittest.TestCase):
         self.assertIsNone(self._fast("open firefox", cfg))
         self.assertIsNone(self._fast("what is this", cfg))
 
+    def test_instant_grammar_rides_the_fast_path(self):
+        ans, rule = self._fast("zoom in")
+        self.assertEqual(rule, "instant_zoom")
+        self.assertEqual(ans["route"]["choice"], "tool")
+        self.assertEqual(ans["instant"]["tool"], "key")
+        self.assertIsNone(self._fast("scroll down, next tab"))
+        self.assertIsNone(self._fast("zoom in", {"brain":
+                                                 {"fast_path": "false"}}))
+
 
 if __name__ == "__main__":
     unittest.main()

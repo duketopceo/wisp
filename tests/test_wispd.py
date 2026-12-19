@@ -98,7 +98,9 @@ class TestExecute(unittest.TestCase):
         self.assertEqual(out, "ANSWERED")
 
     def test_skips_unknown_app(self):
-        out = pipeline.execute(self.answers(app="zzznotanapp"), self.cfg)
+                                                                          
+        out = pipeline.execute(
+            self.answers(app="__wisp_test_unknown_app__"), self.cfg)
         self.assertIn("unknown app", out)
 
     def test_skips_missing_binary(self):

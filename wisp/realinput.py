@@ -172,6 +172,11 @@ class Watch:
         if self._armed.is_set() and self._yield.is_set():
             raise _cancel.Cancelled("real input took the pointer")
 
+    def _flag_yield(self) -> None:
+        self._yield.set()
+        from . import send as _send
+        _send.bump()
+
                                                                          
     def _evdev_loop(self) -> None:
         sel = selectors.DefaultSelector()
@@ -204,7 +209,7 @@ class Watch:
                     if self._armed.is_set():
                                                                       
                                                                 
-                        self._yield.set()
+                        self._flag_yield()
         except Exception:
             self.mode = "off"                                            
         finally:
@@ -225,7 +230,7 @@ class Watch:
                             or abs(pos[1] - exp[1]) > self._drift_px):
                                                                       
                                                                 
-                        self._yield.set()
+                        self._flag_yield()
                 self._stop.wait(self._poll_s)
         except Exception:
             self.mode = "off"

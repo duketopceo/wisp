@@ -1,3 +1,4 @@
+from .. import element_actions
 from . import browser, desktop, mcpclient, media, social, system
 
 RISK = {"safe": 0, "interactive": 1, "mutating": 2, "shell": 3}
@@ -13,7 +14,7 @@ SHELL_DENYLIST = ("rm -rf /", "rm -rf ~", "rm -rf $HOME", "mkfs",
                   "dd if=", ":(){ ", "shutdown", "reboot")
 
                                                                   
-TEXT_INPUT = {"type_text", "key"}
+TEXT_INPUT = {"type_text", "key", "type_el"}
 
 REGISTRY = {
     "launch": (desktop.launch, "safe",
@@ -73,6 +74,18 @@ REGISTRY = {
               "click at 'x,y' or target element e.g. 'monitor icon in menu bar' — "
               "in guide mode points the ghost cursor for the user",
               {"tier": "T1", "reversible": True, "external": False}),
+    "press_el": (element_actions.press_el, "interactive",
+                 "press the element '#N' from the element table "
+                 "(AT-SPI action; no pixels); re-read right before "
+                 "acting, refused as stale_target if it moved or changed",
+                 {"tier": "T1", "reversible": True, "external": False}),
+    "type_el": (element_actions.type_el, "interactive",
+                "type into the editable element - '#N text'; refused "
+                "if the element is not a text field",
+                {"tier": "T1", "reversible": True, "external": False}),
+    "focus_el": (element_actions.focus_el, "interactive",
+                 "give keyboard focus to the element '#N'",
+                 {"tier": "T1", "reversible": True, "external": False}),
     "move": (system.move, "interactive",
              "move the pointer to 'x,y' or target element",
              {"tier": "T1", "reversible": True, "external": False}),
@@ -201,7 +214,15 @@ def meta_of(name: str) -> dict:
     return {}
 
 
-CONDITIONAL = {"browser": browser.enabled}
+def _v3(cfg) -> bool:
+    return str(((cfg or {}).get("act") or {}).get("engine", "")).strip()\
+        == "v3"
+
+
+V3_ONLY = frozenset({"press_el", "type_el", "focus_el"})
+
+CONDITIONAL = {"browser": browser.enabled,
+               **{n: _v3 for n in V3_ONLY}}
 
 
 def _offered(name: str, cfg) -> bool:
@@ -211,7 +232,7 @@ def _offered(name: str, cfg) -> bool:
 
 def describe() -> dict:
     return {name: e[2] for name, e in REGISTRY.items()
-            if name not in LOOP_ONLY}
+            if name not in LOOP_ONLY and name not in V3_ONLY}
 
 
 def tool_schemas(cfg: dict | None = None) -> list:
@@ -322,6 +343,9 @@ def _run_inner(name: str, arg: str, cfg: dict,
     if fn in (system.click, system.move, system.screenshot,
               system.scroll, system.key, system.type_text,
               system.fill):
+        return fn(arg, cfg)
+    if fn in (element_actions.press_el, element_actions.type_el,
+              element_actions.focus_el):
         return fn(arg, cfg)
     if fn is mcpclient.call or fn is browser.run:
         return fn(arg, cfg)

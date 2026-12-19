@@ -19,6 +19,7 @@ future tray apps). Shells MUST only depend on this document.
 |---|---|---|---|
 | `status` | — | `{ok, state}` | `state` = full state.json snapshot |
 | `listen` | `phase?: start\|stop`, `t0?: int` (client wall-clock ns of the keypress; additive, optional) | see below | capture + pipeline async on idle; **mini-capture** while a turn is busy; kills in-flight TTS on a new turn (barge-in) |
+| `confirm_pause` | `paused: bool`, optional `prompt_id: string` | `{ok, paused, remaining_s, pause_left_s}` or `{ok:false, error:"stale_prompt"\|"pause_exhausted"}` | holds (`paused:true`) or releases (`paused:false`) the live confirm's countdown; the deadline shifts by the held time and the total hold is capped at 30 s, after which the confirm resolves as no. Mutating: refused for marked and unattributed peers, like `choice` |
 | `choice` | `pick: string`, optional `prompt_id: string`, optional `index: int` | `{ok}` or `{ok:false, error}`; `{ok, result}` for `suggestion:` picks | resolves the pending choice/confirm; see Prompt ids |
 | `ask` | `text: string` (one line, 300 chars max) | `{ok, asked:true}` or `{ok:false, error:"empty"\|"busy"}` | a typed question starts one normal turn, skipping capture and speech-to-text (a click on a part of a `model` card, B13); refused for marked peers like `listen` |
 | `suggestions` | — | `{ok, suggestions: [...]}` | pending routine suggestions (suggestions.jsonl backlog) |
@@ -110,7 +111,7 @@ round-trip — they are not IPC commands and are absent from the table:
   "result": "string",
   "choices": ["string"],
   "prompt_id": "string — id of the offered choices/confirm; \"\" when none",
-  "confirm": "null, or {prompt_id, prompt, timeout_s, kind} while a confirm card waits (additive, W25; kind \"confirm\"|\"handoff\" added U3)",
+  "confirm": "null, or {prompt_id, prompt, timeout_s, kind, deadline_ts, paused, remaining_s} while a confirm card waits (additive, W25; kind \"confirm\"|\"handoff\" added U3; deadline_ts, paused, remaining_s added U9)",
   "points": [{"x": 0, "y": 0, "label": "string", "step": 1}],
   "drawings": [{"kind": "ring", "x": 0, "y": 0, "r": 40}],
   "steps": ["tool arg → result", "…"],
@@ -236,6 +237,18 @@ the tool never runs), or `"question"` (U4: the act loop's `ask_user` —
 the agent asked mid-task instead of guessing). A `confirm` card's
 `choices` may carry a middle `"always"` pick (U3 session grant):
 first option is still the allow pick, last is still the deny.
+
+Countdown (additive; U9, R12): `confirm` also carries `deadline_ts`
+(wall-clock epoch seconds when the confirm resolves as no), `paused`
+(bool) and `remaining_s` (seconds left, frozen while `paused`). The
+daemon owns the clock; a shell only draws these. `confirm_pause` holds
+the clock (a hover on the countdown pill); the deadline shifts by the
+held time and the total hold is capped at 30 s, after which the confirm
+resolves as no. A timeout, or the cap, records `confirm_timeout` and
+means not confirmed. A turn cancel while paused cancels the confirm. The
+pill's Now sends the first option and Cancel the last (no), through
+`choice`. `choice` and `confirm_pause` are mutating commands, refused for
+marked and unattributed peers; only the human surface answers.
 `detail` (additive, optional) is the body the card renders under the
 ask — the thing being approved, e.g. the dictation text an
 `auto_send` profile is about to send. Absent when the ask needs no

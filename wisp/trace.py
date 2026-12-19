@@ -200,6 +200,20 @@ class Spans:
         return out
 
 
+def stream_spans(headers_ms, first_token_ms, total_ms, tokens: int,
+                 turn: str = "", **data) -> None:
+    turn = turn or current()
+    if isinstance(headers_ms, int):
+        emit(turn, "headers_at", "span", dict(data), ms=headers_ms)
+    if isinstance(first_token_ms, int):
+        emit(turn, "first_token_at", "span", dict(data), ms=first_token_ms)
+        gen = max(0, int(total_ms) - first_token_ms)
+        d = dict(data, count=int(tokens))
+        if gen > 0:
+            d["tps"] = round(int(tokens) * 1000 / gen, 1)
+        emit(turn, "tokens", "span", d, ms=gen)
+
+
 FIRST_VOICE = "first_voice"
 FIRST_VOICE_STAGES = ("stt", "context", "route", "first_token")
 FIRST_VOICE_REST = "speech"

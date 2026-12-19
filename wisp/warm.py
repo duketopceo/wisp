@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import os
 import socket
 import subprocess
@@ -17,6 +18,50 @@ _LOCK = threading.Lock()
 def enabled(cfg: dict) -> bool:
     return str((cfg or {}).get("voice", {}).get("warm", "true")).lower()\
         != "false"
+
+
+def preconnect_enabled(cfg: dict) -> bool:
+    return str((cfg or {}).get("voice", {}).get("preconnect", "false"))\
+        .lower() == "true"
+
+
+def local_only(p: dict) -> bool:
+    if p.get("kind") in ("ollama", "cli"):
+        return True
+    host = (urlparse(str(p.get("base_url") or "")).hostname or "").lower()
+    if not host or host == "localhost" or host.endswith(
+            (".localhost", ".local", ".internal", ".lan")):
+        return True
+    with suppress(ValueError):
+        ip = ipaddress.ip_address(host)
+        return ip.is_loopback or ip.is_private or ip.is_link_local
+    return False
+
+
+def route_providers(cfg: dict) -> list:
+    from . import brain, turn_router
+    out = []
+    with suppress(Exception):
+        out.append(brain.provider(cfg))
+    with suppress(Exception):
+        spec = turn_router.settings(cfg).get("model", "")
+        if spec:
+            out.append(brain.provider(dict(
+                cfg, brain={**(cfg.get("brain") or {}), "default": spec})))
+    seen, keep = set(), []
+    for p in out:
+        k = (p.get("base_url") or "").rstrip("/")
+        if k and k not in seen and not local_only(p):
+            seen.add(k)
+            keep.append(p)
+    return keep
+
+
+def connect(p: dict):
+    from . import cancel, openrouter_sdk
+    if openrouter_sdk.wanted(p):
+        return None
+    return cancel.preconnect(p["base_url"])
 
 
 def hosts(cfg: dict) -> list:
@@ -44,8 +89,12 @@ def hosts(cfg: dict) -> list:
 
 
 class Warm:
-    def __init__(self, cfg: dict, resolve=None, spawn=None, player=None):
+    def __init__(self, cfg: dict, resolve=None, spawn=None, player=None,
+                 connect=None):
         self.cfg = cfg
+        self._connect = connect or globals()["connect"]
+        self._handles: list = []
+        self.connected: list = []
         self._resolve = resolve or (lambda h: socket.getaddrinfo(h, 443))
         self._spawn = spawn or (lambda argv: subprocess.Popen(
             argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -73,10 +122,36 @@ class Warm:
                 with suppress(Exception):
                     self._resolve(h)
                     self.resolved.append(h)
+            if preconnect_enabled(self.cfg):
+                self._preconnect()
             if not self._stop.is_set():
                 self._wake_audio()
         except Exception:                                             
             pass
+
+    def _preconnect(self) -> None:
+        for p in route_providers(self.cfg):
+            if self._stop.is_set():
+                return
+            try:
+                h = self._connect(p)
+            except Exception:                                           
+                continue
+            if h is None:
+                continue
+            with self._lock:
+                self._handles.append(h)
+            self.connected.append(p.get("base_url"))
+            if self._stop.is_set():                                  
+                self._drop_connections()
+                return
+
+    def _drop_connections(self) -> None:
+        with self._lock:
+            handles, self._handles = self._handles, []
+        for h in handles:
+            with suppress(Exception):
+                h.close()
 
     def _wake_audio(self) -> None:
         from . import speech, stt_stream
@@ -129,6 +204,7 @@ class Warm:
         self._release()
         self.join()
         self._release()
+        self._drop_connections()
 
 
 def begin(cfg: dict, **kw) -> "Warm | None":

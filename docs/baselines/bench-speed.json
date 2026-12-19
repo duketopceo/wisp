@@ -1,0 +1,59 @@
+{
+  "runs": 30,
+  "scenarios": {
+    "answer": {
+      "model_calls_per_run": 1,
+      "p50_ms": 1494.4,
+      "p90_ms": 1619.4,
+      "steps": [
+        "stt",
+        "first_token"
+      ]
+    },
+    "click": {
+      "model_calls_per_run": 2,
+      "p50_ms": 2947.8,
+      "p90_ms": 3085.0,
+      "steps": [
+        "stt",
+        "first_token",
+        "frame",
+        "decider",
+        "ack",
+        "frame"
+      ]
+    },
+    "element_press": {
+      "model_calls_per_run": 1,
+      "p50_ms": 1513.6,
+      "p90_ms": 1666.1,
+      "steps": [
+        "stt",
+        "first_token",
+        "table_read",
+        "ack"
+      ]
+    },
+    "instant": {
+      "model_calls_per_run": 0,
+      "p50_ms": 320.7,
+      "p90_ms": 350.5,
+      "steps": [
+        "stt",
+        "ack"
+      ]
+    },
+    "scroll": {
+      "model_calls_per_run": 1,
+      "p50_ms": 1820.9,
+      "p90_ms": 1947.6,
+      "steps": [
+        "stt",
+        "first_token",
+        "ack",
+        "frame"
+      ]
+    }
+  },
+  "seed": 1
+}

@@ -60,6 +60,9 @@ def install() -> str:
     os.chmod(rt, 0o700)                                
     os.environ["XDG_RUNTIME_DIR"] = rt
 
+                                                                            
+    os.environ["WISP_SKIP_SDK_VENV"] = "1"
+
                                                                       
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.path.join(
         tmp, "no-such-bus")

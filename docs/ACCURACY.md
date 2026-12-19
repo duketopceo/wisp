@@ -28,6 +28,19 @@ Do not put its report in `docs/baselines/` as the historical baseline.
   injection. A VLM's confidence, requested label, or model-authored rectangle
   is not itself that evidence. A real unnamed accessibility button can
   still supply evidence through its role/id and bounds.
+- An element id from the element table (`press #N`, `type #N`, `focus #N`)
+  is element evidence: it names a live AT-SPI element, and Wisp re-reads
+  that element right before acting (`stale_target`, `element_disabled`,
+  `off_target_element` refuse without input). When the element has no
+  action, the normal-mode pointer fallback clicks its centre with the
+  element's own bounds.
+- Snap is **not** evidence. A pixel click is moved to the centre of the
+  element under it, never onto a different element, but the move keeps
+  the click's own source and carries no bounds. A snapped click is judged
+  at the point the model chose: with no independent evidence there, it is
+  `REFUSED`. A pixel click grounded by the existing chain and snapped
+  inside the same element runs. `[pointer] snap = false` turns the snap
+  off, never the contract.
 - This is **not an a11y-only rule**: control-backed targets and the existing
   DOM lane still work. DOM dispatch checks a live element in the same
   JavaScript operation that dispatches the event (by id or

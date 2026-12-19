@@ -1,0 +1,16 @@
+{
+ "_comment": "Synthetic AT-SPI node tree for tests/test_elements.py. Invented names and geometry.",
+ "role": "frame", "name": "main", "ext": [0, 0, 800, 600],
+ "states": ["showing", "active", "enabled"],
+ "kids": [
+  {"role": "panel", "name": "", "ext": [0, 0, 800, 600], "states": ["showing", "enabled"], "kids": [
+   {"role": "push button", "name": "Open", "ext": [10, 10, 60, 24], "actions": ["click"]},
+   {"role": "push button", "name": "Save", "ext": [80, 10, 60, 24], "actions": ["click"]},
+   {"role": "push button", "name": "Close", "ext": [150, 10, 60, 24], "actions": ["click"], "states": ["showing"]},
+   {"role": "push button", "name": "Help", "ext": [220, 10, 60, 24], "actions": ["click"]},
+   {"role": "push button", "name": "Quit", "ext": [290, 10, 60, 24], "actions": ["click"]},
+   {"role": "password text", "name": "Password", "ext": [10, 50, 200, 24], "text": "hunter2-synthetic", "states": ["showing", "enabled", "editable"]},
+   {"role": "label", "name": "Welcome", "ext": [10, 90, 100, 20]}
+  ]}
+ ]
+}
