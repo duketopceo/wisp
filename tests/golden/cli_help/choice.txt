@@ -1,5 +1,5 @@
-usage: wispd choice [-h] [--stdin] [--prompt-id ID] [--index N] [--pause |
-                    --resume] [--json] [--quiet] [--no-color]
+usage: wispd choice [-h] [--stdin] [--prompt-id ID] [--index N]
+                    [--pause | --resume] [--json] [--quiet] [--no-color]
                     [pick]
 
 Answer a pending prompt from the keyboard or a script
