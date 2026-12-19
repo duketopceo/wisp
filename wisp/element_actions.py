@@ -125,9 +125,12 @@ def verify(row, fresh) -> str:
     if fresh.role != row.role or fresh.name != row.name:
         return _refuse("stale_target",
                        f"#{row.n} changed since it was read; re-observe")
-    if not fresh.enabled:
+    if not row.enabled and not fresh.enabled:
         return _refuse("element_disabled", f"#{row.n} is "
                        "disabled")
+    if row.enabled and not fresh.enabled:
+        return _refuse("stale_target",
+                       f"#{row.n} changed since it was read; re-observe")
     if not row.enabled and fresh.enabled:
         pass
     elif fresh.enabled != row.enabled:
