@@ -134,7 +134,11 @@ jobs:
         run: python3 scripts/plugin_mirror.py --out build/mirror --version v0.0.0 --lint
 
   rust:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
