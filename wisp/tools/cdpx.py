@@ -144,8 +144,9 @@ class Page:
         if r.get("exceptionDetails"):
             return "EVAL_ERR " + json.dumps(
                 r["exceptionDetails"].get("text", ""))[:200]
-        return json.dumps(res.get("value"))[:8000]\
-            if res.get("type") != "string" else res.get("value", "")
+        if res.get("type") != "string":
+            return json.dumps(res.get("value"))[:8000]
+        return res.get("value", "")
 
     def _eval_raw(self, code: str) -> dict:
         return self._rpc("Runtime.evaluate",

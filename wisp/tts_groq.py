@@ -223,8 +223,8 @@ def model(cfg) -> str:
 
 
 def voice(cfg) -> str:
-    return str(_voice_cfg(cfg).get("tts_voice", "")).strip()\
-        or DEFAULT_VOICE
+    return (str(_voice_cfg(cfg).get("tts_voice", "")).strip()
+            or DEFAULT_VOICE)
 
 
 def base_url(cfg) -> str:

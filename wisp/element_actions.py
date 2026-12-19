@@ -224,7 +224,7 @@ def type_el(arg: str, cfg: dict | None = None, *, table=None,
         pos = int(ti.get_character_count()) if ti is not None else 0
     except Exception:
         pos = 0
-    out = _send.send(_call, et.insert_text, pos, rest, len(rest.encode()))
+    out = _send.send(_call, et.insert_text, pos, rest, len(rest))
     return _sent(out, f"TYPED #{row.n} {len(rest)} chars")
 
 

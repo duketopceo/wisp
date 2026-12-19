@@ -313,8 +313,8 @@ def _gauntlet_rows(paths) -> list:
             row = rec.get("row") or {}
             judge = row.get("judge") or {}
             reason = str(judge.get("reason") or "")
-            if rec.get("passed") or not row or reason == "not run"\
-                    or str(row.get("result") or "").startswith("SKIP (route"):
+            skip_route = str(row.get("result") or "").startswith("SKIP (route")
+            if rec.get("passed") or not row or reason == "not run" or skip_route:
                 continue
             out.append({"id": f"{rec.get('case', '?')}#{rec.get('rep', '')}",
                         "result": row.get("result", ""),
@@ -479,8 +479,8 @@ def correction_context(text: str, cfg: dict) -> dict | None:
     if not dec:
         return None
     lab = _last_label()
-    labeled_bad = bool(lab) and lab.get("label") == "incorrect"\
-        and lab.get("ref") == dec.get("ts")
+    labeled_bad = (bool(lab) and lab.get("label") == "incorrect"
+                   and lab.get("ref") == dec.get("ts"))
     low = (text or "").lower().strip()
     cued = any(low == c or low[:len(c) + 1].rstrip(" ,.:;!-") == c
                for c in _CUES) and len(low) > 3

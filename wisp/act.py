@@ -575,7 +575,7 @@ def run_act_loop(task: str, cfg: dict, state=None,
                     undo_ref=policy.undo_ref(name, arg, cfg))
                                                                           
                                                            
-                hard_before = gate_ctx["hard_declined"]
+                hard_before = gate_ctx.get("hard_declined", False)
                 refused = _gate(
                     name, arg, cfg, confirm, state=state,
                     batch=[_name_arg(c) for c in calls[ci + 1:]],

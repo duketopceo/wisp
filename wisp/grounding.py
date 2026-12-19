@@ -69,9 +69,9 @@ class Target:
 
     @property
     def element_backed(self) -> bool:
-        return self.frame in ("global", "logical")\
-            and self.source in ("control", "a11y")\
-            and _contains(self.rect, self.x, self.y)
+        return (self.frame in ("global", "logical")
+                and self.source in ("control", "a11y")
+                and _contains(self.rect, self.x, self.y))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -400,8 +400,8 @@ def _rect(v):
 
 def _contains(rect, x, y):
     r = _rect(rect)
-    return r is not None and r[0] <= x < r[0] + r[2]\
-        and r[1] <= y < r[1] + r[3]
+    return (r is not None and r[0] <= x < r[0] + r[2]
+            and r[1] <= y < r[1] + r[3])
 
 
 def _focused_window(listing):

@@ -95,8 +95,12 @@ def _spoken_mode(text: str) -> tuple:
 
 def _compose_intent(text: str) -> bool:
     head = (text or "").strip().lower().split(None, 6)
-    return bool(head) and head[0].rstrip(",:") in _COMPOSE_VERBS\
-        and bool(_COMPOSE_NOUN.search(" ".join(head[:6])))
+    if not head:
+        return False
+    first = head[0].rstrip(",:")
+    if first not in _COMPOSE_VERBS:
+        return False
+    return bool(_COMPOSE_NOUN.search(" ".join(head[:6])))
 
 
 def pick_mode(text: str, cfg: dict | None, profile: dict | None = None,

@@ -252,8 +252,8 @@ def spend_models(models) -> list:
 
 def health_from_endpoints(data) -> dict:
     out = {}
-    for e in (data or {}).get("endpoints", []) if isinstance(data, dict)\
-            else []:
+    endpoints = (data or {}).get("endpoints", []) if isinstance(data, dict) else []
+    for e in endpoints:
         if isinstance(e, dict) and e.get("name"):
             out[e["name"]] = {"ok": bool(e.get("ok")),
                               "code": e.get("code"),

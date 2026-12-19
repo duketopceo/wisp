@@ -277,7 +277,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         base = frame() if _needs_settle(cmd) else None
         aid = _state.action_add(state, "tool", name, target=arg,
                                 undo_ref=policy.undo_ref(name, arg, cfg))
-        hard_before = gate_ctx["hard_declined"]
+        hard_before = gate_ctx.get("hard_declined", False)
         refused = act._gate(name, arg, cfg, confirm, state=state, batch=(),
                             ctx=gate_ctx)
         hard_no = gate_ctx["hard_declined"] and not hard_before
@@ -361,12 +361,13 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         if not result.endswith("declined by user)"):
             st["errors"] = st["errors"] + 1 if act._blocked(result) else 0
         if act._blocked(result):
-            st["hard"] = st["hard"] or hard_no or bool(
-                policy.hard_stop(name, arg, cfg)) or "kill switch" in\
-                result.lower()
+            st["hard"] = (
+                st["hard"] or hard_no or bool(policy.hard_stop(name, arg, cfg))
+                or "kill switch" in result.lower())
         changed = None
-        if _needs_settle(cmd) and not act._blocked(result) and\
-                not result.startswith(("ERROR", "SKIP", "DRYRUN")):
+        blocked = act._blocked(result)
+        if (_needs_settle(cmd) and not blocked
+                and not result.startswith(("ERROR", "SKIP", "DRYRUN"))):
             changed = settle.wait_changed(
                 base, settle_s, frame=frame, sleep=sleep, clock=clock,
                 check=lambda: cancel.check())

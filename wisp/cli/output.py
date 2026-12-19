@@ -61,8 +61,8 @@ def term_width(env=None, default: int = 80, lo: int = 40,
         n = 0
     if n <= 0:
         try:
-            n = os.get_terminal_size(sys.stdout.fileno()).columns\
-                if sys.stdout.isatty() else 0
+            n = (os.get_terminal_size(sys.stdout.fileno()).columns
+                 if sys.stdout.isatty() else 0)
         except (OSError, ValueError):
             n = 0
     if n <= 0:
@@ -129,8 +129,8 @@ def wrap(text: str, width: int, indent: str = "", first: str = "") -> list:
         pieces = [word] if display_width(cur + word) <= width\
             else _chunks(word, room)
         for piece in pieces:
-            if display_width(cur.strip()) and\
-                    display_width(cur + piece) > width:
+            if (display_width(cur.strip())
+                    and display_width(cur + piece) > width):
                 lines.append(cur.rstrip())
                 cur = indent
             if display_width(cur + piece) > width and not cur.strip():
@@ -228,8 +228,8 @@ def table(headers, rows, tones=None, color: bool = False,
             plain_pad = pad(c, widths[i], right)
             if color and tone:
                 painted = paint(c, tone, tokens)
-                cell = painted + plain_pad[len(c):] if not right\
-                    else plain_pad[:len(plain_pad) - len(c)] + painted
+                cell = (painted + plain_pad[len(c):] if not right
+                        else plain_pad[:len(plain_pad) - len(c)] + painted)
             else:
                 cell = plain_pad
             out.append(cell)
