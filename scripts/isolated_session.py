@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 CONFIG_LUA = HERE / "isolated_session" / "hyprland.lua"
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
+EXIT_OWNER_CHANGED = 4
                                                                      
                                                                          
 OUTPUTS = (
@@ -37,6 +38,11 @@ INSTANCE_DISPLAY = "wayland-1"
                                                                            
 HIDE_WORKSPACE = "special:wispisolated"
 HIDE_TIMEOUT_S = 15.0
+MONITOR_SETTLE_S = 10.0
+A11Y_STATUS = ("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Status",
+               "IsEnabled")
+OWNER_A11Y = ("org.gnome.desktop.interface", "toolkit-accessibility")
+PRIVATE_SETTINGS = {"GSETTINGS_BACKEND": "memory"}
                                                               
 AQ_LIB_GLOBS = ("/usr/lib/libaquamarine.so*", "/usr/lib64/libaquamarine.so*",
                 "/usr/lib/*/libaquamarine.so*")
@@ -129,7 +135,8 @@ def check_target(state: dict, environ=None) -> None:
 
 
 def overrides(state: dict) -> dict:
-    out = {"WISP_ISOLATED_SESSION": "1",
+    out = {**PRIVATE_SETTINGS,
+           "WISP_ISOLATED_SESSION": "1",
            "XDG_RUNTIME_DIR": state["XDG_RUNTIME_DIR"],
            "WAYLAND_DISPLAY": state["WAYLAND_DISPLAY"],
            "HYPRLAND_INSTANCE_SIGNATURE":
@@ -163,7 +170,8 @@ def launch_env(environ: dict, runtime_dir, mode=MODE_NESTED) -> dict:
               "HYPRLAND_CMD", "DBUS_SESSION_BUS_ADDRESS", "WAYLAND_SOCKET",
               "XDG_SESSION_ID", "NOTIFY_SOCKET", "AQ_BACKENDS"):
         env.pop(k, None)
-    env.update({"XDG_RUNTIME_DIR": str(runtime_dir),
+    env.update({**PRIVATE_SETTINGS,
+                "XDG_RUNTIME_DIR": str(runtime_dir),
                 "HYPRLAND_NO_SD_VARS": "1",
                 "HYPRLAND_NO_SD_NOTIFY": "1",
                 "HYPRLAND_NO_CRASHREPORTER": "1",
@@ -462,6 +470,20 @@ class Session:
         return out
 
                                                                                  
+    def owner_a11y(self):
+        r = self.d.run(["gsettings", "get", *OWNER_A11Y],
+                       env=self._live_env())
+        value = r.stdout.decode().strip()
+        ok = r.returncode == 0 and value in ("true", "false")
+        return value if ok else None
+
+    def _owner_change(self, before) -> str:
+        after = self.owner_a11y()
+        if after == before:
+            return ""
+        return (f"the owner's {OWNER_A11Y[1]} changed: {before} -> "
+                f"{after or 'unreadable'}")
+
     def state(self) -> dict:
         return load_env_file(self.env_file)
 
@@ -531,12 +553,16 @@ class Session:
                                                                       
             meta["live_baseline"] = sorted(self.live_clients())
             meta["live_workspace"] = self.live_workspace()
+            meta["owner_a11y"] = self.owner_a11y()
+            if meta["owner_a11y"] is None:
+                raise SessionError(
+                    f"cannot read the owner's {OWNER_A11Y[1]} (gsettings), "
+                    "so it cannot be proven unchanged")
             self.meta_file.write_text(json.dumps(meta))
             self._launch(meta, rdir, live_sig, wsock)
         except (SessionError, OSError) as e:
             self.out(f"start failed: {e}")
-            self.stop()
-            return EXIT_FAIL
+            return self.stop() or EXIT_FAIL
         state = self.state()
         self.out(f"isolated session up: {state['WAYLAND_DISPLAY']} "
                  f"(instance {state['HYPRLAND_INSTANCE_SIGNATURE']}); "
@@ -570,11 +596,34 @@ class Session:
                  "WISP_ISOLATED_SESSION": "1",
                  "WISP_ISOLATED_STATE": str(self.state_dir),
                  "WISP_LIVE_SIGNATURE": live_sig}
+        self._enable_a11y(state)
         self._outputs(state)
         write_env_file(self.env_file, state)
         res = self.canary()
         if not res[0]:
             raise SessionError("canary failed: " + res[1])
+        changed = self._owner_change(meta["owner_a11y"])
+        if changed:
+            raise SessionError(changed)
+
+    def _enable_a11y(self, state) -> None:
+        busctl = ["busctl",
+                  f"--address={state['DBUS_SESSION_BUS_ADDRESS']}"]
+        env = self._ienv(state)
+
+        def call(verb, *args):
+            r = self.d.run([*busctl, verb, *A11Y_STATUS, *args], env=env,
+                           timeout=20)
+            if r.returncode != 0:
+                raise SessionError(
+                    "could not enable accessibility on the private bus "
+                    f"({verb}): " + r.stderr.decode().strip()[:120])
+            return r.stdout.decode().strip()
+
+        call("set-property", "b", "true")
+        if call("get-property") != "b true":
+            raise SessionError("accessibility still reads off on the "
+                               "private bus after enabling it")
 
     def _hide_nested(self, meta, rdir, proc) -> None:
         d = self.d
@@ -670,6 +719,20 @@ class Session:
                     raise SessionError(f"could not disable {n}: "
                                        + (r.stdout + r.stderr).decode()[:120])
         state["WISP_ISOLATED_OUTPUTS"] = ",".join(names)
+        self._wait_modes(state, names)
+
+    def _wait_modes(self, state, names) -> None:
+        d = self.d
+        end = d.clock() + MONITOR_SETTLE_S
+        while True:
+            wrong = self._wrong_mode(state, names)
+            if not wrong:
+                return
+            if d.clock() > end:
+                raise SessionError(wrong)
+            d.sleep(0.25)
+
+    def _wrong_mode(self, state, names) -> str:
         got = {m["name"]: m for m in self.monitors(state)
                if m.get("name") in names}
         for name, spec in zip(names, OUTPUTS):
@@ -677,10 +740,10 @@ class Session:
             if (m.get("width"), m.get("height"), float(
                     m.get("scale", 0))) != (spec["width"], spec["height"],
                                             float(spec["scale"])):
-                raise SessionError(
-                    f"{name} came up as {m.get('width')}x{m.get('height')}"
-                    f"@{m.get('scale')}, wanted {spec['width']}x"
-                    f"{spec['height']}@{spec['scale']}")
+                return (f"{name} came up as {m.get('width')}x"
+                        f"{m.get('height')}@{m.get('scale')}, wanted "
+                        f"{spec['width']}x{spec['height']}@{spec['scale']}")
+        return ""
 
     def _new_output(self, state, before) -> str:
         d = self.d
@@ -713,12 +776,17 @@ class Session:
         if rd and os.path.basename(rd).startswith(RUNTIME_PREFIX)\
                 and os.path.dirname(rd) == RUNTIME_ROOT:
             d.rmtree(rd)
+        before = m.get("owner_a11y")
+        changed = self._owner_change(before) if before else ""
         for f in (self.env_file, self.meta_file):
             try:
                 f.unlink()
             except OSError:
                 pass
         self.out("isolated session stopped")
+        if changed:
+            self.out(f"FAILED: {changed}")
+            return EXIT_OWNER_CHANGED
         return EXIT_OK
 
     def _graceful_exit(self) -> None:
@@ -919,7 +987,14 @@ class Session:
             check("smoke", False, str(e))
         finally:
             if started_here:
-                self.stop()
+                stopped = self.stop() == EXIT_OK
+                check("owner-settings-unchanged", stopped,
+                      "" if stopped else "see the stop output above")
+            else:
+                base = self._meta().get("owner_a11y")
+                changed = (self._owner_change(base) if base else
+                           "the session recorded no starting value")
+                check("owner-settings-unchanged", not changed, changed)
         failed = [n for n, ok, _ in results if not ok]
         self.out("smoke " + ("FAILED: " + ", ".join(failed) if failed
                              else "passed"))
