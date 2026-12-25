@@ -13,7 +13,6 @@ FIRST_TOKEN_S = 8.0
 MAX_TOKENS = 400
 SETTLE_S = 1.5
 _ENTER = ("enter", "return", "kp_enter")
-_POINTER = ("click",)
 
 
 def _num(cfg, key, default, cast=float):
@@ -219,15 +218,19 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
 
     st = {"errors": 0, "dirty": not initial_image, "dirty_step": "",
           "hard": False, "verify_used": False, "done_nudges": 0,
-          "empty_nudges": 0, "table_text": "", "early_failed": False}
+          "empty_nudges": 0, "table_text": "", "early_failed": False,
+          "stale": False}
     tracker = repeat.Tracker()
     feedback: list = []
 
     def attach_shot(why="", first=False):
         shot = tools.run("screenshot", "", cfg, harness)
         if vision and shot.startswith("SHOT "):
+            seen = len(messages)
             act._attach_image(messages, shot[5:].strip(), cfg, why=why)
             st["dirty"] = False
+            if len(messages) > seen:
+                st["stale"] = False
         return shot
 
     def first_image_part():
@@ -296,6 +299,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
 
                     def _dispatch(_name=name, _arg=tool_arg, _tgt=tgt, _gen=gen):
                         box["at"], box["mono"] = time.time(), time.monotonic()
+                        if commands.can_change_screen(cmd.verb):
+                            st["stale"] = True
                         from ..tools.system import pointer_context
                         with pointer_context(target=_tgt,
                                              user_request=user_request):
@@ -413,8 +418,10 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     messages.append({"role": "user", "content": text})
             else:
                 messages.append({"role": "user", "content": text})
-                if vision and st["dirty"]:
+                if vision and (st["dirty"] or st["stale"]):
                     attach_shot(why="after your last commands")
+            if tbl and not vision:
+                st["stale"] = False
 
             ed = None
             if early_on and prev_changed and not st["early_failed"]:
@@ -436,7 +443,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             worker.start()
             changed_any = None                                     
             nochange = []                                                   
-            blocked = skipping = stale = finished = False
+            blocked = skipping = finished = outdated = False
             early_hit = False
             reply = ""
             empty = False
@@ -485,10 +492,15 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                         lines.append(item.raw)
                         continue
                     if item.verb == "done":
+                        if outdated:
+                            feedback.append(prompt.DONE_REFUSED.format(
+                                why="a click before it was skipped"))
+                            continue
                         finished = True
                         done_cmd = item
                         continue
-                    if stale and item.verb in _POINTER:
+                    if st["stale"] and commands.needs_fresh_view(item):
+                        outdated = True
                         feedback.append(prompt.STALE_POINTER.format(
                             raw=item.raw))
                         continue
@@ -534,8 +546,6 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     if changed is False:
                         nochange.append(item.raw)
                         feedback.append(prompt.NO_CHANGE.format(raw=item.raw))
-                    if changed or item.verb == "click":
-                        stale = True
                 if not early_hit and ed is not None and not (ran or finished)\
                         and ed.hit():
                     early_hit = True
@@ -606,7 +616,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 want_traj = True
                 out = f"STALLED (stuck: {repeat.STUCK_WHY})"
                 return out
-            if not (ran or rejected or lines):
+            if not (ran or rejected or lines or outdated):
                 feedback.append(prompt.EMPTY_NUDGE)
     except cancel.Cancelled:
         _goals.record_steps(steps)
