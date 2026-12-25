@@ -5,7 +5,7 @@
       "engine": "v3"
     }
   },
-  "description": "DSL form of act_open_mail on act engine v3: the model streams `open \"mail\"` then `done`; same launch stub, same expectations as the v2 fixture.",
+  "description": "DSL form of act_open_mail on act engine v3: the model streams `open \"mail\"` then `done shows \"Inbox\"`; same launch stub and expectations as the v2 fixture, with a fake proof reader showing the new window.",
   "endpoints": {
     "whisper": {
       "transcript": "wisp agent open my email"
@@ -16,7 +16,7 @@
           "content": "open \"mail\""
         },
         {
-          "content": "done \"Opened your inbox in the browser.\""
+          "content": "done shows \"Inbox\" \"Opened your inbox in the browser.\""
         }
       ]
     }
@@ -38,5 +38,23 @@
     "mail": "OPENED https://mail.google.com -> browseros"
   },
   "name": "act_open_mail_dsl",
-  "scenario": "open mail in browser (dsl)"
+  "scenario": "open mail in browser (dsl)",
+  "proof_reader": {
+    "before": {
+      "window": {
+        "id": "0x1",
+        "title": "Desktop",
+        "app": "files"
+      },
+      "text": "Home\nDocuments"
+    },
+    "after": {
+      "window": {
+        "id": "0x2",
+        "title": "Gmail - Inbox",
+        "app": "browseros"
+      },
+      "text": "Inbox\nCompose"
+    }
+  }
 }

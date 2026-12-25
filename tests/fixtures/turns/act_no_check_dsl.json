@@ -1,0 +1,45 @@
+{
+  "audio": "act.wav",
+  "config": {
+    "act": {
+      "engine": "v3"
+    }
+  },
+  "description": "Act engine v3: the launch runs, then `done` carries no check. It is asked for one once, the repeat ends UNPROVEN because no check was given.",
+  "endpoints": {
+    "whisper": {
+      "transcript": "wisp agent open my email"
+    },
+    "brain": {
+      "responses": [
+        {
+          "content": "open \"mail\""
+        },
+        {
+          "content": "done \"Opened your inbox in the browser.\""
+        },
+        {
+          "content": "done \"Opened your inbox in the browser.\""
+        }
+      ]
+    }
+  },
+  "expect": {
+    "tool_calls": [
+      "launch"
+    ],
+    "launch_calls": [
+      "mail"
+    ],
+    "steps_contain": [
+      "OPENED https://mail.google.com -> browseros"
+    ],
+    "result_prefix": "UNPROVEN (1 steps): I could not confirm the result: no check was given",
+    "brain_calls": 3
+  },
+  "launch_results": {
+    "mail": "OPENED https://mail.google.com -> browseros"
+  },
+  "name": "act_no_check_dsl",
+  "scenario": "act done with no check is unproven (dsl)"
+}

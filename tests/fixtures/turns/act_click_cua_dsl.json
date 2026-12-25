@@ -9,7 +9,7 @@
       "engine": "v3"
     }
   },
-  "description": "DSL form of act_click_cua on act engine v3: `click 10 20` through the fake cua-driver; same cua call sequence as the v2 fixture.",
+  "description": "DSL form of act_click_cua on act engine v3: `click 10 20` through the fake cua-driver, then `done` with a check against a fake proof reader; same cua call sequence as the v2 fixture.",
   "endpoints": {
     "whisper": {
       "transcript": "wisp agent click the save button"
@@ -20,7 +20,7 @@
           "content": "click 10 20"
         },
         {
-          "content": "done \"Clicked save.\""
+          "content": "done shows \"Document saved\" \"Clicked save.\""
         }
       ]
     }
@@ -83,5 +83,23 @@
     "notify": {}
   },
   "name": "act_click_cua_dsl",
-  "scenario": "act click via cua (dsl)"
+  "scenario": "act click via cua (dsl)",
+  "proof_reader": {
+    "before": {
+      "window": {
+        "id": "0x1",
+        "title": "Save document",
+        "app": "editor"
+      },
+      "text": "Unsaved changes\nSave"
+    },
+    "after": {
+      "window": {
+        "id": "0x1",
+        "title": "Save document",
+        "app": "editor"
+      },
+      "text": "Document saved\nSave"
+    }
+  }
 }

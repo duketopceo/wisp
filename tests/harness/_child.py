@@ -30,6 +30,47 @@ def hermetic_realinput(violations: list) -> None:
     realinput._hypr_cursor_pos = host_cursor
 
 
+def fake_proof_reader(views: dict) -> None:
+    from wisp import act, elements, tools, window_text
+    from wisp.actloop import proof
+
+    acted = threading.Event()
+    real_run = tools.run
+
+    def run(name, *a, **k):
+        result = real_run(name, *a, **k)
+        if name in act._SCREEN_CHANGING:
+            acted.set()
+        return result
+    tools.run = run
+
+    class Reader:
+        def __init__(self, cfg):
+            pass
+
+        def _view(self):
+            return views["after" if acted.is_set() else "before"]
+
+        def windows(self):
+            seen = [views["before"]] + ([views["after"]]
+                                        if acted.is_set() else [])
+            return {v["window"]["id"]: v["window"] for v in seen}
+
+        def active(self):
+            return dict(self._view()["window"])
+
+        def text(self, win):
+            return window_text.Result(self._view()["text"], window_text.ATSPI,
+                                      0.0, fixed=self._view()["text"])
+
+        def elements(self):
+            return elements.ElementTable(frame_seq=1)
+
+        def shown(self):
+            return None
+    proof.Reader = Reader
+
+
 def main(spec_path: str) -> int:
     spec = json.loads(pathlib.Path(spec_path).read_text())
     guard = NetworkGuard()
@@ -315,6 +356,9 @@ def main(spec_path: str) -> int:
                              "an event-relative interrupt key")
         if after is not None:
             arm(after)
+
+        if spec.get("proof_reader"):
+            fake_proof_reader(spec["proof_reader"])
 
         sp_ctx = None
         gatherers = {}
