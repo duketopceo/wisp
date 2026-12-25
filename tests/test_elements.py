@@ -64,7 +64,10 @@ class Node:
 class FakeAtspi:
     CoordType = SimpleNamespace(WINDOW="window", SCREEN="screen")
     StateType = SimpleNamespace(ACTIVE="active", SHOWING="showing",
-                                ENABLED="enabled", EDITABLE="editable")
+                                ENABLED="enabled", EDITABLE="editable",
+                                SELECTED="selected", CHECKED="checked",
+                                PRESSED="pressed", SELECTABLE="selectable",
+                                INDETERMINATE="indeterminate")
 
     def __init__(self, apps):
         self.apps = apps
@@ -215,6 +218,86 @@ class Table(unittest.TestCase):
             self.assertEqual(el.read_proc_start(4242), 99999)
         with mock.patch("builtins.open", side_effect=OSError):
             self.assertIsNone(el.read_proc_start(4242))
+
+
+def one(role, *states, name="x", **kw):
+    node = Node(name, role, (0, 0, 10, 10),
+                states=("showing", "enabled") + states, **kw)
+    return read(Node("main", "frame", (0, 0, 800, 600),
+                     states=("showing", "active"), kids=[node]))
+
+
+class ElementState(unittest.TestCase):
+    def check(self, role, states, want):
+        with self.subTest(role=role, states=states):
+            t = one(role, *states)
+            self.assertEqual(t.rows[0].state, want)
+            line = t.render(1).split("\n<<<elements\n")[1].split("\n")[0]
+            mark = f" [{want}]" if want else ""
+            self.assertEqual(line, f'#1 {role} "x"{mark} @105,55')
+
+    def test_checked_checkbox_renders_on_and_unchecked_off(self):
+        for role in ("check box", "check menu item", "radio button",
+                     "radio menu item"):
+            self.check(role, ("checked",), "on")
+            self.check(role, (), "off")
+            self.check(role, ("indeterminate",), "")
+
+    def test_toggle_button_is_on_when_pressed_or_checked(self):
+        self.check("toggle button", ("pressed",), "on")
+        self.check("toggle button", ("checked",), "on")
+        self.check("toggle button", (), "off")
+
+    def test_tabs_report_selected_or_not(self):
+        for role in ("page tab", "tab"):
+            self.check(role, ("selected",), "on")
+            self.check(role, (), "off")
+
+    def test_rows_have_state_only_when_they_can_be_selected(self):
+        for role in ("list item", "tree item", "icon"):
+            self.check(role, ("selected",), "on")
+            self.check(role, ("selectable",), "off")
+            self.check(role, (), "")
+
+    def test_push_button_without_a_state_renders_as_before(self):
+        self.check("push button", (), "")
+        self.check("push button", ("pressed",), "")
+        self.check("link", ("selected",), "")
+
+    def test_sensitive_field_still_renders_its_redacted_value(self):
+        t = one("spin button", name="API key", value=4242)
+        self.assertEqual(t.rows[0].state, "")
+        self.assertIn(f'"API key" = "{el.REDACTED}" @', t.render(1))
+        t = one("check box", "checked", name="Show token")
+        self.assertIn('"Show token" [on] @', t.render(1))
+
+    def test_failed_state_read_gives_empty_not_off(self):
+        class Broken(Node):
+            def get_state_set(self):
+                def contains(s):
+                    if s in ("checked", "selected"):
+                        raise RuntimeError("gone")
+                    return s in self.states
+                return SimpleNamespace(contains=contains)
+        for role in ("check box", "page tab", "list item"):
+            with self.subTest(role=role):
+                node = Broken("x", role, (0, 0, 10, 10))
+                t = read(Node("main", "frame", (0, 0, 800, 600),
+                              states=("showing", "active"), kids=[node]))
+                self.assertEqual([r.state for r in t.rows], [""])
+                self.assertNotIn("[off]", t.render(1))
+
+    def test_state_uses_the_one_state_set_already_fetched(self):
+        class Counted(Node):
+            fetches = 0
+
+            def get_state_set(self):
+                self.fetches += 1
+                return super().get_state_set()
+        node = Counted("x", "check box", (0, 0, 10, 10))
+        read(Node("main", "frame", (0, 0, 800, 600),
+                  states=("showing", "active"), kids=[node]))
+        self.assertEqual(node.fetches, 1)
 
 
 class Hostile(unittest.TestCase):
