@@ -97,7 +97,7 @@ class WRig(base.Rig):
             self.hook(len(self.streams))
         return super().stream(messages, cfg, on_delta=on_delta, **kw)
 
-    def go(self, task="do it"):
+    def go(self, task="do it until finished"):
         with mock.patch.object(tools, "run", side_effect=self.run_tool),\
              base.ordinary_window(),\
              mock.patch.object(send, "release_all") as rel:
@@ -470,7 +470,8 @@ class RiskCheck(unittest.TestCase):
         if on:
             cfg["decider"] = {"risk_check": "true"}
         confirm = _Confirm(confirm_answer)
-        rig = WRig(self, ['click 1 1\ndone shows "Finished" "x"', 'done shows "Finished" "gave up"'],
+        rig = WRig(self, ['click 1 1\ndone shows "Finished" "x"', 'done shows "Finished" "gave up"',
+                         'done shows "Finished" "gave up"'],
                    decider=decider, cfg=cfg,
                    confirm=confirm, react=True)
         rig.table_fn = staticmethod(lambda: self.TABLE)

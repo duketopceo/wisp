@@ -37,6 +37,8 @@ class Desk:
 
     def __init__(self, lines=("Start",), rows=()):
         self.lines = list(lines)
+        self.fields = []
+        self.others = {}
         self.rows = list(rows)
         self.win = "0x1"
         self.title = "Ordinary page"
@@ -49,14 +51,18 @@ class Desk:
         self.paint = 0
 
     def windows(self):
-        return frozenset(self.open)
+        return {w: {"title": self.title, "app": self.app} if w == self.win
+                else self.others.get(w, {"title": "", "app": ""})
+                for w in self.open}
 
     def active(self):
         return {"id": self.win, "title": self.title, "app": self.app}
 
     def text(self, win):
-        text = "\n".join(self.lines) if self.source != window_text.NONE else ""
-        return window_text.Result(text, self.source, 0.0, self.partial)
+        read = self.source != window_text.NONE
+        text = "\n".join(self.lines + self.fields) if read else ""
+        return window_text.Result(text, self.source, 0.0, self.partial,
+                                  "\n".join(self.lines) if read else "")
 
     def elements(self):
         return elements.ElementTable(frame_seq=1, rows=list(self.rows))
@@ -377,7 +383,7 @@ class Elements(Base):
 
 class Changed(Base):
 
-    def run_one(self, react, task="do it", action="press down"):
+    def run_one(self, react, task="scroll down", action="press down"):
         desk = Desk()
         desk.on["key"] = react
         return self.rig([f'{action}\ndone changed "Moved."',
@@ -399,14 +405,15 @@ class Changed(Base):
         desk.grab = lambda region, scale: None
         desk.on["key"] = adds("Row 40")
         self.unproven(self.rig(['press down\ndone changed', 'done changed'],
-                               desk).go())
+                               desk).go("scroll down"))
 
 
 class NothingRan(Base):
 
     def test_the_state_already_held(self):
         desk = Desk(["Dark mode on"])
-        out = self.rig(['done shows "Dark mode on" "Turned it on."'], desk).go()
+        out = self.rig(['done shows "Dark mode on" "Turned it on."'],
+                       desk).go("turn on dark mode")
         self.assertEqual(out, "ACTED (0 steps): nothing was needed, it was "
                               "already that way.")
 

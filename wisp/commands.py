@@ -146,10 +146,11 @@ def _rest_text(rest, toks, verb, required):
     return text
 
 
-CHECK_KINDS = ("shows", "gone", "value", "selected", "changed")
+CHECK_KINDS = ("shows", "gone", "value", "selected", "off", "changed")
 MAX_CHECKS = 3
 _CHECK_HELP = ('write done shows "text", gone "text", #N value "text", '
-               '#N selected or changed, separated by commas, then "summary"')
+               '#N selected, #N off or changed, separated by commas, then '
+               '"summary"')
 
 
 def _split_commas(toks) -> list:
@@ -169,7 +170,7 @@ def _split_commas(toks) -> list:
 def _starts_check(rest: str) -> bool:
     words = rest.split(None, 1)
     head = words[0].rstrip(",").lower() if words else ""
-    return head in CHECK_KINDS or head.startswith("#")
+    return (head in CHECK_KINDS and head != "off") or head.startswith("#")
 
 
 def _check(toks, i):
@@ -186,9 +187,9 @@ def _check(toks, i):
         quoted, word = at(i)
     kind = None if quoted or not word else word.lower()
     if kind not in CHECK_KINDS\
-            or (el is None) == (kind in ("value", "selected")):
+            or (el is None) == (kind in ("value", "selected", "off")):
         raise _Bad(_CHECK_HELP)
-    if kind in ("selected", "changed"):
+    if kind in ("selected", "off", "changed"):
         return (kind, el, ""), i + 1
     quoted, text = at(i + 1)
     if not quoted or not text.strip():

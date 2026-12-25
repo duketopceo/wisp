@@ -14,30 +14,25 @@ from __future__ import annotations
 
 import re
 import time
-import unicodedata
 from dataclasses import dataclass
 
-from .. import elements, window_text
+from .. import commands, elements, window_text
+from . import goal_words
+from .history import History, flat as _flat, history
+
+PROOF_CHARS = 300000
+PROOF_LINE = 20000
 
 PROVEN, ALREADY, UNPROVEN, RETRY = "proven", "already", "unproven", "retry"
 MAX_REFUSALS = 2
 
 ASK_CHECKS = ("done needs a check. Finish with what the screen shows now, for "
               'example done shows "text" "what happened", or #N selected, '
-              '#N value "text", gone "text" or changed.')
+              '#N off, #N value "text", gone "text" or changed.')
 REFUSED = ("done not proven: {why}. Carry on, or finish with a check that "
            "shows what changed.")
 NOTHING_NEEDED = "nothing was needed, it was already that way."
 
-_CHANGING = frozenset({"click", "type_text", "key", "launch", "scroll",
-                       "press_el", "type_el", "focus_el"})
-_NOT_RUN = ("BLOCKED", "REFUS", "SKIP", "DRYRUN", "GUIDE", "STOPPED")
-_ENTER = frozenset({"enter", "return", "kp_enter"})
-_OPEN_GOAL = re.compile(
-    r"\b(open|run|launch|start|load|go|goto|visit|navigate|play|execute)\b",
-    re.I)
-_SEND_GOAL = re.compile(
-    r"\b(send|save|submit|post|publish|reply|pay|buy|purchase)\b", re.I)
 _OWN_WINDOW = re.compile(r"wisp|quickshell", re.I)
 _WORD_EDGE = re.compile(r"[0-9a-z\u00c0-\u024f\u0370-\u04ff]")
 
@@ -52,8 +47,9 @@ class Reader:
         if not platform.uses_hypr():
             return None
         try:
-            return frozenset(str(c["address"])
-                             for c in hypr.query("clients") or [])
+            return {str(c["address"]): {"title": c.get("title") or "",
+                                        "app": c.get("class") or ""}
+                    for c in hypr.query("clients") or []}
         except (hypr.HyprError, KeyError, TypeError):
             return None
 
@@ -72,17 +68,14 @@ class Reader:
         return window_text.collect(
             self.cfg, window={"class": win.get("app"),
                               "title": win.get("title")},
-            cua=lambda _w: "", which=lambda _name: None)
+            cua=lambda _w: "", which=lambda _name: None,
+            cap=PROOF_CHARS, line_cap=PROOF_LINE)
 
     def elements(self):
         return elements.read_table(0)
 
     def shown(self):
         return None
-
-
-def _flat(text) -> str:
-    return " ".join(unicodedata.normalize("NFC", str(text)).split()).casefold()
 
 
 def _bounded(needle: str) -> re.Pattern:
@@ -94,6 +87,12 @@ def _bounded(needle: str) -> re.Pattern:
 def _has(lines, needle: str) -> bool:
     rx = _bounded(needle)
     return any(rx.search(line) for line in lines)
+
+
+def _without(lines, typed) -> list:
+    for t in typed:
+        lines = [_bounded(t).sub(" ", line) for line in lines]
+    return lines
 
 
 def _overlaps(needle: str, typed: str) -> bool:
@@ -109,6 +108,7 @@ class Page:
     ok: bool = False
     lines: tuple = ()
     partial: bool = True
+    fixed: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -116,16 +116,6 @@ class Snap:
     title: str
     page: Page
     table: object
-
-
-@dataclass(frozen=True)
-class History:
-    typed: tuple = ()
-    pending: tuple = ()
-    scrolled: bool = False
-    scrolled_ever: bool = False
-    acted: bool = False
-    last: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -141,53 +131,18 @@ class Verdict:
     text: str = ""
 
 
-def _ran(step: dict) -> bool:
-    return step.get("tool") in _CHANGING\
-        and not str(step.get("result") or "").startswith(_NOT_RUN)
-
-
-def _key_text(arg: str) -> str:
-    *held, key = str(arg).split("+")
-    if any(m.lower() != "shift" for m in held):
-        return ""
-    return " " if key.lower() == "space" else key if len(key) == 1 else ""
-
-
-def _submits(tool: str, arg: str) -> bool:
-    if tool in ("click", "press_el"):
-        return True
-    parts = str(arg).lower().split("+")
-    return tool == "key" and parts[-1] in _ENTER and "shift" not in parts
-
-
-def history(steps) -> History:
-    typed, pending, keys = [], [], ""
-    scrolled = scrolled_ever = acted = False
-    last = None
-    for step in steps:
-        tool, arg = step.get("tool"), str(step.get("arg") or "")
-        if tool not in _CHANGING:
+def _kept_around(before, now, needle: str) -> bool:
+    rx = _bounded(needle)
+    others = [x for x in before if not rx.search(x)]
+    now = set(now)
+    for i, line in enumerate(before):
+        if not rx.search(line):
             continue
-        if _ran(step):
-            acted, last = True, step
-        text = ""
-        if tool == "type_text":
-            text = arg
-        elif tool == "type_el":
-            text = arg.partition(" ")[2]
-        key = _key_text(arg) if tool == "key" else ""
-        keys = keys + key if key else ""
-        new = [_flat(x) for x in (text, keys) for x in x.split("\n")]
-        new = [x for x in new if x]
-        typed += new
-        pending += new
-        if tool == "scroll":
-            scrolled = scrolled_ever = True
-        elif _ran(step) and _submits(tool, arg)\
-                and (step.get("progress") or {}).get("changed") is True:
-            pending, scrolled = [], False
-    return History(tuple(typed), tuple(pending), scrolled, scrolled_ever,
-                   acted, last)
+        sides = [next((x for x in side if not rx.search(x)), None)
+                 for side in (before[:i][::-1], before[i + 1:])]
+        if not any(sides) or any(x and x not in now for x in sides):
+            return False
+    return bool(others) and 2 * sum(x in now for x in others) > len(others)
 
 
 def _table_ok(table) -> bool:
@@ -216,6 +171,9 @@ class Proof:
         self.goal = f"{task}\n{user_request or ''}"
         self.reader = reader
         self.start = None
+        self.first = None
+        self.attempted = False
+        self.refusal = ""
         self.base: dict = {}
         self._started = False
         self._shown = None
@@ -223,16 +181,30 @@ class Proof:
         self._last_try = None
         self._refusals = 0
 
-    def observe(self) -> None:
+    def saw(self, item) -> None:
+        verb = getattr(item, "verb", None)\
+            or str(getattr(item, "line", "")).partition(" ")[0].lower()
+        if verb in commands.VERBS and commands.can_change_screen(verb):
+            self.attempted = True
+
+    def stopped(self, steps, limit: str) -> str:
+        past = history(steps)
+        if not self.refusal or not past.acted:
+            return ""
+        return f"{self._unproven(self.refusal, past).text} I stopped at {limit}."
+
+    def observe(self, steps=()) -> None:
         t0 = time.monotonic()
         try:
             if not self._started:
                 self._started = True
                 self.start = self.reader.windows()
+                self.first = self.reader.active().get("id")
             self._shown = self.reader.shown()
             win = self.reader.active()
             wid = win.get("id")
-            if not wid or wid in self.base or self._absent(wid):
+            if not wid or wid in self.base or self._absent(wid)\
+                    or self.attempted or history(steps).attempted:
                 return
             self.base[wid] = Snap(win.get("title") or "", *self._read(win))
         except Exception:
@@ -256,8 +228,9 @@ class Proof:
         got = self.reader.text(win)
         if got.source != window_text.ATSPI:
             return Page()
-        lines = tuple(x for x in map(_flat, got.text.split("\n")) if x)
-        return Page(True, lines, got.partial)
+        lines, fixed = (tuple(x for x in map(_flat, t.split("\n")) if x)
+                        for t in (got.text, got.fixed))
+        return Page(True, lines, got.partial, fixed)
 
     def _read(self, win: dict) -> tuple:
         page, table = self._page(win), self.reader.elements()
@@ -280,18 +253,14 @@ class Proof:
         if not checks:
             first, self._asked = not self._asked, True
             if first:
+                self.refusal = "no check was given"
                 return Verdict(RETRY, ASK_CHECKS)
             return self._unproven("no check was given", past)
         now = self._now()
         found = [self._check(c, past, shown, now) for c in checks]
         bad = [(i, f.why) for i, f in enumerate(found) if f.holds is not True]
-        if not bad and all(c[0] == "selected" for c in checks)\
-                and _OPEN_GOAL.search(self.goal):
-            bad = [(0, "only shows a selection, not that anything was "
-                       "opened or run")]
-        if not bad and past.acted and not any(f.new for f in found):
-            bad = [(i, f.why or "was already true when the task began")
-                   for i, f in enumerate(found)]
+        if not bad:
+            bad = self._doubts(checks, found, past, shown, now[0])
         self._trace("proof", {
             "checks": [c[0] for c in checks],
             "holds": [f.holds for f in found], "new": [f.new for f in found],
@@ -300,15 +269,44 @@ class Proof:
             if past.acted or any(f.new for f in found):
                 return Verdict(PROVEN)
             return Verdict(ALREADY, NOTHING_NEEDED)
+        self.refusal = "; ".join(dict.fromkeys(
+            f"the check {why}" for _, why in bad))
         key = (tuple(checks), len(steps))
         if key == self._last_try or self._refusals >= MAX_REFUSALS:
-            return self._unproven("; ".join(dict.fromkeys(
-                f"the check {why}" for _, why in bad)), past)
+            return self._unproven(self.refusal, past)
         self._last_try = key
         self._refusals += 1
         return Verdict(RETRY, REFUSED.format(why="; ".join(
             f"check {i + 1} ({self._label(checks[i], past, shown)}) {why}"
             for i, why in bad)))
+
+    def _doubts(self, checks, found, past, shown, win) -> list:
+        goal = self.goal
+        if all(c[0] == "selected" for c in checks)\
+                and (goal_words.OPENS.search(goal)
+                     or goal_words.ACTS.search(goal)):
+            return [(0, "only shows a selection, not that anything was "
+                        "opened or run")]
+        if past.dropped:
+            return [(0, "comes after an action that did not run")]
+        new = any(f.new for f in found)
+        if past.acted and new:
+            return []
+        if past.acted:
+            return [
+                (i, f.why or "was already true when the task began")
+                for i, f in enumerate(found)]
+        if past.guide_only and new:
+            return []
+        if past.attempted or self.attempted:
+            return [(0, "proves nothing, because nothing I tried actually "
+                        "ran")]
+        named = [(kind, text or getattr(self._row(shown, el), "name", ""))
+                 for kind, el, text in checks]
+        window = f"{win.get('title') or ''} {win.get('app') or ''}"
+        if goal_words.already_met(goal, named, window):
+            return []
+        return [(0, "does not show that this was already done")]
 
     def _unproven(self, why: str, past: History) -> Verdict:
         lead = "I could not confirm the result" if past.acted\
@@ -318,7 +316,7 @@ class Proof:
     def _label(self, check, past: History, shown) -> str:
         kind, el, text = check
         ref = f"#{el} " if el is not None else ""
-        if kind in ("selected", "changed"):
+        if kind in ("selected", "off", "changed"):
             return ref + kind
         needle = _flat(text)
         row = self._row(shown, el)
@@ -345,17 +343,44 @@ class Proof:
             return self._gone(_flat(text), past, now)
         return self._element(kind, el, text, past, shown, now)
 
+    def _title(self, needle, win) -> Found | None:
+        goal = self.goal
+        if not (goal_words.OPENS.search(goal) or goal_words.SHOWS.search(goal))\
+                or not goal_words.shares(needle, goal)\
+                or not goal_words.covers(
+                    f"{win.get('title') or ''} {win.get('app') or ''}", goal)\
+                or _OWN_WINDOW.search(str(win.get("app") or ""))\
+                or not isinstance(self.start, dict):
+            return None
+        before = self.start.get(self.first)
+        if before is None or not self._named(needle, win):
+            return None
+        if self._named(needle, before):
+            return Found(True, False, "was already true when the task began")
+        return Found(True, True)
+
+    @staticmethod
+    def _named(needle, win) -> bool:
+        return _has([_flat(win.get("title") or ""),
+                     _flat(win.get("app") or "")], needle)
+
     def _shows(self, needle, past, now) -> Found:
         win, page, _ = now
-        if any(_overlaps(needle, t) for t in past.pending):
+        typed = any(_overlaps(needle, t) for t in past.pending)
+        if typed and not past.activated:
             return Found(None, why="matches text I typed that was never "
                                    "submitted")
+        if not typed:
+            titled = self._title(needle, win)
+            if titled:
+                return titled
         if not page.ok:
             return Found(None, why="needs window text I could not read")
-        lines = page.lines
-        for t in past.pending:
-            lines = [_bounded(t).sub(" ", line) for line in lines]
+        lines = page.fixed if typed else _without(page.lines, past.pending)
         if not _has(lines, needle):
+            if typed:
+                return Found(None, why="matches text I typed and shows "
+                                       "nowhere outside the field")
             return Found(None if page.partial else False,
                          why="does not hold now")
         wid = win["id"]
@@ -370,8 +395,28 @@ class Proof:
             return Found(True, why="may have been there, out of view, before")
         return Found(True, True)
 
+    def _closed(self, needle, past) -> Found | None:
+        if not past.acted or not goal_words.closes_only(self.goal)\
+                or not isinstance(self.start, dict):
+            return None
+        hits = [w for w, info in self.start.items()
+                if self._named(needle, info)]
+        try:
+            left = self.reader.windows()
+        except Exception:
+            return None
+        if not hits or left is None or any(w in left for w in hits):
+            return None
+        if goal_words.shares(needle, self.goal) or self.first in hits\
+                and goal_words.THIS_WINDOW.search(self.goal):
+            return Found(True, True)
+        return Found(None, why="names a window you did not ask me to close")
+
     def _gone(self, needle, past, now) -> Found:
         win, page, _ = now
+        closed = self._closed(needle, past)
+        if closed:
+            return closed
         if not page.ok or page.partial:
             return Found(None, why="needs a full read of the window")
         if _has(page.lines, needle):
@@ -384,9 +429,12 @@ class Proof:
                 or snap.title != (win.get("title") or ""):
             return Found(None, why="is about a different view than the one "
                                    "at the start")
-        if past.scrolled_ever:
+        if past.scrolled:
             return Found(None, why="may only be scrolled out of view")
         if _has(snap.page.lines, needle):
+            if not _kept_around(snap.page.lines, page.lines, needle):
+                return Found(None, why="went together with the text around "
+                                       "it")
             return Found(True, True)
         if snap.page.partial:
             return Found(True, why="has only a partial reading from before")
@@ -406,8 +454,8 @@ class Proof:
         if len(alike) != 1 or alike[0].path != row.path:
             return Found(None, why="matches no single element now")
         cur = alike[0]
-        if kind == "selected":
-            want = elements.STATE_ON
+        if kind in ("selected", "off"):
+            want = elements.STATE_OFF if kind == "off" else elements.STATE_ON
             have = lambda r: r.state or None
         else:
             if row.role not in elements.VALUE_ROLES:
@@ -422,14 +470,18 @@ class Proof:
         if have(cur) != want:
             return Found(False, why="does not hold now")
         wid = win["id"]
+        unseen = "was not seen on before this"
         if self._absent(wid):
-            return Found(True, True)
+            return Found(True, why=unseen) if kind == "off"\
+                else Found(True, True)
         snap = self.base.get(wid)
         if snap is None or not _table_ok(snap.table):
             return Found(True, why="has no reading from before to compare")
         before = _alike(snap.table, row)
         if not before:
-            if past.scrolled_ever:
+            if kind == "off":
+                return Found(True, why=unseen)
+            if past.scrolled:
                 return Found(True, why="may have been out of view before")
             return Found(True, True)
         if len(before) != 1 or before[0].path != row.path\
@@ -440,9 +492,10 @@ class Proof:
         return Found(True, True)
 
     def _changed(self, past, now) -> Found:
-        if _SEND_GOAL.search(self.goal):
-            return Found(None, why="cannot show that anything was sent or "
-                                   "saved")
+        if not goal_words.view_only(self.goal):
+            return Found(None, why="cannot show that this goal was reached; "
+                                   'use shows "text", gone "text", '
+                                   "#N selected or #N off")
         if past.pending:
             return Found(None, why="cannot count while typed text is not "
                                    "submitted")
@@ -463,6 +516,9 @@ class Proof:
             snap = self.base.get(wid)
             if snap is None or not snap.page.ok or snap.page.partial:
                 return Found(None, why="has no reading from before to compare")
-            if set(snap.page.lines) == set(page.lines):
+            old, new = ({" ".join(x.split())
+                         for x in _without(p.lines, past.typed)} - {""}
+                        for p in (snap.page, page))
+            if old == new:
                 return Found(None, why="saw pixels move but no new content")
         return Found(True, True)

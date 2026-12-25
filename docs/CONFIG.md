@@ -296,9 +296,31 @@ v3 also stops after 6 model turns per task, on top of the `[agents]` bounds.
 
 ### Proof before done (v3)
 
-The model finishes with one to three checks: `shows "text"`, `gone "text"`, `#N value "text"`, `#N selected` or `changed`, then a summary. Code judges them against the first reading of each window and a fresh one. All must hold, and at least one must not have held at the start (a window opened during the task counts as new). The task then ends `ACTED`. If nothing was run and the checks already hold, Wisp says nothing was needed. A missing check is asked for once; a check that cannot be shown ends `UNPROVEN`: the work ran and Wisp could not confirm it. `UNPROVEN` is never counted as success, and it is not retried.
+The model finishes with one to three checks, then a summary. The checks are `shows "text"`, `gone "text"`, `#N value "text"`, `#N selected`, `#N off` and `changed`. Code judges them; all must hold. After work ran, at least one must be newly true compared with the first reading of the window. A window opened during the task counts as new. A window that was open at the start but first read after an action counts as unknown.
 
-Window text comes from the accessibility tree only (never OCR or the cua tree), and is compared on this machine. These never count as proof: a partial or unreadable read, Wisp's own window, text Wisp typed until a click, element press or Enter changes the screen, text that may only have been scrolled into or out of view, an unknown element state, two elements that match, a private field, `selected` alone for a goal that opens, runs or goes somewhere, and `changed` for a goal that sends, saves or submits.
+The task then ends `ACTED`. A missing check is asked for once. A check that cannot be shown ends `UNPROVEN`: Wisp could not confirm the result. `UNPROVEN` is never counted as success, and it is not retried. The same applies when a turn, step, time or spend limit is reached after a refused `done` and after work ran.
+
+"Nothing was needed" is only said when no changing action was attempted. A declined, skipped, blocked, dry-run or unsupported action counts as attempted. The check must also name something in your request. It is never said for a goal that sends, saves, submits, pays, runs or plays. An open or switch goal also needs the current window's title or app to contain every word your request names. A turn-on goal needs `selected` or text saying on; a turn-off goal needs `#N off` or text saying off.
+
+How each check is limited:
+
+- `shows`: text you asked for. A goal that opens, shows, focuses or switches may also match the current window's title or app, compared with the window active at the start. The title or app must then contain every word your request names.
+- `gone`: needs a full read, no scrolling, and the neighbouring text still there. For a close, quit or exit goal it may instead mean a named window no longer exists.
+- `#N off`: the element is off now and was seen on before.
+- `changed`: only for view goals (scroll, expand, collapse, zoom, show or hide a panel, menu, sidebar or toolbar, back, forward, next, previous). Any action word such as delete, send or add rules it out. Typed text is ignored in the comparison.
+
+Text Wisp typed counts only after a confirmed Enter, or a newline inside typed text. After a click or element press it counts only if it also appears outside editable fields.
+
+Window text comes from the accessibility tree only (never OCR or the cua tree) and is compared on this machine. These never count as proof: a partial or unreadable read, Wisp's own window, an unknown element state, two elements that match, a private field, `selected` alone for a goal that opens or runs something, and a `done` right after an action that did not run.
+
+Common tasks that still end `UNPROVEN`, even when they worked:
+
+- Typing into a document, chat box or editor without submitting it.
+- Sending or saving where the only sign is a vanished button or a moved picture.
+- Anything in an app that exposes no accessibility text, such as a game, canvas or image.
+- Results that were already on screen at the start, or that need scrolling to see.
+- Playing or pausing media, dragging, resizing and drawing.
+- Very large pages that cannot be read in full, when the check is `gone` or `changed`.
 
 ## [decider] - typed decider (U5)
 

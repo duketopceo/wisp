@@ -21,7 +21,9 @@ CHECKS are one to three of these, comma separated; all must hold now:
   gone "text"               this text left the window
   #N value "text"           element N holds this value
   #N selected               element N is on, ticked or selected
-  changed                   the area of your last action changed
+  #N off                    element N was on and is off now
+  changed                   the view moved; only for scroll, zoom, expand,
+                            panel or back/next tasks
 At least one check must have been false when the task began. Text you typed
 proves nothing until it is submitted. selected alone does not show that
 something opened or ran. Example: done shows "Ada", #13 selected "Added."

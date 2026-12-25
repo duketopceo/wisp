@@ -55,7 +55,7 @@ def ordinary_window():
 class Proven:
 
     def windows(self):
-        return frozenset()
+        return {}
 
     def active(self):
         return {"id": "0x1", "title": "Ordinary page", "app": "firefox"}
@@ -111,7 +111,7 @@ class Rig:
                                        "key": "KEY x",
                                        "launch": "LAUNCHED x"}.get(name, "ok"))
 
-    def go(self, task="do it"):
+    def go(self, task="do it until finished"):
         with mock.patch.object(tools, "run", side_effect=self.run_tool),\
              ordinary_window(),\
              mock.patch.object(send, "release_all") as rel:
@@ -166,11 +166,12 @@ class Turns(unittest.TestCase):
         self.assertNotIn(me, rig.stream_threads)
 
     def test_a_verb_with_no_registered_tool_is_feedback_not_a_crash(self):
-        rig = Rig(self, ["double 10 20", 'done shows "Finished" "gave up"'])
+        done = 'done shows "Finished" "gave up"'
+        rig = Rig(self, ["double 10 20", done, done, done])
         r = rig.go()
         self.assertEqual(rig.calls, [])
         self.assertIn("double 10 20", rig.fed_back(1))
-        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertTrue(r.startswith("UNPROVEN"), r)
 
     def test_element_press_sees_the_table_the_model_was_shown(self):
         from wisp import element_actions, elements

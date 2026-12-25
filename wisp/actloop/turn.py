@@ -418,6 +418,16 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 moved.note(before, seen, step)
         return step, result, changed
 
+    def over(why):
+        _goals.record_steps(steps)
+        out = act._budget_abort(state, task, steps, why)
+        said = proving.stopped(steps, why)
+        if not said:
+            return out
+        _goals.close("unproven")
+        return (f"UNPROVEN ({len(steps)} steps): "
+                f"{act._dry_run_note(steps)}{said}")
+
     def no_progress():
         act._publish(state, task, steps)
         _goals.record_steps(steps)
@@ -429,8 +439,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         while True:
             why = budget_hit()
             if why:
-                _goals.record_steps(steps)
-                out = act._budget_abort(state, task, steps, why)
+                out = over(why)
                 want_traj = True
                 return out
             if stopped():
@@ -443,8 +452,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             if turn >= MAX_TURNS or len(steps) >= max_steps:
                 what = (f"max {MAX_TURNS} turns" if turn >= MAX_TURNS
                         else f"max {max_steps} steps")
-                out = act._budget_abort(state, task, steps, what)
-                _goals.record_steps(steps)
+                out = over(what)
                 want_traj = True
                 return out
             first = turn == 0
@@ -454,7 +462,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 rem = job_memory.reminder(out_dir)
                 if rem:
                     messages.append({"role": "user", "content": rem})
-            proving.observe()
+            proving.observe(steps)
             tbl = read_table()
             st["table_text"] = tbl
             text = prompt.user_text(task_text, tbl, feedback, first)
@@ -518,6 +526,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     if isinstance(item, commands.EmptyReply):
                         empty = True
                         continue
+                    proving.saw(item)
                     if isinstance(item, commands.Rejected):
                         rejected += 1
                         feedback.append(item.feedback)
@@ -557,8 +566,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     why = budget_hit()
                     if why:
                         worker.abandon = True
-                        _goals.record_steps(steps)
-                        out = act._budget_abort(state, task, steps, why)
+                        out = over(why)
                         want_traj = True
                         return out
                     if len(steps) >= max_steps:
@@ -735,4 +743,3 @@ def _handle_done(act, _goals, state, task, steps, vision, st, nochange,
     elif verdict.outcome == proof.ALREADY:
         said = verdict.text
     return f"{prefix} ({len(steps)} steps): {act._dry_run_note(steps)}{said}"
-
