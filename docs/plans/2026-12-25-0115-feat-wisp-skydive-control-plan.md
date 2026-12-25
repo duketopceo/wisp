@@ -46,7 +46,7 @@ Skydive has no Linux client. OpenSky is the closest open rival on Hyprland, and 
 
 ### Requirements
 
-R1 to R5 bind v3. v2 stays as it is, as the control arm. While v2 is the default, Phase 1 stays open.
+R1 to R5 bind v3. v2 is the control arm and changes only under KTD9. While v2 is the default, Phase 1 stays open.
 
 **Reliable**
 
@@ -57,6 +57,7 @@ R1 to R5 bind v3. v2 stays as it is, as the control arm. While v2 is the default
 - R5. Wisp stops after three consecutive actions that change neither the target area, the focus nor the window title, even when the actions differ.
 - R6. The gauntlet compares v2 and v3 on the same cases, models and repeat count, and reports false "done" claims for each.
 - R7. v3 becomes the default only when, over at least 5 interleaved repeats of every held-out case, its mean pass rate is at least 10 points above v2's, it wins at least 4 more cases than it loses, and its false-done rate is not higher. The result must also hold when runs that include a `would_refuse` click count as failures.
+- R14. v3 does not become the default while it reports "unproven" on more than one in four of the held-out runs that passed their case check. This applies on top of R7.
 
 **Fast**
 
@@ -121,14 +122,17 @@ Read at TerpPilot `bab9fb3`, OpenSky `1740d9e` and DeskDive `6a9a532`.
 
 ### Key Technical Decisions
 
-- KTD1. **Extend v3; do not add a fourth loop or merge a foreign one.** v3 already has streaming commands, re-verified elements, replan watch and stale-pointer checks. v2 stays unchanged as the control arm.
+- KTD1. **Extend v3; do not add a fourth loop or merge a foreign one.** v3 already has streaming commands, re-verified elements, replan watch and stale-pointer checks. v2 is the control arm; KTD9 is the only change allowed to it.
 - KTD2. **Checks are part of the `done` command.** The model names one to three checks with `done`. Code evaluates them against the first observed state and a fresh read. The kinds are `shows`, `gone`, `value`, `selected`, `off` and `changed`. Text that Wisp typed cannot satisfy `shows` or `value` until a later submit or activate action changes the screen. `selected` alone cannot prove a goal that opens, runs, loads or goes somewhere.
-- KTD3. **Each kind has one source.** `shows` and `gone` read the window text from `wisp/window_text.py`, because `wisp/elements.py` lists only actionable roles. `value` and `selected` find the element again by role, name and path, because row numbers change on every read. `changed` means the target area of the last action, from U5. A pixel change alone proves only a goal about the view itself, such as scroll, expand or zoom. It never proves send, save, submit, delete or any other outcome. When nothing ran, a check must also name something from the goal. Code cannot judge every irrelevant `shows` check: U1's false-done count measures what is left, and R7 blocks the default if it rises.
+- KTD3. **Each kind has one source.** `shows` and `gone` read the window text from `wisp/window_text.py` (KTD11 adds one exception for terminals), because `wisp/elements.py` lists only actionable roles. `value` and `selected` find the element again by role, name and path, because row numbers change on every read. `changed` means the target area of the last action, from U5. A pixel change alone proves only a goal about the view itself, such as scroll, expand or zoom. It never proves send, save, submit, delete or any other outcome. When nothing ran, a check must also name something from the goal. Code cannot judge every irrelevant `shows` check: U1's false-done count measures what is left, and R7 blocks the default if it rises.
 - KTD4. **A partial read cannot prove `gone`.** This covers a read that hit its time limit or its size limit.
 - KTD5. **Takeover is a pause state inside the loop, not a cancel.** Pausing releases held input, bumps the send generation and voids pending approvals. Resuming takes a fresh observation before any command.
 - KTD6. **Correction words are matched by code, not a model.** Stop words win, then correction words, then replacement. This follows the roadmap's rule against a decision model on routing.
 - KTD7. **Reuse code directly wherever it fits, with credit.** (session-settled: user-directed — chosen over the ideas-only rule in the December 18 research note: the owner allows anything to be reused, pulled in or cut out for Wisp.) Prefer a direct port over a rewrite when the source is Python or is self-contained. Each adapted file names its source and commit. `THIRD_PARTY_NOTICES.md` carries the license text, and Apache-2.0 files state that they were changed. Prompt text may be adapted under the same rule.
 - KTD8. **No new Python dependency.** The signature works on the raw `grim` output that `wisp/settle.py` already parses.
+- KTD9. **v2 gets the same coordinate fix as v3.** (session-settled: user-approved — chosen over leaving v2 frozen: v2 is what people use today, and v3 could otherwise win only because it alone got the fix.) Gemini, Gemma and Qwen3-VL point on a 0 to 1000 scale. #494 fixed this in v3. v2 gets the same conversion and no other change.
+- KTD10. **The isolated session matches the real desktop's accessibility setting.** The owner's desktop reports accessibility as enabled, and Chromium appears in its accessibility tree. In the isolated session Chromium exposed nothing, so v3 had nothing to check. Turn the setting on in the private session. Do not add a browser flag that real users do not have.
+- KTD11. **A terminal with no accessibility tree may be read with local OCR, for `shows` only.** `foot`, Omarchy's terminal on the test machine, is absent from the tree on the real desktop too. OCR (reading text from a picture, with `tesseract`) runs on this machine and sends nothing anywhere. It never proves `gone`, because a misread looks like missing text. It is off for every other app, for windows that `wisp/window_text.py` treats as sensitive, and when `tesseract` is missing. All of these stay "unproven". Rejected: a shell hook that reports command output, because it needs setup in every shell and cannot see full-screen programs.
 
 ### High-Level Technical Design
 
@@ -162,6 +166,7 @@ done "Nothing to check."          -> asks once for a check, then unproven
 
 ### Assumptions
 
+- The one-in-four limit in R14 is a starting value that this plan proposes. The owner can change it before the full run, not after.
 - Phase 1 lands before the v1.0 tag. The owner confirmed this on 2026-12-25.
 - The gauntlet's isolated Hyprland session still runs on the owner's machine.
 - TerpPilot's published scores are its own tests on one PC. They justify trying the mechanism, not a target for Wisp.
@@ -169,6 +174,8 @@ done "Nothing to check."          -> asks once for a check, then unproven
 ### Sequencing
 
 U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U13's counts then set the order of U2 to U5. Their dependencies still hold: U5 follows U4, and U3 follows U2 and U5. U6 closes Phase 1.
+
+U14, U15 and U16 were added after the first live runs on 2026-12-25. They touch different files, so they can be built at the same time. U6's full run starts only when all three are merged.
 
 ---
 
@@ -183,7 +190,10 @@ U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U1
 | U3 | Proof before done | `wisp/actloop/proof.py`, `wisp/window_text.py` | U2, U5, U12 |
 | U4 | Stale clicks after scroll and typing | `wisp/actloop/turn.py` | none |
 | U5 | Changed regions and no-progress stop | `wisp/settle.py`, `wisp/actloop/progress.py` | U4, U12 |
-| U6 | v2 against v3, then the default | `wisp/config.py`, `docs/research/` | U1, U3, U4, U5 |
+| U14 | Click coordinates in v2 | `wisp/act.py`, `wisp/grounding.py` | none |
+| U15 | A faithful, steady test session | `scripts/isolated_session.py`, `scripts/gauntlet/remote.sh` | U1 |
+| U16 | Proof in terminals | `wisp/window_text.py`, `wisp/actloop/proof.py` | U3 |
+| U6 | v2 against v3, then the default | `wisp/config.py`, `docs/research/` | U1, U3, U4, U5, U14, U15, U16 |
 | U7 | Early short commands | `wisp/stt_stream.py`, `wispd` | U6 |
 | U8 | Change-triggered screenshots | `wisp/actloop/turn.py`, `wisp/stage_capture.py` | U5, U6 |
 | U9 | Takeover pause and resume | `wisp/realinput.py`, `wisp/actloop/turn.py` | U6 |
@@ -292,19 +302,82 @@ U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U1
   - An unavailable capture is unknown: it neither adds to nor resets the count.
 - **Verification:** walkthrough and click-watch tests pass unchanged. The signature adds less than 50 ms per check on the owner's display.
 
+### U14. Click coordinates in v2
+
+- **Goal:** a v2 click lands where the model aimed.
+- **Requirements:** R6, R7. Implements KTD9.
+- **Dependencies:** none
+- **Files:** `wisp/act.py`, `wisp/grounding.py`, `wisp/actloop/turn.py`, `tests/test_act_units.py` (new), `tests/test_actloop_units.py`, `CHANGELOG.md`
+- **Approach:** move v3's point conversion to `wisp/grounding.py` and use it in both engines. For the models that `model_wants_norm1000` names, v2's prompt and screenshot captions state the 0 to 1000 scale, and raw points in `click`, `move` and any other tool that takes screen points are converted before the safety gate. Arguments marked `@logical` are already real positions and pass through. `ground` returns a position that the model then reuses, so convert its result, and any other position v2 shows the model, back to the same scale. Element-id mode (`dom_page`) and models that use pixels do not change.
+- **Execution note:** write the failing tests first. Leave v2's loop, limits and other prompt text alone.
+- **Test scenarios:**
+  - A Gemini brain on a 5168x1440 image sends `346,120`; the tool gets the matching pixel, about `1788,173`.
+  - `ground` followed by a click on the position it returned lands within one step of the scale (about 5 px on that image).
+  - `1776,183@logical` is not converted.
+  - A point above 1000 is refused with the reason, and nothing is clicked.
+  - A pixel-based model gets today's prompt and today's clicks, byte for byte.
+  - `dom_page` mode is unchanged.
+  - No screenshot yet: a raw point is refused.
+- **Verification:** the v2 suites and replays pass. One live pass over the tuning cases shows no v2 click refused because of the scale.
+
+### U15. A faithful, steady test session
+
+- **Goal:** the hidden session shows Wisp what a real desktop shows, and starts cleanly.
+- **Requirements:** R6. Implements KTD10.
+- **Dependencies:** U1
+- **Files:** `scripts/isolated_session.py`, `scripts/gauntlet/remote.sh`, `scripts/gauntlet.py`, `docs/ISOLATED_SESSION.md`, `tests/test_isolated_session.py`, `tests/test_gauntlet_repeats.py`
+- **Approach:**
+  - Confirm the cause first: read `org.a11y.Status` in the private session. Then enable accessibility on the private bus after start, and check that it took effect. The live session's setting is never written.
+  - Wait for each monitor to reach its requested size, up to a short limit, instead of reading it once. Three starts in a row failed on this and the next three passed.
+  - The nested window opens on the live workspace for a moment, which moves the owner's focus and cursor. Open it hidden from the start with a window rule if Hyprland allows it. If not, record the cursor baseline after the window is hidden and settled. The input check itself stays as strict as it is.
+  - When no case ran, `remote.sh` says so and copies nothing. Today it copies the previous run.
+- **Test scenarios:**
+  - Accessibility reads as off after start: start turns it on. If it cannot, start fails with the reason.
+  - A monitor reports the wrong size twice, then the right one: start succeeds. If it never does, start fails as today.
+  - The cursor moves while the window is being hidden: the check passes. It moves during the test click: the check fails.
+  - The gauntlet exits before any case: no run is copied and the exit code is kept.
+- **Verification:** ten starts in a row succeed on the test machine. The sandbox browser lists elements and text. The live cursor and focused window are the same before and after a start, or `docs/ISOLATED_SESSION.md` states what still moves.
+
+### U16. Proof in terminals
+
+- **Goal:** v3 can confirm a terminal task that worked.
+- **Requirements:** R1, R2, R14. Implements KTD11.
+- **Dependencies:** U3
+- **Files:** `wisp/window_text.py`, `wisp/actloop/proof.py`, `docs/CONFIG.md`, `tests/test_window_text.py`, `tests/test_actloop_proof.py`, `CHANGELOG.md`
+- **Approach:** when the active window is a known terminal and has no accessibility tree, read it with the existing local OCR path. Keep a picture of the window from the start of the task, and read it only if the model later asks for proof, so tasks that need no proof pay nothing. A `shows` check holds only when the words are in the new reading, are not in the starting one, and are not text that Wisp typed. If the starting picture is missing or unreadable, the check cannot pass. Delete the picture when the task ends. Record the source of each proof in the trace.
+- **Execution note:** measure OCR time on the test machine before fixing its limit. The current limit is 0.7 s.
+- **Test scenarios:**
+  - `pwd` ran and the path is new on screen: `shows` with the path passes.
+  - The model typed `mkdir logs` and checks `shows "logs"`: not proof, because Wisp typed it.
+  - The words were already there at the start: not proof.
+  - `gone` in a terminal read by OCR: unproven.
+  - OCR misreads, times out, or `tesseract` is missing: unproven, never done.
+  - A sensitive or capture-blocked window: no picture is taken.
+  - A browser with no accessibility tree: OCR is not used.
+  - The focus moved to another window between the start and the check: unproven.
+- **Verification:** the terminal tuning cases end as done when they passed and never claim done when they failed.
+
 ### U6. v2 against v3, then the default
 
 - **Goal:** choose the engine from evidence.
-- **Requirements:** R6, R7
-- **Dependencies:** U1, U3, U4, U5
-- **Files:** `wisp/config.py`, `wisp/settings_schema.py`, `wisp/copy.py`, `docs/CONFIG.md`, `docs/research/2026-12-skydive-control-bakeoff.md` (new), `tests/test_actloop.py`
-- **Approach:** the owner runs both arms on the isolated session. Record the date, commit, models, cases, repeats, spend and every failure. Flip the default only under R7. Existing installs carry a seeded `engine = "v2"`, because the first run writes the whole default file. Comment that line out in `DEFAULT_CONFIG`, and migrate the untouched seeded line once. The settings page writes the same line, so a `v2` choice made before the migration cannot be told apart from the seeded one; `docs/CONFIG.md` says so. An `engine` value set after the migration always wins.
+- **Requirements:** R6, R7, R14
+- **Dependencies:** U1, U3, U4, U5, U14, U15, U16
+- **Files:** `docs/research/2026-12-skydive-control-bakeoff.md`, `scripts/gauntlet.py`, `tests/test_gauntlet_driver.py`; only if the default changes: `wisp/config.py`, `shell-plugin/lib/settings_schema.js`, `docs/CONFIG.md`, `CHANGELOG.md`
+- **Already merged (#492):** the single `DEFAULT_ENGINE` constant, the one-time move of the seeded `v2` line, the strict rate and the runbook. The settings page writes the same line, so a `v2` choice made before the move cannot be told apart from the seeded one; `docs/CONFIG.md` says so.
+- **Approach:**
+  1. Add the count of passed runs that ended "unproven" to the report, per arm and per app.
+  2. Run the tuning cases once on both arms. Fix harness faults only. Any engine change after this point restarts the full run.
+  3. Run every held-out case in the isolated session, 5 interleaved repeats per arm, on one merged commit. Expect about 3 hours and $2, inside the $10 cumulative cap. Do not raise the cap without the owner.
+  4. Run `menu-launcher-close` in the live session only at a time the owner agrees to, because it drives the real desktop and stops their Wisp. R7 needs every held-out case, so the verdict stays open until it has run.
+  5. Read every claim the report lists for a check by hand.
+  6. Record the date, commit, models, cases, repeats, spend, every failure and the R7 and R14 results.
+  7. Change the default to v3 only when R7 and R14 are both met and the owner says yes.
+- **Known exposure:** `browser-follow-contact`, `files-new-folder` and `terminal-make-dir` are held out, but ran once in a smoke test that exposed the coordinate bug. Keep them in the R7 count, and also report the result without them. If the two disagree, the result is inconclusive.
 - **Test scenarios:**
-  - A config with no `engine` key uses the new default.
-  - A config seeded by the old template moves to the new default once.
-  - A user who then sets `engine = "v2"` keeps v2.
-  - The settings page shows the correct default.
-- **Verification:** the research note shows both arms and states the R7 result.
+  - A passed run that ended "unproven" is counted for its arm and app.
+  - A failed run that ended "unproven" is not counted.
+  - If the default changes: a config with no `engine` key uses v3, a user who set `v2` after the move keeps it, and the settings page shows v3.
+- **Verification:** the research note shows both arms and states the R7 and R14 results in plain words. If either is not met, `v2` stays and the note names the next step.
 
 ### Phase 2 - Fast (after the Phase 1 gate)
 
@@ -405,7 +478,7 @@ Unit tests do not prove desktop success. Only the owner gauntlet and owner label
 
 ## Definition of Done
 
-- **Phase 1:** its units are merged, the research note states the R7 result, and v3 is the default because it met R7.
+- **Phase 1:** its units are merged, the research note states the R7 and R14 results, and v3 is the default because it met both.
 - **Gate to Phase 2:** `wispd eval` reaches 60% right first time over at least 50 owner-labelled turns on the chosen engine. `wispd eval` filters by date, not engine, so use a controlled window: start it at a UTC time after the last engine change, do not change `[act] engine` during it, and restart it if you do.
 - **Phase 2:** instant commands start sooner in owner traces, with no double dispatch.
 - **Phase 3:** the owner pauses, corrects, resumes and stops a real task on Omarchy.
@@ -417,6 +490,8 @@ Unit tests do not prove desktop success. Only the owner gauntlet and owner label
 | Risk | Response |
 |---|---|
 | Many apps expose little accessibility data, so proof reports "unproven" too often | Track the unproven rate per app in U6. Improve reads before loosening checks |
+| OCR misreads terminal text | It can only fail to prove. It never proves `gone`, and typed or earlier text never counts (KTD11) |
+| A hosted model is retired during the work | Check that both models answer before the full run, and record their ids |
 | The model writes weak checks | Refuse checks that were already true, and score false-done claims in U1. A new but irrelevant check can still pass, so read the disputed claims in U6 before trusting a win |
 | The gauntlet passes while live clicks are refused | U1 keeps the live click contract in both arms |
 | Proof adds a model turn | Ask for a missing check once only |
