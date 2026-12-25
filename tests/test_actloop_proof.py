@@ -76,6 +76,7 @@ class Desk:
 class Rig(base.Rig):
 
     def __init__(self, test, replies, desk=None, **kw):
+        kw.setdefault("react", True)
         kw.setdefault("cfg", {"agent": {},
                               "cua": {"max_clicks_per_min": "1000"}})
         super().__init__(test, replies, **kw)
@@ -83,6 +84,8 @@ class Rig(base.Rig):
 
     def run_tool(self, name, arg, cfg, harness=None):
         out = super().run_tool(name, arg, cfg, harness)
+        if name in ("press_el", "type_el"):
+            self.screen.touch()
         if name != "screenshot":
             self.desk.dispatched.append((name, arg))
             react = self.desk.on.get((name, arg)) or self.desk.on.get(name)
