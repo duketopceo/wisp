@@ -1,7 +1,9 @@
 import base64
 import json
+import pathlib
 import struct
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -59,7 +61,7 @@ class Run:
     def __init__(self, replies, provider=GEMINI, size=(5168, 1440),
                  results=None, request="", cfg=None, state=None,
                  shot_size=None, task="open Finished", image=True):
-        self.ran, self.gated, self.sent = [], [], []
+        self.ran, self.gated, self.sent, self.rulers = [], [], [], []
         replies = iter(list(replies) + [DONE] * 4)
         results = results or {}
         real_gate = act._gate
@@ -70,6 +72,8 @@ class Run:
 
         def run_tool(name, arg, cfg, harness=None):
             self.ran.append((name, arg))
+            if name == "screenshot":
+                self.rulers.append((cfg or {}).get("screen", {}).get("_ruler"))
             out = results.get(name)
             if callable(out):
                 return out(arg, cfg)
@@ -221,6 +225,121 @@ class Units(unittest.TestCase):
             text = Run([DONE]).text()
         self.assertNotIn("1788,173", text)
         self.assertIn("type_text 1,000", text)
+
+
+    def test_only_pointing_words_exempt_a_pair(self):
+        for request in ("compare 500,300 with the total",
+                        "the clicker shows 500,300"):
+            with self.subTest(request=request):
+                run = Run([calls(("click", "500,300"))], request=request,
+                          size=(2000, 1000))
+                self.assertEqual(run.pointed(), [("click", "1000,300")])
+
+    def test_every_pointing_word_keeps_the_users_point(self):
+        for request in ("Tap 500,300", "go to 500,300", "look at 500, 300",
+                        "move the mouse to (500,300)",
+                        "click on the 500,300"):
+            with self.subTest(request=request):
+                run = Run([calls(("click", "500,300"))], request=request)
+                self.assertEqual(run.pointed(), [("click", "500,300")])
+
+    def test_the_task_stands_in_for_a_missing_request(self):
+        run = Run([calls(("click", "500,300"))], task="click at 500,300")
+        self.assertEqual(run.pointed(), [("click", "500,300")])
+
+    def test_only_the_position_token_is_removed(self):
+        for name, result, heard in (
+                ("click", "CLICKED Export 1,250 rows",
+                 "CLICKED Export 1,250 rows"),
+                ("click", "CLICKED(1788,173) [10,20,30,40]",
+                 "CLICKED [10,20,30,40]"),
+                ("move", "MOVE-GUIDE(5,1) (no pointer)",
+                 "MOVE-GUIDE (no pointer)"),
+                ("press_el", "GUIDE(5,1) #3", "GUIDE #3")):
+            with self.subTest(result=result):
+                self.assertEqual(act._model_text(name, result), heard)
+
+    def test_the_retry_nudge_keeps_other_numbers(self):
+        run = Run([calls(("launch", "report")),
+                   {"role": "assistant", "content": "It failed."}],
+                  results={"launch": "FAIL (rows 1,250 and 3,400 differ)"})
+        self.assertIn("Do not stop or offer yet", run.text())
+        nudge = run.sent[-1][-1]["content"]
+        self.assertIn("1,250 and 3,400", nudge)
+
+    def test_an_observed_frame_gives_no_pixel_size(self):
+        run = Run([calls(("observe", ""))],
+                  results={"observe": "SHOT later.png"})
+        text = run.text(1)
+        self.assertIn("observed frame", text)
+        self.assertNotIn("5168x1440", text)
+        messages = []
+        with mock.patch.object(system, "model_image",
+                               return_value=url(800, 600)):
+            act._attach_image(messages, "x.png", {}, coords=False)
+        self.assertIn("800x600 px", messages[0]["content"][0]["text"])
+
+    def test_in_loop_screenshots_ask_for_the_matching_ruler(self):
+        for provider, ruler in ((GEMINI, "norm1000"), (OTHER, None),
+                                ({**GEMINI, "vision": "false"}, None)):
+            with self.subTest(model=provider["model"]):
+                run = Run([calls(("screenshot", ""))], provider=provider,
+                          shot_size=(800, 600))
+                self.assertEqual(run.rulers[:1], [ruler])
+
+
+def drawn(cfg, size=(2000, 1000)):
+    argvs = []
+
+    def magick(argv, **kw):
+        argvs.append(argv)
+        return mock.Mock(returncode=0)
+
+    mon = [{"name": "A", "x": 0, "y": 0, "width": size[0],
+            "height": size[1], "scale": 1}]
+
+    def capture(path, output):
+        return ["grim", str(path)]
+
+    with tempfile.TemporaryDirectory() as tmp,\
+            mock.patch.object(system.config, "DATA_DIR", pathlib.Path(tmp)),\
+            mock.patch.object(points, "monitors", return_value=mon),\
+            mock.patch("wisp.screen_state.unavailable", return_value=None),\
+            mock.patch("wisp.cua_safety.capture_blocked", return_value=""),\
+            mock.patch("wisp.platform.screenshot_cmd", side_effect=capture),\
+            mock.patch("wisp.redact.apply", return_value=""),\
+            mock.patch.object(system, "hypr_env", return_value={}),\
+            mock.patch.object(system.shutil, "which", return_value="magick"),\
+            mock.patch.object(system, "_GRID_FONT", ""),\
+            mock.patch.object(system._cancel, "run", side_effect=magick):
+        def run(argv, **kw):
+            if argv[0] == "grim":
+                pathlib.Path(argv[1]).write_bytes(b"png")
+            return magick(argv, **kw)
+        system._cancel.run.side_effect = run
+        system.screenshot("", cfg)
+    argv = argvs[-1]
+    return argv[argv.index("-draw") + 1]
+
+
+PIXEL_DRAW = " ".join(
+    [f"line {x},0 {x},1000" for x in range(100, 2000, 100)]
+    + [f"line 0,{y} 2000,{y}" for y in range(100, 1000, 100)]
+    + [f"text {x + 2},12 '{x}'" for x in range(0, 2000, 100)]
+    + [f"text 2,{y + 12} '{y}'" for y in range(0, 1000, 100)])
+
+
+class Ruler(unittest.TestCase):
+    def test_other_callers_draw_pixels_as_before(self):
+        self.assertEqual(drawn({}), PIXEL_DRAW)
+        self.assertEqual(drawn(None), PIXEL_DRAW)
+
+    def test_a_normalising_loop_gets_tenths(self):
+        self.assertEqual(drawn({"screen": {"_ruler": "norm1000"}}), " ".join(
+            [f"line {x},0 {x},1000" for x in range(200, 2000, 200)]
+            + [f"line 0,{y} 2000,{y}" for y in range(100, 1000, 100)]
+            + [f"text {i * 200 + 2},12 '{i * 100}'" for i in range(10)]
+            + [f"text 2,{i * 100 + 12} '{i * 100}'" for i in range(10)]))
 
 
 class Unchanged(unittest.TestCase):

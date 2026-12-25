@@ -146,7 +146,12 @@ _NO_IMAGE = ("REFUSED (there is no screen image to aim on yet; take a "
              "screenshot first)")
 _OUT_OF_RANGE = ("REFUSED (coordinates run from 0 to 1000 across and down "
                  "the image)")
-_PAIR_RE = re.compile(r"(?<!\d)(-?\d+)\s*,\s*(-?\d+)(?![.,]?\d)")
+_POINTED_RE = re.compile(
+    r"\b(?:click|move|tap|go to|at)\b"
+    r"(?:\s+(?:on|at|to|the|my|mouse|cursor|pointer)\b)*"
+    r"\s*:?\s*\(?\s*(-?\d+)\s*,\s*(-?\d+)(?![.,]?\d)", re.I)
+_PLACED_RE = re.compile(
+    r"^(CLICKED|MOVE-GUIDE|MOVED|GUIDE)\(-?\d+, ?-?\d+\)")
 _PRIOR_XY = re.compile(
     r"\b(click|move|ground) -?\d+, ?-?\d+(?:@logical)?")
 
@@ -157,7 +162,7 @@ def _in_pixels(name: str, arg: str, dims, request: str) -> tuple:
         return arg, None
     xy = tuple(int(v) for v in arg.split(","))
     if any((int(x), int(y)) == xy
-           for x, y in _PAIR_RE.findall(request or "")):
+           for x, y in _POINTED_RE.findall(request or "")):
         return arg, None
     if dims is None:
         return arg, _NO_IMAGE
@@ -171,7 +176,7 @@ def _model_text(name: str, result: str) -> str:
     if name == "ground" and result.startswith("GROUNDED("):
         return result.replace(")", "@logical)", 1)
     if name in _AIMED:
-        return grounding.RESULT_XY.sub("", result)
+        return _PLACED_RE.sub(r"\1", result)
     return result
 
 
@@ -298,6 +303,7 @@ def run_act_loop(task: str, cfg: dict, state=None,
     user_msg = "\n\n".join(t for t in (goal_txt, prev_txt, task) if t)
     p = brain.provider(cfg)
     vision = p.get("vision", "false") == "true"
+    cfg = grounding.with_ruler(cfg, p.get("model"), vision)
     if not initial_image and vision:
                                                                       
                                                         
@@ -525,10 +531,10 @@ def run_act_loop(task: str, cfg: dict, state=None,
                     continue
                 if (retry_nudges < MAX_RETRY_NUDGES and not hard_blocked
                         and not text.upper().startswith("ASK_USER:")):
-                    nudge = _retry_nudge(text, steps)
+                    nudge = _retry_nudge(text, [
+                        {**s, "result": _model_text(s["tool"], s["result"])}
+                        for s in steps] if norm else steps)
                     if nudge:
-                        if norm:
-                            nudge = grounding.RESULT_XY.sub("", nudge)
                         retry_nudges += 1
                         messages.append({"role": "assistant",
                                          "content": text})
@@ -581,7 +587,8 @@ def run_act_loop(task: str, cfg: dict, state=None,
             points = []
             for c in calls:
                 n, said = _name_arg(c)
-                at, off = _in_pixels(n, said, shot_dims, user_request)\
+                at, off = _in_pixels(n, said, shot_dims,
+                                     user_request or task)\
                     if norm else (said, None)
                 points.append((n, said, at, off))
                                                                       
@@ -1524,6 +1531,9 @@ def _attach_image(messages: list, path: str, cfg: dict | None = None,
         caption += (f"current screen ({dims[0]}x{dims[1]} px — "
                     "click/move x,y use these pixels"
                     if dims else "current screen")
+    elif norm and dims:
+        caption += ("observed frame (inspect only; click/move do NOT use "
+                    "points from it")
     else:
         caption += (f"observed frame ({dims[0]}x{dims[1]} px — inspect "
                     "only; click/move do NOT use these pixels"

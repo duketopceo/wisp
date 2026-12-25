@@ -591,7 +591,8 @@ TARGET = g.Target(x=500, y=300, frame="global", confidence=0.9,
 
 
 def run_loop(arg, tool_result, ground, state, mode="drive", name="click",
-             audit=None, extra_cfg=None, window=None):
+             audit=None, extra_cfg=None, window=None, model="",
+             image=None):
     c = {"pointer": {"mode": mode, "backend": "auto"},
          "cua": {"audit": "true", "max_per_turn": "50"},
          "agent": {}, "brain": {}}
@@ -614,7 +615,11 @@ def run_loop(arg, tool_result, ground, state, mode="drive", name="click",
         mock.patch.object(act, "_post", lambda m, cf: next(msgs)),
         mock.patch.object(act.tools, "run", fake_run),
         mock.patch.object(g, "ground_target", ground),
-        mock.patch.object(g, "model_wants_norm1000", return_value=False),
+        mock.patch.object(g, "model_wants_norm1000",
+                          return_value=False) if not model else
+        mock.patch("wisp.brain.provider", return_value={
+            "name": "p", "model": model, "vision": "true",
+            "tools": "true"}),
         mock.patch("wisp.brain.supports_tools", return_value=True),
         mock.patch("wisp.context.snapshot", return_value=""),
         mock.patch("wisp.context.focused_app", return_value=""),
@@ -635,7 +640,8 @@ def run_loop(arg, tool_result, ground, state, mode="drive", name="click",
     for p in patches:
         p.start()
     try:
-        act.run_act_loop("do it", c, state=state, steps_out=steps)
+        act.run_act_loop("do it", c, state=state, steps_out=steps,
+                         initial_image=image)
     finally:
         for p in reversed(patches):
             p.stop()
@@ -700,6 +706,18 @@ class ActEvents(unittest.TestCase):
         self.assertEqual(ran, [("click", "40,50")])
         self.assertEqual([p[0] for p in phases(st)],
                          ["aim", "click", "done"])
+
+    def test_a_normalising_model_aims_at_the_converted_point(self):
+        st = FakeState()
+        raw = (b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR"
+               + (2000).to_bytes(4, "big") + (1000).to_bytes(4, "big"))
+        ran, _ = run_loop("500,500", "CLICKED(1000,500)", mock.Mock(), st,
+                          model="google/gemini-3.5-flash-lite",
+                          image=base64.b64encode(raw).decode())
+        self.assertEqual(ran, [("click", "1000,500")])
+        self.assertEqual(phases(st), [("aim", 1000, 500),
+                                      ("click", 1000, 500),
+                                      ("done", 1000, 500)])
 
     def test_no_state_no_crash(self):
         ran, _ = run_loop("night light", "CLICKED(500,300)",

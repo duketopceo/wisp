@@ -170,6 +170,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         out_dir = _os.environ.get("WISP_OUT_DIR") or None
     p = brain.provider(cfg)
     vision = p.get("vision", "false") == "true"
+    cfg = grounding.with_ruler(cfg, p.get("model"), vision)
     from .. import context as _ctx
     focus = _ctx.snapshot(cfg)
     goal_txt = _goals.context_text()

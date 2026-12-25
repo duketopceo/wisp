@@ -105,7 +105,9 @@ def screenshot(arg: str = "", cfg: dict | None = None) -> str:
         f.unlink(missing_ok=True)
         return "SKIP (screenshot timed out — output powered off?)"
     if r.returncode == 0 and f.exists():
-        _normalize_shot(f, output or None)
+        ruler = (cfg or {}).get("screen", {}).get("_ruler")
+        _normalize_shot(f, output or None,
+                        **({"tenths": True} if ruler == "norm1000" else {}))
         from .. import redact
         why = redact.apply(f, cfg, output=output or None)
         if why:
@@ -279,7 +281,8 @@ def _grid_font() -> str:
 
 
 def _normalize_shot(path, output: str | None = None,
-                    levels: bool = False) -> tuple | None:
+                    levels: bool = False,
+                    tenths: bool = False) -> tuple | None:
     from .. import points
     magick = shutil.which("magick")
     if not magick:
@@ -317,11 +320,16 @@ def _normalize_shot(path, output: str | None = None,
                                                     
         gray = f"{path}.{uuid.uuid4().hex}.gray"
     try:
+        xs = [(gx, gx) for gx in range(0, w, 100)]
+        ys = [(gy, gy) for gy in range(0, h, 100)]
+        if tenths:
+            xs = [(round(w * i / 10), i * 100) for i in range(10)]
+            ys = [(round(h * i / 10), i * 100) for i in range(10)]
         draw = " ".join(
-            [f"line {gx},0 {gx},{h}" for gx in range(100, w, 100)]
-            + [f"line 0,{gy} {w},{gy}" for gy in range(100, h, 100)]
-            + [f"text {gx + 2},12 '{gx}'" for gx in range(0, w, 100)]
-            + [f"text 2,{gy + 12} '{gy}'" for gy in range(0, h, 100)])
+            [f"line {gx},0 {gx},{h}" for gx, _ in xs[1:]]
+            + [f"line 0,{gy} {w},{gy}" for gy, _ in ys[1:]]
+            + [f"text {gx + 2},12 '{n}'" for gx, n in xs]
+            + [f"text 2,{gy + 12} '{n}'" for gy, n in ys])
 
         def argv(font: str) -> list:
                                                                     

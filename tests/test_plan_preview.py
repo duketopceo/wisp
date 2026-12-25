@@ -1,3 +1,4 @@
+import base64
 import json
 import sys
 import unittest
@@ -139,6 +140,16 @@ def _state():
     return st
 
 
+def shot_2000x1000():
+    raw = (b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR"
+           + (2000).to_bytes(4, "big") + (1000).to_bytes(4, "big"))
+    return base64.b64encode(raw).decode()
+
+
+GEMINI = {"name": "p", "model": "google/gemini-3.5-flash-lite",
+          "vision": "true", "tools": "true"}
+
+
 class Loop(unittest.TestCase):
     def run_loop(self, replies, confirm, windows=None, cfg=None,
                  live_window=None, state=None):
@@ -181,6 +192,25 @@ class Loop(unittest.TestCase):
         self.assertEqual(cards, [])
         self.assertEqual(ran, FOUR)
         self.assertTrue(out.startswith("ACTED"), out)
+
+    def test_a_normalising_model_with_a_screenshot_gets_one_card(self):
+        cards = []
+        with mock.patch("wisp.brain.provider", return_value=GEMINI),\
+                mock.patch("wisp.brain.supports_tools", return_value=True),\
+                mock.patch.object(tools, "run", return_value="ok") as ran,\
+                mock.patch.object(act, "_post", side_effect=[
+                    msg(calls=gated_calls()), msg(content="all done")]),\
+                mock.patch.object(act, "_focus_class", return_value="term"),\
+                mock.patch("wisp.platform.active_window", return_value={
+                    "class": "org.example.notes",
+                    "title": "Synthetic notes"}):
+            act.run_act_loop("do it", {"agent": {}}, state=_state(),
+                             confirm=lambda p: cards.append(p) or True,
+                             initial_image=shot_2000x1000())
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(len(cards[0].splitlines()) - 1, 3)
+        self.assertEqual([c.args[:2] for c in ran.call_args_list
+                          if c.args[0] != "screenshot"], GATED)
 
     def test_three_gated_steps_make_exactly_one_card(self):
         cards = []
