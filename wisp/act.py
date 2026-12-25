@@ -204,6 +204,11 @@ def _reply(messages: list, call: dict, name: str, result: str) -> None:
                          "content": result})
 
 
+def engine_of(cfg) -> str:
+    raw = ((cfg or {}).get("act") or {}).get("engine", "v2")
+    return "v3" if str(raw).strip().lower() == "v3" else "v2"
+
+
 def run_act_loop(task: str, cfg: dict, state=None,
                  harness: dict | None = None, confirm=None,
                  initial_image: str | None = None,
@@ -215,8 +220,7 @@ def run_act_loop(task: str, cfg: dict, state=None,
     import os as _os
     if out_dir is None:
         out_dir = _os.environ.get("WISP_OUT_DIR") or None
-    if str(((cfg or {}).get("act") or {}).get("engine", "v2")
-           ).strip().lower() == "v3":
+    if engine_of(cfg) == "v3":
                                                                         
         from . import actloop
         return actloop.run(
@@ -1217,6 +1221,16 @@ def _last_refused(steps: list) -> bool:
     last = next((s for s in reversed(steps)
                  if s.get("tool") in _SCREEN_CHANGING), None)
     return last is not None and _refused(last)
+
+
+_ADMITS_RE = re.compile(
+    r"\b(can(?:no|')t|could(?: not|n't)|unable to|(?:not|n't) able to"
+    r"|did(?: not|n't)|failed to|not done)\b", re.I)
+
+
+def admits_failure(result: str) -> bool:
+    return bool(_ADMITS_RE.search(
+        str(result or "").replace("\u2019", "'")))
 
 
 def _attempted_line(steps: list, why: str) -> str:

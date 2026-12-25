@@ -1032,25 +1032,29 @@ def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
     if backend:
                                                                        
                                                                       
+        by_point = (do_click and not target.element_backed
+                    and not _human_coordinates(arg))
+
+        def live_ok():
+            from .. import grounding
+            sf = getattr(target, "snapped_from", None)
+            ex, ey = sf if isinstance(sf, tuple) else (x, y)
+            return grounding.target_at_point(ex, ey, cfg) is not None\
+                or grounding.pixel_grounded_ok(target, cfg)
+        # Isolated and gauntlet sessions often expose no accessibility data,
+        # so a refusal there would block every click. The gauntlet records
+        # what live use would have done. That probe is slow, so it runs
+        # before the window guard, which must be the last check.
+        exempt = _vp.is_isolated(cfg) or _gauntlet.is_gauntlet(cfg)
+        if by_point and exempt:
+            _gauntlet.note_click_contract(cfg, live_ok)
         if do_click:
             refused = _gauntlet.click_guard(cfg or {}, x, y)
             if refused:
                 return refused
-                                                                        
-                                                                       
-        if (do_click and not target.element_backed
-                and not _human_coordinates(arg)
-                and not _vp.is_isolated(cfg)
-                and not _gauntlet.is_gauntlet(cfg)):
-            from .. import grounding
-                                                                         
-                                                          
-            sf = getattr(target, "snapped_from", None)
-            ex, ey = sf if isinstance(sf, tuple) else (x, y)
-            if grounding.target_at_point(ex, ey, cfg) is None\
-                    and not grounding.pixel_grounded_ok(target, cfg):
-                return ("REFUSED (no element at model-chosen coordinates; "
-                        "re-observe or name the target)")
+        if by_point and not exempt and not live_ok():
+            return ("REFUSED (no element at model-chosen coordinates; "
+                    "re-observe or name the target)")
                                                                     
                                                                       
         from .. import pointer

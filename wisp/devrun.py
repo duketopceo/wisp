@@ -142,7 +142,7 @@ def _decision(turn_id: str) -> dict | None:
     return None
 
 
-def _trace_steps(turn_id: str) -> tuple:
+def _turn_events(turn_id: str) -> list:
     from . import devlog, trace
     stats: dict = {}
     evs = []
@@ -156,6 +156,24 @@ def _trace_steps(turn_id: str) -> tuple:
         if isinstance(e, dict) and e.get("turn") == turn_id:
             evs.append(e)
     evs.reverse()
+    return evs
+
+
+def _click_contract(evs: list) -> dict:
+    out = {"checked": 0, "would_refuse": 0, "unknown": 0, "no_table": 0}
+    for e in evs:
+        if e.get("step") != "click_contract":
+            continue
+        d = e.get("data") or {}
+        out["checked"] += 1
+        out["unknown"] += d.get("would_refuse") is None
+        if d.get("would_refuse"):
+            out["would_refuse"] += 1
+            out["no_table"] += not d.get("table_rows")
+    return out
+
+
+def _trace_steps(evs: list) -> tuple:
     steps, stops = [], []
     llm = {}
     for e in evs:
@@ -449,7 +467,7 @@ def _drift(goal, row, apps) -> dict:
 
 def _one(rcfg, st, ctl, run_id, index, goal, run_listen, judge=None,
          apps=()) -> dict:
-    from . import ledger
+    from . import act, ledger
     started = _now()
     spend0 = ledger.session_totals()["cost"]
     prov0 = ledger.provider_totals()
@@ -458,7 +476,8 @@ def _one(rcfg, st, ctl, run_id, index, goal, run_listen, judge=None,
     row = {"run_id": run_id, "index": index, "goal": goal, "turn": None,
            "route": route, "result": None, "steps": [], "outcome": None,
            "timing_ms": {}, "started": started, "ended": None,
-           "judge": None, "drift": None, "cost": None}
+           "judge": None, "drift": None, "cost": None,
+           "engine": act.engine_of(rcfg)}
     if skip:
         row.update(result=f"SKIP (route {route} is not run in dev mode)",
                    outcome="stopped")
@@ -487,7 +506,9 @@ def _one(rcfg, st, ctl, run_id, index, goal, run_listen, judge=None,
                 held.clear()
                 held.update(granted)
         d = _decision(tid)
-        steps, stops, llm = _trace_steps(tid)
+        evs = _turn_events(tid)
+        steps, stops, llm = _trace_steps(evs)
+        row["clicks"] = _click_contract(evs)
         row["steps"] = steps
         if llm.get("model"):
             row["model"] = llm["model"]

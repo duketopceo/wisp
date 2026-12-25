@@ -47,6 +47,12 @@ class Aggregate(unittest.TestCase):
         self.assertEqual((b["passed"], b["rate"], b["spread"]), (0, 0, 0))
         self.assertTrue(b["held_out"])
 
+    def test_false_dones_are_counted_per_case_and_arm(self):
+        r, = G.aggregate_repeats(
+            [att("a", "x", False, false_done=True), att("a", "x", False),
+             att("a", "x", False, false_done=True)], CASES)
+        self.assertEqual((r["runs"], r["false_done"]), (3, 2))
+
     def test_single_run_has_no_spread(self):
         r, = G.aggregate_repeats([att("a", "x", True)], CASES)
         self.assertEqual((r["runs"], r["rate"], r["spread"]), (1, 1.0, 0.0))
@@ -78,7 +84,7 @@ class Report(unittest.TestCase):
     def test_report_shows_per_case_table_with_repeats(self):
         text = self.make(2).render()
         self.assertIn("## Per-case pass rate (2 repeats)", text)
-        self.assertIn("| a | x | 1/2 | 50% | 0.50 |", text)
+        self.assertIn("| a | x | 1/2 | 50% | 0 | 0.50 |", text)
         self.assertIn("flaky (mixed outcomes): a [x]", text)
 
     def test_single_repeat_report_has_no_table(self):

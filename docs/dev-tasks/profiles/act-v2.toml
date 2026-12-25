@@ -1,0 +1,21 @@
+# Gauntlet arm: act engine v2, on the shipped default models. act-v2 and
+# act-v3 differ only in [act] engine, so a score gap comes from the engine.
+# Run both: scripts/gauntlet.py --profiles act-v2,act-v3 --repeats 5
+
+[act]
+engine = "v2"
+
+[brain]
+default = "openrouter:google/gemini-2.5-flash"
+fallback = ""
+
+[brain.openrouter]
+key_env = "OPENROUTER_API_KEY"
+
+[ground]
+providers = "control,a11y,vlm"
+vlm_brain = "openrouter:qwen/qwen3-vl-235b-a22b-instruct"
+
+[agents]
+act_max_usd = "0.25"
+act_max_seconds = "600"
