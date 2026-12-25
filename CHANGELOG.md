@@ -23,6 +23,7 @@ How this file is kept:
 - Add [`docs/research/2026-12-18-skydive-and-opensky.md`](docs/research/2026-12-18-skydive-and-opensky.md) (Skydive + OSS wave); README positioning vs Skydive/OpenSky; roadmap Phase 1b units for steering, capture, double-Esc, and trust docs.
 
 - fix: the default brain works again. OpenRouter retired `google/gemini-2.5-flash`, so every request failed with a 404; the default is now `google/gemini-3.5-flash-lite`, at the same price. A config that still names the old model uses the new one without being edited.
+- fix: with `[act] engine = "v3"` and a Gemini, Gemma or Qwen3-VL brain, clicks land where the model aimed. Those models answer on a 0 to 1000 scale, and Wisp read the numbers as pixels.
 - With `[act] engine = "v3"`, Wisp says a task is done only when it can check it: something on screen holds now that did not when the task began. Otherwise it says it could not confirm the result, and says so too when nothing needed doing.
 - With `[act] engine = "v3"`, Wisp stops after three actions in a row that change nothing on screen, even when the actions differ, and says it got stuck.
 - Wisp starts acting on a spoken request sooner: the check for a black or blocked screenshot no longer reads the whole picture a second time (about 2.5 s less per turn on a 3440x1440 screen, about 1 s less on a laptop screen).

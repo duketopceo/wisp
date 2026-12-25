@@ -75,24 +75,25 @@ class ElementTable:
     def for_frame(self, frame_seq: int):
         return self if frame_seq == self.frame_seq else None
 
-    def render(self, current_seq: int) -> str:
+    def render(self, current_seq: int, coords: bool = True) -> str:
         if self.for_frame(current_seq) is None or not self.rows:
             return ""
         head = (f"Accessible elements of the focused app, "
                 f"frame_seq={self.frame_seq}. Each row is "
-                '#N role "name" @x,y (centre, logical px).')
+                + ('#N role "name" @x,y (centre, logical px).' if coords
+                   else '#N role "name".'))
         return framing.data_block("elements", head,
-                                  "\n".join(_line(r) for r in self.rows))
+                                  "\n".join(_line(r, coords) for r in self.rows))
 
 
-def _line(r: ElementRow) -> str:
+def _line(r: ElementRow, coords: bool = True) -> str:
     cx, cy = r.center
     out = f'#{r.n} {r.role} "{r.name}"'
     if r.value:
         out += f' = "{r.value}"'
     if r.state:
         out += f" [{r.state}]"
-    return out + f" @{cx},{cy}"
+    return out + (f" @{cx},{cy}" if coords else "")
 
 
 def sanitize(text, cap: int = NAME_CAP) -> str:
