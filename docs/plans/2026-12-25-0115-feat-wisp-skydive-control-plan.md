@@ -406,7 +406,7 @@ Unit tests do not prove desktop success. Only the owner gauntlet and owner label
 ## Definition of Done
 
 - **Phase 1:** its units are merged, the research note states the R7 result, and v3 is the default because it met R7.
-- **Gate to Phase 2:** `wispd eval` reaches 60% right first time over at least 50 owner-labelled turns on the chosen engine. `wispd eval` filters by date, not engine, so set `[eval] since` to the day the engine changed and count only turns from then on.
+- **Gate to Phase 2:** `wispd eval` reaches 60% right first time over at least 50 owner-labelled turns on the chosen engine. `wispd eval` filters by date, not engine, so use a controlled window: start it at a UTC time after the last engine change, do not change `[act] engine` during it, and restart it if you do.
 - **Phase 2:** instant commands start sooner in owner traces, with no double dispatch.
 - **Phase 3:** the owner pauses, corrects, resumes and stops a real task on Omarchy.
 - **Every unit:** its test scenarios exist and pass, and its docs are updated.

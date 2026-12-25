@@ -146,7 +146,7 @@ Current order: Phase 0 and Phase 0b, the v1.0 tag, Phase 1b, then Phase 1 and Ph
 
 ## Phase 1b — Skydive-class interaction parity (post-v1)
 
-**Entry gate:** `wispd eval` at 60% or more over at least 50 labelled turns on the chosen engine. Set `[eval] since` to the day that engine became the default, and count only turns from then on.
+**Entry gate:** `wispd eval` at 60% or more over at least 50 labelled turns on the chosen engine. `wispd eval` filters by date, not engine, so use a controlled window: set `[eval] since` to a UTC time after the last engine change, do not change `[act] engine` during it, and restart it if you do.
 
 **Plan:** [`docs/plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md`](docs/plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md), Phases 2 and 3. It starts right after the v1.0 gate, before Phase 1.
 
