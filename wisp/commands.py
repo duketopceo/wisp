@@ -21,6 +21,9 @@ VERBS = ("click", "double", "drag", "scroll", "type", "press", "hold",
          "release", "focus", "wait", "inspect", "open", "say", "done",
          "point", "circle", "arrow")
 
+_SCREEN_SAFE = frozenset({"wait", "say", "done", "inspect", "point",
+                          "circle", "arrow"})
+
 
 @dataclass(frozen=True)
 class Command:
@@ -30,6 +33,15 @@ class Command:
 
     def __repr__(self):
         return f"Command({self.verb} {self.args})"
+
+
+def can_change_screen(verb: str) -> bool:
+    return verb not in _SCREEN_SAFE
+
+
+def needs_fresh_view(cmd: Command) -> bool:
+    return (can_change_screen(cmd.verb) and cmd.verb != "scroll"
+            and ("x" in cmd.args or "x1" in cmd.args))
 
 
 @dataclass(frozen=True)
