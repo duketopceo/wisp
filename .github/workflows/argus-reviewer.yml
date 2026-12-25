@@ -27,6 +27,6 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: duketopceo/Argus/action@8a762ab45c49c23c0b8b482cc346385c47d4433f
+      - uses: duketopceo/Argus/action@65c67c5018e90a6b5d618a91be69e3de6f47c697
         with:
           openrouter-api-key: ${{ secrets.OPENROUTER_API_KEY }}
