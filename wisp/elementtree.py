@@ -111,6 +111,12 @@ class ElementTree:
     def texts(self) -> list:
         return []
 
+    def fixed_texts(self) -> list:
+        return []
+
+    def terminal_texts(self) -> list:
+        return []
+
     def rect(self, element) -> Rect:
         return element.rect
 
@@ -193,6 +199,9 @@ class AtspiTree(ElementTree):
         self._frame = None
         self._els: list = []
         self._texts: list = []
+        self._fixed: list = []
+        self._terminal: list = []
+        self.has_field = False
         self._focus: dict = {}
         self.truncated = False
 
@@ -248,6 +257,14 @@ class AtspiTree(ElementTree):
     def texts(self) -> list:
         self._load()
         return self._texts
+
+    def fixed_texts(self) -> list:
+        self._load()
+        return self._fixed
+
+    def terminal_texts(self) -> list:
+        self._load()
+        return self._terminal
 
     def bound(self):
         self._load()
@@ -357,36 +374,52 @@ class AtspiTree(ElementTree):
         deadline = self._clock() + WALK_BUDGET_S
         ox, oy = self._frame[0], self._frame[1]
         title = frame.get_name() or ""
-        stack = [(frame, 0)]
+        stack = [(frame, 0, "")]
         while stack:
             if len(self._els) >= MAX_NODES or self._clock() > deadline:
                 self.truncated = True
                 return
-            node, depth = stack.pop()
+            node, depth, inside = stack.pop()
             if depth > 0:
                 el = self._element(atspi, node, ox, oy, title)
                 if el is not None:
                     self._els.append(el)
-                    if el.role in TEXT_ROLES:
-                        self._read_text(node)
+                    text = el.role in TEXT_ROLES
+                    if el.role == "terminal":
+                        inside = "terminal"
+                    elif not inside and (text or node.get_child_count())\
+                            and _editable(atspi, node, el.role):
+                        inside = "field"
+                    if text:
+                        self._read_text(node, inside)
             if depth >= MAX_DEPTH:
+                if node.get_child_count() > 0:
+                    self.truncated = True
                 continue
             for k in range(node.get_child_count() - 1, -1, -1):
                 child = node.get_child_at_index(k)
                 if child is not None:
-                    stack.append((child, depth + 1))
+                    stack.append((child, depth + 1, inside))
 
-    def _read_text(self, node) -> None:
+    def _read_text(self, node, inside: str) -> None:
         try:
             iface = node.get_text_iface()
             if iface is None:
                 return
+            self.has_field = self.has_field or bool(inside)
             n = min(iface.get_character_count(), TEXT_CHAR_CAP)
+            if n >= TEXT_CHAR_CAP:
+                self.truncated = True
             got = iface.get_text(0, n) if n > 0 else ""
         except Exception:
+            self.truncated = True
             return
         if got and got.strip():
             self._texts.append(got)
+            if inside == "terminal":
+                self._terminal.append(got)
+            elif not inside:
+                self._fixed.append(got)
 
     @staticmethod
     def _element(atspi, node, ox, oy, title):
@@ -402,6 +435,18 @@ class AtspiTree(ElementTree):
                        role=node.get_role_name() or "",
                        rect=(ox + e.x, oy + e.y, e.width, e.height),
                        window=title)
+
+
+_TYPED_INTO = frozenset({"entry", "password text", "terminal"})
+
+
+def _editable(atspi, node, role: str) -> bool:
+    if role in _TYPED_INTO:
+        return True
+    try:
+        return node.get_state_set().contains(atspi.StateType.EDITABLE)
+    except Exception:
+        return True
 
 
 def default_tree() -> ElementTree:

@@ -146,11 +146,87 @@ def _rest_text(rest, toks, verb, required):
     return text
 
 
+CHECK_KINDS = ("shows", "gone", "value", "selected", "off", "changed")
+MAX_CHECKS = 3
+_CHECK_HELP = ('write done shows "text", gone "text", #N value "text", '
+               '#N selected, #N off or changed, separated by commas, then '
+               '"summary"')
+
+
+def _split_commas(toks) -> list:
+    out = []
+    for quoted, text in toks:
+        if quoted:
+            out.append((True, text))
+            continue
+        for i, part in enumerate(text.split(",")):
+            if i:
+                out.append((False, ","))
+            if part:
+                out.append((False, part))
+    return out
+
+
+def _starts_check(rest: str) -> bool:
+    words = rest.split(None, 1)
+    head = words[0].rstrip(",").lower() if words else ""
+    return (head in CHECK_KINDS and head != "off") or head.startswith("#")
+
+
+def _check(toks, i):
+    def at(k):
+        return toks[k] if k < len(toks) else (False, None)
+
+    quoted, word = at(i)
+    el = None
+    if not quoted and word and word.startswith("#"):
+        m = _ELREF.match(word)
+        if not m:
+            raise _Bad(_CHECK_HELP)
+        el, i = int(m.group(1)), i + 1
+        quoted, word = at(i)
+    kind = None if quoted or not word else word.lower()
+    if kind not in CHECK_KINDS\
+            or (el is None) == (kind in ("value", "selected", "off")):
+        raise _Bad(_CHECK_HELP)
+    if kind in ("selected", "off", "changed"):
+        return (kind, el, ""), i + 1
+    quoted, text = at(i + 1)
+    if not quoted or not text.strip():
+        raise _Bad(_CHECK_HELP)
+    return (kind, el, text), i + 2
+
+
+def _done_args(rest: str) -> dict:
+    if not _starts_check(rest):
+        toks = _tokens(rest)
+        return {"summary": _rest_text(rest, toks, "done", False)}
+    toks = _split_commas(_tokens(rest))
+    checks, i = [], 0
+    while True:
+        check, i = _check(toks, i)
+        checks.append(check)
+        if i < len(toks) and toks[i] == (False, ","):
+            i += 1
+            continue
+        break
+    summary = ""
+    if i == len(toks) - 1 and toks[i][0]:
+        summary = toks[i][1]
+    elif i != len(toks):
+        raise _Bad(_CHECK_HELP)
+    if len(checks) > MAX_CHECKS:
+        raise _Bad(f"at most {MAX_CHECKS} checks")
+    return {"summary": summary, "checks": tuple(checks)}
+
+
 def parse_line(line: str):
     verb_word, _, rest = line.partition(" ")
     verb = verb_word.lower()
     if verb not in VERBS:
         raise _Bad(f"unknown verb {verb_word!r}")
+    if verb == "done":
+        return verb, _done_args(rest)
     toks = _tokens(rest)
     if verb == "click":
         if len(toks) < 2:
@@ -224,8 +300,6 @@ def parse_line(line: str):
         return verb, {"target": _only_quoted(toks, "open")}
     if verb == "say":
         return verb, {"text": _rest_text(rest, toks, "say", True)}
-    if verb == "done":
-        return verb, {"summary": _rest_text(rest, toks, "done", False)}
     if verb == "point":
         if len(toks) not in (2, 3):
             raise _Bad('point needs X Y ["label"]')
@@ -317,6 +391,9 @@ class LineParser:
             item = Command(verb, args, line)
             self._commands += 1
         except _Bad as e:
-            item = Rejected(line, str(e))
+            word, _, rest = line.partition(" ")
+            shown = "done <checks>" if word.lower() == "done"\
+                and _starts_check(rest) else line
+            item = Rejected(shown, str(e))
         self.queue.put(item)
         return [item]

@@ -42,7 +42,8 @@ def result_status(result: str) -> str:
     if result.startswith(("INTERRUPTED", "SKIP", "BLOCKED",
                           "NO_ANSWER")):
         return "cancelled"
-    if result.startswith(("ERROR", "REFUS", "FAIL", "ABORT", "STALL")):
+    if result.startswith(("ERROR", "REFUS", "FAIL", "ABORT", "STALL",
+                          "UNPROVEN")):
         return "failed"
     return "done"
 

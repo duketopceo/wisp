@@ -122,7 +122,7 @@ def _turn(d, spans, lab, meta=None):
     if total is None and stages:
         total = sum(s["ms"] for s in stages)
     result = str(d.get("result") or "")
-    m = _STEPS.search(result) if result.startswith("ACTED") else None
+    m = _STEPS.search(result) if result.startswith(("ACTED", "UNPROVEN")) else None
     label, note = lab if lab else ("none", "")
     route = ((d.get("answers") or {}).get("route") or {}).get("choice", "")
     meta = meta or {}

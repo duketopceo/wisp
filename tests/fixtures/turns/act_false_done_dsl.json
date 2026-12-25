@@ -5,7 +5,7 @@
       "engine": "v3"
     }
   },
-  "description": "DSL form of act_false_done on act engine v3: launch(foot) only refocuses a running terminal, the done claim is nudged once, the repeat ends as an honest could-not-confirm. Same expectations as the v2 fixture.",
+  "description": "DSL form of act_false_done on act engine v3: launch(foot) only refocuses a running terminal, the done claim is nudged once, and the repeat ends UNPROVEN with could-not-confirm, not the ACTED of the v2 fixture.",
   "endpoints": {
     "whisper": {
       "transcript": "wisp agent open up my stripe tablet"
@@ -34,7 +34,7 @@
     "steps_contain": [
       "FOCUSED foot -> foot (already running)"
     ],
-    "result_prefix": "ACTED (1 steps): I could not confirm that worked",
+    "result_prefix": "UNPROVEN (1 steps): I could not confirm that worked",
     "brain_calls": 3
   },
   "launch_results": {

@@ -11,6 +11,7 @@ UNKNOWN_STATUS = _status.UNKNOWN_STATUS
                                                                         
 RESULT_RULES = (
     (r"^ASK_USER:?\s+(.*)$", "{1}", None),
+    (r"^UNPROVEN\b", "couldn't confirm it worked", None),
     (r"^SWITCHED tab\s+'([^']+)'\s*->\s*(\S+)$", "switched to {1}", None),
     (r"^OPENED\s+(\S+)\s*->\s*(.+)$", "opened {1}", None),
     (r"^LAUNCHED\s+([^\s-]+?)\s*->\s*(.+)$", "opened {1}", None),
@@ -99,6 +100,7 @@ STRINGS = {
     "ui.undo": "undo",
     "ui.goal": "goal",
     "ui.pill.blocked": "blocked",
+    "ui.pill.unproven": "unconfirmed",
     "ui.label.good": "good",
     "ui.label.wrong": "wrong",
     "ui.rate.good": "rated good",
@@ -547,6 +549,7 @@ def status_tone(status: str) -> str:
 
 
 _BLOCKED = re.compile(r"^BLOCKED")
+_UNPROVEN = re.compile(r"^UNPROVEN")
 
 
 BUSY = _status.BUSY
@@ -560,6 +563,8 @@ def word_view(status: str, result: str = "", code: str = "",
         return (error_message(code), "fail")
     if status == "done" and _BLOCKED.match(result or ""):
         return _word_tone(_status.ROWS["blocked"])
+    if status == "done" and _UNPROVEN.match(result or ""):
+        return _word_tone(_status.ROWS["unproven"])
     return _word_tone(_status.row(status))
 
 

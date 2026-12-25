@@ -222,7 +222,8 @@ class LoopBase(unittest.TestCase):
                 "do it", rig.cfg, initial_image="aGk=", steps_out=steps,
                 _stream=rig.stream, _frame=rig.screen.frame,
                 _sleep=rig.clock.sleep, _clock=rig.clock.now,
-                _table=rig.table_fn, _probe=rig.desk.probe())
+                _table=rig.table_fn, _probe=rig.desk.probe(),
+                _proof=base.Proven())
 
     def names(self, rig):
         return [c[0] for c in rig.calls]
@@ -241,7 +242,7 @@ class Loop(LoopBase):
 
     def test_three_different_actions_across_replies_stop(self):
         rig = self.rig(["scroll 5 5 0 3", 'type "a"', "press tab",
-                        'done "ok"'])
+                        'done shows "Finished" "ok"'])
         result = self.go(rig)
         self.assertStopped(result)
         self.assertEqual(len(rig.streams), 3)
@@ -251,12 +252,12 @@ class Loop(LoopBase):
         self.assertIn("couldn't do that", session._spoken_result(result))
 
     def test_done_straight_after_the_third_stops(self):
-        rig = self.rig(['scroll 5 5 0 3\nscroll 5 5 0 4\npress tab\ndone "ok"'])
+        rig = self.rig(['scroll 5 5 0 3\nscroll 5 5 0 4\npress tab\ndone shows "Finished" "ok"'])
         self.assertStopped(self.go(rig))
 
     def test_wait_and_say_do_not_count(self):
         rig = self.rig(['scroll 5 5 0 3\nwait 100\nsay "hm"\nwait 100\n'
-                        'scroll 5 5 0 4', 'done "ok"'])
+                        'scroll 5 5 0 4', 'done shows "Finished" "ok"'])
         self.assertTrue(self.go(rig).startswith("ACTED"))
 
     def test_two_quiet_copies_do_not_stop_a_good_task(self):
@@ -264,12 +265,12 @@ class Loop(LoopBase):
             if name == "type_text":
                 desk.paint("echo", 100, 100, 60, 12)
         rig = self.rig(['press ctrl+c\npress ctrl+c\ntype "x"\n'
-                        'press ctrl+c\npress ctrl+c', 'done "ok"'], effects)
+                        'press ctrl+c\npress ctrl+c', 'done shows "Finished" "ok"'], effects)
         self.assertTrue(self.go(rig).startswith("ACTED"))
 
     def test_a_change_between_replies_keeps_the_task_going(self):
         rig = self.rig(["scroll 5 5 0 3", "scroll 5 5 0 4",
-                        "scroll 5 5 0 5", 'done "ok"'])
+                        "scroll 5 5 0 5", 'done shows "Finished" "ok"'])
         stream = rig.stream
 
         def late(*a, **kw):
@@ -283,7 +284,7 @@ class Loop(LoopBase):
         def effects(desk, name, arg):
             if name == "type_text":
                 desk.paint("echo", 100, 100, 60, 12)
-        rig = self.rig(['type "hi"\nscroll 5 5 0 3', 'done "ok"'], effects)
+        rig = self.rig(['type "hi"\nscroll 5 5 0 3', 'done shows "Finished" "ok"'], effects)
         steps = []
         self.go(rig, steps)
         self.assertEqual(steps[0]["progress"]["changed"], True)
@@ -296,7 +297,7 @@ class Loop(LoopBase):
         from wisp import points
         mons = [{"name": "A", "x": 1920, "y": 0, "width": 3840,
                  "height": 2160, "scale": 2.0}]
-        rig = self.rig(["click 100 200", 'done "ok"'])
+        rig = self.rig(["click 100 200", 'done shows "Finished" "ok"'])
         rig.desk.window = (1920, 30, 400, 270)
         steps = []
         with mock.patch.object(points, "monitors", return_value=mons),\
@@ -309,7 +310,7 @@ class Loop(LoopBase):
 
     def test_a_browser_page_target_is_never_judged_from_the_screen(self):
         rig = self.rig(["scroll 5 5 0 3\nscroll 5 5 0 4\nscroll 5 5 0 5\n"
-                        "scroll 5 5 0 6", 'done "ok"'],
+                        "scroll 5 5 0 6", 'done shows "Finished" "ok"'],
                        cfg={"agent": {}, "screen": {"dom_page": "1"}})
         self.assertTrue(self.go(rig).startswith("ACTED"))
 
@@ -324,7 +325,7 @@ class Loop(LoopBase):
 
             def render(self, seq):
                 return '#4 button "Save" @10,10'
-        rig = self.rig(["press #4", 'done "ok"'])
+        rig = self.rig(["press #4", 'done shows "Finished" "ok"'])
         rig.table_fn = None
         steps = []
         with mock.patch.object(elements, "read_table", return_value=Table()):
@@ -371,11 +372,12 @@ class OverlayMark(LoopBase):
                 "do it", rig.cfg, state=Overlayed(), initial_image="aGk=",
                 steps_out=steps, _stream=rig.stream, _frame=rig.screen.frame,
                 _sleep=rig.clock.sleep, _clock=rig.clock.now,
-                _table=rig.table_fn, _probe=rig.desk.probe())
+                _table=rig.table_fn, _probe=rig.desk.probe(),
+                _proof=base.Proven())
         return result, steps
 
     def test_a_mark_alone_is_unknown(self):
-        rig = self.marked(["click 100 100", 'done "ok"', 'done "ok"'],
+        rig = self.marked(["click 100 100", 'done shows "Finished" "ok"', 'done shows "Finished" "ok"'],
                           react=True)
         _, steps = self.run_marked(rig)
         self.assertIsNone(steps[0]["progress"]["changed"])
@@ -384,14 +386,14 @@ class OverlayMark(LoopBase):
     def test_a_change_reaching_outside_the_mark_box_counts(self):
         def effects(desk, name, arg):
             desk.paint("menu", 90, 90, 150, 20)
-        rig = self.marked(["click 100 100", 'done "ok"'], effects, react=True)
+        rig = self.marked(["click 100 100", 'done shows "Finished" "ok"'], effects, react=True)
         _, steps = self.run_marked(rig)
         self.assertIs(steps[0]["progress"]["changed"], True)
 
     def test_mark_only_clicks_do_not_reset_earlier_ineffective_actions(self):
         rig = self.marked(["scroll 5 5 0 3\nscroll 5 5 0 4",
                            "click 100 100", "click 250 200", "click 100 200",
-                           "scroll 5 5 0 5", 'done "ok"'], react=True)
+                           "scroll 5 5 0 5", 'done shows "Finished" "ok"'], react=True)
         result, _ = self.run_marked(rig)
         self.assertStopped(result)
         self.assertEqual(self.names(rig),
@@ -399,7 +401,7 @@ class OverlayMark(LoopBase):
                           "scroll"])
 
     def test_a_coarse_no_change_click_still_refuses_done(self):
-        rig = self.marked(['click 100 100\ndone "clicked"', 'done "again"'])
+        rig = self.marked(['click 100 100\ndone shows "Finished" "clicked"', 'done shows "Finished" "again"'])
         self.run_marked(rig)
         self.assertIn("changed nothing", rig.fed_back(1))
         self.assertIn("done refused", rig.fed_back(1))
@@ -408,8 +410,8 @@ class OverlayMark(LoopBase):
         def effects(desk, name, arg):
             if name == "scroll":
                 desk.rects.pop("mark", None)
-        rig = self.marked(["click 100 100\nscroll 5 5 0 3", 'done "ok"',
-                           'done "ok"'], effects, react=True)
+        rig = self.marked(["click 100 100\nscroll 5 5 0 3", 'done shows "Finished" "ok"',
+                           'done shows "Finished" "ok"'], effects, react=True)
         _, steps = self.run_marked(rig)
         self.assertIsNone(steps[1]["progress"]["changed"])
 
@@ -418,14 +420,14 @@ class OverlayMark(LoopBase):
             if name == "scroll":
                 desk.paint("row", 90, 90, 20, 20, 128)
         rig = self.marked(["click 100 100\nwait 9000\nscroll 5 5 0 3",
-                           'done "ok"'], effects, react=True)
+                           'done shows "Finished" "ok"'], effects, react=True)
         _, steps = self.run_marked(rig)
         self.assertIs(steps[1]["progress"]["changed"], True)
 
     def test_without_an_overlay_a_small_change_at_the_target_counts(self):
         def effects(desk, name, arg):
             desk.paint("tick", 95, 95, 10, 10)
-        rig = self.rig(["click 100 100", 'done "ok"'], effects, react=True)
+        rig = self.rig(["click 100 100", 'done shows "Finished" "ok"'], effects, react=True)
         steps = []
         self.go(rig, steps)
         self.assertIs(steps[0]["progress"]["changed"], True)

@@ -51,6 +51,10 @@ function isBlocked(status, result) {
   return status === "done" && /^BLOCKED/.test(String(result || ""))
 }
 
+function isUnproven(status, result) {
+  return status === "done" && /^UNPROVEN/.test(String(result || ""))
+}
+
 // Which row the bar reads for a status plus context. o: {status, result,
 // confirm, offline}. Error wins, then a pending choice, a confirmation or
 // a blocked turn, else the status itself. "" for a status the table does
@@ -62,6 +66,7 @@ function rowKey(o) {
   if (s === "awaiting_choice") return "awaiting_choice"
   if (o.confirm === true) return "confirm"
   if (isBlocked(s, o.result)) return "blocked"
+  if (isUnproven(s, o.result)) return "unproven"
   return isStatus(s) ? s : ""
 }
 
@@ -81,6 +86,7 @@ function wordView(status, result, code, stale) {
   else if (status === "error" && code)
     return { word: Copy.errorMessage(code), tone: "fail" }
   else if (isBlocked(status, result)) key = "blocked"
+  else if (isUnproven(status, result)) key = "unproven"
   var r = key ? ROWS[key] : statusRow(status)
   return { word: Copy.string(r.word), tone: r.tone }
 }

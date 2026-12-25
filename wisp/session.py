@@ -58,6 +58,9 @@ def _spoken_result(result: str) -> str:
     m = re.match(r"^ACTED \(\d+ steps\):\s*(.*)", result, re.S)
     if m:
         return m.group(1).strip()
+    m = re.match(r"^UNPROVEN \(\d+ steps\):\s*(.*)", result, re.S)
+    if m:
+        return "not confirmed: " + m.group(1).strip()
     m = re.match(r"^ASK_USER[ :]\s*(.*)", result, re.S)
     if m:
                                                                          

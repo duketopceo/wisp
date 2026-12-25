@@ -29,6 +29,7 @@ def is_gauntlet(cfg) -> bool:
 def claims_success(row: dict) -> bool:
     from . import act
     return row.get("outcome") == "success"\
+        and not str(row.get("result") or "").startswith("UNPROVEN")\
         and not act.admits_failure(row.get("result"))
 
 

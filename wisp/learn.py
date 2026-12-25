@@ -67,7 +67,7 @@ def label_last(label: str, note: str = "", lang: str = "",
 
 
 _KIND_PREFIXES = (
-    ("ANSWERED", "answer"), ("ACTED", "act"), ("LAUNCHED", "launch"),
+    ("ANSWERED", "answer"), ("ACTED", "act"), ("UNPROVEN", "act"), ("LAUNCHED", "launch"),
     ("DICTATED", "dictate"), ("INSERTED", "dictate"),
     ("TYPED", "dictate"), ("CORRECTED", "dictate"), ("SPAWNED", "agent"),
 )
@@ -530,14 +530,15 @@ def fails(n: int = 10, decisions_file=config.DECISIONS,
         res = d.get("result", "")
         ref = d.get("ts", "")
         bad = ref in marked_bad or res.startswith(
-            ("ABORTED", "BLOCKED", "ERROR", "CANCELLED"))
+            ("ABORTED", "BLOCKED", "ERROR", "CANCELLED", "UNPROVEN"))
         if not bad:
             continue
         retry = retries.get(ref)
         if retry:
             note = retry.get("note", "")
             status = ("unfixed" if note.startswith(
-                ("ABORTED", "BLOCKED", "ERROR", "CANCELLED", "SKIP"))
+                ("ABORTED", "BLOCKED", "ERROR", "CANCELLED", "SKIP",
+                 "UNPROVEN"))
                 else "fixed")
         else:
             status = "no retry"

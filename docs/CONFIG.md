@@ -294,6 +294,38 @@ While one reply's commands run, v3 also watches the screen (`replan_watch`). A c
 
 v3 also stops after 6 model turns per task, on top of the `[agents]` bounds.
 
+### Proof before done (v3)
+
+The model finishes with one to three checks, then a summary. The checks are `shows "text"`, `gone "text"`, `#N value "text"`, `#N selected`, `#N off` and `changed`. Code judges them; all must hold. After work ran, at least one must be newly true compared with the first reading of the window. A window opened during the task counts as new. A window that was open at the start but first read after an action counts as unknown.
+
+The task then ends `ACTED`. A missing check is asked for once. A check that cannot be shown ends `UNPROVEN`: Wisp could not confirm the result. `UNPROVEN` is never counted as success, and it is not retried. The same applies when a turn, step, time or spend limit is reached after a refused `done` and after work ran, unless the last step was blocked or refused: then the limit result keeps that reason.
+
+"Nothing was needed" is only said when no changing action was attempted, and only for two kinds of goal: open or switch-to, and turn on or off (enable or disable). It is never said when the goal has another action word, or joins two things with "and", "then" or a comma. A declined, skipped, blocked, dry-run or unsupported action counts as attempted. The check must name something in your request, and text that reads like a button ("Turn on dark mode", "Enable X") is never a state. A turn-on goal needs `selected` or text saying on; a turn-off goal needs `#N off` or text saying off. An open goal needs the active window's title or app to contain every word your request names, short ones too.
+
+How each check is limited:
+
+- `shows`: text you asked for. A goal that opens, shows, focuses or switches may also match the current window's title or app, compared with the window active at the start. The title or app must then contain every word your request names.
+- `gone`: needs a full read, no scrolling, and the neighbouring text still there. For a close, quit or exit goal it may instead mean a named window no longer exists.
+- `#N off`: the element is off now and was seen on before.
+- `changed`: only for a single view instruction that starts with its verb (scroll, expand, collapse, zoom, show or hide a panel, menu, sidebar or toolbar, back, forward, next, previous). A second clause or any action word such as delete, send or unsubscribe rules it out. Typed text is ignored in the comparison.
+
+Text Wisp typed counts only when it shows outside editable fields. It also needs a confirmed Enter or newline, or a confirmed press of a submit-like button (Add, Save, OK, Send and so on), or a press after which no field holds it. In a terminal, only output that is not the typed text counts.
+
+Page Up, Page Down and the scroll command always count as scrolling. Arrows, Home, End and space count unless the action before them typed into or focused a field. After a confirmed Enter or submit press, earlier scrolling no longer blocks `shows`; it still blocks `gone`.
+
+Window text comes from the accessibility tree only (never OCR or the cua tree) and is compared on this machine. These never count as proof: a partial or unreadable read, Wisp's own window, an unknown element state, two elements that match, a private field, `selected` alone for a goal that opens or runs something, and a `done` right after an action that did not run.
+
+Common tasks that still end `UNPROVEN`, even when they worked:
+
+- Typing into a document, chat box or editor without submitting it.
+- Filling in a field, when the only sign is the text in that field.
+- Opening an app whose title uses other words than yours, such as a short name.
+- Sending or saving where the only sign is a vanished button or a moved picture.
+- Anything in an app that exposes no accessibility text, such as a game, canvas or image.
+- Results that were already on screen at the start, or that need scrolling to see.
+- Playing or pausing media, dragging, resizing and drawing.
+- Very large pages that cannot be read in full, when the check is `gone` or `changed`.
+
 ## [decider] - typed decider (U5)
 
 Three questions, each one small structured-JSON request through the normal

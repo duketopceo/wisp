@@ -428,6 +428,7 @@ def run_turn(fixture, timeout: float = 60.0,
             "notify_now": fx.get("notify_now"),
             "selection": fx.get("selection"),
             "window_text": fx.get("window_text"),
+            "proof_reader": fx.get("proof_reader"),
             "interrupt_after_ms": fx.get("interrupt_after_ms"),
             "interrupt_after_first_delta_ms":
                 fx.get("interrupt_after_first_delta_ms"),
