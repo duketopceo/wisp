@@ -328,9 +328,12 @@ def aggregate_repeats(attempts, cases) -> list:
     for (case, arm), xs in groups.items():
         wins = [1.0 if a["success"] else 0.0 for a in xs]
         steps = [float(a.get("steps") or 0) for a in xs]
+        strict = sum(bool(a["success"]) and not (a.get("clicks") or {}).get(
+            "would_refuse") for a in xs)
         rows.append({
             "case": case, "arm": arm, "runs": len(xs),
             "passed": int(sum(wins)), "rate": sum(wins) / len(xs),
+            "strict_passed": strict, "strict_rate": strict / len(xs),
             "spread": statistics.pstdev(wins) if len(xs) > 1 else 0.0,
             "false_done": sum(bool(a.get("false_done")) for a in xs),
             "steps_mean": statistics.fmean(steps),

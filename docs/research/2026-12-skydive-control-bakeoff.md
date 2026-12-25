@@ -13,6 +13,8 @@ held-out case, all of these hold:
 1. Its mean pass rate is at least 10 points above v2's.
 2. It wins at least 4 more cases than it loses.
 3. Its false-done rate is not higher.
+4. Points 1 and 2 still hold when a pass that needed a `would_refuse` click
+   counts as a failure (the strict rate).
 
 An inconclusive result is not a stop: the default stays `v2`, and the next run
 adds cases or repeats. A held-out case that either arm ran fewer than 5 times
@@ -62,12 +64,15 @@ full = [a for c, a in got.items() if c not in short]
 print("cases", len(got), "short", short)
 if full:
     for x in ("act-v2", "act-v3"):
-        rate = 100 * sum(a[x]["rate"] for a in full) / len(full)
         false = sum(a[x]["false_done"] for a in full)
         runs = sum(a[x]["runs"] for a in full)
-        print(x, "mean pass %.1f" % rate, "false done %d/%d" % (false, runs))
-    print("v3 wins", sum(a["act-v3"]["rate"] > a["act-v2"]["rate"] for a in full),
-          "losses", sum(a["act-v3"]["rate"] < a["act-v2"]["rate"] for a in full))
+        print(x, "false done %d/%d" % (false, runs))
+    for key in ("rate", "strict_rate"):
+        pairs = [(a["act-v2"][key], a["act-v3"][key]) for a in full]
+        print(key, "v2 %.1f v3 %.1f" % tuple(
+                  100 * sum(p) / len(full) for p in zip(*pairs)),
+              "v3 wins", sum(n > o for o, n in pairs),
+              "losses", sum(n < o for o, n in pairs))
 PY
 ```
 
@@ -87,6 +92,7 @@ false-done count, because wording decides it.
 | Repeats per case and arm | not run |
 | Spend (USD) | not run |
 | Mean held-out pass rate, v2 / v3 | not run |
+| Mean strict pass rate, v2 / v3 | not run |
 | Cases v3 won / lost / tied | not run |
 | False-done rate, v2 / v3 | not run |
 | Click contract: checked, would refuse, empty element table, per arm | not run |
@@ -97,8 +103,8 @@ List every failure: case, arm, repeat, what happened, and the evidence file.
 Include each case won and lost, not only the totals.
 
 Gauntlet runs let through some clicks that live use would refuse and record
-them as `would_refuse`. Report that count, so a pass that depends on such a
-click is visible.
+them as `would_refuse`. The strict rate counts a pass that used one as a
+failure.
 
 ## Flipping the default
 
