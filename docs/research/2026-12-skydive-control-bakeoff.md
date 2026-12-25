@@ -16,8 +16,9 @@ held-out case, all of these hold:
 4. Points 1 and 2 still hold when a pass that needed a `would_refuse` click
    counts as a failure (the strict rate).
 
-An inconclusive result is not a stop: the default stays `v2`, and the next run
-adds cases or repeats. A held-out case that either arm ran fewer than 5 times
+An inconclusive result is not a stop: the default stays `v2`. The first complete
+run is the verdict, so do not add repeats after reading it. The plan's U6 says
+when a case may be rerun or replaced, and adds R14, a limit on "unproven". A held-out case that either arm ran fewer than 5 times
 makes the result inconclusive.
 
 ## Run it
