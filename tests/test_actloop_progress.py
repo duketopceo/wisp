@@ -138,14 +138,6 @@ class Regions(unittest.TestCase):
         desk.dark = True
         self.assertIsNone(judged(desk, lambda: None).changed)
 
-    def test_injected_bare_frames_keep_the_averaged_threshold(self):
-        frames = [base.fr.BLANK, base.fr.BLINK, base.fr.MENU]
-        probe = progress.FrameProbe(lambda: frames.pop(0))
-        before = probe.look()
-        self.assertIs(progress.compare(before, probe.again(before)).changed, False)
-        self.assertIs(progress.compare(before, probe.again(before)).changed, True)
-
-
 class Count(unittest.TestCase):
     def setUp(self):
         self.desk = Desk()
@@ -208,7 +200,7 @@ class Count(unittest.TestCase):
         self.assertAlmostEqual(self.t, 0.4, delta=0.11)
 
 
-class Loop(unittest.TestCase):
+class LoopBase(unittest.TestCase):
     def rig(self, replies, effects=None, vision="false", **kw):
         rig = base.fresh_table_each_turn(self, base.Rig(self, replies, **kw))
         rig.desk = Desk()
@@ -239,6 +231,8 @@ class Loop(unittest.TestCase):
         self.assertTrue(result.startswith("STALLED (stuck: "), result)
         self.assertIn("three actions in a row changed nothing", result)
 
+
+class Loop(LoopBase):
     def test_three_scrolls_at_the_end_of_a_page_stop(self):
         rig = self.rig(["scroll 5 5 0 3\nscroll 5 5 0 4\nscroll 5 5 0 5\n"
                         "scroll 5 5 0 6"])
@@ -336,6 +330,105 @@ class Loop(unittest.TestCase):
         with mock.patch.object(elements, "read_table", return_value=Table()):
             self.go(rig, steps)
         self.assertEqual(steps[0]["progress"]["area"], Row.rect)
+
+
+class Overlayed:
+    focus = None
+    steps = ()
+
+    def emit_event(self, *a, **kw):
+        pass
+
+    def transition(self, *a, **kw):
+        pass
+
+
+class OverlayMark(LoopBase):
+    def setUp(self):
+        from wisp import points
+        for p in (mock.patch.object(points, "img_space_is_logical",
+                                    return_value=True),
+                  mock.patch.object(points, "monitors", return_value=[]),
+                  mock.patch.object(points, "SHOT_ORIGIN", (0, 0))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def marked(self, replies, effects=None, **kw):
+        def draw(desk, name, arg):
+            if name == "click":
+                x, y = (int(v) for v in arg.split("@")[0].split(","))
+                desk.paint("mark", x - 12, y - 12, 24, 24)
+            if effects:
+                effects(desk, name, arg)
+        return self.rig(replies, draw, **kw)
+
+    def run_marked(self, rig):
+        steps = []
+        with mock.patch.object(tools, "run", side_effect=rig.run_tool),\
+             base.ordinary_window(),\
+             mock.patch.object(send, "release_all"):
+            result = actloop.run(
+                "do it", rig.cfg, state=Overlayed(), initial_image="aGk=",
+                steps_out=steps, _stream=rig.stream, _frame=rig.screen.frame,
+                _sleep=rig.clock.sleep, _clock=rig.clock.now,
+                _table=rig.table_fn, _probe=rig.desk.probe())
+        return result, steps
+
+    def test_a_mark_alone_is_unknown(self):
+        rig = self.marked(["click 100 100", 'done "ok"', 'done "ok"'],
+                          react=True)
+        _, steps = self.run_marked(rig)
+        self.assertIsNone(steps[0]["progress"]["changed"])
+        self.assertIsNone(steps[0]["progress"]["rect"])
+
+    def test_a_change_reaching_outside_the_mark_box_counts(self):
+        def effects(desk, name, arg):
+            desk.paint("menu", 90, 90, 150, 20)
+        rig = self.marked(["click 100 100", 'done "ok"'], effects, react=True)
+        _, steps = self.run_marked(rig)
+        self.assertIs(steps[0]["progress"]["changed"], True)
+
+    def test_mark_only_clicks_do_not_reset_earlier_ineffective_actions(self):
+        rig = self.marked(["scroll 5 5 0 3\nscroll 5 5 0 4",
+                           "click 100 100", "click 250 200", "click 100 200",
+                           "scroll 5 5 0 5", 'done "ok"'], react=True)
+        result, _ = self.run_marked(rig)
+        self.assertStopped(result)
+        self.assertEqual(self.names(rig),
+                         ["scroll", "scroll", "click", "click", "click",
+                          "scroll"])
+
+    def test_a_coarse_no_change_click_still_refuses_done(self):
+        rig = self.marked(['click 100 100\ndone "clicked"', 'done "again"'])
+        self.run_marked(rig)
+        self.assertIn("changed nothing", rig.fed_back(1))
+        self.assertIn("done refused", rig.fed_back(1))
+
+    def test_the_previous_mark_leaving_is_not_progress(self):
+        def effects(desk, name, arg):
+            if name == "scroll":
+                desk.rects.pop("mark", None)
+        rig = self.marked(["click 100 100\nscroll 5 5 0 3", 'done "ok"',
+                           'done "ok"'], effects, react=True)
+        _, steps = self.run_marked(rig)
+        self.assertIsNone(steps[1]["progress"]["changed"])
+
+    def test_the_previous_mark_box_expires(self):
+        def effects(desk, name, arg):
+            if name == "scroll":
+                desk.paint("row", 90, 90, 20, 20, 128)
+        rig = self.marked(["click 100 100\nwait 9000\nscroll 5 5 0 3",
+                           'done "ok"'], effects, react=True)
+        _, steps = self.run_marked(rig)
+        self.assertIs(steps[1]["progress"]["changed"], True)
+
+    def test_without_an_overlay_a_small_change_at_the_target_counts(self):
+        def effects(desk, name, arg):
+            desk.paint("tick", 95, 95, 10, 10)
+        rig = self.rig(["click 100 100", 'done "ok"'], effects, react=True)
+        steps = []
+        self.go(rig, steps)
+        self.assertIs(steps[0]["progress"]["changed"], True)
 
 
 class HyprState(unittest.TestCase):

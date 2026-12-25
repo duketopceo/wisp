@@ -118,8 +118,7 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
     frame = _frame or (lambda: settle.grim_frame())
     sleep = _sleep or time.sleep
     clock = _clock or time.monotonic
-    probe = _probe or (progress.FrameProbe(frame) if _frame
-                       else progress.Probe())
+    probe = _probe or (None if _frame else progress.Probe())
     steps = steps_out if steps_out is not None else []
     if steps_out is not None:
         steps_out.clear()
@@ -233,7 +232,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     st = {"errors": 0, "dirty": not initial_image, "dirty_step": "",
           "hard": False, "verify_used": False, "done_nudges": 0,
           "empty_nudges": 0, "table_text": "", "early_failed": False,
-          "stale": False}
+          "stale": False, "mark": None}
     tracker = repeat.Tracker()
     moved = progress.Guard(probe)
     feedback: list = []
@@ -286,12 +285,17 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         except Exception:                
             return ""
 
+    def _marked(tgt) -> bool:
+        return tgt is not None and callable(
+            getattr(state, "emit_event", None))
+
     def run_command(cmd, reply_text, rest_blocked):
         gen = send.generation()                                         
         mapped = _sig_tool(cmd)
         if mapped is None:
             return None, prompt.NO_TOOL.format(verb=cmd.verb), None
         name, arg = mapped
+        base = frame() if _needs_settle(cmd) else None
         box = {}
         aid = _state.action_add(state, "tool", name, target=arg,
                                 undo_ref=policy.undo_ref(name, arg, cfg))
@@ -314,8 +318,13 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     def _dispatch(_name=name, _arg=tool_arg, _tgt=tgt, _gen=gen):
                         if commands.can_change_screen(cmd.verb):
                             st["stale"] = True
-                            box["before"] = moved.look(
-                                _targets(cmd, _tgt, st.get("table")))
+                            targets = _targets(cmd, _tgt, st.get("table"))
+                            old = st["mark"]
+                            marks = (old[0],) if old and clock() < old[1]\
+                                else ()
+                            if _marked(_tgt):
+                                marks += targets
+                            box["before"] = moved.look(targets, marks)
                         box["at"], box["mono"] = time.time(), time.monotonic()
                         from ..tools.system import pointer_context
                         with pointer_context(target=_tgt,
@@ -329,6 +338,9 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     dispatched_at, mono = box.get("at"), box.get("mono")
                 act._aimed_done(state, name, tgt, result,
                                 guard.last_delivery)
+                if _marked(tgt):
+                    st["mark"] = (_targets(cmd, tgt, None)[0],
+                                  clock() + progress.MARK_LINGER_S)
             except cancel.Cancelled:
                 _state.action_set(state, aid, status="cancelled",
                                   reason="interrupted")
@@ -386,22 +398,24 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 st["hard"] or hard_no or bool(policy.hard_stop(name, arg, cfg))
                 or "kill switch" in result.lower())
         changed = None
+        blocked = act._blocked(result)
+        if (_needs_settle(cmd) and not blocked
+                and not result.startswith(("ERROR", "SKIP", "DRYRUN"))):
+            changed = settle.wait_changed(
+                base, settle_s, frame=frame, sleep=sleep, clock=clock,
+                check=lambda: cancel.check())
         before = box.get("before")
-        if (before is not None and not act._blocked(result)
-                and not result.startswith(
-                    ("ERROR", "SKIP", "DRYRUN", "STOPPED"))):
-            settles = _needs_settle(cmd)
+        if (before is not None and not blocked and not result.startswith(
+                ("ERROR", "SKIP", "DRYRUN", "STOPPED"))):
             seen = moved.watch(
-                before, settle_s if settles else progress.WAIT_S,
-                settle.SETTLE_POLL_S if settles else progress.POLL_S,
-                sleep=sleep, clock=clock, check=lambda: cancel.check())
+                before, 0 if _needs_settle(cmd) else progress.WAIT_S,
+                progress.POLL_S, sleep=sleep, clock=clock,
+                check=lambda: cancel.check())
             if result.startswith("GUIDE") or (cfg or {}).get(
                     "screen", {}).get("dom_page"):
                 step["progress"] = seen.as_dict()
             else:
                 moved.note(before, seen, step)
-            if settles:
-                changed = seen.changed
         return step, result, changed
 
     def no_progress():

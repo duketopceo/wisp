@@ -3,6 +3,11 @@
 The three-ineffective-actions rule is adapted from src/control/gate.rs of
 lymvista/DeskDive (commit 6a9a532), used under the MIT License; see
 THIRD_PARTY_NOTICES.md.
+
+A pixel change that stays inside the box where the overlay draws its aim mark
+is unknown. Other overlay animation (the pill, the buddy in flight) or video
+can still read as progress and keep the stop from firing; that fails open,
+and the turn limit still applies.
 """
 from __future__ import annotations
 
@@ -13,6 +18,7 @@ from .. import settle
 LIMIT = 3
 SCALE = 0.5
 TARGET_PAD = 60
+MARK_LINGER_S = 6.0
 WAIT_S = 0.4
 POLL_S = 0.1
 STOP_WHY = "three actions in a row changed nothing on screen"
@@ -27,6 +33,7 @@ class Sample:
     judged: tuple = ()
     identity: tuple | None = None
     area: tuple | None = None
+    marks: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -74,37 +81,26 @@ class Probe:
         self.state = state or hypr_state
         self.scale = scale
 
-    def look(self, targets=()) -> Sample:
+    def look(self, targets=(), marks=()) -> Sample:
         identity, window = self.state()
         targets = tuple(targets)
         judged = (window,) + targets if window else ()
         area = _union(targets) if targets else window
         return self._take(_union(judged) if judged else None, judged,
-                          identity, area)
+                          identity, area, tuple(marks))
 
     def again(self, before: Sample) -> Sample:
         return self._take(before.region, before.judged, self.state()[0],
-                          before.area)
+                          before.area, before.marks)
 
-    def _take(self, region, judged, identity, area) -> Sample:
+    def _take(self, region, judged, identity, area, marks) -> Sample:
         got = self.grab(region, self.scale)
         if got is None:
             return Sample(region=region, judged=judged, identity=identity,
-                          area=area)
+                          area=area, marks=marks)
         width, height, pixels, covered = got
-        return Sample(pixels, width, height, covered, judged, identity, area)
-
-
-class FrameProbe:
-
-    def __init__(self, frame):
-        self.frame = frame
-
-    def look(self, targets=()) -> Sample:
-        return Sample(self.frame())
-
-    def again(self, before: Sample) -> Sample:
-        return self.look()
+        return Sample(pixels, width, height, covered, judged, identity, area,
+                      marks)
 
 
 def _cells(sample: Sample, rect: tuple) -> tuple:
@@ -120,11 +116,37 @@ def _pixels(before: Sample, after: Sample) -> tuple:
     a, b = before.pixels, after.pixels
     if a is None or b is None:
         return None, None
-    if not before.width:
-        return settle.frame_diff(a, b) >= settle.SETTLE_DIFF, None
     if (before.width, before.height, before.region) !=\
             (after.width, after.height, after.region):
         return None, None
+    box = _outer_box(before, a, b)
+    if box is None:
+        return False, None
+    if before.marks:
+        b = _unmarked(before, a, b)
+        box = _outer_box(before, a, b)
+        if box is None:
+            return None, None
+    if settle.is_caret(a, b, before.width, box):
+        return (None if before.marks else False), None
+    rx, ry, rw, rh = before.region
+    sx, sy = before.width / rw, before.height / rh
+    return True, (rx + round(box[0] / sx), ry + round(box[1] / sy),
+                  round((box[2] - box[0]) / sx), round((box[3] - box[1]) / sy))
+
+
+def _unmarked(before: Sample, a: bytes, b: bytes) -> bytes:
+    out = bytearray(b)
+    for mark in before.marks:
+        x0, y0, x1, y1 = _cells(before, mark)
+        for y in range(y0, y1) if x1 > x0 else ():
+            start = (y * before.width + x0) * 3
+            end = (y * before.width + x1) * 3
+            out[start:end] = a[start:end]
+    return bytes(out)
+
+
+def _outer_box(before: Sample, a: bytes, b: bytes) -> tuple | None:
     boxes = []
     for rect in before.judged or (before.region,):
         x0, y0, x1, y1 = _cells(before, rect)
@@ -133,15 +155,9 @@ def _pixels(before: Sample, after: Sample) -> tuple:
             if box:
                 boxes.append(box)
     if not boxes:
-        return False, None
-    box = (min(c[0] for c in boxes), min(c[1] for c in boxes),
-           max(c[2] for c in boxes), max(c[3] for c in boxes))
-    if settle.is_caret(a, b, before.width, box):
-        return False, None
-    rx, ry, rw, rh = before.region
-    sx, sy = before.width / rw, before.height / rh
-    return True, (rx + round(box[0] / sx), ry + round(box[1] / sy),
-                  round((box[2] - box[0]) / sx), round((box[3] - box[1]) / sy))
+        return None
+    return (min(c[0] for c in boxes), min(c[1] for c in boxes),
+            max(c[2] for c in boxes), max(c[3] for c in boxes))
 
 
 def compare(before: Sample, after: Sample) -> Result:
@@ -159,8 +175,10 @@ class Guard:
         self.count = 0
         self._pending = None
 
-    def look(self, targets=()) -> Sample:
-        return self.probe.look(targets)
+    def look(self, targets=(), marks=()) -> Sample | None:
+        if self.probe is None:
+            return None
+        return self.probe.look(targets, marks)
 
     def watch(self, before: Sample, timeout_s: float, poll_s: float, *,
               sleep, clock, check=None) -> Result:
@@ -197,6 +215,8 @@ class Guard:
             if got.changed:
                 self.count = 0
                 step["progress"] = got.as_dict()
-            elif got.changed is False:
-                self.count += 1
+            else:
+                step["progress"] = got.as_dict()
+                if got.changed is False:
+                    self.count += 1
         return self.count >= LIMIT
