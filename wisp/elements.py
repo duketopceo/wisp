@@ -25,6 +25,12 @@ ACTIONABLE_ROLES = frozenset({
 TEXT_FIELD_ROLES = frozenset({"entry", "text", "password text", "terminal"})
 VALUE_ROLES = frozenset({"slider", "spin button", "combo box"})
 PASSWORD_ROLES = frozenset({"password text"})
+CHECK_ROLES = frozenset({"check box", "check menu item", "radio button",
+                         "radio menu item"})
+TAB_ROLES = frozenset({"page tab", "tab"})
+ITEM_ROLES = frozenset({"list item", "tree item", "icon"})
+STATE_ON = "on"
+STATE_OFF = "off"
 
 _SECRET_HINT = re.compile(
     r"(?:api[\s_-]?key|secret|token|credential|private[\s_-]?key|"
@@ -47,6 +53,7 @@ class ElementRow:
     start_time: int | None                                                 
     handle: object = dataclasses.field(default=None, repr=False,
                                        compare=False)
+    state: str = ""
 
     @property
     def center(self) -> tuple:
@@ -83,6 +90,8 @@ def _line(r: ElementRow) -> str:
     out = f'#{r.n} {r.role} "{r.name}"'
     if r.value:
         out += f' = "{r.value}"'
+    if r.state:
+        out += f" [{r.state}]"
     return out + f" @{cx},{cy}"
 
 
@@ -214,7 +223,28 @@ def _row(atspi, node, ox, oy, path, pid, start, n):
         value=value, rect=(ox + e.x, oy + e.y, e.width, e.height),
         path=path, enabled=states.contains(st.ENABLED), editable=editable,
         showing=True, actions=_actions(node), pid=pid, start_time=start,
-        handle=node)
+        handle=node, state=_read_state(role, states, st))
+
+
+def _read_state(role, states, st) -> str:
+    try:
+        if role in CHECK_ROLES:
+            if states.contains(st.INDETERMINATE):
+                return ""
+            on = states.contains(st.CHECKED)
+        elif role == "toggle button":
+            on = states.contains(st.PRESSED) or states.contains(st.CHECKED)
+        elif role in TAB_ROLES:
+            on = states.contains(st.SELECTED)
+        elif role in ITEM_ROLES:
+            on = states.contains(st.SELECTED)
+            if not on and not states.contains(st.SELECTABLE):
+                return ""
+        else:
+            return ""
+    except Exception:
+        return ""
+    return STATE_ON if on else STATE_OFF
 
 
 def _read_value(node) -> str:
