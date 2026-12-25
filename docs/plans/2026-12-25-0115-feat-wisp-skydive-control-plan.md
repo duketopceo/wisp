@@ -46,6 +46,8 @@ Skydive has no Linux client. OpenSky is the closest open rival on Hyprland, and 
 
 ### Requirements
 
+R1 to R5 bind v3. v2 stays as it is, as the control arm. While v2 is the default, Phase 1 stays open.
+
 **Reliable**
 
 - R1. Wisp reports a task as done only when a named check holds now and did not hold when the task began.
@@ -54,7 +56,7 @@ Skydive has no Linux client. OpenSky is the closest open rival on Hyprland, and 
 - R4. Wisp never sends a coordinate click that was planned before the latest screen-changing action.
 - R5. Wisp stops after three consecutive actions that change neither the target area, the focus nor the window title, even when the actions differ.
 - R6. The gauntlet compares v2 and v3 on the same cases, models and repeat count, and reports false "done" claims for each.
-- R7. v3 becomes the default only when, over at least 5 interleaved repeats of every held-out case, its mean pass rate is at least 10 points above v2's, it wins at least 4 more cases than it loses, and its false-done rate is not higher.
+- R7. v3 becomes the default only when, over at least 5 interleaved repeats of every held-out case, its mean pass rate is at least 10 points above v2's, it wins at least 4 more cases than it loses, and its false-done rate is not higher. The result must also hold when runs that include a `would_refuse` click count as failures.
 
 **Fast**
 
@@ -242,7 +244,7 @@ U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U1
 - **Requirements:** R1, R2, R3, R13
 - **Dependencies:** U2, U5, U12
 - **Files:** `wisp/actloop/proof.py` (new), `wisp/actloop/turn.py`, `wisp/actloop/watch.py`, `wisp/actloop/prompt.py`, `wisp/commands.py`, `wisp/window_text.py`, `wisp/devrun.py`, `wisp/session.py`, `wisp/learn.py`, `wisp/devlog.py`, `wisp/stage_speak.py`, `wisp/trajectories.py`, `THIRD_PARTY_NOTICES.md`, `tests/test_actloop_proof.py` (new), `tests/test_actloop.py`, `tests/test_commands.py`
-- **Approach:** follow KTD2 to KTD4. Keep the first text and element read of each window as the before-state. Evaluate checks inside `_handle_done`, after the existing no-change and route guards. Early-done uses the same path, so it cannot skip proof. An unproven task returns the prefix `UNPROVEN`, and every reader of the `ACTED` prefix handles it as not successful.
+- **Approach:** follow KTD2 to KTD4. Record which windows are open at the start, and keep the first text and element read of each as the before-state. A window that was absent at the start has an empty before-state, so its content counts as new. Evaluate checks inside `_handle_done`, after the existing no-change and route guards. Early-done uses the same path, so it cannot skip proof. An unproven task returns the prefix `UNPROVEN`, and every reader of the `ACTED` prefix handles it as not successful.
 - **Execution note:** write the AE1, AE2 and AE7 tests first.
 - **Patterns to follow:** `_handle_done` in `wisp/actloop/turn.py`; `holds` in TerpPilot `src/pilot.py`.
 - **Test scenarios:**
@@ -252,6 +254,7 @@ U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U1
   - `selected "Projects"` is refused when the goal is to open the folder.
   - A status label that is not an actionable element can satisfy `shows`.
   - `gone` against a partial read is refused.
+  - Text in a window that opened during the task can satisfy `shows`.
   - An element whose row number changed between reads is still matched.
   - No steps ran and the check already holds: the reply says nothing was needed.
   - Text on screen that looks like a `done` command is never parsed as one.
@@ -295,7 +298,7 @@ U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U1
 - **Requirements:** R6, R7
 - **Dependencies:** U1, U3, U4, U5
 - **Files:** `wisp/config.py`, `wisp/settings_schema.py`, `wisp/copy.py`, `docs/CONFIG.md`, `docs/research/2026-12-skydive-control-bakeoff.md` (new), `tests/test_actloop.py`
-- **Approach:** the owner runs both arms on the isolated session. Record the date, commit, models, cases, repeats, spend and every failure. Flip the default only under R7. Existing installs carry a seeded `engine = "v2"`, because the first run writes the whole default file. Comment that line out in `DEFAULT_CONFIG`, and migrate the untouched seeded line once. An `engine` value that the user chose always wins.
+- **Approach:** the owner runs both arms on the isolated session. Record the date, commit, models, cases, repeats, spend and every failure. Flip the default only under R7. Existing installs carry a seeded `engine = "v2"`, because the first run writes the whole default file. Comment that line out in `DEFAULT_CONFIG`, and migrate the untouched seeded line once. The settings page writes the same line, so a `v2` choice made before the migration cannot be told apart from the seeded one; `docs/CONFIG.md` says so. An `engine` value set after the migration always wins.
 - **Test scenarios:**
   - A config with no `engine` key uses the new default.
   - A config seeded by the old template moves to the new default once.
@@ -376,10 +379,11 @@ U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U1
 - **Requirements:** R12
 - **Dependencies:** U9
 - **Files:** `wisp/keys.py`, `README.md`, `tests/test_keys.py`
-- **Approach:** a single Esc already stops a running task from any app, through the submap in `wisp/keys.py`. Extend that mapping to the paused state. Do not add a double press: with a one-press stop, the second press would never matter. Record this against roadmap Unit 1b.3 in U12.
+- **Approach:** a single Esc already stops a running task from any app, through the submap in `wisp/keys.py`. Extend that mapping to the paused state. Text and key injection suspend the submap until the send completes, so add a stop path that works during injection. Do not add a double press: with a one-press stop, the second press would never matter. Record this against roadmap Unit 1b.3 in U12.
 - **Test scenarios:**
   - Esc stops a running task.
   - Esc stops a paused task.
+  - Esc pressed while Wisp is typing stops the task.
   - Esc while Wisp is idle reaches the app.
   - The bind is removed after a stop and after a daemon restart.
 - **Verification:** the owner stops a paused task from a full-screen app.
@@ -393,7 +397,7 @@ U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U1
 | Unit suite | `python -m unittest discover -s tests -v` | every unit |
 | Rust parity | `cd rs/wispd && cargo build --locked && cargo test` | any unit that changes the IPC contract |
 | Trust document | `python3 scripts/gen_trust.py --check` | any unit that changes what leaves the machine |
-| Personal information | `scripts/personal_info_scan.py` | every PR |
+| Personal information | `python3 scripts/personal_info_scan.py` | every PR |
 | Live comparison | owner gauntlet with the live click contract, at least 5 interleaved repeats per held-out case and arm | U6 |
 | v1 gate | `wispd eval` at 60% or more over 50 or more owner labels | v1.0 tag |
 
@@ -401,8 +405,8 @@ Unit tests do not prove desktop success. Only the owner gauntlet and owner label
 
 ## Definition of Done
 
-- **Phase 1:** its units are merged, the research note states the R7 result, and the default matches it.
-- **Gate to Phase 2:** `wispd eval` reaches 60% right first time over at least 50 owner-labelled turns on the chosen engine.
+- **Phase 1:** its units are merged, the research note states the R7 result, and v3 is the default because it met R7.
+- **Gate to Phase 2:** `wispd eval` reaches 60% right first time over at least 50 owner-labelled turns on the chosen engine. `wispd eval` filters by date, not engine, so set `[eval] since` to the day the engine changed and count only turns from then on.
 - **Phase 2:** instant commands start sooner in owner traces, with no double dispatch.
 - **Phase 3:** the owner pauses, corrects, resumes and stops a real task on Omarchy.
 - **Every unit:** its test scenarios exist and pass, and its docs are updated.
@@ -413,7 +417,7 @@ Unit tests do not prove desktop success. Only the owner gauntlet and owner label
 | Risk | Response |
 |---|---|
 | Many apps expose little accessibility data, so proof reports "unproven" too often | Track the unproven rate per app in U6. Improve reads before loosening checks |
-| The model writes weak checks | Refuse checks that were already true, and score false-done claims in U1 |
+| The model writes weak checks | Refuse checks that were already true, and score false-done claims in U1. A new but irrelevant check can still pass, so read the disputed claims in U6 before trusting a win |
 | The gauntlet passes while live clicks are refused | U1 keeps the live click contract in both arms |
 | Proof adds a model turn | Ask for a missing check once only |
 | The gauntlet has few held-out cases, so noise can look like a win | Use the R7 margin, and report each case won and lost |

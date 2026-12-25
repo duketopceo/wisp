@@ -22,7 +22,7 @@ The Linux voice companion for any window and any user. Hold a key or double-tap 
 | Hosted brain | Decided | OpenRouter default (`[brain] default`); coding agents via OpenCode (optional Codex/Claude Code) |
 | Routing | Decided | `router = act` with regex `[brain] fast_path` in front; **no** Jev/pplx decision service on the routing path |
 | Rust core | Decided | `rs/wispd/` frozen parity; Python `wispd` is the shipping daemon |
-| Computer use | Decided | After companion, dictation, voice, agents, connectors; grounding chain `control,a11y,vlm,uitars` (saved configs may still name `jev`) |
+| Computer use | Decided | Comes first (Phase 0b, before v1.0); grounding chain `control,a11y,vlm,uitars` (saved configs may still name `jev`) |
 | v1 gate | Decided | `wispd eval` over owner labels (`[eval] since = "2026-11-03"`, ≥50 turns, ≥60% right first time) |
 | Domain | Pending | `wisp.observer` is the intended primary domain — **not yet shipped** (no verified DNS/HTTPS/bootstrap receipt) |
 | Trial proxy | Deferred | Off until eval gate passes; BYOK stays default |
