@@ -38,6 +38,7 @@ For current direction, read [`ROADMAP.md`](../../ROADMAP.md).
 | [`2026-11-02-gauntlet-reruns.md`](2026-11-02-gauntlet-reruns.md) | Gauntlet tuning reruns |
 | [`2026-11-08-gauntlet-hermetic.md`](2026-11-08-gauntlet-hermetic.md) | Hermetic gauntlet environment |
 | [`2026-11-gauntlet-results.md`](2026-11-gauntlet-results.md) | Aggregated gauntlet results |
+| [`2026-12-skydive-control-bakeoff.md`](2026-12-skydive-control-bakeoff.md) | Act engine v2 against v3: runbook, not run yet |
 
 ### App skills & CUA tooling
 

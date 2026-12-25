@@ -1,7 +1,9 @@
 import json
 import os
 import pathlib
+import stat
 import subprocess
+import tempfile
 
 HOME = pathlib.Path.home()
 def _platform_dirs():
@@ -36,6 +38,8 @@ WHISPER_BIN = WHISPER_HOME / "build" / "bin" / "whisper-cli"
 JEV_ENDPOINT = os.environ.get(
     "WISP_JEV_ENDPOINT", "https://openrouter.ai/api/alpha/decisions")
 CHAT_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+
+DEFAULT_ENGINE = "v2"
 
 DEFAULT_CONFIG = """\
 [hotkey]
@@ -294,10 +298,11 @@ region_px = "96"
 frame_wait_s = "0.5"
 
 [act]
-# which act loop runs desktop tasks: "v2" (tool calls, the default) or
-# "v3" (one command per line; waits for the screen to change after a
-# click and refuses "done" when nothing changed)
-engine = "v2"
+# which act loop runs desktop tasks: "v2" (tool calls) or "v3" (one
+# command per line; waits for the screen to change after a click and
+# refuses "done" when nothing changed). Left commented out, Wisp follows
+# its built-in default (docs/CONFIG.md); uncomment to pin one
+# engine = "@ENGINE@"
 first_token_s = "8"         # v3: seconds to the model's first token
 max_tokens = "400"          # v3: most tokens in one reply
 settle_s = "1.5"            # v3: wait this long for a changed screen
@@ -632,7 +637,7 @@ global_per_hour = 20
 dedupe_secs = 300
 queue_max = 50
 
-"""
+""".replace("@ENGINE@", DEFAULT_ENGINE)
 
 
 _DEFAULT_APPS = {
@@ -687,7 +692,7 @@ def _default_cfg_dict() -> dict:
         "verify": {"judge_timeout_s": "20", "pixel_landed_min": "0.02",
                    "pixel_missed_max": "0.001", "pixel_eps": "16",
                    "region_px": "96", "frame_wait_s": "0.5"},
-        "act": {"engine": "v2", "first_token_s": "8", "max_tokens": "400",
+        "act": {"first_token_s": "8", "max_tokens": "400",
                 "settle_s": "1.5", "early_done": "false",
                 "replan_watch": "true"},
         "decider": {"enabled": "true", "model": "google/gemini-2.5-flash-lite",
@@ -718,8 +723,52 @@ def _default_cfg_dict() -> dict:
     }
 
 
+_SEEDED_ENGINE = [b'# click and refuses "done" when nothing changed)',
+                  b'engine = "v2"']
+
+
+def _unseed_engine() -> None:
+    marker = CFG_FILE.with_name(".engine-unseeded")
+    if marker.exists() or not CFG_FILE.exists():
+        return
+    tmp = None
+    try:
+        target = CFG_FILE.resolve()
+        mode = stat.S_IMODE(target.stat().st_mode)
+        if not mode & 0o222:
+            return
+        lines = target.read_bytes().splitlines(keepends=True)
+        section, seeded = None, []
+        for i, raw in enumerate(lines):
+            line = raw.split(b"#", 1)[0].strip()
+            if line.startswith(b"["):
+                section = line.strip(b"[]")
+            elif section == b"act" and i and [
+                    x.rstrip(b"\r\n")
+                    for x in lines[i - 1:i + 1]] == _SEEDED_ENGINE:
+                seeded.append(i)
+        marker.touch(exist_ok=False)
+    except OSError:
+        return
+    if not seeded:
+        return
+    try:
+        for i in seeded:
+            lines[i] = b"# " + lines[i]
+        fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
+        with os.fdopen(fd, "wb") as f:
+            f.write(b"".join(lines))
+        os.chmod(tmp, mode)
+        os.replace(tmp, target)
+    except OSError:
+        marker.unlink(missing_ok=True)
+        if tmp:
+            pathlib.Path(tmp).unlink(missing_ok=True)
+
+
 def load_config() -> dict:
     cfg = {}
+    _unseed_engine()
     if CFG_FILE.exists():
         section = None
         for raw in CFG_FILE.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -883,6 +932,7 @@ def set_config(section: str, key: str, value: str) -> None:
     if not CFG_FILE.exists():
         CFG_FILE.write_text(DEFAULT_CONFIG + _apps_toml(),
                             encoding="utf-8")
+    _unseed_engine()
     lines = CFG_FILE.read_text(encoding="utf-8").splitlines()
     cur_section = None
     section_start = section_end = None

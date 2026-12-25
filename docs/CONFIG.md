@@ -281,9 +281,16 @@ and `wispd models` show current health.
 
 ## [act] - act loop engine (U4)
 
+Older installs have `engine = "v2"` written into `config.toml` by the first
+run. Wisp comments that untouched line out once, then writes
+`.engine-unseeded` next to the config and never touches the key again. If you
+typed the same line over the old template yourself, Wisp cannot tell it from
+the seeded one: set `engine = "v2"` again and it stays. A line with any other
+spelling, comment or neighbour is left alone, as is a read-only config.
+
 | Key | Meaning |
 |---|---|
-| `engine` | `v2` (default, tool calls) or `v3` (one command per line, waits for a changed screen, refuses `done` when nothing changed, ends as STALLED (stuck) after the same commands run three times with no change, or after three actions in a row that change nothing in the focused window, its title, focus or the window list). A marked agent peer cannot set it |
+| `engine` | Unset follows the built-in default, currently `v2` (`DEFAULT_ENGINE` in `wisp/config.py`). `v2` (tool calls) or `v3` (one command per line, waits for a changed screen, refuses `done` when nothing changed, ends as STALLED (stuck) after the same commands run three times with no change, or after three actions in a row that change nothing in the focused window, its title, focus or the window list). A marked agent peer cannot set it |
 | `first_token_s` | v3: seconds to the model's first token (1 to 60, default 8) |
 | `max_tokens` | v3: most tokens in one reply (50 to 4000, default 400) |
 | `settle_s` | v3: seconds to wait for a changed screen after a click, element press, Enter or `open` (default 1.5). A screen that cannot be read counts as unknown, never as unchanged. Other actions (typing, keys, scrolling) wait at most 0.4 s, and return as soon as a change is seen |

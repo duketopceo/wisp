@@ -255,9 +255,10 @@ class TestEngineAndClicks(Base):
             "checked": 0, "would_refuse": 0, "unknown": 0, "no_table": 0})
 
     def test_the_effective_engine_matches_the_dispatch(self):
-        from wisp import act
-        for raw, want in ((None, "v2"), ("v2", "v2"), (" V3 ", "v3"),
-                          ("typo", "v2")):
+        from wisp import act, config
+        default = config.DEFAULT_ENGINE
+        for raw, want in ((None, default), ("v2", "v2"), (" V3 ", "v3"),
+                          ("typo", default)):
             cfg = {} if raw is None else {"act": {"engine": raw}}
             self.assertEqual(act.engine_of(cfg), want, raw)
 

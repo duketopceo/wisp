@@ -215,8 +215,8 @@ def meta_of(name: str) -> dict:
 
 
 def _v3(cfg) -> bool:
-    return str(((cfg or {}).get("act") or {}).get("engine", "")).strip()\
-        == "v3"
+    from ..act import engine_of
+    return engine_of(cfg) == "v3"
 
 
 V3_ONLY = frozenset({"press_el", "type_el", "focus_el"})

@@ -445,11 +445,12 @@ class Norm1000(unittest.TestCase):
 
 class V2Surface(unittest.TestCase):
     def test_element_tools_stay_out_of_v2(self):
-        from wisp import tools
+        from wisp import config, tools
         names = lambda cfg: {t["function"]["name"]
                              for t in tools.tool_schemas(cfg)}
         self.assertFalse(tools.V3_ONLY & names({"act": {"engine": "v2"}}))
-        self.assertFalse(tools.V3_ONLY & names(None))
+        with mock.patch.object(config, "DEFAULT_ENGINE", "v2"):
+            self.assertFalse(tools.V3_ONLY & names(None))
         self.assertTrue(tools.V3_ONLY <= names({"act": {"engine": "v3"}}))
         self.assertFalse(tools.V3_ONLY & set(tools.describe()))
 
