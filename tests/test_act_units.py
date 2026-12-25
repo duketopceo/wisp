@@ -8,7 +8,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, ".")
-from wisp import act, brain, context, grounding, points, tools
+from wisp import act, actloop, blank, brain, cancel, context, grounding
+from wisp import platform, points, stage_capture, tools
 from wisp.tools import system
 
 GEMINI = {"name": "p", "model": "google/gemini-3.5-flash-lite",
@@ -340,6 +341,215 @@ class Ruler(unittest.TestCase):
             + [f"line 0,{y} 2000,{y}" for y in range(100, 1000, 100)]
             + [f"text {i * 200 + 2},12 '{i * 100}'" for i in range(10)]
             + [f"text 2,{i * 100 + 12} '{i * 100}'" for i in range(10)]))
+
+
+PIXEL_JPEG = b"\xff\xd8pixel"
+TENTHS_JPEG = b"\xff\xd8tenths"
+CAPTURE_CFG = {"brain": {}, "agent": {}}
+
+
+def data_url(raw):
+    return "data:image/jpeg;base64," + base64.b64encode(raw).decode()
+
+
+def framed(pixel, tenths):
+    return stage_capture._framed(pixel, tenths)
+
+
+class FirstImage(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = pathlib.Path(tmp.name)
+        self.argvs, self.boom, self.code = [], None, 0
+        self.redact = lambda path, cfg: ""
+        self.blocked = ""
+        mon = [{"name": "A", "x": 0, "y": 0, "width": 2000,
+                "height": 1000, "scale": 1}]
+        for p in (
+                mock.patch("wisp.config.RUN_DIR", self.dir),
+                mock.patch("wisp.config.load_config",
+                           return_value=CAPTURE_CFG),
+                mock.patch.object(points, "monitors", return_value=mon),
+                mock.patch("wisp.cua_safety.capture_blocked",
+                           side_effect=lambda *a: self.blocked),
+                mock.patch.object(platform, "screenshot_cmd",
+                                  lambda out, output=None: ["grim", str(out)]),
+                mock.patch("wisp.redact.apply",
+                           side_effect=lambda *a, **k: self.redact(*a)),
+                mock.patch.object(blank, "blank_reason", return_value=""),
+                mock.patch.object(stage_capture, "_pl", return_value=mock.Mock(
+                    capture_screen=stage_capture.capture_screen,
+                    hypr_env=lambda: {})),
+                mock.patch.object(system.shutil, "which",
+                                  return_value="magick"),
+                mock.patch.object(system, "_GRID_FONT", ""),
+                mock.patch.object(cancel, "run", side_effect=self.command)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def command(self, argv, **kw):
+        if argv[0] == "grim":
+            raw = base64.b64decode(png(2000, 1000))
+            pathlib.Path(argv[1]).write_bytes(raw)
+            return mock.Mock(returncode=0)
+        self.argvs.append(argv)
+        for i, a in enumerate(argv):
+            if a.endswith(".tenths.jpg"):
+                pathlib.Path(a).write_bytes(TENTHS_JPEG)
+                if self.boom:
+                    raise self.boom
+            elif a.endswith(".model.jpg"):
+                pathlib.Path(a).write_bytes(PIXEL_JPEG)
+        return mock.Mock(returncode=self.code)
+
+    def shot(self, provider=GEMINI, cfg=CAPTURE_CFG):
+        with mock.patch.object(brain, "provider", return_value=provider):
+            return stage_capture.turn_screenshot(cfg)
+
+    def left(self):
+        return sorted(p.name for p in self.dir.iterdir()
+                      if p.suffix == ".jpg")
+
+    def test_a_normalising_loop_gets_a_copy_and_the_rest_keep_pixels(self):
+        got = self.shot()
+        self.assertEqual(got, data_url(PIXEL_JPEG))
+        self.assertEqual(got.tenths, data_url(TENTHS_JPEG))
+        self.assertEqual(len(self.argvs), 1)
+        self.assertEqual(self.left(), [])
+
+    def test_a_pixel_model_runs_todays_command(self):
+        got = self.shot(OTHER)
+        self.assertEqual(getattr(got, "tenths", ""), "")
+        argv = self.argvs[-1]
+        self.assertEqual(argv[:4], ["magick", argv[1], "-resize",
+                                    "2000x1000!"])
+        self.assertNotIn("mpr:plain", argv)
+        self.assertEqual(argv[argv.index("-draw") + 1], PIXEL_DRAW)
+        self.assertEqual(argv[-5:], ["-write", argv[1], "-quality", "85",
+                                     argv[1] + ".model.jpg"])
+
+    def test_the_copy_is_the_resized_picture_with_the_tenths_ruler(self):
+        self.shot(OTHER)
+        plain = self.argvs[-1]
+        self.shot()
+        argv = self.argvs[-1]
+        png_path = argv[1]
+        same = [a.replace(png_path, plain[1]) for a in argv]
+        same, plain = [["gray:" if a.startswith("gray:") else a for a in v]
+                       for v in (same, plain)]
+        at = same.index("mpr:plain")
+        self.assertEqual(same[at - 1], "-write")
+        self.assertIn("2000x1000!", same[:at])
+        self.assertNotIn("-draw", same[:at])
+        del same[at - 1:at + 1]
+        self.assertEqual(same[:len(plain) - 1], plain[:-1])
+        self.assertEqual(same[len(plain) - 1:len(plain) + 3], [
+            "-write", plain[-1], "+delete", "mpr:plain"])
+        self.assertIn("text 202,12 '100'", argv[-4])
+        self.assertTrue(argv[-1].endswith(".tenths.jpg"))
+
+    def test_a_failed_command_falls_back_to_todays_image(self):
+        self.code = 1
+        with mock.patch.object(system, "model_image",
+                               return_value="data:today"):
+            got = self.shot()
+        self.assertEqual(got, "data:today")
+        self.assertEqual(getattr(got, "tenths", ""), "")
+        self.assertNotIn(".tenths.jpg", "".join(self.left()))
+
+    def test_a_cancel_leaves_no_copy(self):
+        self.boom = cancel.Cancelled()
+        got = self.shot()
+        self.assertEqual(getattr(got, "tenths", ""), "")
+        self.assertEqual(self.left(), [])
+
+    def test_an_error_after_the_capture_leaves_no_copy(self):
+        with mock.patch.object(stage_capture, "_png_b64",
+                               side_effect=OSError("disk")),\
+                self.assertRaises(OSError):
+            self.shot()
+        self.assertNotIn(".tenths.jpg", "".join(self.left()))
+
+        def broken(path, cfg):
+            raise OSError("redact")
+        self.redact = broken
+        self.assertIsNone(self.shot())
+        self.assertNotIn(".tenths.jpg", "".join(self.left()))
+
+    def test_a_blank_frame_leaves_no_copy(self):
+        with mock.patch.object(blank, "blank_reason", return_value="black"):
+            self.assertIsInstance(self.shot(), blank.Blind)
+        self.assertEqual(self.left(), [])
+
+    def test_a_blocked_window_is_never_captured(self):
+        self.blocked = "password manager"
+        self.assertIsNone(self.shot())
+        self.assertEqual(self.argvs, [])
+
+    def test_a_shot_that_cannot_be_redacted_leaves_no_copy(self):
+        self.redact = lambda path, cfg: "a sensitive window is visible"
+        self.assertIsNone(self.shot())
+        self.assertEqual(self.left(), [])
+
+    def test_a_redacted_shot_never_sends_the_unredacted_copy(self):
+        def paint(path, cfg):
+            with open(path, "ab") as f:
+                f.write(b"blanked")
+            return ""
+        self.redact = paint
+        with mock.patch.object(system, "model_image",
+                               return_value="data:redacted"):
+            got = self.shot()
+        self.assertEqual(got, "data:redacted")
+        self.assertEqual(getattr(got, "tenths", ""), "")
+        self.assertNotIn(".tenths.jpg", "".join(self.left()))
+
+    def test_drawn_marks_reach_both_copies(self):
+        with mock.patch("wisp.scribble.apply",
+                        side_effect=lambda s, m: (s + "+ink", "hint")):
+            got, hint = stage_capture._marked(framed("a", "b"), {"w": 1})
+        self.assertEqual((got, got.tenths, hint), ("a+ink", "b+ink", "hint"))
+
+    def loop(self, provider, engine):
+        image = framed(url(2000, 1000), url(1000, 500))
+        with mock.patch.object(brain, "provider", return_value=provider),\
+                mock.patch.object(brain, "supports_tools",
+                                  return_value=True),\
+                mock.patch.object(brain, "action_text", return_value=False),\
+                mock.patch.object(actloop, "run",
+                                  return_value="ok") as v3,\
+                mock.patch.object(act, "_post", return_value=DONE) as post:
+            act.run_act_loop("open it", {"agent": {},
+                                         "act": {"engine": engine}},
+                             initial_image=image)
+        if engine == "v3":
+            return v3.call_args.args[5]
+        return post.call_args.args[0][1]["content"][1]["image_url"]["url"]
+
+    def test_both_engines_take_the_copy_only_for_a_normalising_model(self):
+        for engine in ("v2", "v3"):
+            with self.subTest(engine=engine):
+                self.assertEqual(self.loop(GEMINI, engine), url(1000, 500))
+                self.assertEqual(self.loop(OTHER, engine), url(2000, 1000))
+
+
+class OwnMessages(unittest.TestCase):
+    def test_positions_wisp_wrote_are_removed_and_nothing_else(self):
+        for name, result, heard in (
+                ("click", "DRYRUN would click at 960,540",
+                 "DRYRUN would click"),
+                ("move", "DRYRUN would move at -5,3", "DRYRUN would move"),
+                ("click", "FAIL (960,540 is off every screen (screen spans "
+                 "0,0 to 5168,1440); re-aim from the latest screenshot)",
+                 "FAIL (that point is off every screen; re-aim from the "
+                 "latest screenshot)"),
+                ("click", "FAIL (row 960,540 is missing)",
+                 "FAIL (row 960,540 is missing)"),
+                ("type_el", "DRYRUN would type_el at 1,000 rows",
+                 "DRYRUN would type_el at 1,000 rows")):
+            with self.subTest(result=result):
+                self.assertEqual(act._model_text(name, result), heard)
 
 
 class Unchanged(unittest.TestCase):

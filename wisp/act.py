@@ -152,6 +152,11 @@ _POINTED_RE = re.compile(
     r"\s*:?\s*\(?\s*(-?\d+)\s*,\s*(-?\d+)(?![.,]?\d)", re.I)
 _PLACED_RE = re.compile(
     r"^(CLICKED|MOVE-GUIDE|MOVED|GUIDE)\(-?\d+, ?-?\d+\)")
+_DRYRUN_AT_RE = re.compile(
+    r"^(DRYRUN would (?:click|move)) at -?\d+,-?\d+")
+_OFF_SCREEN_RE = re.compile(
+    r"^FAIL \(-?\d+,-?\d+ is off every screen \(screen spans "
+    r"-?\d+,-?\d+ to -?\d+,-?\d+\); ")
 _PRIOR_XY = re.compile(
     r"\b(click|move|ground) -?\d+, ?-?\d+(?:@logical)?")
 
@@ -176,7 +181,10 @@ def _model_text(name: str, result: str) -> str:
     if name == "ground" and result.startswith("GROUNDED("):
         return result.replace(")", "@logical)", 1)
     if name in _AIMED:
-        return _PLACED_RE.sub(r"\1", result)
+        result = _PLACED_RE.sub(r"\1", result)
+        result = _DRYRUN_AT_RE.sub(r"\1", result)
+        return _OFF_SCREEN_RE.sub(
+            "FAIL (that point is off every screen; ", result)
     return result
 
 
@@ -266,6 +274,12 @@ def run_act_loop(task: str, cfg: dict, state=None,
     import os as _os
     if out_dir is None:
         out_dir = _os.environ.get("WISP_OUT_DIR") or None
+    tenths = getattr(initial_image, "tenths", "")
+    if tenths:
+        p = brain.provider(cfg)
+        if grounding.with_ruler(cfg, p.get("model"),
+                                p.get("vision", "false") == "true") is not cfg:
+            initial_image = tenths
     if engine_of(cfg) == "v3":
                                                                         
         from . import actloop

@@ -477,6 +477,7 @@ def active_window() -> dict:
 
 
 _VETTING: ContextVar = ContextVar("wisp_capture_vetting", default=False)
+_TENTHS: ContextVar = ContextVar("wisp_capture_tenths", default=False)
 
 
 def capture_screen(window: bool = False,
@@ -508,21 +509,69 @@ def capture_screen_meta(window: bool = False, output: str | None = None
             origin = None
             try:
                 from .tools.system import _normalize_shot
-                got = _normalize_shot(out, output or None,
-                                      levels=_VETTING.get())
+                got = _normalize_shot(
+                    out, output or None, levels=_VETTING.get(),
+                    **({"tenths_copy": True} if _TENTHS.get() else {}))
                 if isinstance(got, (tuple, list)) and len(got) == 2:
                     origin = (got[0], got[1])
             except Exception:
                 pass
             from . import redact
+            before = _stamp(out) if _TENTHS.get() else None
             if redact.apply(out, config.load_config()):
-                out.unlink(missing_ok=True)                                
+                out.unlink(missing_ok=True)
+                _drop_copy(out)
                 return None, None
+            if before and _stamp(out) != before:
+                _drop_copy(out)
             next_frame_seq()
             return out, origin
         return None, None
     except Exception:
+        _drop_copy(out)
         return None, None
+
+
+def _stamp(path: pathlib.Path) -> tuple:
+    st = path.stat()
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
+def _drop_copy(path: pathlib.Path) -> None:
+    if _TENTHS.get():
+        from .tools.system import _drop_sidecars
+        _drop_sidecars(path)
+
+
+class _Framed(str):
+    tenths = ""
+
+
+def _framed(shot: str, tenths: str) -> str:
+    out = _Framed(shot)
+    out.tenths = tenths
+    return out
+
+
+def _wants_tenths(cfg: dict | None) -> bool:
+    if not cfg:
+        return False
+    from . import brain, grounding
+    try:
+        p = brain.provider(cfg)
+    except Exception:
+        return False
+    return grounding.with_ruler(
+        cfg, p.get("model"), p.get("vision", "false") == "true") is not cfg
+
+
+def _marked(shot: str | None, marks) -> tuple:
+    from . import scribble
+    tenths = getattr(shot, "tenths", "")
+    out, hint = scribble.apply(shot, marks)
+    if tenths and marks:
+        out = _framed(out, scribble.apply(tenths, marks)[0])
+    return out, hint
 
 
 def _png_b64(png: pathlib.Path | None) -> str | None:
@@ -558,10 +607,10 @@ def turn_screenshot(cfg: dict, speculative=None) -> str | None:
         got = _spec_take(speculative, "screenshot")
         if got or isinstance(got, _blank.Blind):
             return got
-    return _vetted_b64()
+    return _vetted_b64(cfg)
 
 
-def _vetted_b64():
+def _vetted_b64(cfg: dict | None = None):
     pl = _pl()
     shots = []
 
@@ -570,19 +619,28 @@ def _vetted_b64():
         shots.append(shot)
         return shot
     token = _VETTING.set(True)
+    wants = _TENTHS.set(_wants_tenths(cfg))
     try:
         got = _blank.vet(capture(), retry=lambda: capture(window=True),
                          trace=_trace_blank)
+        for shot in shots:
+            if shot and shot != got:
+                from .tools.system import _model_jpeg
+                pathlib.Path(_model_jpeg(shot)).unlink(missing_ok=True)
+        if isinstance(got, _blank.Blind) or got is None:
+            return got
+        from .tools.system import _take_tenths
+        tenths = _take_tenths(got) if _TENTHS.get() else ""
+        url = _png_b64(got)
+        return _framed(url, tenths) if url and tenths else url
     finally:
+        if _TENTHS.get():
+            from .tools.system import _tenths_jpeg
+            for shot in shots:
+                if shot:
+                    pathlib.Path(_tenths_jpeg(shot)).unlink(missing_ok=True)
+        _TENTHS.reset(wants)
         _VETTING.reset(token)
-    for shot in shots:
-        if shot and shot != got:
-                                                              
-            from .tools.system import _model_jpeg
-            pathlib.Path(_model_jpeg(shot)).unlink(missing_ok=True)
-    if isinstance(got, _blank.Blind) or got is None:
-        return got
-    return _png_b64(got)
 
 
 def _trace_blank(event: str, fields: dict) -> None:
@@ -633,7 +691,7 @@ def speculative_context(cfg: dict):
     if _selection._enabled(cfg):
         g["selection"] = lambda: _selection.read_primary(cfg)
     if cfg.get("agent", {}).get("screenshots", "true") == "true":
-        g["screenshot"] = _vetted_b64
+        g["screenshot"] = lambda: _vetted_b64(cfg)
     delays = {}
     from . import chips as _chips
     if "screenshot" in g and _chips.armed(cfg):
@@ -784,8 +842,7 @@ def context_stage(ctx) -> bool:
                 ctx.shot_b64 = pl.turn_screenshot(cfg, speculative)
             if isinstance(ctx.shot_b64, _blank.Blind):
                 ctx.blind, ctx.shot_b64 = ctx.shot_b64, None
-            ctx.shot_b64, ctx.scribble_hint = _scribble.apply(
-                ctx.shot_b64, marks)
+            ctx.shot_b64, ctx.scribble_hint = _marked(ctx.shot_b64, marks)
             if ctx.scribble_hint:
                 context += "\n" + ctx.scribble_hint
         _trace.emit(turn, "screen_capture", "act",
