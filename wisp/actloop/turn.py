@@ -1,5 +1,7 @@
+import dataclasses
 import json
 import queue
+import re
 import threading
 import time
 
@@ -50,6 +52,30 @@ def _scroll_arg(a):
     if a["dy"] == 0:
         return None
     return f"{'down' if a['dy'] > 0 else 'up'} {abs(a['dy'])}"
+
+
+_POINTS = (("x", "y"), ("x1", "y1"), ("x2", "y2"))
+_RESULT_XY = re.compile(r"\(?-?\d+, ?-?\d+(?:\)|(?!\d))")
+_AIMED = ("click", "press_el", "scroll", "type_el", "focus_el")
+
+
+def _in_pixels(item, dims):
+    from .. import grounding
+    args = getattr(item, "args", None) or {}
+    out = dict(args)
+    for kx, ky in _POINTS:
+        if kx not in args:
+            continue
+        if dims is None:
+            return commands.Rejected(item.raw, prompt.NO_IMAGE)
+        at = grounding.norm1000_to_px(args[kx], args[ky], *dims)
+        if at is None:
+            return commands.Rejected(item.raw, prompt.OUT_OF_RANGE)
+        out[kx], out[ky] = at
+    for i, key in enumerate(("w", "h")):
+        if key in args:
+            out[key] = max(1, round(args[key] * dims[i] / 1000))
+    return dataclasses.replace(item, args=out) if out != args else item
 
 
 def _targets(cmd, tgt, table) -> tuple:
@@ -139,21 +165,15 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
          state, harness, confirm, initial_image, interrupted, steps, ask,
          user_request, lang, out_dir, dec, probe, reader):
     import os as _os
-    from .. import (act_guards, bgwriter, cua_safety, framing, ledger,
-                    realinput)
+    from .. import (act_guards, bgwriter, cua_safety, framing, grounding,
+                    ledger, realinput)
     from .. import lang as _lang
     if out_dir is None:
         out_dir = _os.environ.get("WISP_OUT_DIR") or None
     p = brain.provider(cfg)
     vision = p.get("vision", "false") == "true"
-    system = _lang.with_reply_rule(prompt.SYSTEM_V3, lang)
     from .. import context as _ctx
     focus = _ctx.snapshot(cfg)
-    if focus:
-        system += "\n\n" + focus
-    if out_dir:
-        from .. import job_memory
-        system += "\n\n" + job_memory.MEMORY_TRIGGER
     goal_txt = _goals.context_text()
     prev_txt = act._prev_turn(state, cfg)
     task_text = "\n\n".join(t for t in (goal_txt, prev_txt, task) if t)
@@ -168,6 +188,17 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             from ..tools.system import model_image
             initial_image = model_image(_pl.Path(shot[5:].strip()))
 
+    dims = act._img_dims(initial_image.split(",", 1)[-1])\
+        if vision and initial_image else None
+    norm = vision and bool(dims or not initial_image)\
+        and grounding.model_wants_norm1000(p.get("model"))\
+        and not (cfg or {}).get("screen", {}).get("dom_page")
+    system = _lang.with_reply_rule(prompt.system(norm), lang)
+    if focus:
+        system += "\n\n" + focus
+    if out_dir:
+        from .. import job_memory
+        system += "\n\n" + job_memory.MEMORY_TRIGGER
     messages = [{"role": "system", "content": system}]
     max_steps = act._limit(cfg, "act_max_steps", act.MAX_STEPS)
     max_errors = act._limit(cfg, "act_max_errors", act.MAX_ERRORS)
@@ -231,7 +262,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     st = {"errors": 0, "dirty": not initial_image, "dirty_step": "",
           "hard": False, "verify_used": False, "done_nudges": 0,
           "empty_nudges": 0, "table_text": "", "early_failed": False,
-          "stale": False, "mark": None}
+          "stale": False, "mark": None, "dims": dims}
     tracker = repeat.Tracker()
     moved = progress.Guard(probe)
     feedback: list = []
@@ -241,10 +272,15 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         shot = tools.run("screenshot", "", cfg, harness)
         if vision and shot.startswith("SHOT "):
             seen = len(messages)
-            act._attach_image(messages, shot[5:].strip(), cfg, why=why)
+            act._attach_image(messages, shot[5:].strip(), cfg, why=why,
+                              **({"norm": True} if norm else {}))
             st["dirty"] = False
             if len(messages) > seen:
                 st["stale"] = False
+                if norm:
+                    url = messages[-1]["content"][1]["image_url"]["url"]
+                    st["dims"] = act._img_dims(url.split(",", 1)[1])\
+                        or st["dims"]
         return shot
 
     def first_image_part():
@@ -256,6 +292,10 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             url, b64 = (f"data:image/png;base64,{initial_image}",
                         initial_image)
         dims = act._img_dims(b64)
+        if norm:
+            return ("[screen image; click and scroll x,y run from 0 to 1000 "
+                    "across and down it]\n\n",
+                    {"type": "image_url", "image_url": {"url": url}})
         cap = (f"[screen image: {dims[0]}x{dims[1]} px; click and scroll "
                "x,y use THESE pixels]\n\n") if dims else ""
         return cap, {"type": "image_url", "image_url": {"url": url}}
@@ -271,7 +311,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                                                  
             st["table"] = table
             gate_ctx["element"] = table
-            return table.render(seq)
+            return table.render(seq, coords=not norm)
         except Exception:                                    
             return ""
 
@@ -527,6 +567,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     if isinstance(item, commands.EmptyReply):
                         empty = True
                         continue
+                    if norm:
+                        item = _in_pixels(item, st["dims"])
                     proving.saw(item)
                     if isinstance(item, commands.Rejected):
                         rejected += 1
@@ -593,7 +635,11 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                         rw.disarm()                                
                     else:
                         rw.dispatched()
-                    feedback.append(f"{item.raw} -> {result[:200]}")
+                    if norm and item.verb in _AIMED:
+                        result_text = _RESULT_XY.sub("", result)
+                    else:
+                        result_text = result
+                    feedback.append(f"{item.raw} -> {result_text[:200]}")
                     if act._blocked(result):
                         blocked = skipping = True
                         if st["hard"]:

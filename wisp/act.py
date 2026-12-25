@@ -1426,7 +1426,8 @@ def _img_dims(b64: str) -> tuple | None:
 
 
 def _attach_image(messages: list, path: str, cfg: dict | None = None,
-                  why: str = "", coords: bool = True) -> None:
+                  why: str = "", coords: bool = True,
+                  norm: bool = False) -> None:
     from .tools.system import model_image
     url = model_image(path)
     if not url:
@@ -1445,7 +1446,10 @@ def _attach_image(messages: list, path: str, cfg: dict | None = None,
                     m["content"] = [p for p in c
                                     if p.get("type") != "image_url"]
     caption = (f"{why} — " if why else "")
-    if coords:
+    if coords and norm and dims:
+        caption += ("current screen (click/move x,y run from 0 to 1000 "
+                    "across and down this image")
+    elif coords:
         caption += (f"current screen ({dims[0]}x{dims[1]} px — "
                     "click/move x,y use these pixels"
                     if dims else "current screen")
