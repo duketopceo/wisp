@@ -22,6 +22,7 @@ How this file is kept:
 - Rewrite public documentation: crisp [`README.md`](README.md), CE-style [`ROADMAP.md`](ROADMAP.md), [`docs/README.md`](docs/README.md) index, research/solutions indexes; remove stale handoffs and duplicate roadmap; consolidate design spec pointers ([`DESIGN-v2.md`](DESIGN-v2.md) canonical).
 - Add [`docs/research/2026-12-18-skydive-and-opensky.md`](docs/research/2026-12-18-skydive-and-opensky.md) (Skydive + OSS wave); README positioning vs Skydive/OpenSky; roadmap Phase 1b units for steering, capture, double-Esc, and trust docs.
 
+- With `[act] engine = "v3"`, Wisp says a task is done only when it can check it: something on screen holds now that did not when the task began. Otherwise it says it could not confirm the result, and says so too when nothing needed doing.
 - With `[act] engine = "v3"`, Wisp stops after three actions in a row that change nothing on screen, even when the actions differ, and says it got stuck.
 - Wisp starts acting on a spoken request sooner: the check for a black or blocked screenshot no longer reads the whole picture a second time (about 2.5 s less per turn on a 3440x1440 screen, about 1 s less on a laptop screen).
 - A black or screenshot-blocking window is caught again before Wisp answers about it: Wisp retries with a window capture, then reads the window's text or says it can't see that window. The coordinate grid had been hiding such frames.

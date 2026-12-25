@@ -294,6 +294,12 @@ While one reply's commands run, v3 also watches the screen (`replan_watch`). A c
 
 v3 also stops after 6 model turns per task, on top of the `[agents]` bounds.
 
+### Proof before done (v3)
+
+The model finishes with one to three checks: `shows "text"`, `gone "text"`, `#N value "text"`, `#N selected` or `changed`, then a summary. Code judges them against the first reading of each window and a fresh one. All must hold, and at least one must not have held at the start (a window opened during the task counts as new). The task then ends `ACTED`. If nothing was run and the checks already hold, Wisp says nothing was needed. A missing check is asked for once; a check that cannot be shown ends `UNPROVEN`: the work ran and Wisp could not confirm it. `UNPROVEN` is never counted as success, and it is not retried.
+
+Window text comes from the accessibility tree only (never OCR or the cua tree), and is compared on this machine. These never count as proof: a partial or unreadable read, Wisp's own window, text Wisp typed until a click, element press or Enter changes the screen, text that may only have been scrolled into or out of view, an unknown element state, two elements that match, a private field, `selected` alone for a goal that opens, runs or goes somewhere, and `changed` for a goal that sends, saves or submits.
+
 ## [decider] - typed decider (U5)
 
 Three questions, each one small structured-JSON request through the normal
