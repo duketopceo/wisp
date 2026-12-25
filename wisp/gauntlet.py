@@ -12,10 +12,12 @@ PROFILE_DIR = (pathlib.Path(__file__).resolve().parent.parent
                                                      
 _RESERVED_SECTIONS = ("dev", "traj")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
-TYPING_TOOLS = ("type_text", "key")
+TYPING_TOOLS = ("type_text", "key", "type_el")
+POINTING_ELEMENT_TOOLS = ("press_el", "focus_el")
 SKILL_OPS = ("create", "edit")
                                                   
-EXTRA_TOOLS = frozenset(TYPING_TOOLS + ("skill_manage",))
+EXTRA_TOOLS = frozenset(TYPING_TOOLS + POINTING_ELEMENT_TOOLS
+                        + ("skill_manage",))
 DEFAULT_CAP_USD = 10.0
                                                                       
 DEFAULT_TASK_STOP_USD = 0.25
@@ -205,7 +207,7 @@ def _global_chord(arg: str) -> bool:
 RSH = pathlib.Path(__file__).resolve().parent.parent\
     / "scripts" / "gauntlet" / "rsh"
 RSH_SAFE_ENV = ("PATH", "LANG", "LC_ALL", "TERM")
-CLICK_TOOLS = ("click",)
+CLICK_TOOLS = ("click",) + POINTING_ELEMENT_TOOLS
 
 
 def sandbox_root(cfg: dict) -> str:
@@ -243,7 +245,7 @@ def preempt(name: str, arg: str, cfg: dict) -> str | None:
         return None
     if name == "key" and _global_chord(arg):
         return _CHORD_REFUSAL
-    if name in TYPING_TOOLS:
+    if name in TYPING_TOOLS + POINTING_ELEMENT_TOOLS:
         return sandbox_refusal(cfg)
     if name == "skill_manage" and _skill_op(arg) not in SKILL_OPS + ("list",):
         return "REFUSED (gauntlet allows skill create and edit only)"

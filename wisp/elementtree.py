@@ -391,7 +391,7 @@ class AtspiTree(ElementTree):
                             and _editable(atspi, node, el.role):
                         inside = "field"
                     if text:
-                        self._read_text(node, inside)
+                        self._read_text(atspi, node, inside)
             if depth >= MAX_DEPTH:
                 if node.get_child_count() > 0:
                     self.truncated = True
@@ -401,7 +401,7 @@ class AtspiTree(ElementTree):
                 if child is not None:
                     stack.append((child, depth + 1, inside))
 
-    def _read_text(self, node, inside: str) -> None:
+    def _read_text(self, atspi, node, inside: str) -> None:
         try:
             iface = node.get_text_iface()
             if iface is None:
@@ -410,7 +410,7 @@ class AtspiTree(ElementTree):
             n = min(iface.get_character_count(), TEXT_CHAR_CAP)
             if n >= TEXT_CHAR_CAP:
                 self.truncated = True
-            got = iface.get_text(0, n) if n > 0 else ""
+            got = atspi.Text.get_text(iface, 0, n) if n > 0 else ""
         except Exception:
             self.truncated = True
             return

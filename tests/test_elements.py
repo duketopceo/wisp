@@ -54,14 +54,15 @@ class Node:
             return None
         node = self
 
-        def get_text(a, b):
+        def read(a, b):
             node.text_reads += 1
-            return node.text
+            return node.text[a:b]
         return SimpleNamespace(get_character_count=lambda: len(node.text),
-                               get_text=get_text)
+                               get_text=lambda: None, read=read)
 
 
 class FakeAtspi:
+    Text = SimpleNamespace(get_text=lambda iface, a, b: iface.read(a, b))
     CoordType = SimpleNamespace(WINDOW="window", SCREEN="screen")
     StateType = SimpleNamespace(ACTIVE="active", SHOWING="showing",
                                 ENABLED="enabled", EDITABLE="editable",
@@ -103,6 +104,29 @@ def tree_for(frame, pid=4242):
 def read(frame, seq=1, **kw):
     kw.setdefault("proc_start", lambda pid: 777)
     return el.read_table(seq, tree=tree_for(frame), **kw)
+
+
+class WindowText(unittest.TestCase):
+    def tree(self, *kids):
+        frame = Node("main", "frame", (0, 0, 800, 600),
+                     states=("showing", "active"), kids=kids)
+        app = Node("Fixture App", "application", pid=4242, kids=[frame])
+        return et.AtspiTree(focused=lambda: dict(FOCUS), clients=lambda: [],
+                            atspi=FakeAtspi([app]))
+
+    def test_text_is_read_although_the_element_has_its_own_get_text(self):
+        tree = self.tree(Node("", "label", (0, 0, 9, 9), text="Saved"),
+                         Node("", "paragraph", (0, 9, 9, 9), text="Body"))
+        self.assertEqual(tree.texts(), ["Saved", "Body"])
+        self.assertFalse(tree.truncated)
+
+    def test_a_failed_read_marks_the_text_partial(self):
+        bad = Node("", "label", (0, 0, 9, 9), text="Saved")
+        with mock.patch.object(FakeAtspi, "Text", SimpleNamespace(
+                get_text=mock.Mock(side_effect=RuntimeError))):
+            tree = self.tree(bad)
+            self.assertEqual(tree.texts(), [])
+            self.assertTrue(tree.truncated)
 
 
 class Table(unittest.TestCase):

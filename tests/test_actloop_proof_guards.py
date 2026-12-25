@@ -436,7 +436,8 @@ class Caps(Case):
 
             def get_text_iface(self):
                 return mock.Mock(get_character_count=lambda: len(self.text),
-                                 get_text=lambda a, b: self.text[a:b])
+                                 get_text=lambda: None,
+                                 read=lambda a, b: self.text[a:b])
 
             def get_child_count(self):
                 return len(self.kids)
@@ -447,6 +448,7 @@ class Caps(Case):
         atspi = mock.Mock()
         atspi.StateType.SHOWING = "showing"
         atspi.StateType.EDITABLE = "editable"
+        atspi.Text.get_text = lambda iface, a, b: iface.read(a, b)
         top = Node("frame", "", kids=[
             Node("label", "Saved"), Node("entry", "typed here"),
             Node("terminal", "$ pwd"),
