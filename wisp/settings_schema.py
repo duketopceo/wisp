@@ -1,6 +1,8 @@
 import dataclasses
 import re
 
+from . import config
+
                                                             
 BAD_CHARS = '"\\#\n'
 USD_MAX = 100000
@@ -289,7 +291,7 @@ FIELDS = (
     _f("agents.act_max_usd", "usd", "0",
        "Per-run cap on model spend in USD added during the run "
        "(0 disables)"),
-    _f("act.engine", "choice", "v2",
+    _f("act.engine", "choice", config.DEFAULT_ENGINE,
        "Which act loop runs desktop tasks: v2 (tool calls) or v3 (one "
        "command per line, waits for the screen to change)",
        choices=("v2", "v3")),

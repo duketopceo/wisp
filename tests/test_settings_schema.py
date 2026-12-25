@@ -133,7 +133,7 @@ class TestSchemaShape(unittest.TestCase):
         parsed = tomllib.loads(config.DEFAULT_CONFIG)
                                                                                 
                                                                                
-        inherited = {"budget.daily_usd", "pointer.mode"}
+        inherited = {"act.engine", "budget.daily_usd", "pointer.mode"}
         for f in S.FIELDS:
             sec, _, name = f.key.partition(".")
             self.assertEqual(name in parsed.get(sec, {}), f.key not in inherited,

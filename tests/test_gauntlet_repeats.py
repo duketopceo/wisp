@@ -53,6 +53,15 @@ class Aggregate(unittest.TestCase):
              att("a", "x", False, false_done=True)], CASES)
         self.assertEqual((r["runs"], r["false_done"]), (3, 2))
 
+    def test_strict_rate_counts_a_refused_click_as_a_failure(self):
+        r, = G.aggregate_repeats(
+            [att("a", "x", True, clicks={"would_refuse": 1}),
+             att("a", "x", True, clicks={"would_refuse": 0}),
+             att("a", "x", True, clicks=None),
+             att("a", "x", False, clicks={"would_refuse": 0})], CASES)
+        self.assertEqual((r["passed"], r["strict_passed"]), (3, 2))
+        self.assertEqual((r["rate"], r["strict_rate"]), (0.75, 0.5))
+
     def test_single_run_has_no_spread(self):
         r, = G.aggregate_repeats([att("a", "x", True)], CASES)
         self.assertEqual((r["runs"], r["rate"], r["spread"]), (1, 1.0, 0.0))

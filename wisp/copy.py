@@ -445,7 +445,7 @@ STRINGS = {
     "set.brain.first_token_s.label": "model start time",
     "set.brain.first_token_s.help": "How long a model has to start answering before Wisp tries the next one, in seconds.",
     "set.act.engine.label": "act loop",
-    "set.act.engine.help": "Which loop runs desktop tasks. v2 is the proven one. v3 runs one command per line and checks the screen changed after each click.",
+    "set.act.engine.help": "Which loop runs desktop tasks. Unset follows the built-in default. v2 uses tool calls. v3 runs one command per line and checks the screen changed after each click.",
     "set.act.first_token_s.label": "act model start time",
     "set.act.first_token_s.help": "How long the v3 act loop waits for the model to start answering, in seconds.",
     "set.act.max_tokens.label": "act reply size",

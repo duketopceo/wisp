@@ -205,8 +205,10 @@ def _reply(messages: list, call: dict, name: str, result: str) -> None:
 
 
 def engine_of(cfg) -> str:
-    raw = ((cfg or {}).get("act") or {}).get("engine", "v2")
-    return "v3" if str(raw).strip().lower() == "v3" else "v2"
+    from . import config
+    raw = ((cfg or {}).get("act") or {}).get("engine", "")
+    raw = str(raw).strip().lower()
+    return raw if raw in ("v2", "v3") else config.DEFAULT_ENGINE
 
 
 def run_act_loop(task: str, cfg: dict, state=None,

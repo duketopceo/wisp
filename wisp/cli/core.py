@@ -23,6 +23,8 @@ def _host_call(ctx, fn):
 @command("daemon run", "Run the daemon in the foreground (systemd unit)",
          ["wispd daemon run", "systemctl --user start wispd"], stream=True)
 def daemon_run(ctx, a):
+    from .. import config
+    config.unseed_engine()
     return ctx.host.run_daemon(ctx.cfg)
 
 
