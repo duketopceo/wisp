@@ -10,7 +10,7 @@ For current direction, read [`ROADMAP.md`](../../ROADMAP.md).
 
 | File | Topic |
 |---|---|
-| [`2026-12-18-skydive-and-opensky.md`](2026-12-18-skydive-and-opensky.md) | OpenAI Skydive (Dec 2026), OSS wave (Freefall, OpenSky, DeskDive, …), Wisp takeaways |
+| [`2026-12-18-skydive-and-opensky.md`](2026-12-18-skydive-and-opensky.md) | OpenAI Skydive (Dec 2026), OSS wave (Freefall, OpenSky, DeskDive, TerpPilot, …), reuse rule, Wisp takeaways |
 | [`2026-12-15-wisp-deep-dive-pre-freefall.md`](2026-12-15-wisp-deep-dive-pre-freefall.md) | Wisp architecture snapshot before the Freefall uplift |
 | [`2026-12-15-freefall-deep-dive-and-borrow-matrix.md`](2026-12-15-freefall-deep-dive-and-borrow-matrix.md) | Freefall v0.2.0 borrow matrix (`BM<N>` rows for uplift plan U1–U20) |
 | [`2026-12-openrouter-sdk-spike.md`](2026-12-openrouter-sdk-spike.md) | OpenRouter official SDK spike (U20 transport) |
