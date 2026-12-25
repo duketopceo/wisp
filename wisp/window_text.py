@@ -19,16 +19,17 @@ class Result:
     source: str
     elapsed: float
     partial: bool = False
+    fixed: str = ""
 
 
-def clipped(parts, cap: int = MAX_CHARS) -> bool:
+def clipped(parts, cap: int = MAX_CHARS, line_cap: int = LINE_CAP) -> bool:
     lines = {" ".join(x.split()) for p in parts for x in str(p).splitlines()}
     lines.discard("")
     return sum(len(x) + 1 for x in lines) - 1 > cap\
-        or any(len(x) > LINE_CAP for x in lines)
+        or any(len(x) > line_cap for x in lines)
 
 
-def tidy(parts, cap: int = MAX_CHARS) -> str:
+def tidy(parts, cap: int = MAX_CHARS, line_cap: int = LINE_CAP) -> str:
     seen, lines = set(), []
     for p in parts:
         for line in str(p).splitlines():
@@ -36,7 +37,7 @@ def tidy(parts, cap: int = MAX_CHARS) -> str:
             if not line or line in seen:
                 continue
             seen.add(line)
-            lines.append(line[:LINE_CAP])
+            lines.append(line[:line_cap])
     return "\n".join(lines)[:cap]
 
 
@@ -96,26 +97,30 @@ def _tesseract(path) -> str:
     return r.stdout if r.returncode == 0 else ""
 
 
-def _read_tree(tree_factory) -> tuple:
+def _read_tree(tree_factory, cap: int, line_cap: int) -> tuple:
     try:
         tree = tree_factory()
         if tree.state()[0] != "ok":                             
-            return "", False
+            return "", False, ""
         texts = tree.texts()
-        return tidy(texts), clipped(texts)\
-            or bool(getattr(tree, "truncated", False))
+        fixed = getattr(tree, "fixed_texts", list)()
+        return (tidy(texts, cap, line_cap),
+                clipped(texts, cap, line_cap)
+                or bool(getattr(tree, "truncated", False)),
+                tidy(fixed, cap, line_cap))
     except Exception:
-        return "", False
+        return "", False, ""
 
 
 def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
-            ocr=None, which=shutil.which, clock=time.monotonic) -> Result:
+            ocr=None, which=shutil.which, clock=time.monotonic,
+            cap: int = MAX_CHARS, line_cap: int = LINE_CAP) -> Result:
     cfg = cfg or {}
     t0 = clock()
 
-    def done(text="", source=NONE, partial=True) -> Result:
+    def done(text="", source=NONE, partial=True, fixed="") -> Result:
         return Result(text, source if text else NONE, clock() - t0,
-                      bool(text) and partial)
+                      bool(text) and partial, fixed)
 
     if window is None:
         try:
@@ -126,11 +131,11 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
     if _sensitive(cfg, window):
         return done()
 
-    text, partial = _read_tree(tree or _default_tree)
+    text, partial, fixed = _read_tree(tree or _default_tree, cap, line_cap)
     if clock() - t0 > TEXT_BUDGET_S:
         return done()
     if text:
-        return done(text, ATSPI, partial)
+        return done(text, ATSPI, partial, fixed)
 
     try:
         text = tidy([(cua or _default_cua)(window)])
