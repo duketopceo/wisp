@@ -131,7 +131,7 @@ Read at TerpPilot `bab9fb3`, OpenSky `1740d9e` and DeskDive `6a9a532`.
 - KTD7. **Reuse code directly wherever it fits, with credit.** (session-settled: user-directed — chosen over the ideas-only rule in the December 18 research note: the owner allows anything to be reused, pulled in or cut out for Wisp.) Prefer a direct port over a rewrite when the source is Python or is self-contained. Each adapted file names its source and commit. `THIRD_PARTY_NOTICES.md` carries the license text, and Apache-2.0 files state that they were changed. Prompt text may be adapted under the same rule.
 - KTD8. **No new Python dependency.** The signature works on the raw `grim` output that `wisp/settle.py` already parses.
 - KTD9. **v2 gets the same coordinate fix as v3.** (session-settled: user-approved — chosen over leaving v2 frozen: v2 is what people use today, and v3 could otherwise win only because it alone got the fix.) Gemini, Gemma and Qwen3-VL point on a 0 to 1000 scale. #494 fixed this in v3. v2 gets the same conversion and no other change.
-- KTD10. **The isolated session matches the real desktop's accessibility setting.** The owner's desktop reports accessibility as enabled, and Chromium appears in its accessibility tree. In the isolated session Chromium exposed nothing, so v3 had nothing to check. Turn the setting on in the private session. Do not add a browser flag that real users do not have.
+- KTD10. **The isolated session matches the real desktop's accessibility setting.** The owner's desktop reports accessibility as enabled, and Chromium appears in its accessibility tree. In the isolated session Chromium exposed nothing, so v3 had nothing to check. Turn the setting on in the private session. Do not add a browser flag that real users do not have. A live check on 2026-12-25 then showed that the setting alone is not enough: Chromium 159 lists its window but no page elements unless it starts with `--force-renderer-accessibility`, and the owner's Chromium does not have that flag. Whether Wisp's setup should add it is the owner's decision.
 - KTD11. **Reading a terminal with OCR was built and rejected.** `foot` is absent from the accessibility tree on the owner's real desktop too, so U16 tried OCR (reading text from a picture). It is not merged, for two reasons:
   - Review proved false "done" results: an install that was still running, a crash, a rejected `git push`, an error in another language, and an error that had scrolled away. Success cannot be judged from the words on screen, because there is always another wording.
   - On the owner's desktop, bars and notification layers are always mapped over the terminal area, so the overlap rule would refuse every reading.
@@ -177,7 +177,7 @@ done "Nothing to check."          -> asks once for a check, then unproven
 
 U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U13's counts then set the order of U2 to U5. Their dependencies still hold: U5 follows U4, and U3 follows U2 and U5. U6 closes Phase 1.
 
-U14, U15 and U16 were added after the first live runs on 2026-12-25. Their dependencies are already merged and their code does not overlap, so they can be built at the same time. U6's full run starts only when U14 and U15 are merged and the owner has decided U16.
+U14, U15 and U16 were added after the first live runs on 2026-12-25. Their dependencies are already merged and their code does not overlap, so they can be built at the same time. U17 was added the same day, after the live check of U15. U6's full run starts only when U14, U15 and U17 are merged and the owner has decided U16 and the browser flag in KTD10.
 
 ---
 
@@ -195,7 +195,8 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
 | U14 | Click coordinates in v2 | `wisp/act.py`, `wisp/grounding.py` | none |
 | U15 | A faithful, steady test session | `scripts/isolated_session.py`, `scripts/gauntlet/remote.sh` | U1 |
 | U16 | Proof in terminals (waits for the owner) | Set by the owner's choice | U3 |
-| U6 | v2 against v3, then the default | `wisp/config.py`, `docs/research/` | U1, U3, U4, U5, U14, U15, U16 |
+| U17 | v3 can read text and use its own actions in the benchmark | `wisp/elementtree.py`, `wisp/gauntlet.py` | U2, U3 |
+| U6 | v2 against v3, then the default | `wisp/config.py`, `docs/research/` | U1, U3, U4, U5, U14, U15, U16, U17 |
 | U7 | Early short commands | `wisp/stt_stream.py`, `wispd` | U6 |
 | U8 | Change-triggered screenshots | `wisp/actloop/turn.py`, `wisp/stage_capture.py` | U5, U6 |
 | U9 | Takeover pause and resume | `wisp/realinput.py`, `wisp/actloop/turn.py` | U6 |
@@ -356,11 +357,27 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
   - **B. No terminal proof.** Terminal tasks end as "unproven". About a third of the held-out cases use a terminal, so R14 is then likely to fail and `v2` stays.
 - **Order:** decide before the full run in U6. An engine change after that run means running it again.
 
+### U17. v3 can read text and use its own actions in the benchmark
+
+- **Goal:** v3 reads window text through the accessibility tree, and benchmark runs do not refuse the actions that only v3 has.
+- **Requirements:** R1, R2, R6
+- **Dependencies:** U2, U3
+- **Files:** `wisp/elementtree.py`, `wisp/gauntlet.py`, `tests/test_elements.py`, `tests/test_actloop_proof_guards.py`, `tests/test_gauntlet_mode.py`, `CHANGELOG.md`
+- **Why:** an accessibility element has its own `get_text` with no arguments, which hid the call that reads text. Every read failed silently, so v3 could not confirm anything, on any desktop. The benchmark's allow-list was written before v3 and refused `press_el`, `type_el` and `focus_el`.
+- **Approach:**
+  - Call the text interface directly. Make the test stand-ins behave like the real library, so the old call fails in tests.
+  - Allow the three actions in benchmark runs only, behind the same sandbox-window gate as typing.
+- **Test scenarios:**
+  - An element with its own `get_text`: its text is read.
+  - A read that fails: the text is marked partial.
+  - Each of the three actions: allowed on a sandbox window, refused on any other window, refused outside benchmark runs.
+- **Verification:** in the hidden session, the file manager's text is read. A browser started with the accessibility flag also gives its page text.
+
 ### U6. v2 against v3, then the default
 
 - **Goal:** choose the engine from evidence.
 - **Requirements:** R6, R7, R14
-- **Dependencies:** U1, U3, U4, U5, U14, U15, U16
+- **Dependencies:** U1, U3, U4, U5, U14, U15, U16, U17
 - **Files:** `docs/research/2026-12-skydive-control-bakeoff.md`, `scripts/gauntlet.py`, `tests/test_gauntlet_driver.py`; only if the default changes: `wisp/config.py`, `tests/test_actloop.py`, `shell-plugin/lib/settings_schema.js`, `docs/CONFIG.md`, `CHANGELOG.md`
 - **Already merged (#492):** the single `DEFAULT_ENGINE` constant, the one-time move of the seeded `v2` line, the strict rate and the runbook. The settings page writes the same line, so a `v2` choice made before the move cannot be told apart from the seeded one; `docs/CONFIG.md` says so.
 - **Approach:**
