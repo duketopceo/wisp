@@ -128,7 +128,7 @@ class RemoteScript(unittest.TestCase):
         self.log.mkdir()
                                                          
         self.write("ssh", f"""#!/bin/bash
-n=$(ls {self.log} | wc -l)
+n=$(ls {self.log} | wc -l | tr -d ' ')
 printf '%s\\n' "$@" > {self.log}/$n.argv
 cat > {self.log}/$n.stdin
 case "$*" in *'ls -1t'*) echo gauntlet-20260101-000000;; esac
@@ -218,6 +218,70 @@ exit 0
         r = self.run_remote("--", "--repeats", "1", env=env)
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(self.calls(), [])
+
+    def fake_host(self, run_id="", rc=0, stop_rc=0):
+        host = self.tmp / "host"
+        runs = host / ".local/share/wisp-gauntlet/runs"
+        old = runs / "gauntlet-20990101-000000"
+        old.mkdir(parents=True)
+        (old / "report.md").write_text("old")
+        scripts = host / "wisp-gauntlet" / "scripts"
+        scripts.mkdir(parents=True)
+        (scripts / "isolated_session.py").write_text(
+            "import sys\n"
+            f"sys.exit({stop_rc} if sys.argv[1] == 'stop' else 0)\n")
+        body = "import os, pathlib, sys\n"
+        if run_id:
+            body += (
+                f"d = pathlib.Path({str(runs)!r}) / {run_id!r}\n"
+                "d.mkdir()\n(d / 'report.md').write_text('new')\n"
+                "f = os.environ['WISP_GAUNTLET_RUN_ID_FILE']\n"
+                f"pathlib.Path(f).write_text({run_id!r} + '\\n')\n")
+        (scripts / "gauntlet.py").write_text(body + f"sys.exit({rc})\n")
+        self.write("ssh", f"""#!/bin/bash
+while [ "$1" = -o ]; do shift 2; done
+shift
+export HOME={host}
+script="$(printf %s "$1" | sed -E 's/.*printf %s ([^ )]+) .*/\\1/' \\
+  | base64 -d)"
+case "$script" in *'git fetch'*) exit 0 ;; esac
+exec bash -c "$script"
+""")
+
+    def copied(self):
+        d = self.tmp / "runs"
+        return sorted(p.name for p in d.iterdir()) if d.exists() else []
+
+    def test_copies_the_run_this_call_made_not_the_newest(self):
+        self.fake_host("gauntlet-20260101-000000")
+        r = self.run_remote()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.copied(), ["gauntlet-20260101-000000"])
+        self.assertEqual(list((self.tmp / "host").rglob("run-id.*")), [])
+
+    def test_when_no_case_ran_it_says_so_and_copies_nothing(self):
+        self.fake_host(rc=2)
+        r = self.run_remote()
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("no case ran", r.stderr)
+        self.assertEqual(self.copied(), [])
+
+    def test_no_case_ran_keeps_a_zero_exit_code(self):
+        self.fake_host()
+        r = self.run_remote()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("no case ran", r.stderr)
+        self.assertEqual(self.copied(), [])
+
+    def test_a_failed_stop_fails_an_otherwise_clean_run(self):
+        self.fake_host("gauntlet-20260101-000000", stop_rc=1)
+        r = self.run_remote()
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(self.copied(), ["gauntlet-20260101-000000"])
+
+    def test_a_failed_stop_keeps_the_gauntlets_exit_code(self):
+        self.fake_host("gauntlet-20260101-000000", rc=2, stop_rc=1)
+        self.assertEqual(self.run_remote().returncode, 2)
 
     def test_refuses_without_a_key(self):
         self.write("omaseal", "#!/bin/bash\nexit 1\n")

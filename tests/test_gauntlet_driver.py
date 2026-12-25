@@ -428,6 +428,31 @@ class TestIsolation(Base):
         self.assertIn("no window", g.attempts[0]["error"])
 
 
+class TestRunRecord(Base):
+    def test_the_report_and_meta_record_terminal_and_font(self):
+        deps = self.deps()
+        g, _, _ = self.run_g([case("c1")], deps, profiles=("openrouter",))
+        self.assertIn("- terminal: alacritty, font: default",
+                      (g.rundir / "report.md").read_text())
+        meta = json.loads((g.rundir / "meta.json").read_text())
+        self.assertEqual(meta["terminal"],
+                         {"name": "alacritty", "font": "default"})
+
+    def test_the_run_id_is_written_once_a_case_starts(self):
+        f = self.tmp / "rid"
+        deps = self.deps()
+        deps.env["WISP_GAUNTLET_RUN_ID_FILE"] = str(f)
+        g, _, _ = self.run_g([case("c1")], deps, profiles=("openrouter",))
+        self.assertEqual(f.read_text(), g.run_id + "\n")
+
+    def test_no_run_id_when_no_case_started(self):
+        f = self.tmp / "rid"
+        deps = self.deps()
+        deps.env["WISP_GAUNTLET_RUN_ID_FILE"] = str(f)
+        self.run_g([], deps, profiles=("openrouter",))
+        self.assertFalse(f.exists())
+
+
 class TestChecksAndEvidence(Base):
     def test_a_title_check_passes_and_a_file_check_fails_with_evidence(self):
         cases = [

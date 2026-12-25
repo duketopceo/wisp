@@ -70,6 +70,12 @@ class FakeSystem(IS.Deps):
         self.hide_fails = False
         self.stray_after_start = None                                      
         self.live_ws = 3
+        self.a11y_on = False
+        self.a11y_set_works = True
+        self.a11y_at_marker = []
+        self.owner_a11y = b"true\n"
+        self.owner_a11y_after_launch = None
+        self.stale_monitor_reads = 0
 
     def aq_supports_backends(self):
         return self.aq_backends
@@ -117,6 +123,7 @@ class FakeSystem(IS.Deps):
         self.marker = {"address": "0xmark", "title": "canary-wait",
                        "at": [0, 0], "size": [1728, 1080]}
         self.marker_base = len(self.wl.requests) if self.wl else 0
+        self.a11y_at_marker.append(self.a11y_on)
         return FakeProc(888)
 
     def image_nonblack(self, path):
@@ -133,6 +140,18 @@ class FakeSystem(IS.Deps):
             out = self._hyprctl(argv[1:], env or {})
         elif argv[0] == "systemctl":
             out = self.sysenv if "show-environment" in argv else self.wispd
+        elif argv[0] == "busctl":
+            if "set-property" in argv:
+                if not self.a11y_set_works:
+                    return subprocess.CompletedProcess(
+                        argv, 1, b"", b"Call failed: no such name")
+                self.a11y_on = argv[-1] == "true"
+            else:
+                out = b"b true\n" if self.a11y_on else b"b false\n"
+        elif argv[0] == "gsettings":
+            out = self.owner_a11y
+            if self.spawned and self.owner_a11y_after_launch is not None:
+                out = self.owner_a11y_after_launch
         elif argv[0] == "wtype":
             if self.marker is not None:
                 self.marker["title"] = "typed-" + argv[1]
@@ -167,7 +186,13 @@ class FakeSystem(IS.Deps):
                 cl.append(m)
             return json.dumps(cl).encode()
         if args[:3] == ["-j", "monitors", "all"]:
-            return json.dumps(self.monitors_).encode()
+            mons = [dict(m) for m in self.monitors_]
+            done = [m for m in mons if m["name"].startswith("HEADLESS")
+                    and m["width"] != 1920]
+            if len(done) == 2 and self.stale_monitor_reads > 0:
+                self.stale_monitor_reads -= 1
+                done[0].update(width=1920, height=1080)
+            return json.dumps(mons).encode()
         if args[:2] == ["output", "create"]:
             n = len(self.monitors_) + 2
             self.monitors_.append({"name": f"HEADLESS-{n}", "x": 0, "y": 0,
@@ -687,6 +712,145 @@ class TestSafetyGuards(Base):
         self.assertEqual(env["WISP_ISOLATED_SESSION"], "1")
         self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", env)
         self.assertNotIn("DISPLAY", env)
+
+
+class TestAccessibility(Base):
+    def calls(self, tool):
+        return [(a, e) for a, e in self.sysm.runs if a[0] == tool]
+
+    def test_start_turns_it_on_over_the_private_bus_before_any_app(self):
+        s = self.session()
+        self.assertEqual(s.start(), 0, self.say())
+        self.assertTrue(self.sysm.a11y_on)
+        self.assertEqual(self.sysm.a11y_at_marker, [True])
+        calls = self.calls("busctl")
+        self.assertIn("set-property", calls[0][0])
+        self.assertIn("get-property", calls[1][0])
+        for argv, env in calls:
+            self.assertIn("--address=unix:path=/iso/bus", argv)
+            self.assertIn("IsEnabled", argv)
+            self.assertEqual(env["GSETTINGS_BACKEND"], "memory")
+
+    def test_start_fails_with_the_reason_when_it_cannot_be_set(self):
+        self.sysm.a11y_set_works = False
+        self.assertEqual(self.session().start(), 1)
+        self.assertIn("accessibility", self.say())
+        self.assertIn("no such name", self.say())
+        self.assertFalse(self.sysm.alive[777])
+        self.assertEqual(self.sysm.a11y_at_marker, [])
+
+    def test_start_fails_when_it_reads_back_off(self):
+        orig = self.sysm.run
+
+        def run(argv, env=None, **kw):
+            r = orig(argv, env=env, **kw)
+            if argv[0] == "busctl" and "get-property" in argv:
+                r = subprocess.CompletedProcess(argv, 0, b"b false\n", b"")
+            return r
+        self.sysm.run = run
+        self.assertEqual(self.session().start(), 1)
+        self.assertIn("still reads off", self.say())
+        self.assertFalse(self.sysm.alive[777])
+
+    def test_the_private_session_uses_its_own_settings_store(self):
+        self.assertEqual(self.session().start(), 0, self.say())
+        self.assertEqual(
+            self.sysm.spawned[0][1]["GSETTINGS_BACKEND"], "memory")
+        env = IS.apply_overrides({}, {
+            "HYPRLAND_INSTANCE_SIGNATURE": "s", "WAYLAND_DISPLAY": "w",
+            "XDG_RUNTIME_DIR": "/r"})
+        self.assertEqual(env["GSETTINGS_BACKEND"], "memory")
+
+    def test_the_owners_value_is_read_from_the_owners_store(self):
+        s = self.session()
+        self.assertEqual(s.start(), 0, self.say())
+        self.assertEqual(s.stop(), 0, self.say())
+        calls = self.calls("gsettings")
+        self.assertGreaterEqual(len(calls), 3)
+        for argv, env in calls:
+            self.assertEqual(argv[1:], ["get",
+                                        "org.gnome.desktop.interface",
+                                        "toolkit-accessibility"])
+            self.assertNotIn("GSETTINGS_BACKEND", env)
+
+    def test_a_change_during_start_fails_the_start(self):
+        self.sysm.owner_a11y_after_launch = b"false\n"
+        self.assertEqual(self.session().start(), 1)
+        self.assertIn("toolkit-accessibility changed", self.say())
+        self.assertFalse(self.sysm.alive[777])
+
+    def test_a_change_found_at_stop_is_a_failure(self):
+        s = self.session()
+        self.assertEqual(s.start(), 0, self.say())
+        self.sysm.owner_a11y_after_launch = b"false\n"
+        self.assertEqual(s.stop(), 1)
+        self.assertIn("toolkit-accessibility changed", self.say())
+        self.assertFalse(self.sysm.alive[777])
+        self.assertFalse(s.env_file.exists())
+
+    def test_a_failed_start_leaves_the_owners_value_alone(self):
+        self.sysm.hide_fails = True
+        self.assertEqual(self.session().start(), 1)
+        self.assertNotIn("toolkit-accessibility changed", self.say())
+        self.assertGreaterEqual(len(self.calls("gsettings")), 2)
+        self.assertFalse([a for a, _e in self.calls("gsettings")
+                          if "set" in a[1:2]])
+
+    def test_an_unreadable_owner_value_refuses_to_launch(self):
+        self.sysm.owner_a11y = b""
+        self.assertEqual(self.session().start(), 1)
+        self.assertIn("toolkit-accessibility", self.say())
+        self.assertEqual(self.sysm.spawned, [])
+
+    def test_smoke_fails_when_stop_finds_a_change(self):
+        s = self.session()
+        orig = s.canary
+        n = {"v": 0}
+
+        def canary():
+            n["v"] += 1
+            r = orig()
+            if n["v"] == 2:
+                self.sysm.owner_a11y_after_launch = b"false\n"
+            return r
+        s.canary = canary
+        self.assertEqual(s.smoke(soak_s=0), 1)
+        self.assertIn("FAIL owner-settings-unchanged", self.say())
+
+
+class TestMonitorSettle(Base):
+    def test_a_size_that_is_wrong_twice_then_right_starts(self):
+        self.sysm.stale_monitor_reads = 2
+        self.assertEqual(self.session().start(), 0, self.say())
+        self.assertEqual(self.sysm.stale_monitor_reads, 0)
+
+    def test_a_size_that_never_settles_fails_as_before(self):
+        self.sysm.stale_monitor_reads = 10 ** 9
+        self.assertEqual(self.session().start(), 1)
+        self.assertIn("HEADLESS-2 came up as 1920x1080@2.0, wanted "
+                      "3456x2160@2", self.say())
+        self.assertFalse(self.sysm.alive[777])
+
+
+class TestNoLiveWindowRule(Base):
+    def live_evals(self):
+        return [c for live, c in self.sysm.evals if live]
+
+    def assert_only_the_move(self):
+        self.assertEqual(len(self.live_evals()), 1)
+        self.assertIn("window.move", self.live_evals()[0])
+        self.assertIn("address:0xnest", self.live_evals()[0])
+
+    def test_start_and_stop_add_no_rule_to_the_live_session(self):
+        s = self.session()
+        self.assertEqual(s.start(), 0, self.say())
+        self.assertEqual(s.stop(), 0, self.say())
+        self.assert_only_the_move()
+
+    def test_a_failed_start_adds_no_rule_either(self):
+        self.sysm.move_live_cursor_on_click = True
+        self.assertEqual(self.session().start(), 1)
+        self.assert_only_the_move()
 
 
 class TestEnvFile(unittest.TestCase):

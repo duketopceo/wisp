@@ -46,8 +46,9 @@ Both read the env file `start` wrote (default
   `HYPRLAND_NO_CRASHREPORTER=1`. Config: `scripts/isolated_session/
   hyprland.lua` (xwayland off).
 - **Private bus:** `dbus-run-session --config-file=<runtime>/dbus.conf`,
-  a minimal config with NO service directories and no includes, so the
-  bus can activate nothing (keyring, portals, gvfs). Apps that expect a
+  a minimal config with no includes and at most one service directory,
+  our own, holding the accessibility bus launcher. Nothing else can be
+  activated (keyring, portals, gvfs). Apps that expect a
   session service (nautilus helpers, say) simply run without it.
 - **Browsers** the launcher, sandbox and click probe start use
   `--password-store=basic`, so Chromium never asks a keyring.
@@ -55,6 +56,8 @@ Both read the env file `start` wrote (default
   `hyprctl output create headless` and shaped like the owner's layout:
   3456x2160 at scale 2 (at 0,0) and 3440x1440 at scale 1 (at 1728,0).
   In nested mode the backend's own output (`WAYLAND-1`) is then disabled.
+- **Monitors:** start polls each output until it reports the requested
+  size and scale, for up to 10 s, then fails.
 - **Env file:** signature, wayland display, runtime dir, bus address,
   output names and the live signature the instance must differ from.
   Mode 0600, `KEY=value` lines (shell-sourceable).
@@ -62,6 +65,37 @@ Both read the env file `start` wrote (default
   it is still up, SIGTERM/SIGKILL of the process group `start` created
   (verified to be our `dbus-run-session` leader). Never `pkill` by
   pattern.
+
+## Accessibility and settings
+
+Chromium reads `org.a11y.Status IsEnabled` once, at startup, and exposes
+no elements when it is off. `start` sets it on the private bus with
+`busctl`, before any app (the canary's browser included), and reads it
+back. If it cannot, `start` fails with the reason.
+
+The accessibility launcher saves that switch to GSettings. The private
+session runs with `GSETTINGS_BACKEND=memory`, so the write stays in
+memory and never reaches the owner's dconf. As proof, `start` reads the
+owner's `org.gnome.desktop.interface toolkit-accessibility` before
+launch and compares it after start and at `stop`. A change, or a value
+that cannot be read before launch, is a failure.
+
+## What still moves on the live desktop
+
+The nested window opens on the live active workspace for a moment before
+`start` moves it away. Focus and the cursor can jump to it. Nothing
+prevents this, on purpose:
+
+- A Hyprland window rule can match on class, title and similar, but not
+  on a process id (checked against the 0.57.2 source and the wiki's
+  window rules page).
+- Every nested Hyprland has the same class (`aquamarine`) and title
+  (`aquamarine - WAYLAND-1`), so a rule would also catch a nested
+  session the owner opens.
+
+`start` therefore adds no rule to the live compositor. Start the session
+once per run (`remote.sh` does), when a jump is harmless. The canary
+takes its baseline after hiding and is as strict as before.
 
 ## The live-session leak (found live, fixed)
 
@@ -73,7 +107,7 @@ nested Hyprland's environment (which must point at the live socket), and a
 Secret Service request from the browser got bus-activated. The live
 systemd environment was unchanged. Fixes: the bus inherits the instance
 environment (the absolute live socket reaches only the Hyprland process);
-the bus config lists no service dirs; browsers use
+the bus config lists no outside service dirs; browsers use
 `--password-store=basic`. How an activation on the private bus reached
 `systemd --user` is not proven offline; the activation-free bus is the
 block, and smoke's `bus-no-activation` and `live-clients-unchanged` checks
@@ -99,6 +133,22 @@ A refused path returns `REFUSED (isolated session: ...)` to the act
 loop; there is no fallback to a live-seat injector, and no degrade to
 guide mode.
 
+## The sandbox terminal
+
+The sandbox opens the desktop's default terminal
+(`xdg-terminal-exec --print-id`, else the first entry of
+`~/.config/xdg-terminals.list`). If that is unknown or missing, it tries
+alacritty, ghostty, kitty, foot, xterm, in that order.
+
+Only that terminal's font and colour settings are rewritten into the
+sandbox home, from an allowlist of keys, so shells, launchers and key
+bindings are never copied. Includes are followed only into the
+terminal's own config directory and its theme files. xterm copies
+nothing. No fontconfig file and no user-installed font is copied, so a
+generic family such as `monospace` or a font under
+`~/.local/share/fonts` may render differently. The terminal and
+configured font are in `report.md` and `meta.json` of each run.
+
 ## The canary
 
 `canary` opens a marker window in the instance, clicks its centre
@@ -111,14 +161,15 @@ the first case.
 
 `smoke` is the first live action of the whole post-training plan.
 Nothing else runs live until it passes. It checks: session start (nested-hidden);
-the private bus config lists no service dirs; both
+the private bus config lists no service dirs but its own; both
 modes and scales; `grim -o` on each output is not all black; the
 canary; `wtype` reaches only the instance; a sandbox browser and file
 manager open on the private bus; no new client on the live session; the owner's `systemctl --user
 show-environment` and `wispd.service` state are byte-identical before
 and after (R7; dbus-broker mirrors systemd's environment as its
 activation environment); and a soak (`--soak-seconds`, default 1800)
-during which the instance stays up with both outputs.
+during which the instance stays up with both outputs, and, when smoke
+started the session, the owner's accessibility setting after `stop`.
 
 If a check fails, the output names it. Fallbacks, in order (KTD5), to be
 added only if smoke fails: Hyprland nested in a headless weston, then a
@@ -151,7 +202,11 @@ It syncs the host checkout (`~/wisp-gauntlet`) to the ref, starts the
 isolated session there (nested mode from the host's logged-in Hyprland
 seat when its aquamarine has no `AQ_BACKENDS`), runs the gauntlet with
 `--session isolated`, stops the session and copies the run directory to
-`~/.local/share/wisp-gauntlet/runs/`. The eval key is read locally
+`~/.local/share/wisp-gauntlet/runs/`. It copies only the run this call
+made. The gauntlet writes its run id to a file when the first case
+starts; with no id (no case ran, or a ref that predates this) nothing is
+copied and the exit code is kept. A failed `stop` turns a clean run into
+exit 1. The eval key is read locally
 (`omaseal get openrouter orchestral`, or `$WISP_GAUNTLET_KEY_CMD`) and
 sent only over the ssh stdin pipe; the host stores no secret. With
 `--repeats N` the report adds a per-case pass rate and spread table and

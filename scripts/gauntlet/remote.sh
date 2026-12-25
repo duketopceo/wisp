@@ -51,6 +51,8 @@ git fetch -q origin \"\$r\"
 git checkout -q --detach FETCH_HEAD
 git log --oneline -1" </dev/null || die "could not sync the host checkout"
 
+run_id_file=".local/share/wisp-gauntlet/run-id.$$-$(date +%s)-$RANDOM"
+
 remote_script="set -u
 cd \"\$HOME/$checkout\"
 IFS= read -r k
@@ -63,19 +65,25 @@ for i in 1 2 3; do
 done
 [ \"\$up\" = 1 ] || exit 2
 rc=0
+mkdir -p \"\$HOME/.local/share/wisp-gauntlet\"
+WISP_GAUNTLET_RUN_ID_FILE=\"\$HOME/$run_id_file\" \\
 OPENROUTER_API_KEY=\"\$k\" python3 scripts/gauntlet.py --session isolated$gargs || rc=\$?
 unset k
-python3 scripts/isolated_session.py stop >&2 || true
+python3 scripts/isolated_session.py stop >&2 || { [ \$rc != 0 ] || rc=1; }
 exit \$rc"
 rc=0
 printf '%s\n' "$key" | rbash "$remote_script" || rc=$?
 unset key
 
-mkdir -p "$local_runs"
-latest="$(rbash 'cd "$HOME/.local/share/wisp-gauntlet/runs" 2>/dev/null && ls -1t | head -1' </dev/null || true)"
-if [[ "$latest" =~ ^gauntlet-[A-Za-z0-9._-]+$ ]]; then
-  rbash "tar -C \"\$HOME/.local/share/wisp-gauntlet/runs\" -cf - $latest" </dev/null \
-    | tar -C "$local_runs" -xf -
-  echo "run copied to $local_runs/$latest" >&2
+run_id="$(rbash "f=\"\$HOME/$run_id_file\"
+cat \"\$f\" 2>/dev/null
+rm -f \"\$f\"" </dev/null || true)"
+if [[ "$run_id" =~ ^gauntlet-[A-Za-z0-9._-]+$ ]]; then
+  mkdir -p "$local_runs"
+  rbash "tar -C \"\$HOME/.local/share/wisp-gauntlet/runs\" -cf - $run_id" \
+    </dev/null | tar -C "$local_runs" -xf -
+  echo "run copied to $local_runs/$run_id" >&2
+else
+  echo "remote.sh: no case ran (exit $rc); nothing copied" >&2
 fi
 exit "$rc"
