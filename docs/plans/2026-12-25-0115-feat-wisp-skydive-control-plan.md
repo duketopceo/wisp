@@ -135,11 +135,12 @@ Read at TerpPilot `bab9fb3`, OpenSky `1740d9e` and DeskDive `6a9a532`.
 - KTD11. **A terminal with no accessibility tree may be read with local OCR, for `shows` only, under stricter rules.** `foot` is absent from the accessibility tree on the owner's real desktop too. OCR (reading text from a picture, with `tesseract`) runs on this machine and sends nothing anywhere. Misreads are expected, so every doubt ends as "unproven":
   - It never proves `gone` or `changed`.
   - The words must share nothing with text that Wisp typed. A failed `mkdir logs` prints an error that contains `logs`, and a misread or wrapped echo looks like new output.
-  - The words must be absent from the starting picture under a loose match that ignores spaces and punctuation and treats look-alikes (0/O, 1/l/I, rn/m) as equal.
+  - The words must be absent from the starting picture under a loose match that ignores spaces and punctuation and treats look-alikes (0/O/8, 1/l/I, c/e, rn/m) as equal. On the test machine `space_00` was read as `space_80`, so a check made only of digits stays unproven.
   - A confirmed Enter must follow the last typing.
+  - New text that reports a failure, such as "Permission denied" or "not found", blocks every OCR check in that task, whatever words the check names.
   - It is off for every other app, for sensitive windows and when `tesseract` is missing.
 
-  The result: Wisp can confirm a command that prints something new, such as `pwd` or a line count. It still says it could not confirm a command that prints nothing, such as `mkdir`. Rejected: a shell hook that reports command output, because it needs setup in every shell and cannot see full-screen programs.
+  The result: Wisp can confirm a command that prints something new, such as `pwd` or a file listing. It still says it could not confirm a command that prints nothing, such as `mkdir`, or only a number. Rejected: a shell hook that reports command output, because it needs setup in every shell and cannot see full-screen programs.
 
 ### High-Level Technical Design
 
@@ -367,6 +368,8 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
 - **Test scenarios:**
   - `pwd` ran and the path is new on screen: passes.
   - `mkdir logs` failed with an error that names `logs`: unproven.
+  - `mkdir logs` prints "Permission denied" and the check is `shows "Permission denied"`: unproven.
+  - The words are right, but an error is also new on screen: unproven.
   - The echo is misread (`mkdlr 1ogs`) or wrapped over two lines: unproven.
   - The starting picture misread a line that the new picture reads correctly: unproven.
   - The words were typed but Enter was not confirmed: unproven.
@@ -387,7 +390,7 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
 - **Already merged (#492):** the single `DEFAULT_ENGINE` constant, the one-time move of the seeded `v2` line, the strict rate and the runbook. The settings page writes the same line, so a `v2` choice made before the move cannot be told apart from the seeded one; `docs/CONFIG.md` says so.
 - **Approach:**
   1. Add the count of passed runs that ended "unproven" to the report, per arm and per app.
-     Let the report combine the isolated and live runs, from the same commit, into one R7 and R14 result.
+     Add a scoring script that combines the isolated and live runs, from the same commit, into one result for R7, R7 without the exposed cases, and R14. It replaces the snippet in the research note.
   2. Run the tuning cases once on both arms, and fix what they show.
   3. Run every held-out case in the isolated session, 5 interleaved repeats per arm, on one merged commit. Expect about 3 hours and $2, inside the $10 cumulative cap. Do not raise the cap without the owner.
      The first complete run is the verdict. Do not add repeats after reading results. Rerun a case only for a harness or provider fault, on both arms, and record it. If an engine change follows from a held-out failure, that case becomes a tuning case, a new held-out case replaces it, and the full run starts again.

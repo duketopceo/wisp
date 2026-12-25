@@ -5,9 +5,11 @@ The default stays `v2` until this note records a run that meets R7.
 
 Plan: [`../plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md`](../plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md), unit U6.
 
-## The rule (R7)
+## The rule (R7 and R14)
 
-v3 becomes the default only when, over at least 5 interleaved repeats of every
+v3 becomes the default only when both rules are met and the owner approves.
+
+**R7.** Over at least 5 interleaved repeats of every
 held-out case, all of these hold:
 
 1. Its mean pass rate is at least 10 points above v2's.
@@ -16,10 +18,17 @@ held-out case, all of these hold:
 4. Points 1 and 2 still hold when a pass that needed a `would_refuse` click
    counts as a failure (the strict rate).
 
-An inconclusive result is not a stop: the default stays `v2`. The first complete
-run is the verdict, so do not add repeats after reading it. The plan's U6 says
-when a case may be rerun or replaced, and adds R14, a limit on "unproven". A held-out case that either arm ran fewer than 5 times
-makes the result inconclusive.
+**R14.** Of the held-out runs that v3 passed, at most one in four ended
+"unproven". No false "done" rested on text read from a picture (OCR).
+
+The result is inconclusive, and the default stays `v2`, when either is true:
+
+- Either arm ran a held-out case fewer than 5 times.
+- R7 comes out differently without `browser-follow-contact`, `files-new-folder`
+  and `terminal-make-dir`. Those three were seen in a smoke test before the run.
+
+The first complete run is the verdict, so do not add repeats after reading it.
+The plan's U6 says when a case may be rerun or replaced.
 
 ## Run it
 
@@ -98,7 +107,11 @@ false-done count, because wording decides it.
 | False-done rate, v2 / v3 | not run |
 | Click contract: checked, would refuse, empty element table, per arm | not run |
 | Unproven rate per app | not run |
+| R7 result without the three exposed cases | not run |
 | R7 verdict (met / not met / inconclusive) | not run |
+| Passed v3 runs that ended "unproven" | not run |
+| False "done" that rested on OCR | not run |
+| R14 verdict (met / not met) | not run |
 
 List every failure: case, arm, repeat, what happened, and the evidence file.
 Include each case won and lost, not only the totals.
@@ -109,7 +122,7 @@ failure.
 
 ## Flipping the default
 
-Only after the table shows R7 met and the owner approves:
+Only after the table shows R7 and R14 both met and the owner approves:
 
 1. Set `DEFAULT_ENGINE = "v3"` in `wisp/config.py`.
 2. Run `python3 scripts/assets/gen_settings.py`.
