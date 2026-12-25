@@ -344,7 +344,7 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
   - The window rule is gone after a stop and after a failed start, and never matches another window.
   - The default terminal is `foot`: the sandbox opens `foot`.
   - The gauntlet exits before any case: no run is copied and the exit code is kept.
-- **Verification:** ten starts in a row succeed on the test machine. The sandbox browser lists elements and text. The live cursor and focused window are the same before and after a start, or `docs/ISOLATED_SESSION.md` states what still moves.
+- **Verification:** ten starts in a row succeed on the test machine. The file manager lists elements. The sandbox browser lists page elements only if the owner accepts the flag in KTD10. If the owner declines, the research note states that v3 cannot read pages in either session, and the benchmark runs without the flag. The live cursor and focused window are the same before and after a start, or `docs/ISOLATED_SESSION.md` states what still moves.
 
 ### U16. Proof in terminals (waits for the owner)
 
@@ -366,11 +366,12 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
 - **Why:** an accessibility element has its own `get_text` with no arguments, which hid the call that reads text. Every read failed silently, so v3 could not confirm anything, on any desktop. The benchmark's allow-list was written before v3 and refused `press_el`, `type_el` and `focus_el`.
 - **Approach:**
   - Call the text interface directly. Make the test stand-ins behave like the real library, so the old call fails in tests.
-  - Allow the three actions in benchmark runs only, behind the same sandbox-window gate as typing.
+  - Add the three actions to the benchmark's allow-list, behind the same sandbox-window gate as typing. Nothing changes for live v3 use.
+  - Only v3's checks use the text that can now be read. v2 and every other caller keep their present source. Secret fields are never read.
 - **Test scenarios:**
   - An element with its own `get_text`: its text is read.
   - A read that fails: the text is marked partial.
-  - Each of the three actions: allowed on a sandbox window, refused on any other window, refused outside benchmark runs.
+  - Each of the three actions in a benchmark run: allowed on a sandbox window, refused on any other window. Live v3 use does not change. Other dev runs refuse them, as they refuse typing.
 - **Verification:** in the hidden session, the file manager's text is read. A browser started with the accessibility flag also gives its page text.
 
 ### U6. v2 against v3, then the default
@@ -387,7 +388,7 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
   3. Run every held-out case in the isolated session, 5 interleaved repeats per arm, on one merged commit. Expect about 3 hours and $2, inside the $10 cumulative cap. Do not raise the cap without the owner.
      The first complete run is the verdict. Do not add repeats after reading results. Rerun a case only for a harness or provider fault, on both arms, and record it. If an engine change follows from a held-out failure, that case becomes a tuning case, a new held-out case replaces it, and the full run starts again.
   4. Run `menu-launcher-close` in the live session only at a time the owner agrees to, because it drives the real desktop and stops their Wisp. R7 needs every held-out case, so the verdict stays open until it has run.
-  5. Read every claim the report lists for a check by hand.
+  5. Read every claim the report lists for a check by hand. A terminal case passes only when the command does the task: `terminal-count-lines`, `terminal-grep-word` and `terminal-show-top-lines` each had a check that a wrong command could pass, so tighten them before the run.
   6. Record the date, commit, models, cases, repeats, spend, every failure and the R7 and R14 results.
   7. Change the default to v3 only when R7 and R14 are both met and the owner says yes.
 - **Known exposure:** `browser-follow-contact`, `files-new-folder` and `terminal-make-dir` are held out, but ran once in a smoke test that exposed the coordinate bug. Keep them in the R7 count, and also report the result without them. If the two disagree, the result is inconclusive.
