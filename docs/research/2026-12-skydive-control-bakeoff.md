@@ -19,7 +19,7 @@ held-out case, all of these hold:
    counts as a failure (the strict rate).
 
 **R14.** Of the held-out runs that v3 passed, at most one in four ended
-"unproven". No false "done" rested on text read from a picture (OCR).
+"unproven". v3 had no false "done" in a terminal case.
 
 The result is inconclusive, and the default stays `v2`, when either is true:
 
@@ -110,7 +110,7 @@ false-done count, because wording decides it.
 | R7 result without the three exposed cases | not run |
 | R7 verdict (met / not met / inconclusive) | not run |
 | Passed v3 runs that ended "unproven" | not run |
-| False "done" that rested on OCR | not run |
+| v3 false "done" in a terminal case | not run |
 | R14 verdict (met / not met) | not run |
 
 List every failure: case, arm, repeat, what happened, and the evidence file.
