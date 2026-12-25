@@ -203,7 +203,7 @@ class TestUiMetadata(unittest.TestCase):
             self.assertEqual(S.field(key).category, "models"
                              if key != "brain.agent_runtime" else "agents")
         self.assertEqual(S.field("brain.default").default,
-                         "openrouter:google/gemini-2.5-flash")
+                         "openrouter:google/gemini-3.5-flash-lite")
         self.assertEqual(S.field("local.enabled").default, "false")
 
     def test_text_field_accepts_a_model_id_and_refuses_toml_breakers(self):

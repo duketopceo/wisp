@@ -5,7 +5,7 @@
 # grounding call and the task get more time than the OpenRouter arm.
 
 [brain]
-default = "openrouter:google/gemini-2.5-flash"
+default = "openrouter:google/gemini-3.5-flash-lite"
 fallback = ""
 
 # the eval key reaches the daemon as OPENROUTER_API_KEY (set by `orch`);

@@ -264,9 +264,9 @@ class Cli(unittest.TestCase):
                                                                          
                                                                
         cfg = {"brain": {"default": "openrouter:meta-llama/llama-4-maverick"},
-               "ground": {"vlm_brain": "openrouter:google/gemini-2.5-flash"}}
+               "ground": {"vlm_brain": "openrouter:google/gemini-3.5-flash-lite"}}
         self.assertEqual(probe._model_label(cfg, ""),
-                         "openrouter:google/gemini-2.5-flash")
+                         "openrouter:google/gemini-3.5-flash-lite")
         self.assertEqual(probe._model_label(cfg, "ollama:x"), "ollama:x")
         self.assertEqual(
             probe._model_label({"brain": {"default": "openrouter:m"}}, ""),

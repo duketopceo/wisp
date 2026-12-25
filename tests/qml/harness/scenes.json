@@ -4470,7 +4470,7 @@
    "text": {
     "key": "brain.default",
     "kind": "text",
-    "value": "openrouter:google/gemini-2.5-flash"
+    "value": "openrouter:google/gemini-3.5-flash-lite"
    }
   }
  },
@@ -4633,7 +4633,7 @@
    "text": {
     "def": {
      "category": "models",
-     "default": "openrouter:google/gemini-2.5-flash",
+     "default": "openrouter:google/gemini-3.5-flash-lite",
      "group": "brain",
      "help": "set.brain.default.help",
      "key": "brain.default",
@@ -4644,7 +4644,7 @@
      "unit": "",
      "widget": "text"
     },
-    "value": "openrouter:google/gemini-2.5-flash"
+    "value": "openrouter:google/gemini-3.5-flash-lite"
    },
    "toggle": {
     "def": {

@@ -24,6 +24,7 @@ PRICES = {
     "meta-llama/llama-4-scout": (0.08, 0.30),
     "google/gemini-2.5-flash": (0.30, 2.50),
     "google/gemini-2.5-flash-lite": (0.10, 0.40),
+    "google/gemini-3.5-flash-lite": (0.30, 2.50),
     "openai/gpt-4o-mini": (0.15, 0.60),
     "openai/gpt-4.1-mini": (0.40, 1.60),
     "qwen/qwen3-235b-a22b": (0.13, 0.60),

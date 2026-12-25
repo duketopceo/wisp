@@ -63,7 +63,7 @@ class RegionUrl(unittest.TestCase):
 class Models(unittest.TestCase):
     CFG = {**US,
            "brain": {"default": "openrouter:qwen/qwen3-vl-235b-a22b-instruct",
-                     "fallback": "openrouter:google/gemini-2.5-flash, ollama:x",
+                     "fallback": "openrouter:google/gemini-3.5-flash-lite, ollama:x",
                      "fast_model": "openai/gpt-4.1-mini"},
            "ground": {"vlm_brain": "openrouter:qwen/qwen3-vl-235b-a22b-instruct"},
            "sense": {"model": "openrouter:google/gemma-4-31b-it"},
@@ -72,7 +72,7 @@ class Models(unittest.TestCase):
     def test_configured_models_skip_other_providers(self):
         got = {m for _s, m in region.configured_models(self.CFG)}
         self.assertEqual(got, {"qwen/qwen3-vl-235b-a22b-instruct",
-                               "google/gemini-2.5-flash",
+                               "google/gemini-3.5-flash-lite",
                                "openai/gpt-4.1-mini", "google/gemma-4-31b-it",
                                "typesafe/jev-1.13"})
 
@@ -87,7 +87,7 @@ class Models(unittest.TestCase):
         self.assertEqual(seen["url"], "https://us.openrouter.ai/api/v1/models")
         self.assertEqual(seen["ua"], "wisp/1.0")
         missing = {m for _s, m in region.models_missing(self.CFG, have)}
-        self.assertEqual(missing, {"google/gemini-2.5-flash",
+        self.assertEqual(missing, {"google/gemini-3.5-flash-lite",
                                    "openai/gpt-4.1-mini",
                                    "typesafe/jev-1.13"})
 

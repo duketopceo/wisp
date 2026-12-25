@@ -52,7 +52,7 @@ def configured_models(cfg: dict | None) -> list[tuple[str, str]]:
     for setting, raw in (
             ("brain.default", b.get("default")
              or "openrouter:" + str(a.get("answer_model", "")
-                                    or "google/gemini-2.5-flash")),
+                                    or "google/gemini-3.5-flash-lite")),
             ("brain.fast_model", b.get("fast_model")),
             ("brain.teach_model", b.get("teach_model")),
             ("ground.vlm_brain", g.get("vlm_brain")),

@@ -30,7 +30,7 @@ class FakeJudge:
             return {"outcome": "unjudged", "reason": "cap", "model": None,
                     "cost_usd": 0.0}
         return {"outcome": self.outcome, "reason": "looks right",
-                "model": "google/gemini-2.5-flash", "cost_usd": 0.002}
+                "model": "google/gemini-3.5-flash-lite", "cost_usd": 0.002}
 
 
 class Base(unittest.TestCase):
@@ -515,7 +515,7 @@ class TestJudgeWiring(Base):
 class TestAB(Base):
     def setUp(self):
         super().setUp()
-        self.cfg["brain"]["default"] = "openrouter:google/gemini-2.5-flash"
+        self.cfg["brain"]["default"] = "openrouter:google/gemini-3.5-flash-lite"
         self.conf = self.dir / "config.toml"
         self.conf.write_text('[brain]\ndefault = "openrouter:a/b"\n')
         self.conf_bytes = self.conf.read_bytes()
@@ -539,7 +539,7 @@ class TestAB(Base):
                          ["open firefox", "pause youtube"] * 2)
         defaults = [c["cfg"]["brain"]["default"] for c in self.calls]
         self.assertEqual(defaults[:2],
-                         ["openrouter:google/gemini-2.5-flash"] * 2)
+                         ["openrouter:google/gemini-3.5-flash-lite"] * 2)
         self.assertEqual(defaults[2:], ["acme/other"] * 2)
         rows = self.rows(r["run_id"])
         self.assertEqual([x["arm"] for x in rows], ["a", "a", "b", "b"])
