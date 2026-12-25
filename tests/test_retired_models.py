@@ -44,6 +44,16 @@ class RetiredModels(unittest.TestCase):
         self.assertEqual(cfg["dev"]["judge_model"], NEW)
         self.assertEqual(cfg["brain"]["fast_model"], NEW)
 
+    def test_the_decider_grader_and_agent_models_are_replaced(self):
+        cfg = self.load(f'[decider]\nmodel = "{OLD}"\n'
+                        f'[grader]\nmodel = "{OLD}"\n'
+                        f'[agents]\nacp_models = "openrouter/a/b,'
+                        f'openrouter/{OLD}"\n')
+        self.assertEqual(cfg["decider"]["model"], NEW)
+        self.assertEqual(cfg["grader"]["model"], NEW)
+        self.assertEqual(cfg["agents"]["acp_models"],
+                         f"openrouter/a/b,openrouter/{NEW}")
+
     def test_other_models_and_providers_are_left_alone(self):
         text = (f'[brain]\ndefault = "openrouter:{OLD}-lite"\n'
                 f'fallback = "gateway:{OLD}"\n'
