@@ -128,7 +128,7 @@ Panel {
           ts: (d.ts || "").slice(11, 19),
           route: d.answers && d.answers.route ? d.answers.route.choice : "?",
           text: (d.transcript || "").slice(0, 40),
-          failed: /^(ABORTED|BLOCKED|ERROR|CANCELLED|FAIL|SKIP)/.test(res)
+          failed: /^(ABORTED|BLOCKED|ERROR|CANCELLED|FAIL|SKIP|UNPROVEN)/.test(res)
         })
       }
       wisp.decisions = out

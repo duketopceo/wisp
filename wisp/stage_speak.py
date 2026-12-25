@@ -212,7 +212,7 @@ def speak_stage(ctx) -> int:
 
 
 def _spoken_payload(result: str) -> str:
-    m = re.match(r"^(?:ACTED|WALKED)(?:\s*\([^)]*\))?\s*:\s*(.*)$",
+    m = re.match(r"^(?:ACTED|WALKED|UNPROVEN)(?:\s*\([^)]*\))?\s*:\s*(.*)$",
                  result, re.DOTALL)
     if m:
         return m.group(1).strip()

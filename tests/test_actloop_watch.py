@@ -107,7 +107,8 @@ class WRig(base.Rig):
                 _stream=self.stream,
                 _frame=self.frame_fn or self.screen.frame,
                 _sleep=self.clock.sleep, _clock=self.clock.now,
-                _table=self.table_fn, _decider=self.decider)
+                _table=self.table_fn, _decider=self.decider,
+                _proof=base.Proven())
 
 
 def early_cfg(**act_extra):
@@ -123,7 +124,7 @@ class EarlyDone(unittest.TestCase):
         return rig
 
     def test_off_by_default_never_asks_task_done(self):
-        rig = WRig(self, ['click 1 1', 'done "x"'], react=True,
+        rig = WRig(self, ['click 1 1', 'done shows "Finished" "x"'], react=True,
                    decider=FakeDecider(done=0.99))
         r = rig.go()
         self.assertEqual(rig.decider.asked("task_done"), [])
@@ -131,7 +132,7 @@ class EarlyDone(unittest.TestCase):
 
     def test_unchanged_frame_does_not_end_the_task(self):
                                                                            
-        rig = self.rig(['click 1 1', 'type "a"\ndone "x"'],
+        rig = self.rig(['click 1 1', 'type "a"\ndone shows "Finished" "x"'],
                        react=False)
         rig.hook = None
         r = rig.go()
@@ -140,38 +141,39 @@ class EarlyDone(unittest.TestCase):
         self.assertEqual([c[0] for c in rig.calls], ["click", "type_text"])
         self.assertTrue(r.startswith("ACTED"), r)
 
-    def test_changed_frame_high_p_and_passing_verify_ends_with_nothing_sent(
-            self):
+    def test_changed_frame_high_p_asks_the_model_for_its_checks(self):
         rig = self.rig(['click 1 1', 'click 2 2\ndone "x"',
-                        'done "never asked"'], react=True)
+                        'done shows "Finished" "checked"'], react=True)
         r = rig.go()
         self.assertEqual(len(rig.decider.asked("task_done")), 1)
-        self.assertEqual(len(rig.streams), 2)                              
-        self.assertEqual([c[0] for c in rig.calls], ["click"])                  
+        self.assertEqual(len(rig.streams), 3)
+        self.assertIn("done needs a check", rig.fed_back(2))
+        self.assertEqual([c[0] for c in rig.calls], ["click"])
         self.assertTrue(r.startswith("ACTED (1 steps)"), r)
-        self.assertIn(watch.EARLY_SUMMARY, r)
+        self.assertIn("checked", r)
         rig.released.assert_called()
 
     def test_below_the_bar_the_model_carries_on(self):
-        rig = self.rig(['click 1 1', 'type "a"\ndone "x"'], done=0.75,
+        rig = self.rig(['click 1 1', 'type "a"\ndone shows "Finished" "x"'], done=0.75,
                        react=True)
         r = rig.go()
         self.assertEqual([c[0] for c in rig.calls], ["click", "type_text"])
         self.assertIn("x", r)
 
     def test_failing_verify_continues_and_early_done_stays_off(self):
-        rig = self.rig(['click 1 1', 'type "a"', 'done "ok"'], react=True)
+        rig = self.rig(['click 1 1', 'type "a"', 'done shows "Finished" "ok"',
+                        'done shows "Finished" "ok"'], react=True)
         with mock.patch.object(act, "_unsupported_done",
                                return_value="no sign it happened"):
             r = rig.go()
-        self.assertEqual(len(rig.streams), 3)
+        self.assertEqual(len(rig.streams), 4)
         self.assertEqual([c[0] for c in rig.calls], ["click"])
-        self.assertIn("not confirmed", rig.fed_back(2))
+        self.assertIn("not confirmed", rig.fed_back(3))
         self.assertEqual(len(rig.decider.asked("task_done")), 1)
-        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertTrue(r.startswith("UNPROVEN"), r)
 
     def test_screen_moved_since_the_judged_frame_is_not_a_done(self):
-        rig = self.rig(['click 1 1', 'type "a"', 'done "ok"'], react=True)
+        rig = self.rig(['click 1 1', 'type "a"', 'done shows "Finished" "ok"'], react=True)
         hook = rig.hook
 
         def moved(i):
@@ -191,7 +193,7 @@ class EarlyDone(unittest.TestCase):
             gate.wait(5)
             return verdict("task_done", 0.0)
         dec.task_done = slow
-        rig = WRig(self, ['click 1 1', 'done "x"'], decider=dec,
+        rig = WRig(self, ['click 1 1', 'done shows "Finished" "x"'], decider=dec,
                    cfg=early_cfg(), react=True)
         t0 = time.monotonic()
         try:
@@ -203,7 +205,7 @@ class EarlyDone(unittest.TestCase):
         self.assertTrue(r.startswith("ACTED"), r)
 
     def test_decider_failure_is_not_done(self):
-        rig = self.rig(['click 1 1', 'type "a"\ndone "x"'], react=True)
+        rig = self.rig(['click 1 1', 'type "a"\ndone shows "Finished" "x"'], react=True)
         rig.decider.task_done = lambda *a, **kw: (_ for _ in ()).throw(
             TimeoutError())
         rig.hook = lambda i: join_thread("early-done") if i == 1 else None
@@ -211,7 +213,7 @@ class EarlyDone(unittest.TestCase):
         self.assertEqual([c[0] for c in rig.calls], ["click", "type_text"])
 
     def test_a_failed_verdict_with_ok_false_is_not_done(self):
-        rig = self.rig(['click 1 1', 'type "a"\ndone "x"'], react=True)
+        rig = self.rig(['click 1 1', 'type "a"\ndone shows "Finished" "x"'], react=True)
         rig.decider.task_done = lambda *a, **kw: verdict(
             "task_done", 0.95, ok=False, source="default")
         rig.go()
@@ -220,7 +222,7 @@ class EarlyDone(unittest.TestCase):
 
 class EarlyDoneGuards(unittest.TestCase):
     def test_asks_the_task_not_the_step(self):
-        rig = WRig(self, ['click 1 1', 'click 2 2\ndone "x"', 'done "n"'],
+        rig = WRig(self, ['click 1 1', 'click 2 2\ndone shows "Finished" "x"', 'done shows "Finished" "n"'],
                    decider=FakeDecider(done=0.9), cfg=early_cfg(),
                    react=True)
         rig.hook = lambda i: join_thread("early-done") if i == 1 else None
@@ -229,7 +231,7 @@ class EarlyDoneGuards(unittest.TestCase):
         self.assertEqual(calls[0][2], "send the report")
 
     def test_a_refused_last_command_never_asks(self):
-        rig = WRig(self, ['click 1 1', 'done "x"'],
+        rig = WRig(self, ['click 1 1', 'done shows "Finished" "x"'],
                    decider=FakeDecider(done=0.99), cfg=early_cfg(),
                    react=True)
         with mock.patch.object(act, "_gate", return_value="REFUSED: no"):
@@ -247,8 +249,8 @@ class Replan(unittest.TestCase):
     def test_popup_mid_queue_at_0_7_drops_the_rest(self):
                                                                        
                                                  
-        rig = self.rig(['click 1 1\nwait 1500\ntype "a"\ndone "x"',
-                        'done "ok"'],
+        rig = self.rig(['click 1 1\nwait 1500\ntype "a"\ndone shows "Finished" "x"',
+                        'done shows "Finished" "ok"'],
                        [(0, fr.BLANK), (0.2, fr.MENU), (1.4, POPUP)])
         r = rig.go()
         self.assertEqual([c[0] for c in rig.calls], ["click"])
@@ -259,7 +261,7 @@ class Replan(unittest.TestCase):
 
     def test_decider_timeout_during_a_popup_also_drops(self):
         dec = FakeDecider(replan_exc=TimeoutError("slow"))
-        rig = self.rig(['click 1 1\nwait 1500\ntype "a"', 'done "ok"'],
+        rig = self.rig(['click 1 1\nwait 1500\ntype "a"', 'done shows "Finished" "ok"'],
                        [(0, fr.BLANK), (0.2, fr.MENU), (1.4, POPUP)],
                        decider=dec)
         rig.go()
@@ -269,7 +271,7 @@ class Replan(unittest.TestCase):
     def test_failed_verdict_drops(self):
         dec = FakeDecider(replan_verdict=verdict(
             "needs_replan", 1.0, ok=False, source="default"))
-        rig = self.rig(['click 1 1\nwait 1500\ntype "a"', 'done "ok"'],
+        rig = self.rig(['click 1 1\nwait 1500\ntype "a"', 'done shows "Finished" "ok"'],
                        [(0, fr.BLANK), (0.2, fr.MENU), (1.4, POPUP)],
                        decider=dec)
         rig.go()
@@ -277,7 +279,7 @@ class Replan(unittest.TestCase):
 
     def test_low_p_keeps_the_queue_and_rebases(self):
         rig = self.rig(['click 1 1\nwait 1500\ntype "a"\ntype "b"\n'
-                        'done "x"'],
+                        'done shows "Finished" "x"'],
                        [(0, fr.BLANK), (0.2, fr.MENU), (1.4, POPUP)],
                        decider=FakeDecider(replan=0.5))
         r = rig.go()
@@ -290,7 +292,7 @@ class Replan(unittest.TestCase):
     def test_wisps_own_last_action_does_not_trigger_a_replan(self):
                                                                       
                                                          
-        rig = self.rig(['click 1 1\ntype "a"\ndone "x"'],
+        rig = self.rig(['click 1 1\ntype "a"\ndone shows "Finished" "x"'],
                        [(0, fr.BLANK), (0.2, fr.MENU)])
         r = rig.go()
         self.assertEqual(rig.decider.asked("needs_replan"), [])
@@ -300,8 +302,8 @@ class Replan(unittest.TestCase):
     def test_a_late_reaction_inside_the_quiet_window_is_the_actions(self):
                                                                         
                                                
-        rig = self.rig(['click 1 1\nwait 700\ntype "a"\ndone "x"',
-                        'done "y"'],
+        rig = self.rig(['click 1 1\nwait 700\ntype "a"\ndone shows "Finished" "x"',
+                        'done shows "Finished" "y"'],
                        [(0, fr.BLANK), (0.8, POPUP)],
                        cfg={"agent": {}, "act": {"settle_s": "0.3"}})
         rig.go()
@@ -309,7 +311,7 @@ class Replan(unittest.TestCase):
         self.assertEqual([c[0] for c in rig.calls], ["click", "type_text"])
 
     def test_a_small_change_never_asks(self):
-        rig = self.rig(['click 1 1\nwait 1500\ntype "a"\ndone "x"'],
+        rig = self.rig(['click 1 1\nwait 1500\ntype "a"\ndone shows "Finished" "x"'],
                        [(0, fr.BLANK), (0.2, fr.MENU),
                         (1.4, fr.frame((20, 5, 20, 30, 200),
                                        (10, 10, 2, 2, 255)))])
@@ -318,7 +320,7 @@ class Replan(unittest.TestCase):
         self.assertEqual(len(rig.calls), 2)
 
     def test_unreadable_frames_never_ask(self):
-        rig = self.rig(['click 1 1\nwait 1500\ntype "a"\ndone "x"'],
+        rig = self.rig(['click 1 1\nwait 1500\ntype "a"\ndone shows "Finished" "x"'],
                        [(0, fr.BLANK)])
         rig.frame_fn = lambda: None
         rig.go()
@@ -382,7 +384,7 @@ class ReplanWatchUnit(unittest.TestCase):
 
 class ReplanArming(unittest.TestCase):
     def rig(self, dec, cfg=None):
-        rig = WRig(self, ['click 1 1\nwait 1500\ntype "a"', 'done "ok"'],
+        rig = WRig(self, ['click 1 1\nwait 1500\ntype "a"', 'done shows "Finished" "ok"'],
                    decider=dec, cfg=cfg)
         rig.frame_fn = TimedScreen(rig.clock, [
             (0, fr.BLANK), (0.2, fr.MENU), (1.4, POPUP)]).frame
@@ -411,7 +413,7 @@ class ReplanArming(unittest.TestCase):
     def test_drops_are_capped_at_two_per_run(self):
         popups = [POPUP, OTHER, POPUP, OTHER, POPUP, OTHER]
         dec = FakeDecider(replan=1.0)
-        reps = ['click 1 1\nwait 1500\ntype "a"'] * 3 + ['done "ok"']
+        reps = ['click 1 1\nwait 1500\ntype "a"'] * 3 + ['done shows "Finished" "ok"']
         rig = WRig(self, reps, decider=dec)
         t = rig.clock
 
@@ -468,7 +470,7 @@ class RiskCheck(unittest.TestCase):
         if on:
             cfg["decider"] = {"risk_check": "true"}
         confirm = _Confirm(confirm_answer)
-        rig = WRig(self, ['click 1 1\ndone "x"', 'done "gave up"'],
+        rig = WRig(self, ['click 1 1\ndone shows "Finished" "x"', 'done shows "Finished" "gave up"'],
                    decider=decider, cfg=cfg,
                    confirm=confirm, react=True)
         rig.table_fn = staticmethod(lambda: self.TABLE)

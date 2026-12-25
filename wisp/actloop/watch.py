@@ -16,7 +16,6 @@ REPLAN_FEEDBACK = ("The screen changed unexpectedly while your commands "
                    "were running (a popup, a dialog or a new page?), so "
                    "the rest of that reply was dropped. Look at the "
                    "screen and plan again.")
-EARLY_SUMMARY = "finished (the screen shows the task is done)"
 
 
 def _on(cfg, section, key, default="false") -> bool:

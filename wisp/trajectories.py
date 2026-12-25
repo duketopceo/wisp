@@ -140,6 +140,7 @@ def similar(task: str, app: str = "", k: int = 3,
         r["verified_miss"] = tb == "missed"
         r["suspect_miss"] = tb == "missed_solo"
         r["failed"] = r["outcome_failed"] or r["verified_miss"]
+        r["unproven"] = out.startswith("UNPROVEN")
         lab = (labs.get(r.get("ts")) or labs.get(r.get("ref") or "")
                or labs.get("task:" + r.get("task", ""), ""))
         r["corrected"] = lab == "incorrect"
@@ -177,6 +178,9 @@ def context_for(task: str, app: str = "", cfg: dict | None = None,
             lines.append(
                 f"- FAILED run ({why}): {steps or 'no steps'}"
                 " — do not repeat this branch")
+        elif r.get("unproven"):
+            lines.append(
+                f"- unconfirmed run (never checked): {steps or 'no steps'}")
         elif r.get("suspect_miss"):
             lines.append(
                 f"- prior success: {steps or 'no steps'} — caution:"

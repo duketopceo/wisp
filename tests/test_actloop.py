@@ -5,7 +5,8 @@ from unittest import mock
 
 sys.path.insert(0, ".")
 sys.path.insert(0, "tests")
-from wisp import act, actloop, cancel, ipc, send, settle, tools              
+from wisp import (act, actloop, cancel, elements, ipc, send, settle, tools,
+                  window_text)              
 import frames as fr              
 from wisp.actloop import repeat              
 
@@ -49,6 +50,24 @@ class Screen:
 def ordinary_window():
     return mock.patch("wisp.platform.active_window", return_value={
         "class": "firefox", "title": "Ordinary page"})
+
+
+class Proven:
+
+    def windows(self):
+        return frozenset()
+
+    def active(self):
+        return {"id": "0x1", "title": "Ordinary page", "app": "firefox"}
+
+    def text(self, win):
+        return window_text.Result("Finished", window_text.ATSPI, 0.0)
+
+    def elements(self):
+        return elements.ElementTable(frame_seq=1)
+
+    def shown(self):
+        return None
 
 
 class Rig:
@@ -101,7 +120,7 @@ class Rig:
                 task, self.cfg, initial_image="aGk=",
                 _stream=self.stream, _frame=self.screen.frame,
                 _sleep=self.clock.sleep, _clock=self.clock.now,
-                _table=self.table_fn)
+                _table=self.table_fn, _proof=Proven())
 
     table_fn = staticmethod(lambda: "")
 
@@ -125,14 +144,14 @@ def fresh_table_each_turn(test, rig):
 
 class Turns(unittest.TestCase):
     def test_commands_run_through_the_gate_and_done_ends_acted(self):
-        rig = Rig(self, ['open "discord"\ndone "opened it"'], react=True)
+        rig = Rig(self, ['open "discord"\ndone shows "Finished" "opened it"'], react=True)
         r = rig.go("open discord")
         self.assertTrue(r.startswith("ACTED (1 steps)"), r)
         self.assertIn("opened it", r)
         self.assertEqual([c[:2] for c in rig.calls], [("launch", "discord")])
 
     def test_stream_gets_first_token_and_max_tokens_from_config(self):
-        rig = Rig(self, ['done "ok"'],
+        rig = Rig(self, ['done shows "Finished" "ok"'],
                   cfg={"agent": {}, "act": {"first_token_s": "5",
                                             "max_tokens": "321"}})
         rig.go()
@@ -140,14 +159,14 @@ class Turns(unittest.TestCase):
         self.assertEqual(rig.kw["max_tokens"], 321)
 
     def test_callback_only_parses_the_loop_thread_executes(self):
-        rig = Rig(self, ['click 10 20\ndone "ok"'], react=True)
+        rig = Rig(self, ['click 10 20\ndone shows "Finished" "ok"'], react=True)
         rig.go()
         me = threading.get_ident()
         self.assertEqual([c[2] for c in rig.calls], [me])
         self.assertNotIn(me, rig.stream_threads)
 
     def test_a_verb_with_no_registered_tool_is_feedback_not_a_crash(self):
-        rig = Rig(self, ["double 10 20", 'done "gave up"'])
+        rig = Rig(self, ["double 10 20", 'done shows "Finished" "gave up"'])
         r = rig.go()
         self.assertEqual(rig.calls, [])
         self.assertIn("double 10 20", rig.fed_back(1))
@@ -163,7 +182,7 @@ class Turns(unittest.TestCase):
                 return '#3 button "Save" @10,10'
         shown = Table()
         seen = {}
-        rig = Rig(self, ["press #3", 'done "ok"'], react=True)
+        rig = Rig(self, ["press #3", 'done shows "Finished" "ok"'], react=True)
         rig.table_fn = None
         real = rig.run_tool
 
@@ -190,7 +209,7 @@ class Turns(unittest.TestCase):
 
     def test_inspect_attaches_the_crop_when_the_model_sees_images(self):
         from wisp import act as _act, brain
-        rig = Rig(self, ["inspect 10 20 30 40", 'done "ok"'],
+        rig = Rig(self, ["inspect 10 20 30 40", 'done shows "Finished" "ok"'],
                   results={"observe": "SHOT /tmp/crop.png"})
         attached = []
         with mock.patch.object(brain, "provider",
@@ -202,14 +221,14 @@ class Turns(unittest.TestCase):
         self.assertIn(("/tmp/crop.png", {"coords": False}), attached)
 
     def test_rejected_line_costs_only_that_line(self):
-        rig = Rig(self, ['bogus\nopen "x"\ndone "ok"'], react=True)
+        rig = Rig(self, ['bogus\nopen "x"\ndone shows "Finished" "ok"'], react=True)
         rig.go()
         self.assertEqual([c[0] for c in rig.calls], ["launch"])
 
     def test_stream_failure_after_a_dispatch_ends_the_turn_with_feedback(self):
         err = RuntimeError("socket reset")
         err.committed = True                                       
-        rig = Rig(self, [("click 1 2\n", err), 'done "ok"'], react=True)
+        rig = Rig(self, [("click 1 2\n", err), 'done shows "Finished" "ok"'], react=True)
         r = rig.go()
         self.assertEqual(len(rig.streams), 2)                              
         self.assertEqual([c[0] for c in rig.calls], ["click"])
@@ -226,8 +245,8 @@ class Turns(unittest.TestCase):
 class SettleAndDone(unittest.TestCase):
     def test_no_change_click_then_done_is_refused_and_turn_continues(self):
              
-        rig = Rig(self, ['click 10 20\ndone "clicked it"',
-                         'click 30 40\ndone "now really"'])
+        rig = Rig(self, ['click 10 20\ndone shows "Finished" "clicked it"',
+                         'click 30 40\ndone shows "Finished" "now really"'])
         rig.screen.react = False
         fresh_table_each_turn(self, rig)
         calls = []
@@ -244,34 +263,34 @@ class SettleAndDone(unittest.TestCase):
             r = actloop.run("go", rig.cfg, initial_image="aGk=",
                             _stream=rig.stream, _frame=rig.screen.frame,
                             _sleep=rig.clock.sleep, _clock=rig.clock.now,
-                            _table=rig.table_fn)
+                            _table=rig.table_fn, _proof=Proven())
         self.assertEqual(len(rig.streams), 2)
         self.assertIn("changed nothing", rig.fed_back(1))
         self.assertTrue(r.startswith("ACTED (2 steps)"), r)
         self.assertIn("now really", r)
 
     def test_settle_waits_at_most_settle_s(self):
-        rig = Rig(self, ['click 1 1', 'done "x"'],
+        rig = Rig(self, ['click 1 1', 'done shows "Finished" "x"'],
                   cfg={"agent": {}, "act": {"settle_s": "1.5"}})
         rig.go()
         self.assertGreaterEqual(rig.clock.t, 1.5)
         self.assertLess(rig.clock.t, 2.5)
 
     def test_unreadable_frames_do_not_refuse_done(self):
-        rig = Rig(self, ['click 1 1\ndone "ok"'])
+        rig = Rig(self, ['click 1 1\ndone shows "Finished" "ok"'])
         rig.screen.frame = lambda: None
         r = rig.go()
         self.assertTrue(r.startswith("ACTED"), r)
 
     def test_done_runs_terminal_verify_on_every_acted_exit(self):
-        rig = Rig(self, ['done "ok"'])
+        rig = Rig(self, ['done shows "Finished" "ok"'])
         with mock.patch.object(act, "_terminal_verify") as tv:
             rig.go()
         tv.assert_called_once()
 
     def test_done_after_unsupported_effect_is_nudged_once_then_honest(self):
-        rig = Rig(self, ['open "foot"\ndone "Stripe is open"',
-                         'done "Stripe is open"'], react=True,
+        rig = Rig(self, ['open "foot"\ndone shows "Finished" "Stripe is open"',
+                         'done shows "Finished" "Stripe is open"'], react=True,
                   results={"launch": "FOCUSED foot -> foot (already running)"})
         r = rig.go("open up my stripe tablet")
         self.assertIn("could not confirm", r)
@@ -313,7 +332,7 @@ class Repeats(unittest.TestCase):
         self.assertEqual(len(rig.streams), 2)
 
     def test_empty_reply_then_done_recovers(self):
-        rig = Rig(self, ["", 'done "fine"'])
+        rig = Rig(self, ["", 'done shows "Finished" "fine"'])
         self.assertTrue(rig.go().startswith("ACTED (0 steps)"))
 
 
@@ -348,7 +367,7 @@ class StaleCoordinates(unittest.TestCase):
         return rig
 
     def test_scroll_then_click_skips_the_click(self):
-        rig = Rig(self, ["scroll 5 5 0 3\nclick 10 20", 'done "ok"'])
+        rig = Rig(self, ["scroll 5 5 0 3\nclick 10 20", 'done shows "Finished" "ok"'])
         rig.go()
         self.assertEqual(self.names(rig), ["scroll"])
         fed = rig.fed_back(1)
@@ -356,7 +375,7 @@ class StaleCoordinates(unittest.TestCase):
         self.assertIn("send it again", fed)
 
     def test_type_then_click_skips_the_click(self):
-        rig = Rig(self, ['type "hi"\nclick 10 20', 'done "ok"', 'done "ok"'])
+        rig = Rig(self, ['type "hi"\nclick 10 20', 'done shows "Finished" "ok"', 'done shows "Finished" "ok"'])
         rig.go()
         self.assertEqual(self.names(rig), ["type_text"])
         self.assertIn("Skipped: click 10 20", rig.fed_back(1))
@@ -364,7 +383,7 @@ class StaleCoordinates(unittest.TestCase):
     def test_scroll_then_element_press_runs(self):
         from wisp import element_actions, elements
         shown = Table()
-        rig = Rig(self, ["scroll 5 5 0 3\npress #4", 'done "ok"'])
+        rig = Rig(self, ["scroll 5 5 0 3\npress #4", 'done shows "Finished" "ok"'])
         rig.table_fn = None
         seen = []
         real = rig.run_tool
@@ -380,41 +399,41 @@ class StaleCoordinates(unittest.TestCase):
         self.assertEqual(seen, [shown])
 
     def test_wait_or_say_then_click_runs(self):
-        rig = Rig(self, ['wait 100\nsay "here"\nclick 10 20', 'done "ok"'],
+        rig = Rig(self, ['wait 100\nsay "here"\nclick 10 20', 'done shows "Finished" "ok"'],
                   react=True)
         rig.go()
         self.assertEqual(self.names(rig), ["click"])
 
     def test_two_scrolls_both_run(self):
-        rig = Rig(self, ["scroll 5 5 0 3\nscroll 5 5 0 3", 'done "ok"'])
+        rig = Rig(self, ["scroll 5 5 0 3\nscroll 5 5 0 3", 'done shows "Finished" "ok"'])
         rig.go()
         self.assertEqual(self.names(rig), ["scroll", "scroll"])
 
     def test_double_and_drag_are_skipped_as_stale(self):
         rig = Rig(self, ["scroll 5 5 0 3\ndouble 10 20\ndrag 1 2 3 4",
-                         'done "ok"'])
+                         'done shows "Finished" "ok"'])
         rig.go()
         fed = rig.fed_back(1)
         self.assertIn("Skipped: double 10 20", fed)
         self.assertIn("Skipped: drag 1 2 3 4", fed)
 
     def test_done_after_a_skipped_click_is_refused(self):
-        rig = Rig(self, ['scroll 5 5 0 3\nclick 10 20\ndone "saved"',
-                         'done "gave up"'])
+        rig = Rig(self, ['scroll 5 5 0 3\nclick 10 20\ndone shows "Finished" "saved"',
+                         'done shows "Finished" "gave up"'])
         r = rig.go()
         self.assertNotIn("saved", r)
         self.assertIn("done refused", rig.fed_back(1))
 
     def test_fresh_image_after_a_scroll_allows_the_click(self):
         rig = self.seeing(Rig(self, ["scroll 5 5 0 3", "click 10 20",
-                                     'done "ok"'], react=True))
+                                     'done shows "Finished" "ok"'], react=True))
         rig.go()
         self.assertIn("[new screen]", rig.fed_back(1))
         self.assertEqual(self.names(rig), ["scroll", "click"])
 
     def test_failed_screenshot_keeps_coordinates_stale(self):
         rig = self.seeing(Rig(self, ["scroll 5 5 0 3", "click 10 20",
-                                     'done "ok"']), shot="ERROR (no grim)")
+                                     'done shows "Finished" "ok"']), shot="ERROR (no grim)")
         rig.go()
         self.assertEqual(self.names(rig), ["scroll"])
         fed = rig.fed_back(2)
@@ -423,7 +442,7 @@ class StaleCoordinates(unittest.TestCase):
 
     def test_image_that_never_attaches_keeps_coordinates_stale(self):
         rig = self.seeing(Rig(self, ["scroll 5 5 0 3", "click 10 20",
-                                     'done "ok"']), attaches=False)
+                                     'done shows "Finished" "ok"']), attaches=False)
         rig.go()
         self.assertEqual(self.names(rig), ["scroll"])
 
@@ -431,7 +450,7 @@ class StaleCoordinates(unittest.TestCase):
         from wisp import brain
         for table, want in (("", ["scroll"]),
                             ('#4 button "Save" @10,10', ["scroll", "click"])):
-            rig = Rig(self, ["scroll 5 5 0 3", "click 10 20", 'done "ok"'],
+            rig = Rig(self, ["scroll 5 5 0 3", "click 10 20", 'done shows "Finished" "ok"'],
                       react=True)
             rig.table_fn = lambda t=table: t
             with mock.patch.object(brain, "provider",
@@ -482,7 +501,7 @@ class Caps(unittest.TestCase):
         self.assertTrue(r.startswith("ABORTED (max 2 steps)"), r)
 
     def test_release_all_on_every_exit(self):
-        for replies in (['done "ok"'], ["click 1 1"] * 3, [""] * 2):
+        for replies in (['done shows "Finished" "ok"'], ["click 1 1"] * 3, [""] * 2):
             rig = fresh_table_each_turn(self, Rig(self, replies))
             rig.go()
             rig.released.assert_called()

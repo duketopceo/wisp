@@ -5,7 +5,7 @@ STATUSES = ("idle", "listening", "transcribing", "deciding", "acting",
             "offline")
 
                                                          
-DERIVED = ("confirm", "blocked", "stale")
+DERIVED = ("confirm", "blocked", "unproven", "stale")
 
 UNKNOWN_STATUS = "offline"
 
@@ -78,6 +78,8 @@ ROWS = {
                                                   
     "blocked": _row("ui.pill.blocked", "needsYou", "bar-needs-you",
                     "needsYou", "done", pill=_NEEDS),
+    "unproven": _row("ui.pill.unproven", "needsYou", "bar-needs-you",
+                     "needsYou", "done", pill=_NEEDS),
                                                        
     "stale": _row("state.reconnecting", "muted", "bar-offline", "inkMuted",
                   "offline", creature_token="inkMuted"),

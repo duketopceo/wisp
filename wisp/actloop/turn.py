@@ -2,11 +2,10 @@ import json
 import queue
 import threading
 import time
-import types
 
 from .. import cancel, commands, policy, send, settle, tools
 from .. import state as _state
-from . import progress, prompt, repeat, watch
+from . import progress, proof, prompt, repeat, watch
 
 MAX_TURNS = 6
 FIRST_TOKEN_S = 8.0
@@ -112,7 +111,7 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
         steps_out: list | None = None, ask=None, *, user_request: str = "",
         lang: str = "", out_dir: str | None = None,
         _stream=None, _frame=None, _sleep=None, _clock=None, _table=None, _decider=None,
-        _probe=None):
+        _probe=None, _proof=None):
     from .. import act, brain, goals as _goals
     stream = _stream or brain.chat_stream
     frame = _frame or (lambda: settle.grim_frame())
@@ -128,7 +127,7 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
         return _run(act, brain, _goals, stream, frame, sleep, clock, _table,
                     task, cfg, state, harness, confirm, initial_image,
                     interrupted, steps, ask, user_request, lang, out_dir,
-                    _decider, probe)
+                    _decider, probe, _proof)
     finally:
         try:
             send.release_all()
@@ -138,7 +137,7 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
 
 def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
          state, harness, confirm, initial_image, interrupted, steps, ask,
-         user_request, lang, out_dir, dec, probe):
+         user_request, lang, out_dir, dec, probe, reader):
     import os as _os
     from .. import (act_guards, bgwriter, cua_safety, framing, ledger,
                     realinput)
@@ -236,6 +235,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     tracker = repeat.Tracker()
     moved = progress.Guard(probe)
     feedback: list = []
+    proving = proof.Proof(task, user_request, reader or proof.Reader(cfg))
 
     def attach_shot(why="", first=False):
         shot = tools.run("screenshot", "", cfg, harness)
@@ -454,6 +454,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 rem = job_memory.reminder(out_dir)
                 if rem:
                     messages.append({"role": "user", "content": rem})
+            proving.observe()
             tbl = read_table()
             st["table_text"] = tbl
             text = prompt.user_text(task_text, tbl, feedback, first)
@@ -627,14 +628,9 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 finished = False                                         
 
             if early_hit:
-                verdict = _early_finish(
-                    act, _goals, state, task, steps, vision, st, feedback,
-                    messages, attach_shot, route_guards, start_focus, ed,
-                    frame())
-                if verdict is not None:
-                    out = verdict
-                    want_traj = True
-                    return out
+                if ed.unchanged(frame()):
+                    st["verify_used"] = True
+                    feedback.append(proof.ASK_CHECKS)
                 st["early_failed"] = True                       
                 messages.append({"role": "assistant", "content":
                                  "(reply dropped: the step looked done)"})
@@ -647,7 +643,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 verdict = _handle_done(
                     act, _goals, state, task, steps, vision, st, nochange,
                     feedback, messages, attach_shot, route_guards,
-                    start_focus, done_cmd, reply)
+                    start_focus, done_cmd, reply, proving)
                 if verdict is not None:
                     out = verdict
                     want_traj = True
@@ -701,7 +697,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
 
 def _handle_done(act, _goals, state, task, steps, vision, st, nochange,
                  feedback, messages, attach_shot, route_guards, start_focus,
-                 done_cmd, reply):
+                 done_cmd, reply, proving):
     if messages and reply.strip():
         messages.append({"role": "assistant", "content": reply.strip()})
     if nochange:
@@ -721,23 +717,22 @@ def _handle_done(act, _goals, state, task, steps, vision, st, nochange,
         st["done_nudges"] += 1
         feedback.append(prompt.DONE_REFUSED.format(why=f"not confirmed, {why}"))
         return None
+    if why or act._last_refused(steps):
+        verdict = proof.Verdict(proof.UNPROVEN,
+                                act._attempted_line(steps, why))
+    else:
+        verdict = proving.judge(done_cmd.args.get("checks") or (), steps,
+                                st.get("table"))
+    if verdict.outcome == proof.RETRY:
+        feedback.append(verdict.text)
+        return None
     act._publish(state, task, steps)
     _goals.record_steps(steps)
-    if why or act._last_refused(steps):
-        summary = act._attempted_line(steps, why)
-    else:
-        _goals.close("done")
-    return (f"ACTED ({len(steps)} steps): {act._dry_run_note(steps)}"
-            f"{summary or 'done'}")
+    _goals.close("unproven" if verdict.outcome == proof.UNPROVEN else "done")
+    prefix, said = "ACTED", summary or "done"
+    if verdict.outcome == proof.UNPROVEN:
+        prefix, said = "UNPROVEN", verdict.text
+    elif verdict.outcome == proof.ALREADY:
+        said = verdict.text
+    return f"{prefix} ({len(steps)} steps): {act._dry_run_note(steps)}{said}"
 
-
-def _early_finish(act, _goals, state, task, steps, vision, st, feedback,
-                  messages, attach_shot, route_guards, start_focus, ed,
-                  fresh):
-    if not ed.unchanged(fresh):
-        return None
-    st["verify_used"] = True
-    done = types.SimpleNamespace(args={"summary": watch.EARLY_SUMMARY})
-    return _handle_done(act, _goals, state, task, steps, vision, st, [],
-                        feedback, messages, attach_shot, route_guards,
-                        start_focus, done, "")
