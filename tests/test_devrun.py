@@ -261,6 +261,14 @@ class TestEngineAndClicks(Base):
             cfg = {} if raw is None else {"act": {"engine": raw}}
             self.assertEqual(act.engine_of(cfg), want, raw)
 
+    def test_wisps_own_failure_lines_are_admissions(self):
+        from wisp import act
+        for result in ("REFUSED (x)", "ok"):
+            line = act._attempted_line(
+                [{"tool": "click", "result": result}], "no change")
+            self.assertTrue(act.admits_failure(f"ACTED (1 steps): {line}"))
+        self.assertFalse(act.admits_failure("ACTED (1 steps): done"))
+
 
 class TestPrescreen(Base):
     def test_agent_routed_task_is_skipped_stopped_and_never_runs(self):

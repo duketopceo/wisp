@@ -665,22 +665,34 @@ class Gauntlet:
             f.write(json.dumps(merged, separators=(",", ":")) + "\n")
 
                                                                                  
-    def partial_cases(self) -> list:
-        arms = {p[0] for p in self.profiles}
+    def _by_repeat(self) -> dict:
         seen: dict = {}
         for a in self.attempts:
             if a["n"] == 1 and not a.get("capped"):
-                seen.setdefault(a["case"], set()).add(a["arm"])
-        return sorted(c for c, got in seen.items() if got != arms)
+                seen.setdefault((a["case"], a.get("rep", 1)), []).append(a)
+        return seen
+
+    def _matched(self, got) -> bool:
+        return {a["arm"] for a in got} == {p[0] for p in self.profiles}
+
+    def scored(self) -> list:
+        return [a for got in self._by_repeat().values()
+                if self._matched(got) for a in got]
+
+    def partial_repeats(self) -> list:
+        return sorted(k for k, got in self._by_repeat().items()
+                      if not self._matched(got))
+
+    def partial_cases(self) -> list:
+        done = {a["case"] for a in self.scored()}
+        return sorted({c for c, _rep in self.partial_repeats()} - done)
 
     def summary(self) -> dict:
         cases = {c["id"]: c for c in self.cases}
-        partial = set(self.partial_cases())
+        scored = self.scored()
         out = {}
         for label, _ref, _p in self.profiles:
-            mine = [a for a in self.attempts if a["arm"] == label
-                    and a["n"] == 1 and not a.get("capped")
-                    and a["case"] not in partial]
+            mine = [a for a in scored if a["arm"] == label]
             tally = {"tuning": [0, 0], "held_out": [0, 0],
                      "skill_wins": 0, "skill_eligible": 0,
                      "skill_excluded": 0, "usd": 0.0,
@@ -707,7 +719,7 @@ class Gauntlet:
         return out
 
     def case_stats(self) -> list:
-        return aggregate_repeats(self.attempts, self.cases)
+        return aggregate_repeats(self.scored(), self.cases)
 
     def ranked_failures(self) -> list:
         held = {c["id"] for c in self.cases if c["held_out"]}
@@ -746,7 +758,10 @@ class Gauntlet:
              f" ${self.spend.total():.4f} of ${self.cap:.2f} cumulative"]
         if self.stopped:
             L.append(f"- stopped: {self.stopped}")
-        partial = self.partial_cases()
+        whole = set(self.partial_cases())
+        partial = sorted(whole) + [
+            f"{c} repeat {rep}" for c, rep in self.partial_repeats()
+            if c not in whole]
         if partial:
             L.append(f"- not scored (not every arm ran it): "
                      f"{', '.join(partial)}")
@@ -769,6 +784,9 @@ class Gauntlet:
                      f"{t['skill_excluded']}) | ${t['usd']:.4f} | {prov} |")
         L += ["", "## Click contract", ""]
         L += self._click_lines()
+        L += ["", "## Claims to check by hand", "",
+              "Wording decides false done or admitted, so read each one.", ""]
+        L += self._claim_lines() or ["none"]
         if self.repeats > 1:
             L += ["", f"## Per-case pass rate ({self.repeats} repeats)",
                   "", "| case | arm | pass | rate | false done | "
@@ -819,11 +837,24 @@ class Gauntlet:
         L += [f"    {c}" for c in self.review_commands()]
         return "\n".join(L) + "\n"
 
+    def _claim_lines(self) -> list:
+        lines = []
+        for a in self.scored():
+            row = a["row"] or {}
+            if a["success"] or row.get("outcome") != "success":
+                continue
+            kind = "false done" if a.get("false_done") else (
+                "admitted" if not gmode.claims_success(row) else "unjudged")
+            said = " ".join(str(row.get("result") or "").split())[:200]
+            lines.append(f"- {a['case']} [{a['arm']}] r{a.get('rep', 1)}, "
+                         f"{kind}: {said}")
+        return lines
+
     def _click_lines(self) -> list:
         lines = []
         for label, _ref, _p in self.profiles:
-            got = [a["clicks"] for a in self.attempts if a["arm"] == label
-                   and a["n"] == 1 and a.get("clicks")]
+            got = [a["clicks"] for a in self.scored()
+                   if a["arm"] == label and a.get("clicks")]
             n = {k: sum(c.get(k, 0) for c in got) for k in
                  ("checked", "would_refuse", "no_table", "unknown")}
             lines.append(

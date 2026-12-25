@@ -164,6 +164,34 @@ class TestHitTest(PolicyBase):
         self.assertEqual(out, "CLICKED(100,200)")
         self.assertEqual(noted, [{"would_refuse": False}])
 
+    def test_a_failed_table_read_keeps_the_known_refusal(self):
+        out, noted = self.recorded_click({"side_effect": OSError("bus")})
+        self.assertEqual(out, "CLICKED(100,200)")
+        self.assertEqual(noted, [{"would_refuse": True, "table_rows": 0,
+                                  "table_reason": "OSError"}])
+
+    def test_the_window_guard_runs_after_the_probe(self):
+        order = []
+        cfg = dict(self.rcfg, pointer={"mode": "drive"})
+        with mock.patch.object(
+                gauntlet, "note_click_contract",
+                side_effect=lambda *a: order.append("probe")),\
+                mock.patch.object(
+                    gauntlet, "click_guard",
+                    side_effect=lambda *a: order.append("guard")):
+            self.click(cfg)
+        self.assertEqual(order, ["probe", "guard"])
+
+    def test_an_isolated_run_outside_the_gauntlet_clicks_and_notes_nothing(
+            self):
+        with mock.patch("wisp.trace.emit") as emit:
+            out, hit = self.click({"pointer": {"mode": "drive"},
+                                   "dev": {"isolated_session": "true"}})
+        self.assertEqual(out, "CLICKED(100,200)")
+        hit.assert_not_called()
+        self.assertNotIn("click_contract",
+                         [c.args[1] for c in emit.call_args_list])
+
     def test_a_failed_probe_is_unknown_and_never_blocks_the_click(self):
         out, noted = self.recorded_click({"return_value": None},
                                          side_effect=OSError("bus"))

@@ -47,14 +47,19 @@ def note_click_contract(cfg: dict, live_ok) -> None:
         return
     try:
         data = {"would_refuse": not live_ok()}
-        if data["would_refuse"]:
-            table = elements.read_table(0)
-            data["table_rows"] = len(table.rows)
-            data["table_reason"] = table.reason
     except cancel.Cancelled:
         raise
     except Exception as e:
         data = {"would_refuse": None, "error": type(e).__name__}
+    if data["would_refuse"]:
+        try:
+            table = elements.read_table(0)
+            data.update(table_rows=len(table.rows),
+                        table_reason=table.reason)
+        except cancel.Cancelled:
+            raise
+        except Exception as e:
+            data.update(table_rows=0, table_reason=type(e).__name__)
     trace.emit(trace.current(), "click_contract", "ground", data)
 
 

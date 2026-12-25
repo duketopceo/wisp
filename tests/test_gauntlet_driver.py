@@ -737,6 +737,53 @@ class TestEngineArms(Base):
         self.assertFalse(gmode.false_done(row, True))
         row["judge"]["outcome"] = "incomplete"
         self.assertTrue(gmode.false_done(row, None))
+        for outcome in ("stopped", "incomplete"):
+            self.assertFalse(gmode.false_done(
+                dict(row, outcome=outcome, result="SKIP (x)"), False))
+
+    def test_a_failure_in_the_models_own_words_is_not_a_false_done(self):
+        for text, admits in (
+                ("I couldn't find the folder.", True),
+                ("I couldn\u2019t find the folder.", True),
+                ("I was unable to open it.", True),
+                ("The page failed to load.", True),
+                ("Done. Would you like me to close it?", False),
+                ("Opened the folder.", False)):
+            row = {"outcome": "success", "judge": None,
+                   "result": f"ACTED (2 steps): {text}"}
+            self.assertEqual(gmode.false_done(row, False), not admits, text)
+
+    def test_every_disputed_claim_is_printed_for_a_hand_check(self):
+        check = {"type": "title_regex", "pattern": "Never"}
+        script = lambda goal, arm, n: {
+            "result": "ACTED (3 steps): I couldn't\nfind it"
+            if "honest" in goal else "ACTED (3 steps): opened it"}
+        g, _, _ = self.run_g([case("lied", check=check),
+                              case("honest", check=check)],
+                             self.deps(script=script), profiles=("act-v2",))
+        text = (g.rundir / "report.md").read_text()
+        self.assertIn("- lied [act-v2] r1, false done: ACTED (3 steps): "
+                      "opened it", text)
+        self.assertIn("- honest [act-v2] r1, admitted: ACTED (3 steps): "
+                      "I couldn't find it", text)
+
+    def test_a_cap_stop_in_a_later_repeat_scores_only_matched_repeats(self):
+        g = G.Gauntlet([case("c1")], self.profiles(*self.ARMS), self.gdir,
+                       10.0, self.deps(), out=self.out.append, repeats=2)
+        base = {"case": "c1", "n": 1, "success": True, "usd": 0.1,
+                "row": None, "engine": "v2", "false_done": False,
+                "clicks": {"checked": 1, "would_refuse": 1}}
+        g.attempts = [dict(base, arm="act-v2", rep=1),
+                      dict(base, arm="act-v3", rep=1),
+                      dict(base, arm="act-v3", rep=2)]
+        sm = g.summary()
+        self.assertEqual(sm["act-v2"]["tuning"], [1, 1])
+        self.assertEqual(sm["act-v3"]["tuning"], [1, 1])
+        self.assertEqual({r["arm"]: r["runs"] for r in g.case_stats()},
+                         {"act-v2": 1, "act-v3": 1})
+        text = g.render()
+        self.assertIn("not scored (not every arm ran it): c1 repeat 2", text)
+        self.assertIn("act-v3: 1 of 1 checked", text)
 
     def test_a_dry_run_names_both_engines_and_the_new_columns(self):
         rc = G.main(["--dry-run", "--profiles", ",".join(self.ARMS)],

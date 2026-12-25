@@ -1223,21 +1223,23 @@ def _last_refused(steps: list) -> bool:
     return last is not None and _refused(last)
 
 
-_REFUSED_TAIL = "but it was refused, so it is not done."
-_UNCONFIRMED = "I could not confirm that worked"
+_ADMITS_RE = re.compile(
+    r"\b(can(?:no|')t|could(?: not|n't)|unable to|(?:not|n't) able to"
+    r"|did(?: not|n't)|failed to|not done)\b", re.I)
 
 
 def admits_failure(result: str) -> bool:
-    text = str(result or "")
-    return _REFUSED_TAIL in text or _UNCONFIRMED in text
+    return bool(_ADMITS_RE.search(
+        str(result or "").replace("\u2019", "'")))
 
 
 def _attempted_line(steps: list, why: str) -> str:
     last = next((s for s in reversed(steps)
                  if s.get("tool") in _SCREEN_CHANGING), None)
     if last is not None and _refused(last):
-        return f"I attempted the {last['tool']}, {_REFUSED_TAIL}"
-    return f"{_UNCONFIRMED} \u2014 {why}."
+        return (f"I attempted the {last['tool']}, but it was refused, "
+                "so it is not done.")
+    return f"I could not confirm that worked \u2014 {why}."
 
 
 def _unsupported_done(task: str, steps: list,
