@@ -146,6 +146,8 @@ Current order: Phase 0 and Phase 0b, the v1.0 tag, Phase 1b, then Phase 1 and Ph
 
 ## Phase 1b — Skydive-class interaction parity (post-v1)
 
+**Entry gate:** `wispd eval` at 60% or more over at least 50 labelled turns on the chosen engine. Set `[eval] since` to the day that engine became the default, and count only turns from then on.
+
 **Plan:** [`docs/plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md`](docs/plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md), Phases 2 and 3. It starts right after the v1.0 gate, before Phase 1.
 
 **Research:** [`docs/research/2026-12-18-skydive-and-opensky.md`](docs/research/2026-12-18-skydive-and-opensky.md). MIT and Apache-2.0 code may be reused where it fits, with its license and source commit in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Nothing is taken from closed products.
