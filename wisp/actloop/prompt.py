@@ -2,6 +2,7 @@
 _PIXELS = "coordinates are pixels of the screen image you are shown"
 _NORM1000 = ("coordinates run from 0 to 1000 across and down the screen "
              "image: 0 0 is its top left, 1000 1000 its bottom right")
+NO_IMAGE = "there is no screen image to aim on yet; use keys or press #N"
 OUT_OF_RANGE = "coordinates run from 0 to 1000 across and down the image"
 
 SYSTEM_V3 = """You are Wisp's hands on a Linux desktop. Complete the \

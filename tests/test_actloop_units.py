@@ -71,6 +71,37 @@ class Units(unittest.TestCase):
         self.assertIn("click 344 121 -> CLICKED", rig.fed_back(1))
         self.assertNotIn("1778,174", rig.fed_back(1))
 
+    def test_a_missing_first_image_keeps_one_unit(self):
+        rig = Rig(self, ["click 500 500", 'open "x"', "click 500 500", DONE],
+                  react=True)
+        shots = iter(["SKIP (screenshot skipped)"])
+
+        def run_tool(name, arg, cfg, harness=None):
+            if name == "screenshot":
+                return next(shots, "SHOT later.png")
+            return rig.run_tool(name, arg, cfg, harness)
+
+        with mock.patch.object(brain, "provider", return_value=GEMINI),\
+                mock.patch.object(tools, "run", side_effect=run_tool),\
+                mock.patch("wisp.tools.system.model_image", return_value=(
+                    "data:image/png;base64," + png(1920, 1080))),\
+                ordinary_window(), mock.patch.object(send, "release_all"):
+            actloop.run("open Finished", rig.cfg, _stream=rig.stream,
+                        _frame=rig.screen.frame, _sleep=rig.clock.sleep,
+                        _clock=rig.clock.now, _table=rig.table_fn,
+                        _proof=Proven())
+        self.assertEqual(self.args(rig),
+                         [("launch", "x"), ("click", "960,540")])
+        self.assertIn("no screen image", rig.fed_back(1))
+
+    def test_dry_run_and_off_screen_results_hide_pixels(self):
+        for result in ("DRYRUN would click at 960,540",
+                       "FAIL (960,540 is off screen; screen spans 0,0)"):
+            with self.subTest(result=result):
+                rig = self.go(["click 500 500", 'open "x"', DONE],
+                              results={"click": result})
+                self.assertNotIn("960,540", rig.fed_back(1))
+
     def test_later_screenshots_use_the_same_unit(self):
         messages = []
         with mock.patch("wisp.tools.system.model_image",

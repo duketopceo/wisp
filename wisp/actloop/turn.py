@@ -55,7 +55,8 @@ def _scroll_arg(a):
 
 
 _POINTS = (("x", "y"), ("x1", "y1"), ("x2", "y2"))
-_RESULT_XY = re.compile(r"(?<=[A-Z])\(-?\d+,-?\d+\)")
+_RESULT_XY = re.compile(r"\(?-?\d+, ?-?\d+(?:\)|(?!\d))")
+_AIMED = ("click", "press_el", "scroll", "type_el", "focus_el")
 
 
 def _in_pixels(item, dims):
@@ -65,13 +66,15 @@ def _in_pixels(item, dims):
     for kx, ky in _POINTS:
         if kx not in args:
             continue
+        if dims is None:
+            return commands.Rejected(item.raw, prompt.NO_IMAGE)
         at = grounding.norm1000_to_px(args[kx], args[ky], *dims)
         if at is None:
             return commands.Rejected(item.raw, prompt.OUT_OF_RANGE)
         out[kx], out[ky] = at
-    for key, size in (("w", dims[0]), ("h", dims[1])):
+    for i, key in enumerate(("w", "h")):
         if key in args:
-            out[key] = max(1, round(args[key] * size / 1000))
+            out[key] = max(1, round(args[key] * dims[i] / 1000))
     return dataclasses.replace(item, args=out) if out != args else item
 
 
@@ -187,7 +190,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
 
     dims = act._img_dims(initial_image.split(",", 1)[-1])\
         if vision and initial_image else None
-    norm = bool(dims) and grounding.model_wants_norm1000(p.get("model"))\
+    norm = vision and bool(dims or not initial_image)\
+        and grounding.model_wants_norm1000(p.get("model"))\
         and not (cfg or {}).get("screen", {}).get("dom_page")
     system = _lang.with_reply_rule(prompt.system(norm), lang)
     if focus:
@@ -631,7 +635,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                         rw.disarm()                                
                     else:
                         rw.dispatched()
-                    if norm:
+                    if norm and item.verb in _AIMED:
                         result_text = _RESULT_XY.sub("", result)
                     else:
                         result_text = result
