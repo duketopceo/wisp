@@ -5,6 +5,7 @@ from unittest import mock
 
 sys.path.insert(0, ".")
 sys.path.insert(0, "tests")
+from wisp import cua_safety
 from wisp import (act, actloop, cancel, elements, ipc, send, settle, tools,
                   window_text)              
 import frames as fr              
@@ -58,7 +59,7 @@ class Proven:
         return {}
 
     def active(self):
-        return {"id": "0x1", "title": "Ordinary page", "app": "firefox"}
+        return {"id": "0x1", "title": "Finished", "app": "firefox"}
 
     def text(self, win):
         return window_text.Result("Finished", window_text.ATSPI, 0.0)
@@ -82,6 +83,10 @@ class Rig:
         self.cfg = cfg or {"agent": {}}
         self.test = test
         self.shots = 0
+        limiter = mock.patch.object(cua_safety, "_LIMITER",
+                                    cua_safety.Limiter())
+        limiter.start()
+        test.addCleanup(limiter.stop)
 
     def stream(self, messages, cfg, on_delta=None, **kw):
         self.streams.append([dict(m) for m in messages])
@@ -111,7 +116,7 @@ class Rig:
                                        "key": "KEY x",
                                        "launch": "LAUNCHED x"}.get(name, "ok"))
 
-    def go(self, task="do it until finished"):
+    def go(self, task="open Finished"):
         with mock.patch.object(tools, "run", side_effect=self.run_tool),\
              ordinary_window(),\
              mock.patch.object(send, "release_all") as rel:

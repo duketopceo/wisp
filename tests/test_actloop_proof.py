@@ -38,6 +38,8 @@ class Desk:
     def __init__(self, lines=("Start",), rows=()):
         self.lines = list(lines)
         self.fields = []
+        self.term = []
+        self.has_field = False
         self.others = {}
         self.rows = list(rows)
         self.win = "0x1"
@@ -60,9 +62,12 @@ class Desk:
 
     def text(self, win):
         read = self.source != window_text.NONE
-        text = "\n".join(self.lines + self.fields) if read else ""
-        return window_text.Result(text, self.source, 0.0, self.partial,
-                                  "\n".join(self.lines) if read else "")
+        if not read:
+            return window_text.Result("", self.source, 0.0, self.partial)
+        return window_text.Result(
+            "\n".join(self.lines + self.fields + self.term), self.source,
+            0.0, self.partial, "\n".join(self.lines), "\n".join(self.term),
+            self.has_field or bool(self.fields or self.term))
 
     def elements(self):
         return elements.ElementTable(frame_seq=1, rows=list(self.rows))

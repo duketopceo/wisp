@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import re
 import time
+from collections import Counter
 from dataclasses import dataclass
 
 from .. import commands, elements, window_text
 from . import goal_words
-from .history import History, flat as _flat, history
+from .history import DROPPED, History, flat as _flat, history
 
 PROOF_CHARS = 300000
 PROOF_LINE = 20000
@@ -33,6 +34,8 @@ REFUSED = ("done not proven: {why}. Carry on, or finish with a check that "
            "shows what changed.")
 NOTHING_NEEDED = "nothing was needed, it was already that way."
 
+_FIELD_ROLES = frozenset({"entry", "text", "password text", "combo box",
+                          "spin button", "terminal"})
 _OWN_WINDOW = re.compile(r"wisp|quickshell", re.I)
 _WORD_EDGE = re.compile(r"[0-9a-z\u00c0-\u024f\u0370-\u04ff]")
 
@@ -109,6 +112,8 @@ class Page:
     lines: tuple = ()
     partial: bool = True
     fixed: tuple = ()
+    term: tuple = ()
+    field: bool = False
 
 
 @dataclass(frozen=True)
@@ -181,6 +186,21 @@ class Proof:
         self._last_try = None
         self._refusals = 0
 
+    def element_facts(self, tool: str, arg: str, table) -> dict:
+        """What the element an action named was, without keeping its name."""
+        words = str(arg).split()
+        if tool not in ("press_el", "focus_el") or not words:
+            return {}
+        for r in getattr(table or self._shown, "rows", None) or ():
+            if str(getattr(r, "n", "")) == words[0].lstrip("#"):
+                facts = {}
+                if tool == "press_el" and goal_words.submit_like(getattr(r, "name", "")):
+                    facts["submit"] = True
+                if getattr(r, "role", "") in _FIELD_ROLES:
+                    facts["field"] = True
+                return facts
+        return {}
+
     def saw(self, item) -> None:
         verb = getattr(item, "verb", None)\
             or str(getattr(item, "line", "")).partition(" ")[0].lower()
@@ -189,7 +209,8 @@ class Proof:
 
     def stopped(self, steps, limit: str) -> str:
         past = history(steps)
-        if not self.refusal or not past.acted:
+        last = str(steps[-1].get("result") or "") if steps else ""
+        if not self.refusal or not past.acted or last.startswith(DROPPED):
             return ""
         return f"{self._unproven(self.refusal, past).text} I stopped at {limit}."
 
@@ -228,9 +249,10 @@ class Proof:
         got = self.reader.text(win)
         if got.source != window_text.ATSPI:
             return Page()
-        lines, fixed = (tuple(x for x in map(_flat, t.split("\n")) if x)
-                        for t in (got.text, got.fixed))
-        return Page(True, lines, got.partial, fixed)
+        lines, fixed, term = (
+            tuple(x for x in map(_flat, t.split("\n")) if x)
+            for t in (got.text, got.fixed, got.terminal))
+        return Page(True, lines, got.partial, fixed, term, got.field)
 
     def _read(self, win: dict) -> tuple:
         page, table = self._page(win), self.reader.elements()
@@ -364,19 +386,34 @@ class Proof:
         return _has([_flat(win.get("title") or ""),
                      _flat(win.get("app") or "")], needle)
 
+    @staticmethod
+    def _released(needle, past, page) -> bool:
+        if not any(_overlaps(needle, t) for t in past.pending):
+            return True
+        if past.submitted:
+            return True
+        if not (past.pressed and page.field) or page.partial:
+            return False
+        editable = (Counter(page.lines) - Counter(page.fixed)).elements()
+        held = [_bounded(t) for t in past.pending]
+        return not any(rx.search(x) for x in editable for rx in held)
+
     def _shows(self, needle, past, now) -> Found:
         win, page, _ = now
-        typed = any(_overlaps(needle, t) for t in past.pending)
-        if typed and not past.activated:
+        waiting = any(_overlaps(needle, t) for t in past.pending)
+        typed = any(_overlaps(needle, t) for t in past.typed)
+        if not self._released(needle, past, page):
             return Found(None, why="matches text I typed that was never "
                                    "submitted")
-        if not typed:
+        if not waiting:
             titled = self._title(needle, win)
             if titled:
                 return titled
         if not page.ok:
             return Found(None, why="needs window text I could not read")
-        lines = page.fixed if typed else _without(page.lines, past.pending)
+        lines = _without(page.lines, past.pending)
+        if typed:
+            lines = [*page.fixed, *_without(page.term, past.typed)]
         if not _has(lines, needle):
             if typed:
                 return Found(None, why="matches text I typed and shows "
@@ -391,7 +428,7 @@ class Proof:
             return Found(True, why="has no reading from before to compare")
         if _has(snap.page.lines, needle):
             return Found(True, False, "was already true when the task began")
-        if snap.page.partial or past.scrolled:
+        if snap.page.partial or past.unseen:
             return Found(True, why="may have been there, out of view, before")
         return Found(True, True)
 
@@ -460,7 +497,9 @@ class Proof:
         else:
             if row.role not in elements.VALUE_ROLES:
                 return Found(None, why="is an element with no readable value")
-            if any(_overlaps(_flat(text), t) for t in past.pending):
+            if any(_overlaps(_flat(text), t) for t in past.pending)\
+                    or any(_overlaps(_flat(text), t) for t in past.typed)\
+                    and not _has(now[1].fixed, _flat(text)):
                 return Found(None, why="matches text I typed that was never "
                                        "submitted")
             want = _flat(elements.sanitize(text, elements.VALUE_CAP))

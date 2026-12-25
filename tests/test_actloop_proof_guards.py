@@ -4,6 +4,7 @@ from unittest import mock
 
 sys.path.insert(0, ".")
 sys.path.insert(0, "tests")
+from wisp.actloop import goal_words
 from wisp.actloop.history import history
 from wisp import act, commands, elementtree, goals, window_text
 import test_actloop_proof as t
@@ -97,7 +98,7 @@ class Release(Case):
 
     def test_a_shiftless_kp_enter_releases(self):
         desk = self.desk()
-        desk.on["key"] = adds("saved")
+        desk.on["key"] = adds("Ada")
         self.acted(self.ends(desk, 'type "Ada"\npress kp_enter',
                              'shows "Ada"')[1])
 
@@ -209,13 +210,16 @@ class Already(Case):
         desk = Desk(["Dark mode on"], rows=[row(1, "check box", "Wifi",
                                                 state="off")])
         for task, check in (("turn on dark mode", 'shows "Dark mode on"'),
-                            ("turn off Wifi", "#1 off"),
-                            ("add Ada", 'shows "Ada"'),
-                            ("\u663e\u793a\u8bbe\u7f6e", 'shows "\u8bbe\u7f6e"')):
+                            ("turn off Wifi", "#1 off")):
             with self.subTest(task=task):
-                desk.lines = ["Dark mode on", "Ada", "\u8bbe\u7f6e"]
+                desk.lines = ["Dark mode on"]
                 self.assertIn("nothing was needed",
                               self.already(task, check, desk))
+        for task, check in (("add Ada", 'shows "Ada"'),
+                            ("\u663e\u793a\u8bbe\u7f6e", 'shows "\u8bbe\u7f6e"')):
+            with self.subTest(task=task):
+                desk.lines = ["Ada", "\u8bbe\u7f6e"]
+                self.unproven(self.already(task, check, desk))
 
     def test_the_wrong_direction_is_not_already(self):
         desk = Desk(rows=[row(1, "check box", "Wifi", state="off")])
@@ -354,13 +358,15 @@ class Off(Case):
 class Newline(Case):
 
     def test_a_typed_newline_submits(self):
-        desk = Desk(["$"])
-        desk.on["type_text"] = typed("$ date", "Fri Dec 25")
-        for check in ('shows "date"', 'shows "Fri Dec 25"'):
-            with self.subTest(check=check):
-                desk.fields = []
-                self.acted(self.ends(desk, r'type "date\n"', check,
-                                     "run date")[1])
+        desk = Desk([])
+        desk.term = ["$"]
+
+        def run(d):
+            d.term.extend(["$ date", "Fri Dec 25", "$"])
+            hover(d)
+        desk.on["type_text"] = run
+        self.acted(self.ends(desk, r'type "date\n"', 'shows "Fri Dec 25"',
+                             "run date")[1])
 
     def test_text_after_the_last_newline_is_still_pending(self):
         desk = Desk(["$"])
@@ -480,6 +486,154 @@ class Limits(Case):
         desk.on["key"] = adds("x")
         out = self.go(["press tab"] * 6, desk)[1]
         self.assertTrue(out.startswith("ABORTED (max 6 turns)"), out)
+
+
+class SecondPass(Case):
+
+    def check(self, desk, actions, check, task):
+        done = f'done {check} "Done."'
+        return self.go([*actions, done, done, done], desk, task)[1]
+
+    def test_checks_that_prove_nothing_was_needed_are_an_allowlist(self):
+        cases = (
+            ("delete report.pdf", "report.pdf", "report.pdf"),
+            ("close Spotify", "Spotify", "Spotify"),
+            ("rename draft.txt to final.txt", "draft.txt", "draft.txt"),
+            ("install Spotify", "Spotify", "Spotify"),
+            ("please email Bob", "Bob", "Bob"),
+            ("turn on dark mode", "Turn on dark mode", "Turn on dark mode"),
+            ("turn off bluetooth", "Turn off Bluetooth",
+             "Turn off Bluetooth"),
+            ("turn on dark mode", "Enable dark mode on", "Enable dark mode on"),
+            ("turn off Wifi", "Disable Wifi off", "Disable Wifi off"),
+            ("turn on dark mode and save", "Dark mode on", "Dark mode on"),
+            ("open Spotify then play jazz", "Spotify", "Spotify"),
+        )
+        for task, needle, line in cases:
+            with self.subTest(task=task, needle=needle):
+                desk = Desk([line])
+                desk.title, desk.app = "Spotify", "spotify"
+                self.unproven(self.check(desk, [], f'shows "{needle}"', task))
+
+    def test_open_needs_every_short_word_in_the_window(self):
+        desk = Desk(["zip code"])
+        desk.title, desk.app = "Zip code lookup", "firefox"
+        self.unproven(self.check(desk, [], 'shows "code"', "open VS Code"))
+
+    def test_enter_with_the_text_still_in_the_field_releases_nothing(self):
+        for actions, needle in (
+                (['type "Ada"', "press enter"], "Ada"),
+                (['type "hello bob\\n"'], "hello bob"),
+                (['type "pwd\\n"'], "pwd")):
+            with self.subTest(actions=actions):
+                desk = Desk(["To: Bob"])
+                desk.on["type_text"] = typed(needle)
+                desk.on["key"] = hover
+                self.unproven(self.check(desk, actions, f'shows "{needle}"',
+                                         "send it"))
+
+    def terminal(self, *after):
+        desk = Desk([])
+        desk.term = ["$"]
+
+        def run(d):
+            d.term.extend(after)
+            hover(d)
+        desk.on["type_text"] = run
+        return desk
+
+    def test_a_command_is_proven_by_its_output_only(self):
+        desk = self.terminal("$ echo hello", "hello", "$")
+        self.acted(self.check(desk, ['type "echo hello\\n"'],
+                              'shows "hello"', "run echo hello"))
+        desk = self.terminal("$ echo hello", "$")
+        self.unproven(self.check(desk, ['type "echo hello\\n"'],
+                                 'shows "hello"', "run echo hello"))
+        desk = self.terminal("$ pwd")
+        self.unproven(self.check(desk, ['type "pwd"'], 'shows "pwd"',
+                                 "run pwd"))
+
+    def pressing(self, name, *, clears):
+        desk = Desk(["Todo"])
+        desk.rows = [row(1, "push button", name)]
+
+        def type_(d):
+            d.fields.append("Ada")
+            d.lines.append("Ada suggestion")
+            hover(d)
+
+        def press(d):
+            d.has_field = True
+            if clears:
+                d.fields.clear()
+            d.lines.append("Ada added")
+            hover(d)
+        desk.on["type_text"], desk.on["press_el"] = type_, press
+        return self.check(desk, ['type "Ada"', "press #1"], 'shows "Ada added"',
+                          "add Ada to the list")
+
+    def test_a_press_releases_only_if_submit_like_or_the_field_cleared(self):
+        for name in ("Help", "Address book", "Go back"):
+            with self.subTest(name=name):
+                self.unproven(self.pressing(name, clears=False))
+        for name in ("Add", "Save changes", "OK"):
+            with self.subTest(name=name):
+                self.acted(self.pressing(name, clears=False))
+        self.acted(self.pressing("Help", clears=True))
+
+    def saving(self, actions, **rows):
+        desk = Desk(["Todo"])
+        desk.rows = [row(1, "entry", "Name")]
+
+        def saved(d):
+            if "enter" in str(d.dispatched[-1][1]).lower():
+                d.lines.append("Saved Ada")
+            hover(d)
+        desk.on["type_text"], desk.on["key"] = typed("Ada"), saved
+        desk.on["focus_el"] = hover
+        return self.check(desk, actions, 'shows "Saved Ada"',
+                          "add Ada to the list")
+
+    def test_field_keys_and_focus_are_not_scrolling(self):
+        for actions in (['focus #1', 'type "Ada"', "press enter"],
+                        ['focus #1', "press home", "press enter"],
+                        ['type "Ada"', "press down", "press enter"],
+                        ["press down", "press enter"]):
+            with self.subTest(actions=actions):
+                self.acted(self.saving(actions))
+
+    def test_real_page_scrolling_is_still_guarded(self):
+        for key in ("Page_Down", "End"):
+            with self.subTest(key=key):
+                desk = Desk(["Row 1"])
+                desk.on["key"] = adds("Row 90")
+                self.unproven(self.check(desk, [f"press {key}"],
+                                         'shows "Row 90"', "add Row 90"))
+
+    def test_changed_takes_one_view_clause_only(self):
+        for goal in ("go back and unsubscribe", "next page and checkout",
+                     "go back and unfollow him", "zoom in, buy it",
+                     "scroll down then accept", "scroll down to unsubscribe",
+                     "unsubscribe by scrolling down, scroll"):
+            with self.subTest(goal=goal):
+                self.assertFalse(goal_words.view_only(goal))
+        for goal in ("scroll down", "zoom in.", "please go back",
+                     "show the sidebar", "next page\nnext page",
+                     "collapse the Downloads section"):
+            with self.subTest(goal=goal):
+                self.assertTrue(goal_words.view_only(goal))
+
+    def test_a_limit_after_a_blocked_step_keeps_its_reason(self):
+        desk = Desk(["Inbox"])
+        desk.rows = [row(1, "push button", "Send")]
+
+        def gate(name, arg, *a, **k):
+            return "BLOCKED (not allowed here)" if name == "press_el" else None
+        out = self.go(['press tab\ndone shows "Nope"', "press #1",
+                       "press #1", "press #1", "press #1", "press #1"],
+                      desk, gate=gate)[1]
+        self.assertTrue(out.startswith("ABORTED"), out)
+        self.assertIn("not allowed here", out)
 
 
 if __name__ == "__main__":

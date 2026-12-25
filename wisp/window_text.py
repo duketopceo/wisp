@@ -20,6 +20,8 @@ class Result:
     elapsed: float
     partial: bool = False
     fixed: str = ""
+    terminal: str = ""
+    field: bool = False
 
 
 def clipped(parts, cap: int = MAX_CHARS, line_cap: int = LINE_CAP) -> bool:
@@ -101,15 +103,19 @@ def _read_tree(tree_factory, cap: int, line_cap: int) -> tuple:
     try:
         tree = tree_factory()
         if tree.state()[0] != "ok":                             
-            return "", False, ""
+            return "", False, {}
         texts = tree.texts()
-        fixed = getattr(tree, "fixed_texts", list)()
+        extra = {
+            "fixed": tidy(getattr(tree, "fixed_texts", list)(), cap, line_cap),
+            "terminal": tidy(getattr(tree, "terminal_texts", list)(), cap,
+                             line_cap),
+            "field": bool(getattr(tree, "has_field", False))}
         return (tidy(texts, cap, line_cap),
                 clipped(texts, cap, line_cap)
                 or bool(getattr(tree, "truncated", False)),
-                tidy(fixed, cap, line_cap))
+                extra)
     except Exception:
-        return "", False, ""
+        return "", False, {}
 
 
 def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
@@ -118,9 +124,9 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
     cfg = cfg or {}
     t0 = clock()
 
-    def done(text="", source=NONE, partial=True, fixed="") -> Result:
+    def done(text="", source=NONE, partial=True, **extra) -> Result:
         return Result(text, source if text else NONE, clock() - t0,
-                      bool(text) and partial, fixed)
+                      bool(text) and partial, **extra)
 
     if window is None:
         try:
@@ -131,11 +137,11 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
     if _sensitive(cfg, window):
         return done()
 
-    text, partial, fixed = _read_tree(tree or _default_tree, cap, line_cap)
+    text, partial, extra = _read_tree(tree or _default_tree, cap, line_cap)
     if clock() - t0 > TEXT_BUDGET_S:
         return done()
     if text:
-        return done(text, ATSPI, partial, fixed)
+        return done(text, ATSPI, partial, **extra)
 
     try:
         text = tidy([(cua or _default_cua)(window)])

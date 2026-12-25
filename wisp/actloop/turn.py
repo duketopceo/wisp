@@ -368,7 +368,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             st["dirty"] = True
             st["dirty_step"] = f"{name} {arg}".strip()[:60]
         step = {"tool": name, "arg": arg, "result": result,
-                "reply": reply_text[:500]}
+                "reply": reply_text[:500],
+                **proving.element_facts(name, arg, st.get("table"))}
         if name == "observe":
             odir = act._observe_dir(result)
             if odir:

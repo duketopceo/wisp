@@ -97,7 +97,7 @@ class WRig(base.Rig):
             self.hook(len(self.streams))
         return super().stream(messages, cfg, on_delta=on_delta, **kw)
 
-    def go(self, task="do it until finished"):
+    def go(self, task="open Finished"):
         with mock.patch.object(tools, "run", side_effect=self.run_tool),\
              base.ordinary_window(),\
              mock.patch.object(send, "release_all") as rel:

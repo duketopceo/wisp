@@ -9,20 +9,22 @@ from dataclasses import dataclass
 CHANGING = frozenset({"click", "type_text", "key", "launch", "scroll",
                       "press_el", "type_el", "focus_el"})
 NOT_RUN = ("BLOCKED", "REFUS", "SKIP", "DRYRUN", "GUIDE", "STOPPED")
-_DROPPED = tuple(x for x in NOT_RUN if x != "GUIDE")
+DROPPED = tuple(x for x in NOT_RUN if x != "GUIDE")
 _ENTER = frozenset({"enter", "return", "kp_enter"})
-_SCROLL_KEYS = frozenset({
-    "pageup", "pagedown", "pgup", "pgdn", "prior", "next", "home", "end",
-    "up", "down", "left", "right", "arrowup", "arrowdown", "arrowleft",
-    "arrowright", "space"})
+_PAGE_KEYS = frozenset({"pageup", "pagedown", "pgup", "pgdn", "prior", "next"})
+_CARET_KEYS = frozenset({
+    "home", "end", "up", "down", "left", "right", "arrowup", "arrowdown",
+    "arrowleft", "arrowright", "space"})
 
 
 @dataclass(frozen=True)
 class History:
     typed: tuple = ()
     pending: tuple = ()
-    activated: bool = False
+    pressed: bool = False
+    submitted: bool = False
     scrolled: bool = False
+    unseen: bool = False
     attempted: bool = False
     acted: bool = False
     dropped: bool = False
@@ -43,13 +45,13 @@ def _parts(arg: str) -> list:
     return str(arg).lower().split("+")
 
 
-def _scrolls(tool: str, arg: str) -> bool:
-    if tool in ("scroll", "focus_el"):
+def _scrolls(tool: str, arg: str, in_field: bool) -> bool:
+    if tool == "scroll":
         return True
     if tool != "key":
         return False
     last = re.sub(r"[\s_-]", "", _parts(arg)[-1]).removeprefix("kp")
-    return last in _SCROLL_KEYS
+    return last in _PAGE_KEYS or last in _CARET_KEYS and not in_field
 
 
 def _key_text(arg: str) -> str:
@@ -71,7 +73,8 @@ def _pieces(*texts) -> list:
 
 def history(steps) -> History:
     typed, pending, keys = [], [], ""
-    activated = scrolled = attempted = acted = False
+    pressed = submitted = scrolled = unseen = False
+    attempted = acted = in_field = False
     last = None
     results = []
     for step in steps:
@@ -96,19 +99,24 @@ def history(steps) -> History:
         typed += new
         pending += new
         if new:
-            activated = False
-        if _scrolls(tool, arg):
-            scrolled = True
+            pressed = submitted = False
+        if _scrolls(tool, arg, in_field):
+            scrolled = unseen = True
+        in_field = did and (tool in ("type_text", "type_el")
+                            or bool(step.get("field")))
         if not confirmed:
             continue
         if _enters(tool, arg):
-            pending, activated = [], False
+            pending, pressed, submitted, unseen = [], False, False, False
         elif tool == "type_text" and re.search(r"[\r\n]", arg):
             pending = _pieces(re.split(r"[\r\n]", arg)[-1])
-            activated = False
-        elif tool in ("click", "press_el") and pending:
-            activated = True
+            pressed = submitted = unseen = False
+        elif tool in ("click", "press_el"):
+            pressed = bool(pending)
+            if step.get("submit"):
+                submitted, unseen = bool(pending), False
     return History(
-        tuple(typed), tuple(pending), activated, scrolled, attempted, acted,
-        bool(results) and results[-1].startswith(_DROPPED),
+        tuple(typed), tuple(pending), pressed, submitted, scrolled, unseen,
+        attempted, acted,
+        bool(results) and results[-1].startswith(DROPPED),
         bool(results) and all(r.startswith("GUIDE") for r in results), last)
