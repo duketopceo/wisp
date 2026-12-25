@@ -283,10 +283,10 @@ and `wispd models` show current health.
 
 | Key | Meaning |
 |---|---|
-| `engine` | `v2` (default, tool calls) or `v3` (one command per line, waits for a changed screen, refuses `done` when nothing changed, ends as STALLED (stuck) after the same commands run three times with no change). A marked agent peer cannot set it |
+| `engine` | `v2` (default, tool calls) or `v3` (one command per line, waits for a changed screen, refuses `done` when nothing changed, ends as STALLED (stuck) after the same commands run three times with no change, or after three actions in a row that change nothing in the focused window, its title, focus or the window list). A marked agent peer cannot set it |
 | `first_token_s` | v3: seconds to the model's first token (1 to 60, default 8) |
 | `max_tokens` | v3: most tokens in one reply (50 to 4000, default 400) |
-| `settle_s` | v3: seconds to wait for a changed screen after a click, element press, Enter or `open` (default 1.5). A screen that cannot be read counts as unknown, never as unchanged |
+| `settle_s` | v3: seconds to wait for a changed screen after a click, element press, Enter or `open` (default 1.5). A screen that cannot be read counts as unknown, never as unchanged. Other actions (typing, keys, scrolling) wait at most 0.4 s, and return as soon as a change is seen |
 | `early_done` | v3: `"false"` (default) or `"true"`. After a turn whose screen changed, the decider's `task_done` (does the screen show the whole task finished) runs beside the next model call. At 0.8 or more, that turn's unrun commands (only when nothing in the turn was refused, blocked or skipped) are dropped and the usual verify-before-done runs on a fresh frame; the task ends only if it passes (otherwise the loop continues and early-done stays off for the run). Costs one model call per such turn. Keep it off until the decider probe gate passes |
 | `replan_watch` | v3: `"true"` (default) or `"false"`. Watches the screen while one reply's commands run (see below). It is armed only when the decider can reach a model: with no key or `[decider] enabled = "false"` it stays off, because the offline rules always answer "ask". At most 2 drops per run; after that it is off for the run. A marked agent peer cannot set it |
 

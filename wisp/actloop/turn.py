@@ -6,7 +6,7 @@ import types
 
 from .. import cancel, commands, policy, send, settle, tools
 from .. import state as _state
-from . import prompt, repeat, watch
+from . import progress, prompt, repeat, watch
 
 MAX_TURNS = 6
 FIRST_TOKEN_S = 8.0
@@ -51,6 +51,17 @@ def _scroll_arg(a):
     if a["dy"] == 0:
         return None
     return f"{'down' if a['dy'] > 0 else 'up'} {abs(a['dy'])}"
+
+
+def _targets(cmd, tgt, table) -> tuple:
+    if tgt is not None:
+        return (progress.around(int(tgt.x), int(tgt.y)),)
+    el = cmd.args.get("el")
+    if el is not None:
+        for row in getattr(table, "rows", None) or ():
+            if getattr(row, "n", None) == el:
+                return (tuple(int(v) for v in row.rect),)
+    return ()
 
 
 def _needs_settle(cmd) -> bool:
@@ -100,12 +111,15 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
         confirm=None, initial_image: str | None = None, interrupted=None,
         steps_out: list | None = None, ask=None, *, user_request: str = "",
         lang: str = "", out_dir: str | None = None,
-        _stream=None, _frame=None, _sleep=None, _clock=None, _table=None, _decider=None):
+        _stream=None, _frame=None, _sleep=None, _clock=None, _table=None, _decider=None,
+        _probe=None):
     from .. import act, brain, goals as _goals
     stream = _stream or brain.chat_stream
     frame = _frame or (lambda: settle.grim_frame())
     sleep = _sleep or time.sleep
     clock = _clock or time.monotonic
+    probe = _probe or (progress.FrameProbe(frame) if _frame
+                       else progress.Probe())
     steps = steps_out if steps_out is not None else []
     if steps_out is not None:
         steps_out.clear()
@@ -115,7 +129,7 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
         return _run(act, brain, _goals, stream, frame, sleep, clock, _table,
                     task, cfg, state, harness, confirm, initial_image,
                     interrupted, steps, ask, user_request, lang, out_dir,
-                    _decider)
+                    _decider, probe)
     finally:
         try:
             send.release_all()
@@ -125,7 +139,7 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
 
 def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
          state, harness, confirm, initial_image, interrupted, steps, ask,
-         user_request, lang, out_dir, dec):
+         user_request, lang, out_dir, dec, probe):
     import os as _os
     from .. import (act_guards, bgwriter, cua_safety, framing, ledger,
                     realinput)
@@ -221,6 +235,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
           "empty_nudges": 0, "table_text": "", "early_failed": False,
           "stale": False}
     tracker = repeat.Tracker()
+    moved = progress.Guard(probe)
     feedback: list = []
 
     def attach_shot(why="", first=False):
@@ -277,7 +292,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         if mapped is None:
             return None, prompt.NO_TOOL.format(verb=cmd.verb), None
         name, arg = mapped
-        base = frame() if _needs_settle(cmd) else None
+        box = {}
         aid = _state.action_add(state, "tool", name, target=arg,
                                 undo_ref=policy.undo_ref(name, arg, cfg))
         hard_before = gate_ctx.get("hard_declined", False)
@@ -295,12 +310,13 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 tool_arg, tgt, result = act._aim(name, arg, cfg, guard, state)
                 if result is None:
                     recorder.ensure()
-                    box = {}
 
                     def _dispatch(_name=name, _arg=tool_arg, _tgt=tgt, _gen=gen):
-                        box["at"], box["mono"] = time.time(), time.monotonic()
                         if commands.can_change_screen(cmd.verb):
                             st["stale"] = True
+                            box["before"] = moved.look(
+                                _targets(cmd, _tgt, st.get("table")))
+                        box["at"], box["mono"] = time.time(), time.monotonic()
                         from ..tools.system import pointer_context
                         with pointer_context(target=_tgt,
                                              user_request=user_request):
@@ -370,13 +386,28 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 st["hard"] or hard_no or bool(policy.hard_stop(name, arg, cfg))
                 or "kill switch" in result.lower())
         changed = None
-        blocked = act._blocked(result)
-        if (_needs_settle(cmd) and not blocked
-                and not result.startswith(("ERROR", "SKIP", "DRYRUN"))):
-            changed = settle.wait_changed(
-                base, settle_s, frame=frame, sleep=sleep, clock=clock,
-                check=lambda: cancel.check())
+        before = box.get("before")
+        if (before is not None and not act._blocked(result)
+                and not result.startswith(
+                    ("ERROR", "SKIP", "DRYRUN", "STOPPED"))):
+            settles = _needs_settle(cmd)
+            seen = moved.watch(
+                before, settle_s if settles else progress.WAIT_S,
+                settle.SETTLE_POLL_S if settles else progress.POLL_S,
+                sleep=sleep, clock=clock, check=lambda: cancel.check())
+            if result.startswith("GUIDE") or (cfg or {}).get(
+                    "screen", {}).get("dom_page"):
+                step["progress"] = seen.as_dict()
+            else:
+                moved.note(before, seen, step)
+            if settles:
+                changed = seen.changed
         return step, result, changed
+
+    def no_progress():
+        act._publish(state, task, steps)
+        _goals.record_steps(steps)
+        return f"STALLED (stuck: {progress.STOP_WHY})"
 
     try:
         turn = 0
@@ -391,6 +422,10 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             if stopped():
                 _goals.record_steps(steps)
                 return "INTERRUPTED (user)"
+            if moved.confirm(only_if_last=True):
+                out = no_progress()
+                want_traj = True
+                return out
             if turn >= MAX_TURNS or len(steps) >= max_steps:
                 what = (f"max {MAX_TURNS} turns" if turn >= MAX_TURNS
                         else f"max {max_steps} steps")
@@ -516,6 +551,12 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                         feedback.append(prompt.SKIPPED_AFTER_FAIL.format(
                             raw=item.raw))
                         continue
+                    if commands.can_change_screen(item.verb)\
+                            and moved.confirm():
+                        worker.abandon = True
+                        out = no_progress()
+                        want_traj = True
+                        return out
                     step, result, changed = run_command(item, reply, False)
                     if step is None:
                                                                      
@@ -585,6 +626,10 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                                  "(reply dropped: the step looked done)"})
                 continue
             if finished:
+                if moved.confirm():
+                    out = no_progress()
+                    want_traj = True
+                    return out
                 verdict = _handle_done(
                     act, _goals, state, task, steps, vision, st, nochange,
                     feedback, messages, attach_shot, route_guards,
