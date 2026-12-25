@@ -727,7 +727,7 @@ _SEEDED_ENGINE = [b'# click and refuses "done" when nothing changed)',
                   b'engine = "v2"']
 
 
-def _unseed_engine() -> None:
+def unseed_engine() -> None:
     marker = CFG_FILE.with_name(".engine-unseeded")
     if marker.exists() or not CFG_FILE.exists():
         return
@@ -768,7 +768,6 @@ def _unseed_engine() -> None:
 
 def load_config() -> dict:
     cfg = {}
-    _unseed_engine()
     if CFG_FILE.exists():
         section = None
         for raw in CFG_FILE.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -932,7 +931,7 @@ def set_config(section: str, key: str, value: str) -> None:
     if not CFG_FILE.exists():
         CFG_FILE.write_text(DEFAULT_CONFIG + _apps_toml(),
                             encoding="utf-8")
-    _unseed_engine()
+    unseed_engine()
     lines = CFG_FILE.read_text(encoding="utf-8").splitlines()
     cur_section = None
     section_start = section_end = None

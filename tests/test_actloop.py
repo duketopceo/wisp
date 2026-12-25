@@ -554,7 +554,28 @@ class EngineDefault(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def engine(self):
+        config.unseed_engine()
         return act.engine_of(config.load_config())
+
+    def test_reading_the_config_never_writes(self):
+        self.cfg.write_text(SEEDED, encoding="utf-8")
+        self.assertEqual(act.engine_of(config.load_config()), "v2")
+        self.assertEqual(self.cfg.read_text(encoding="utf-8"), SEEDED)
+        self.assertEqual([f.name for f in self.dir.iterdir()],
+                         ["config.toml"])
+
+    def test_the_daemon_moves_the_line_before_it_reads_the_config(self):
+        from wisp.cli import core
+        self.cfg.write_text(SEEDED, encoding="utf-8")
+        seen = []
+
+        class Ctx:
+            host = mock.Mock()
+            cfg = property(lambda _s: config.load_config())
+        Ctx.host.run_daemon.side_effect = lambda cfg: seen.append(
+            act.engine_of(cfg)) or 0
+        self.assertEqual(core.daemon_run(Ctx(), None), 0)
+        self.assertEqual(seen, ["v3"])
 
     def test_no_engine_key_uses_the_new_default(self):
         self.cfg.write_text("[act]\nsettle_s = \"1\"\n", encoding="utf-8")
@@ -591,7 +612,7 @@ class EngineDefault(unittest.TestCase):
 
     def test_v2_set_after_the_migration_is_kept(self):
         self.cfg.write_text(SEEDED, encoding="utf-8")
-        config.load_config()
+        config.unseed_engine()
         config.set_config("act", "engine", "v2")
         self.assertEqual(self.engine(), "v2")
         self.cfg.write_text(SEEDED, encoding="utf-8")
@@ -611,7 +632,7 @@ class EngineDefault(unittest.TestCase):
             for f in self.dir.iterdir():
                 f.unlink()
             self.cfg.write_text(text, encoding="utf-8")
-            config.load_config()
+            config.unseed_engine()
             self.assertEqual(self.cfg.read_text(encoding="utf-8"), text)
 
     def test_a_symlinked_config_stays_a_symlink(self):

@@ -282,7 +282,8 @@ and `wispd models` show current health.
 ## [act] - act loop engine (U4)
 
 Older installs have `engine = "v2"` written into `config.toml` by the first
-run. Wisp comments that untouched line out once, then writes
+run. The daemon comments that untouched line out once at start (so does the first
+saved setting; reading the config never edits it), then writes
 `.engine-unseeded` next to the config and never touches the key again. If you
 typed the same line over the old template yourself, Wisp cannot tell it from
 the seeded one: set `engine = "v2"` again and it stays. A line with any other
