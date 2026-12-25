@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-18 (read from public announcements and GitHub; star counts approximate on that date).  
 **Purpose:** Competitive landscape for desktop voice + computer-use assistants.  
-**Wisp stance:** Borrow *interaction ideas* lightly under AGPL-3.0; never copy third-party prompts or closed-source behaviour verbatim.  
+**Wisp stance (updated 2026-12-25):** Reuse MIT and Apache-2.0 code or prompt text where it fits, with credit. Keep each license and source commit in [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md), and mark changed Apache-2.0 files. Take nothing from closed products.  
 **Related:** Freefall deep-dive notes are being prepared on branch `feat/freefall-uplift` (study of `walidboulanouar/freefall`).
 
 ---
@@ -40,7 +40,8 @@ Public repos that rose quickly after Skydive; licenses noted for compatibility w
 |---|---|---:|---|---|
 | [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) | MIT | ~30.7k | macOS | Reference UI/voice loop; Wisp already studied on `feat/freefall-uplift` |
 | [saadkamal/opensky](https://github.com/saadkamal/opensky) | MIT | ~5.7k | macOS, Windows, Linux (Electron) | Explicit **Omarchy/Hyprland** path: `grim`, `wtype`, `wlrctl` — [linux.md](https://github.com/saadkamal/opensky/blob/main/docs/linux.md) |
-| [lymvista/DeskDive](https://github.com/lymvista/DeskDive) | Apache-2.0 | ~3.3k | Linux Wayland, Windows, macOS | Rust implementation |
+| [lymvista/DeskDive](https://github.com/lymvista/DeskDive) | MIT or Apache-2.0 | ~3.3k | Linux Wayland, Windows, macOS | Rust implementation |
+| [OnlyTerp/TerpPilot](https://github.com/OnlyTerp/TerpPilot) (added 2026-12-25) | Apache-2.0 | — | Windows 11, early macOS app | Python; proof before done, early short commands, scoring by the window |
 | [bigai-nlco/Doppio](https://github.com/bigai-nlco/Doppio) | MIT | macOS | Full-duplex voice with interrupts |
 | [EschatiaLabs/localdive](https://github.com/EschatiaLabs/localdive) | Apache-2.0 | — | Local-focused stack |
 
@@ -65,20 +66,20 @@ Wisp already ships pieces of this problem space:
 
 ---
 
-## Takeaways for Wisp (ideas only — implement via CE plans)
+## Takeaways for Wisp
 
-Borrow **behaviour patterns**, not code or prompts:
+Current plan: [`2026-12-25-0115-feat-wisp-skydive-control-plan.md`](../plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md). It lists what comes from OpenSky, TerpPilot and DeskDive.
 
 1. **Mid-action steering + takeover pause** — While the act loop runs, accept short voice/text corrections without ending the turn; pause injection immediately on user mouse/keyboard activity (extend barge-in + `realinput` semantics).
 2. **Change-triggered screen capture** — Prefer new frames when the desktop meaningfully changes (window focus, title, major damage regions) instead of unconditional per-step full grabs where safe (see `docs/research/2026-11-29-screenshot-time.md`).
-3. **Double-Esc stop + pointer speed + custom instructions** — Global **double-Esc** cancels act/CUA; expose pointer motion speed for guide/drive modes; user-level “custom instructions” block wired like MEMORY but scoped to act/answer persona (config + docs, not hidden preset).
+3. **Pointer speed + custom instructions** (deferred) — Double-Esc was dropped on 2026-12-25, because one Esc already stops a running task. Expose pointer motion speed for guide/drive modes; user-level “custom instructions” block wired like MEMORY but scoped to act/answer persona (config + docs, not hidden preset).
 4. **Clear safety/privacy docs** — One-page “what leaves the machine” aligned with Skydive-class user expectations; keep `docs/TRUST.md` generated from code.
 
-Roadmap units: [`ROADMAP.md`](../../ROADMAP.md) Phase 1b (Skydive-class interaction parity).
+Roadmap units: [`ROADMAP.md`](../../ROADMAP.md) Phase 0b (reliable control) and Phase 1b (Skydive-class interaction parity).
 
 ---
 
 ## Follow-up
 
 - Land detailed Freefall comparison from `feat/freefall-uplift` as a sibling note or appendix.
-- Track OpenSky `docs/linux.md` for Hyprland bind and tool drift (competitor QA, not vendoring).
+- Track OpenSky `docs/linux.md` for Hyprland bind and tool drift (competitor QA).

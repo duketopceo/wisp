@@ -45,9 +45,9 @@ using the same `grim` / `wtype` / `wlrctl` tooling class as Wisp.
 | Teaching | Video + annotations | **Hands-on** walkthroughs, **ink**, cursor buddy, `[POINT]` beacons |
 | Trust | Vendor privacy policy | [`docs/TRUST.md`](docs/TRUST.md) generated from code + [`docs/PRIVACY.md`](docs/PRIVACY.md) |
 
-Research note with sources and borrow-light takeaways:
+Research note with sources and what Wisp reuses:
 [`docs/research/2026-12-18-skydive-and-opensky.md`](docs/research/2026-12-18-skydive-and-opensky.md).
-Roadmap units for mid-action steering, change-triggered capture, and double-Esc stop:
+Roadmap units for reliable control, early commands, change-triggered capture and mid-action steering:
 [`ROADMAP.md`](ROADMAP.md).
 
 <!-- hero:start -->

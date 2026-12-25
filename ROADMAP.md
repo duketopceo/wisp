@@ -1,12 +1,12 @@
 # Wisp roadmap
 
 **Artifact:** live board on `master` (Compound Engineering plan style).  
-**Last synced:** 2026-12-19 from `master`.  
+**Last synced:** 2026-12-25 from `master`.  
 **Version on branch:** `1.0.0` in `pyproject.toml`; latest published prerelease `v1.0.0-rc.4`; GitHub **Latest** stable tag remains `v0.9.0` (RCs are prereleases).
 
 ## Goal capsule
 
-- **Objective:** Ship **stable v1.0** on **Linux (Omarchy/Hyprland)** as a resident voice companion (answer, point, teach, dictate, background agents, guarded computer use), then grow retention features without regressing the v1 gate. Deliver **experimental** **macOS** (Apple Silicon `.dmg`) and **Windows** (probe seams) artifacts without claiming full desktop parity.
+- **Objective:** Ship **stable v1.0** on **Linux (Omarchy/Hyprland)** as a resident voice companion (answer, point, teach, dictate, background agents, guarded computer use). Skydive-style control that finishes tasks is the main goal. Then grow retention features without regressing the v1 gate. Deliver **experimental** **macOS** (Apple Silicon `.dmg`) and **Windows** (probe seams) artifacts without claiming full desktop parity.
 - **Means:** Evidence-driven gates (`wispd eval`, clean-box `doctor`/`onboard`, owner-labelled turns), child CE plans in `docs/plans/` for unit detail, separate PRs with tests planned up front.
 - **Stop conditions:** Re-plan if `wispd eval` after 50 labels names a different weakest turn kind than act; stop proxy/billing work if `docs/TRUST.md` cannot list every proxy host before code; do not tag `v1.0.0` until the verification contract below passes.
 - **Execution profile:** Linux-first; `rs/` frozen; no decision model on routing; OpenRouter is the default hosted engine (BYOK); local models opt-in via `[local] enabled`.
@@ -22,7 +22,7 @@ The Linux voice companion for any window and any user. Hold a key or double-tap 
 | Hosted brain | Decided | OpenRouter default (`[brain] default`); coding agents via OpenCode (optional Codex/Claude Code) |
 | Routing | Decided | `router = act` with regex `[brain] fast_path` in front; **no** Jev/pplx decision service on the routing path |
 | Rust core | Decided | `rs/wispd/` frozen parity; Python `wispd` is the shipping daemon |
-| Computer use | Decided | After companion, dictation, voice, agents, connectors; grounding chain `control,a11y,vlm,uitars` (saved configs may still name `jev`) |
+| Computer use | Decided | Comes first (Phase 0b, before v1.0); grounding chain `control,a11y,vlm,uitars` (saved configs may still name `jev`) |
 | v1 gate | Decided | `wispd eval` over owner labels (`[eval] since = "2026-11-03"`, ≥50 turns, ≥60% right first time) |
 | Domain | Pending | `wisp.observer` is the intended primary domain — **not yet shipped** (no verified DNS/HTTPS/bootstrap receipt) |
 | Trial proxy | Deferred | Off until eval gate passes; BYOK stays default |
@@ -48,9 +48,9 @@ Each area has a CE child plan; land as separate PRs. "Lean HC" = HeyClicky place
 | 5, 7–8. Agents, memory, home | Open | `docs/plans/2026-11-14-0100-feat-agents-memory-home-plan.md` |
 | 6, 11. Connectors + proxy spec | Open | `docs/plans/2026-11-14-0100-feat-connectors-proxy-bundle-plan.md` |
 | 9. Engine / SDK | Deferred | Brainstorm after v1 |
-| 10. Clicking / CUA polish | In progress | `docs/plans/2026-11-07-1500-feat-wisp-v2-computer-use-plan.md` (partly shipped: #340 #341 #345 #347) |
+| 10. Clicking / CUA polish | In progress | **Comes first.** `docs/plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md`; earlier work in `docs/plans/2026-11-07-1500-feat-wisp-v2-computer-use-plan.md` (partly shipped: #340 #341 #345 #347) |
 
-Consolidated sequencing: `docs/plans/2026-11-14-0200-feat-wisp-full-roadmap-plan.md`.
+Current order: Phase 0 and Phase 0b, the v1.0 tag, Phase 1b, then Phase 1 and Phase 2. Older sequencing: `docs/plans/2026-11-14-0200-feat-wisp-full-roadmap-plan.md`.
 
 ---
 
@@ -65,7 +65,7 @@ Consolidated sequencing: `docs/plans/2026-11-14-0200-feat-wisp-full-roadmap-plan
 | Unit 0.3 — Latency receipt | Open | `wispd trace digest` on owner ultrawide after U2 (#445) |
 | Unit 0.4 — Clean-box install | Open | `wispd onboard` and `wispd doctor` pass on clean Omarchy box (hosted keys only) |
 | Unit 0.5 — Label gate (50+ @ 60%) | Open | `wispd eval` over ≥50 owner-labelled turns since 2026-11-03 (35 historical, 9 right first time / 26%) |
-| Unit 0.6 — Tag stable v1.0.0 | Blocked | Requires Units 0.1–0.5 |
+| Unit 0.6 — Tag stable v1.0.0 | Blocked | Requires Units 0.1–0.5 and Phase 0b |
 
 ### Unit 0.1 — Owner gauntlet rerun
 
@@ -109,7 +109,7 @@ Consolidated sequencing: `docs/plans/2026-11-14-0200-feat-wisp-full-roadmap-plan
 
 ### Unit 0.6 — Tag stable v1.0.0
 
-- **Goal:** Git tag `v1.0.0` after 0.1–0.5.
+- **Goal:** Git tag `v1.0.0` after 0.1–0.5 and Phase 0b.
 - **Approach:** `docs/RELEASING.md`; GitHub release notes from `CHANGELOG.md`.
 - **Depends on:** All owner gates above.
 - **Acceptance:** Release workflow green; Linux artifacts + Omarchy plugin.
@@ -119,15 +119,90 @@ Consolidated sequencing: `docs/plans/2026-11-14-0200-feat-wisp-full-roadmap-plan
 
 ### v1.0 gate checklist
 
+- [ ] Phase 0b (reliable control) is complete, and the engine choice is recorded.
 - [ ] `wispd eval` ≥60% over ≥50 labelled turns (owner labels only).
 - [ ] `wispd onboard` and `wispd doctor` pass clean-box (hosted keys only).
 - [ ] Tag **`v1.0.0`**.
 
 ---
 
+## Phase 0b — Reliable control (v1.0 gate)
+
+**Goal:** Wisp finishes tasks, and says so only when the screen shows it. This phase blocks the v1.0 tag.
+
+**Plan:** [`docs/plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md`](docs/plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md). The plan's unit IDs are in the notes. The failure census sets the order of Units 0b.3 to 0b.6.
+
+| Item | Status | Notes |
+|---|---|---|
+| Unit 0b.1 — Engine arms in the gauntlet | Open | Plan U1; same cases and models on `v2` and `v3`, with a false-done count |
+| Unit 0b.2 — Failure census | Open | Plan U13; owner runs both engines once per case |
+| Unit 0b.3 — Selected and checked state on elements | Open | Plan U2 |
+| Unit 0b.4 — Proof before done | Open | Plan U3; depends on Units 0b.3 and 0b.6 |
+| Unit 0b.5 — Stale clicks after scroll and typing | Open | Plan U4 |
+| Unit 0b.6 — Changed regions and no-progress stop | Open | Plan U5; depends on Unit 0b.5 |
+| Unit 0b.7 — Engine choice | Open | Plan U6; `v3` becomes the default only if it passes the plan's R7 |
+
+---
+
+## Phase 1b — Skydive-class interaction parity (post-v1)
+
+**Entry gate:** `wispd eval` at 60% or more over at least 50 labelled turns on the chosen engine. `wispd eval` filters by date, not engine, so use a controlled window: set `[eval] since` to a UTC time after the last engine change, do not change `[act] engine` during it, and restart it if you do.
+
+**Plan:** [`docs/plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md`](docs/plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md), Phases 2 and 3. It starts right after the v1.0 gate, before Phase 1.
+
+**Research:** [`docs/research/2026-12-18-skydive-and-opensky.md`](docs/research/2026-12-18-skydive-and-opensky.md). MIT and Apache-2.0 code may be reused where it fits, with its license and source commit in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Nothing is taken from closed products.
+
+**Goal:** Match perceived responsiveness and control of closed assistants while keeping Wisp's per-turn capture, policy tiers, and Linux-first surfaces.
+
+| Item | Status | Notes |
+|---|---|---|
+| Unit 1b.5 — Early short commands | Planned | Plan U7 |
+| Unit 1b.2 — Change-triggered screen capture | Planned | Plan U8 |
+| Unit 1b.1 — Mid-action steering and takeover pause | Planned | Plan U9, U10 and U11 |
+| Unit 1b.3 — Pointer speed, custom instructions | Deferred | After Units 1b.1, 1b.2 and 1b.5; double-Esc dropped |
+| Unit 1b.4 — Safety and privacy docs (assistant-class) | Deferred | After Units 1b.1, 1b.2 and 1b.5 |
+
+### Unit 1b.5 — Early short commands
+
+- **Goal:** A complete short command starts before the normal end-of-speech wait.
+- **Plan:** U7.
+- **Verification:** Owner traces show an earlier start and no double dispatch.
+
+### Unit 1b.2 — Change-triggered screen capture
+
+- **Goal:** Fewer redundant full screenshots when the screen, focus and title have not changed.
+- **Plan:** U8.
+- **Verification:** Trace shows skipped captures; no regression on gauntlet cases that need fresh pixels.
+
+### Unit 1b.1 — Mid-action steering and takeover pause
+
+- **Goal:** Real input pauses a running task, and speech can correct it without starting over.
+- **Plan:** U9, U10 and U11.
+- **Verification:** Owner pauses, corrects, resumes and stops a real task on Omarchy.
+
+### Unit 1b.3 — Pointer speed, custom instructions
+
+- **Goal:** User-tunable pointer motion speed, and a persistent custom instructions block.
+- **Approach:** `[pointer]` speed key; `[agent]` or memory file for the instruction preamble.
+- **Dropped:** double-Esc. One Esc already stops a running task, and plan U11 adds the paused case.
+- **Acceptance:** Speed changes visible in guide/drive; instructions appear in `wispd context`.
+- **Verification:** Config lint; manual receipt.
+
+### Unit 1b.4 — Safety and privacy docs (assistant-class)
+
+- **Goal:** One obvious path for reviewers: what is sent, when, and how to stop.
+- **Approach:** Expand `docs/PRIVACY.md` + README trust links; optional “Skydive comparison” table; keep `docs/TRUST.md` generated.
+- **Depends on:** `scripts/gen_trust.py`.
+- **Acceptance:** `tests/test_trust.py` green; research note linked from `docs/README.md`.
+- **Verification:** `python3 scripts/gen_trust.py --check`; docs lint.
+
+**Follow-up:** Detailed Freefall UI/voice notes from branch `feat/freefall-uplift` feed Units 1b.1 to 1b.3; track [OpenSky linux.md](https://github.com/saadkamal/opensky/blob/main/docs/linux.md) for Hyprland competitor drift only.
+
+---
+
 ## Phase 1 — Post-v1 product areas
 
-Execute in area order (table above). Each phase links a CE plan; units inside those plans own file-level detail.
+These units start after Phase 1b. Execute in area order (table above). Each phase links a CE plan; units inside those plans own file-level detail.
 
 | Item | Status | Notes |
 |---|---|---|
@@ -169,60 +244,11 @@ Execute in area order (table above). Each phase links a CE plan; units inside th
 
 ---
 
-## Phase 1b — Skydive-class interaction parity (post-v1)
-
-**Research:** [`docs/research/2026-12-18-skydive-and-opensky.md`](docs/research/2026-12-18-skydive-and-opensky.md) (OpenAI Skydive Dec 2026; OSS wave including OpenSky on Omarchy). **Borrow interaction ideas only** — no third-party prompt text; AGPL-3.0 stack stays independent of MIT/Apache competitors.
-
-**Goal:** Match perceived responsiveness and control of closed assistants while keeping Wisp's per-turn capture, policy tiers, and Linux-first surfaces.
-
-| Item | Status | Notes |
-|---|---|---|
-| Unit 1b.1 — Mid-action steering and takeover pause | Planned | Depends on Phase 0 gate; extend interrupt/barge-in + `realinput` watch |
-| Unit 1b.2 — Change-triggered screen capture | Planned | Depends on U2 screenshot work (`docs/research/2026-11-29-screenshot-time.md`) |
-| Unit 1b.3 — Double-Esc stop, pointer speed, custom instructions | Planned | Hyprland bind + daemon handler, `[pointer]` speed key, instruction preamble |
-| Unit 1b.4 — Safety and privacy docs (assistant-class) | Planned | Expand `docs/PRIVACY.md` + README trust links; keep `docs/TRUST.md` generated |
-
-### Unit 1b.1 — Mid-action steering and takeover pause
-
-- **Goal:** User can steer an in-flight act turn with short voice/text without starting over; injection pauses immediately on mouse/keyboard takeover.
-- **Approach:** Extend interrupt/barge-in + `realinput` watch: queued steering utterances, act-loop replan boundary, fail-closed when hard-stop tools are in flight.
-- **Depends on:** Phase 0 gate; existing `wispd interrupt`, voice pick, `speech` barge-in.
-- **Acceptance:** Replay fixtures for steer + resume; takeover aborts pointer delivery within one watch tick.
-- **Verification:** `tests/test_realinput.py`, act replay fixtures; owner clip on isolated session.
-
-### Unit 1b.2 — Change-triggered screen capture
-
-- **Goal:** Fewer redundant full screenshots when the desktop has not meaningfully changed.
-- **Approach:** Hash or region diff on focus/title/DOM signal before act-step `grim`; keep press-time capture for answers; document trade-offs vs grounding accuracy.
-- **Depends on:** U2 screenshot work (`docs/research/2026-11-29-screenshot-time.md`).
-- **Acceptance:** Trace shows skipped captures on no-op steps; no regression on gauntlet cases that need fresh pixels.
-- **Verification:** Trace span tests + gauntlet subset on isolated session.
-
-### Unit 1b.3 — Double-Esc stop, pointer speed, custom instructions
-
-- **Goal:** Skydive-familiar **double-Esc** global stop; user-tunable pointer motion speed; persistent custom instructions block in config/memory surfaced in doctor.
-- **Approach:** Hyprland bind + daemon handler (arm CUA kill + interrupt act); `[pointer]` speed key; `[agent]` or memory file for instruction preamble.
-- **Depends on:** Submap/binds docs; no conflict with existing `Esc` choice submap.
-- **Acceptance:** Double-Esc documented in README; speed changes visible in guide/drive; instructions appear in `wispd context`.
-- **Verification:** Bind tests + config lint; manual bind receipt.
-
-### Unit 1b.4 — Safety and privacy docs (assistant-class)
-
-- **Goal:** One obvious path for reviewers: what is sent, when, and how to stop.
-- **Approach:** Expand `docs/PRIVACY.md` + README trust links; optional “Skydive comparison” table; keep `docs/TRUST.md` generated.
-- **Depends on:** `scripts/gen_trust.py`.
-- **Acceptance:** `tests/test_trust.py` green; research note linked from `docs/README.md`.
-- **Verification:** `python3 scripts/gen_trust.py --check`; docs lint.
-
-**Follow-up:** Detailed Freefall UI/voice notes from branch `feat/freefall-uplift` feed 1b.1–1b.3; track [OpenSky linux.md](https://github.com/saadkamal/opensky/blob/main/docs/linux.md) for Hyprland competitor drift only.
-
----
-
 ## Phase 2 — Cross-platform artifacts
 
 | Item | Status | Notes |
 |---|---|---|
-| Unit 2.1 — macOS arm64 DMG (release artifact) | In progress | Job fixed in #447/#449; signing credentials and live Mac checks are owner gates |
+| Unit 2.1 — macOS arm64 DMG (release artifact) | In progress | New work waits for Phase 1b; job fixed in #447/#449; signing credentials and live Mac checks are owner gates |
 | Unit 2.2 — Windows probes → product | Deferred | No v1 release claim; `docs/WINDOWS.md` stays experimental |
 | Unit 2.3 — Multi-OS parity | Parked | Revisit full ports after Linux v1 gate |
 
