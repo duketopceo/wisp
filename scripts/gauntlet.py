@@ -316,6 +316,19 @@ def _now_id() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
 
 
+def _commit(root=ROOT) -> str:
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args],
+                              capture_output=True, text=True, timeout=10,
+                              check=True).stdout.strip()
+    try:
+        head = git("rev-parse", "HEAD")
+        return head + ("-dirty" if git("status", "--porcelain", "-uno")
+                       else "")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def aggregate_repeats(attempts, cases) -> list:
     import statistics
     order = {c["id"]: i for i, c in enumerate(cases)}
@@ -738,6 +751,9 @@ class Gauntlet:
 
     def _report(self) -> None:
         self.rundir.mkdir(parents=True, exist_ok=True)
+        (self.rundir / "run.json").write_text(json.dumps(
+            {"commit": _commit(), "arms": [p[0] for p in self.profiles],
+             "repeats": self.repeats}) + "\n", encoding="utf-8")
         with open(self.rundir / "rows.jsonl", "w", encoding="utf-8") as f:
             for a in self.attempts:
                 f.write(json.dumps({k: v for k, v in a.items()

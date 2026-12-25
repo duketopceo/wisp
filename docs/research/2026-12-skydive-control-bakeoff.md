@@ -55,38 +55,18 @@ defaults to $10 over everything in the gauntlet directory. If a report says
 
 ## Score it
 
-Each run writes `report.md`, `rows.jsonl` and `stats.jsonl` under
-`~/.local/share/wisp-gauntlet/runs/<run id>/`. Give this every `stats.jsonl`
-that makes up the comparison:
+Each run writes `report.md`, `rows.jsonl` and `run.json` under
+`~/.local/share/wisp-gauntlet/runs/<run id>/`. Give the script every run
+directory that makes up the comparison. It refuses runs from different commits:
 
 ```sh
-python3 - path/to/isolated/stats.jsonl path/to/live/stats.jsonl <<'PY'
-import json, sys
-got = {}
-for path in sys.argv[1:]:
-    for line in open(path):
-        r = json.loads(line)
-        if r["held_out"]:
-            got.setdefault(r["case"], {})[r["arm"]] = r
-short = [c for c, a in got.items()
-         if any(a.get(x, {}).get("runs", 0) < 5 for x in ("act-v2", "act-v3"))]
-full = [a for c, a in got.items() if c not in short]
-print("cases", len(got), "short", short)
-if full:
-    for x in ("act-v2", "act-v3"):
-        false = sum(a[x]["false_done"] for a in full)
-        runs = sum(a[x]["runs"] for a in full)
-        print(x, "false done %d/%d" % (false, runs))
-    for key in ("rate", "strict_rate"):
-        pairs = [(a["act-v2"][key], a["act-v3"][key]) for a in full]
-        print(key, "v2 %.1f v3 %.1f" % tuple(
-                  100 * sum(p) / len(full) for p in zip(*pairs)),
-              "v3 wins", sum(n > o for o, n in pairs),
-              "losses", sum(n < o for o, n in pairs))
-PY
+python3 scripts/gauntlet_verdict.py path/to/isolated-run path/to/live-run
 ```
 
-Confirm that `cases` equals the number of held-out cases in the battery. Read
+It prints R7, R7 without the exposed cases, and R14, and counts any v3 false
+"done" in a terminal against R14.
+
+A case listed as `short` makes the result inconclusive. Read
 every line under "Claims to check by hand" in each report before trusting the
 false-done count, because wording decides it.
 
