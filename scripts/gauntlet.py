@@ -764,7 +764,7 @@ class Gauntlet:
         (self.rundir / "run.json").write_text(json.dumps(
             {"commit": _commit(), "arms": [p[0] for p in self.profiles],
              "repeats": self.repeats,
-              "terminal": self.terminal}) + "\n", encoding="utf-8")
+             "terminal": self.terminal}) + "\n", encoding="utf-8")
         with open(self.rundir / "rows.jsonl", "w", encoding="utf-8") as f:
             for a in self.attempts:
                 f.write(json.dumps({k: v for k, v in a.items()
