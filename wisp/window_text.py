@@ -31,12 +31,13 @@ def clipped(parts, cap: int = MAX_CHARS, line_cap: int = LINE_CAP) -> bool:
         or any(len(x) > line_cap for x in lines)
 
 
-def tidy(parts, cap: int = MAX_CHARS, line_cap: int = LINE_CAP) -> str:
+def tidy(parts, cap: int = MAX_CHARS, line_cap: int = LINE_CAP,
+         unique: bool = True) -> str:
     seen, lines = set(), []
     for p in parts:
         for line in str(p).splitlines():
             line = " ".join(line.split())
-            if not line or line in seen:
+            if not line or unique and line in seen:
                 continue
             seen.add(line)
             lines.append(line[:line_cap])
@@ -57,6 +58,11 @@ def _sensitive(cfg, win) -> bool:
 def _default_tree():
     from . import elementtree
     return elementtree.default_tree()
+
+
+def _text_tree():
+    from . import elementtree
+    return elementtree.default_tree(read_text=True, budget_s=TEXT_BUDGET_S)
 
 
 def _default_cua(win) -> str:
@@ -99,16 +105,19 @@ def _tesseract(path) -> str:
     return r.stdout if r.returncode == 0 else ""
 
 
-def _read_tree(tree_factory, cap: int, line_cap: int) -> tuple:
+def _read_tree(tree_factory, cap: int, line_cap: int,
+               tree_text: bool) -> tuple:
     try:
         tree = tree_factory()
-        if tree.state()[0] != "ok":                             
+        # state() walks the window, so it takes its time for every caller.
+        if tree.state()[0] != "ok" or not tree_text:
             return "", False, {}
         texts = tree.texts()
         extra = {
             "fixed": tidy(getattr(tree, "fixed_texts", list)(), cap, line_cap),
+            # Repeats stay, so a wrapped command keeps all its lines.
             "terminal": tidy(getattr(tree, "terminal_texts", list)(), cap,
-                             line_cap),
+                             line_cap, unique=False),
             "field": bool(getattr(tree, "has_field", False))}
         return (tidy(texts, cap, line_cap),
                 clipped(texts, cap, line_cap)
@@ -120,7 +129,13 @@ def _read_tree(tree_factory, cap: int, line_cap: int) -> tuple:
 
 def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
             ocr=None, which=shutil.which, clock=time.monotonic,
-            cap: int = MAX_CHARS, line_cap: int = LINE_CAP) -> Result:
+            cap: int = MAX_CHARS, line_cap: int = LINE_CAP,
+            tree_text: bool = False) -> Result:
+    """The focused window's words, from the first source that has any.
+
+    Only a caller that passes tree_text gets the accessibility tree's text;
+    the others go straight on to CUA and OCR.
+    """
     cfg = cfg or {}
     t0 = clock()
 
@@ -137,11 +152,14 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
     if _sensitive(cfg, window):
         return done()
 
-    text, partial, extra = _read_tree(tree or _default_tree, cap, line_cap)
-    if clock() - t0 > TEXT_BUDGET_S:
-        return done()
+    factory = tree or (_text_tree if tree_text else _default_tree)
+    text, partial, extra = _read_tree(factory, cap, line_cap, tree_text)
+    late = clock() - t0 > TEXT_BUDGET_S
     if text:
-        return done(text, ATSPI, partial, **extra)
+        # The walk has its own deadline: a late read is kept, as partial.
+        return done(text, ATSPI, partial or late, **extra)
+    if late:
+        return done()
 
     try:
         text = tidy([(cua or _default_cua)(window)])

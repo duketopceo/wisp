@@ -50,16 +50,23 @@ def _home_res():
     return out
 
 
+def redact_secrets(s: str) -> str:
+    """Replace secret-looking tokens; the text is otherwise left whole."""
+    from . import cua_safety
+    s = str(s)
+    for name, val in os.environ.items():
+        if len(val) >= 8 and SECRET_KEY.search(name):
+            s = s.replace(val, "[redacted]")
+    for r in _TOKEN_RES + (cua_safety.SENSITIVE_SECRET_RE,):
+        s = r.sub("[redacted]", s)
+    return s
+
+
 def scrub_text(s: str) -> str:
     s = str(s)
     for r in _home_res():
         s = r.sub("~", s)
-    for name, val in os.environ.items():
-        if len(val) >= 8 and SECRET_KEY.search(name):
-            s = s.replace(val, "[redacted]")
-    for r in _TOKEN_RES:
-        s = r.sub("[redacted]", s)
-    return s[:500]
+    return redact_secrets(s)[:500]
 
 
 def scrub(obj, _key: str = "", _depth: int = 0):

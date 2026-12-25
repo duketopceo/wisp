@@ -12,10 +12,12 @@ PROFILE_DIR = (pathlib.Path(__file__).resolve().parent.parent
                                                      
 _RESERVED_SECTIONS = ("dev", "traj")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
-TYPING_TOOLS = ("type_text", "key")
+TYPING_TOOLS = ("type_text", "key", "type_el")
+POINTING_ELEMENT_TOOLS = ("press_el", "focus_el")
 SKILL_OPS = ("create", "edit")
                                                   
-EXTRA_TOOLS = frozenset(TYPING_TOOLS + ("skill_manage",))
+EXTRA_TOOLS = frozenset(TYPING_TOOLS + POINTING_ELEMENT_TOOLS
+                        + ("skill_manage",))
 DEFAULT_CAP_USD = 10.0
                                                                       
 DEFAULT_TASK_STOP_USD = 0.25
@@ -205,7 +207,7 @@ def _global_chord(arg: str) -> bool:
 RSH = pathlib.Path(__file__).resolve().parent.parent\
     / "scripts" / "gauntlet" / "rsh"
 RSH_SAFE_ENV = ("PATH", "LANG", "LC_ALL", "TERM")
-CLICK_TOOLS = ("click",)
+CLICK_TOOLS = ("click",) + POINTING_ELEMENT_TOOLS
 
 
 def sandbox_root(cfg: dict) -> str:
@@ -243,7 +245,7 @@ def preempt(name: str, arg: str, cfg: dict) -> str | None:
         return None
     if name == "key" and _global_chord(arg):
         return _CHORD_REFUSAL
-    if name in TYPING_TOOLS:
+    if name in TYPING_TOOLS + POINTING_ELEMENT_TOOLS:
         return sandbox_refusal(cfg)
     if name == "skill_manage" and _skill_op(arg) not in SKILL_OPS + ("list",):
         return "REFUSED (gauntlet allows skill create and edit only)"
@@ -370,6 +372,33 @@ def keystroke_guard(cfg: dict, arg: str = "") -> str | None:
         trace.emit(trace.current(), "gate_stop", "policy",
                    {"tool": "keystroke", "result": out[:200]})
     return out
+
+
+def element_guard(cfg: dict, window: dict, title: str) -> str | None:
+    """keystroke_guard for an element act, which goes to the window the
+    accessibility tree bound and not necessarily to the focused one."""
+    if not is_gauntlet(cfg):
+        return None
+    out = keystroke_guard(cfg)
+    if out:
+        return out
+    allowed = sandbox_windows(cfg)
+    if _norm_addr(window.get("address")) not in allowed\
+            or not title or title != window.get("title"):
+        return ("REFUSED (gauntlet: the element's window is not a sandbox "
+                "window)")
+    from . import hypr
+    try:
+        twins = [c for c in hypr.query("clients")
+                 if c.get("pid") == window.get("pid")
+                 and c.get("title") == title
+                 and _norm_addr(c.get("address")) not in allowed]
+    except Exception:
+        return "REFUSED (gauntlet: cannot read the compositor's windows)"
+    if twins:
+        return ("REFUSED (gauntlet: a window outside the sandbox looks the "
+                "same as the element's window)")
+    return None
 
 
 TEACH_FIXTURES = (pathlib.Path(__file__).resolve().parent.parent

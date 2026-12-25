@@ -72,7 +72,7 @@ class Reader:
             self.cfg, window={"class": win.get("app"),
                               "title": win.get("title")},
             cua=lambda _w: "", which=lambda _name: None,
-            cap=PROOF_CHARS, line_cap=PROOF_LINE)
+            cap=PROOF_CHARS, line_cap=PROOF_LINE, tree_text=True)
 
     def elements(self):
         return elements.read_table(0)
@@ -92,10 +92,32 @@ def _has(lines, needle: str) -> bool:
     return any(rx.search(line) for line in lines)
 
 
+def _echo(typed: str) -> re.Pattern:
+    """Typed text wherever it sits, also wrapped over several lines."""
+    chars = "".join(typed.split())
+    pre = r"(?<!\w)" if _WORD_EDGE.match(chars[0]) else ""
+    post = r"(?!\w)" if _WORD_EDGE.match(chars[-1]) else ""
+    return re.compile(pre + r"\s*".join(map(re.escape, chars)) + post)
+
+
 def _without(lines, typed) -> list:
-    for t in typed:
-        lines = [_bounded(t).sub(" ", line) for line in lines]
-    return lines
+    text = "\n".join(lines)
+    for t in sorted(typed, key=len, reverse=True):
+        text = _echo(t).sub(lambda m: "\n" * m[0].count("\n") or " ", text)
+    return text.split("\n")
+
+
+def _after_cut_echo(lines, typed) -> list:
+    """Drop first lines that end typed text whose start has scrolled away."""
+    whole = ["".join(t.split()) for t in typed]
+    head, cut = "", 0
+    for i, line in enumerate(lines, 1):
+        head += "".join(line.split())
+        if any(t.endswith(head) for t in whole):
+            cut = i
+        elif not any(head in t for t in whole):
+            break
+    return list(lines[cut:])
 
 
 def _overlaps(needle: str, typed: str) -> bool:
@@ -395,8 +417,8 @@ class Proof:
         if not (past.pressed and page.field) or page.partial:
             return False
         editable = (Counter(page.lines) - Counter(page.fixed)).elements()
-        held = [_bounded(t) for t in past.pending]
-        return not any(rx.search(x) for x in editable for rx in held)
+        left = "\n".join(editable)
+        return not any(_echo(t).search(left) for t in past.pending)
 
     def _shows(self, needle, past, now) -> Found:
         win, page, _ = now
@@ -413,7 +435,8 @@ class Proof:
             return Found(None, why="needs window text I could not read")
         lines = _without(page.lines, past.pending)
         if typed:
-            lines = [*page.fixed, *_without(page.term, past.typed)]
+            term = _after_cut_echo(page.term, past.typed)
+            lines = [*page.fixed, *_without(term, past.typed)]
         if not _has(lines, needle):
             if typed:
                 return Found(None, why="matches text I typed and shows "
