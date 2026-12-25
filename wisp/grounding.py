@@ -769,6 +769,9 @@ def _wants_norm1000(vcfg: dict) -> bool:
     return model_wants_norm1000(_model_of(vcfg))
 
 
+RESULT_XY = re.compile(r"\(?-?\d+, ?-?\d+(?:\)|(?!\d))")
+
+
 def norm1000_to_px(x: float, y: float, width: int, height: int):
     try:
         a, b = float(x), float(y)

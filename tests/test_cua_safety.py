@@ -388,6 +388,8 @@ class ActWiring(unittest.TestCase):
                 mock.patch.object(act.tools, "run",
                                   lambda *a, **k: calls.append(a) or "X"),\
                 mock.patch("wisp.brain.supports_tools", return_value=True),\
+                mock.patch("wisp.grounding.model_wants_norm1000",
+                           return_value=False),\
                 mock.patch("wisp.context.snapshot", return_value=""),\
                 mock.patch("wisp.context.focused_app", return_value=""),\
                 mock.patch("wisp.platform.active_window",

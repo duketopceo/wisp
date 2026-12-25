@@ -234,7 +234,9 @@ class RetryNudge(unittest.TestCase):
             return (results or {}).get(name, "OK")
         steps = []
         with mock.patch.object(act, "_post", side_effect=post),\
-                mock.patch.object(tools, "run", side_effect=run):
+                mock.patch.object(tools, "run", side_effect=run),\
+                mock.patch("wisp.grounding.model_wants_norm1000",
+                           return_value=False):
             out = act.run_act_loop("do it", cfg or {"agent": {}},
                                    confirm=confirm, steps_out=steps)
         return out, sent, steps

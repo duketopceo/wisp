@@ -151,6 +151,8 @@ class Loop(unittest.TestCase):
         wins = iter(windows or [])
         with mock.patch.object(act, "_post", side_effect=replies),\
                 mock.patch.object(tools, "run", side_effect=run),\
+                mock.patch("wisp.grounding.model_wants_norm1000",
+                           return_value=False),\
                 mock.patch("wisp.platform.active_window", return_value=(
                     live_window if live_window is not None else {
                         "class": "org.example.notes",
