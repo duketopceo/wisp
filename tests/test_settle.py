@@ -153,5 +153,30 @@ class Grim(unittest.TestCase):
             self.assertIsNone(settle.grim_frame())
 
 
+class Changed(unittest.TestCase):
+    def test_box_covers_exactly_the_changed_pixels_inside_the_area(self):
+        a = bytes(40 * 30 * 3)
+        b = bytearray(a)
+        for x, y in ((5, 6), (9, 12), (35, 2)):
+            b[(y * 40 + x) * 3 + 1] = 9
+        self.assertEqual(settle.changed_box(a, bytes(b), 40, (0, 0, 30, 30)),
+                         (5, 6, 10, 13))
+        self.assertIsNone(settle.changed_box(a, bytes(b), 40, (10, 14, 30, 30)))
+
+    def test_capture_asks_grim_for_the_region_at_the_progress_scale(self):
+        ppm = b"P6\n2 1\n255\n" + bytes(6)
+        done = subprocess.CompletedProcess([], 0, stdout=ppm)
+        with mock.patch("subprocess.run", return_value=done) as run:
+            got = settle.grim_rgb((10, 20, 4, 2), 0.5)
+        self.assertEqual(got, (2, 1, bytes(6), (10, 20, 4, 2)))
+        cmd = run.call_args[0][0]
+        self.assertEqual(cmd[cmd.index("-s") + 1], "0.5")
+        self.assertEqual(cmd[cmd.index("-g") + 1], "10,20 4x2")
+
+    def test_failed_capture_is_none(self):
+        with mock.patch("subprocess.run", side_effect=FileNotFoundError):
+            self.assertIsNone(settle.grim_rgb((0, 0, 4, 2), 0.5))
+
+
 if __name__ == "__main__":
     unittest.main()
