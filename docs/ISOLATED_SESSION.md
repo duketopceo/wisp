@@ -149,7 +149,7 @@ terminal's own config directory and its theme files. xterm copies
 nothing. No fontconfig file and no user-installed font is copied, so a
 generic family such as `monospace` or a font under
 `~/.local/share/fonts` may render differently. The terminal and
-configured font are in `report.md` and `meta.json` of each run.
+configured font are in `report.md` and `run.json` of each run.
 
 ## The canary
 

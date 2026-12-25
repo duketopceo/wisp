@@ -434,7 +434,7 @@ class TestRunRecord(Base):
         g, _, _ = self.run_g([case("c1")], deps, profiles=("openrouter",))
         self.assertIn("- terminal: alacritty, font: default",
                       (g.rundir / "report.md").read_text())
-        meta = json.loads((g.rundir / "meta.json").read_text())
+        meta = json.loads((g.rundir / "run.json").read_text())
         self.assertEqual(meta["terminal"],
                          {"name": "alacritty", "font": "default"})
 
