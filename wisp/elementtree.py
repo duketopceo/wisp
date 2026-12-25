@@ -42,6 +42,20 @@ NON_CONTROL_ROLES = frozenset({
     "article", "block quote",
 })
 _TOPLEVEL_ROLES = frozenset({"frame", "window", "dialog", "alert"})
+# Visible roles whose accessible name is drawn on screen.
+NAMED_ROLES = frozenset({
+    "link", "push button", "button", "toggle button", "check box",
+    "radio button", "menu", "menu item", "check menu item",
+    "radio menu item", "page tab", "tab", "list item", "tree item",
+    "table cell", "column header", "table column header", "row header",
+    "table row header", "icon", "combo box", "spin button", "entry", "text",
+    "label", "static", "heading", "paragraph", "caption", "tool tip",
+    "notification", "grouping", "dialog", "alert",
+})
+# Visible roles that draw something no text read covers.
+UNREAD_ROLES = frozenset({"slider", "progress bar", "level bar", "canvas"})
+_SECRET_FIELD_ROLES = frozenset({"text", "combo box", "spin button"})
+_EMBEDDED = "\ufffc"
 
 
 class TreeUnavailable(Exception):
@@ -186,12 +200,16 @@ def a11y_bus_ok(clock=time.monotonic) -> bool:
 class AtspiTree(ElementTree):
 
     def __init__(self, *, focused=None, clients=None, atspi=None,
-                 clock=time.monotonic, snap=True):
+                 clock=time.monotonic, snap=True, read_text=False,
+                 budget_s=WALK_BUDGET_S):
         self._focused_fn, self._clients_fn = focused, clients
         self._atspi, self._clock = atspi, clock
                                                                             
                                                                          
         self._snap = snap
+        # Text is read only for a caller that asks for it.
+        self._reads = read_text
+        self._budget_s = budget_s
         self._bound = None
         self._loaded = False
         self._state = (OK, "")
@@ -269,6 +287,10 @@ class AtspiTree(ElementTree):
     def bound(self):
         self._load()
         return self._bound if self._state[0] == OK else None
+
+    def bound_window(self) -> dict:
+        """The compositor's window that the tree was bound against."""
+        return dict(self._focus) if self.bound() is not None else {}
 
     def occluded(self, rect) -> bool:
         self._load()
@@ -371,41 +393,62 @@ class AtspiTree(ElementTree):
         return titled[0] if len(titled) == 1 else None
 
     def _walk(self, atspi, frame) -> None:
-        deadline = self._clock() + WALK_BUDGET_S
+        deadline = self._clock() + self._budget_s
         ox, oy = self._frame[0], self._frame[1]
         title = frame.get_name() or ""
-        stack = [(frame, 0, "")]
+        stack = [(frame, 0, "", False)]
         while stack:
             if len(self._els) >= MAX_NODES or self._clock() > deadline:
                 self.truncated = True
                 return
-            node, depth, inside = stack.pop()
+            node, depth, inside, secret = stack.pop()
             if depth > 0:
+                if self._reads and not secret:
+                    secret = _secret(atspi, node)
                 el = self._element(atspi, node, ox, oy, title)
-                if el is not None:
+                if el is None:
+                    if self._reads and _shown_without_extents(atspi, node):
+                        self.truncated = True
+                else:
                     self._els.append(el)
-                    text = el.role in TEXT_ROLES
                     if el.role == "terminal":
                         inside = "terminal"
-                    elif not inside and (text or node.get_child_count())\
+                    elif not inside\
+                            and (self._reads or el.role in TEXT_ROLES
+                                 or node.get_child_count())\
                             and _editable(atspi, node, el.role):
                         inside = "field"
-                    if text:
-                        self._read_text(atspi, node, inside)
+                    if secret and self._reads:
+                        self.truncated = True
+                    elif self._reads:
+                        self._read_node(atspi, node, el, inside)
             if depth >= MAX_DEPTH:
                 if node.get_child_count() > 0:
                     self.truncated = True
                 continue
             for k in range(node.get_child_count() - 1, -1, -1):
                 child = node.get_child_at_index(k)
-                if child is not None:
-                    stack.append((child, depth + 1, inside))
+                if child is None:
+                    self.truncated = self.truncated or self._reads
+                else:
+                    stack.append((child, depth + 1, inside, secret))
 
-    def _read_text(self, atspi, node, inside: str) -> None:
+    def _read_node(self, atspi, node, el, inside: str) -> None:
+        got = self._read_text(atspi, node, inside)
+        if el.role in UNREAD_ROLES:
+            self.truncated = True
+        if not el.label or el.label in " ".join(got.split()):
+            return
+        if el.role in NAMED_ROLES:
+            self._keep(el.label, inside)
+        elif el.role not in CONTAINER_ROLES:
+            self.truncated = True
+
+    def _read_text(self, atspi, node, inside: str) -> str:
         try:
             iface = node.get_text_iface()
             if iface is None:
-                return
+                return ""
             self.has_field = self.has_field or bool(inside)
             n = min(iface.get_character_count(), TEXT_CHAR_CAP)
             if n >= TEXT_CHAR_CAP:
@@ -413,13 +456,27 @@ class AtspiTree(ElementTree):
             got = atspi.Text.get_text(iface, 0, n) if n > 0 else ""
         except Exception:
             self.truncated = True
-            return
-        if got and got.strip():
-            self._texts.append(got)
-            if inside == "terminal":
-                self._terminal.append(got)
-            elif not inside:
-                self._fixed.append(got)
+            return ""
+        got = got or ""
+        if _EMBEDDED in got:
+            # A child inside a sentence leaves a hole in the line.
+            if got.replace(_EMBEDDED, "").strip():
+                self.truncated = True
+            got = got.replace(_EMBEDDED, " ")
+        if got.strip():
+            self._keep(got, inside)
+        return got
+
+    def _keep(self, text: str, inside: str) -> None:
+        from . import report
+        clean = report.redact_secrets(text)
+        if clean != text:
+            self.truncated = True
+        self._texts.append(clean)
+        if inside == "terminal":
+            self._terminal.append(clean)
+        elif not inside:
+            self._fixed.append(clean)
 
     @staticmethod
     def _element(atspi, node, ox, oy, title):
@@ -449,7 +506,33 @@ def _editable(atspi, node, role: str) -> bool:
         return True
 
 
-def default_tree() -> ElementTree:
+def _secret(atspi, node) -> bool:
+    """Whether nothing under this node may be read."""
+    from . import elements
+    try:
+        role = node.get_role_name() or ""
+        if role in elements.PASSWORD_ROLES:
+            return True
+        if not elements._sensitive(node.get_name() or "", role):
+            return False
+    except Exception:
+        return True
+    return role in _SECRET_FIELD_ROLES or _editable(atspi, node, role)
+
+
+def _shown_without_extents(atspi, node) -> bool:
+    """A node on screen that has words but no component to place it."""
+    try:
+        if not node.get_state_set().contains(atspi.StateType.SHOWING)\
+                or node.get_component_iface() is not None:
+            return False
+        return bool(node.get_name()) or node.get_text_iface() is not None
+    except Exception:
+        return True
+
+
+def default_tree(*, read_text: bool = False,
+                 budget_s: float = WALK_BUDGET_S) -> ElementTree:
     try:
         from . import hypr
         if not hypr.available():
@@ -457,7 +540,7 @@ def default_tree() -> ElementTree:
     except Exception as e:
         return UnavailableTree(f"compositor probe failed: "
                                f"{type(e).__name__}")
-    return AtspiTree()
+    return AtspiTree(read_text=read_text, budget_s=budget_s)
 
 
 def tree_to_fixture(app: str, frame, elements, *, windows=None,

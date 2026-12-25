@@ -112,7 +112,7 @@ class WindowText(unittest.TestCase):
                      states=("showing", "active"), kids=kids)
         app = Node("Fixture App", "application", pid=4242, kids=[frame])
         return et.AtspiTree(focused=lambda: dict(FOCUS), clients=lambda: [],
-                            atspi=FakeAtspi([app]))
+                            atspi=FakeAtspi([app]), read_text=True)
 
     def test_text_is_read_although_the_element_has_its_own_get_text(self):
         tree = self.tree(Node("", "label", (0, 0, 9, 9), text="Saved"),

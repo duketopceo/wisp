@@ -374,6 +374,33 @@ def keystroke_guard(cfg: dict, arg: str = "") -> str | None:
     return out
 
 
+def element_guard(cfg: dict, window: dict, title: str) -> str | None:
+    """keystroke_guard for an element act, which goes to the window the
+    accessibility tree bound and not necessarily to the focused one."""
+    if not is_gauntlet(cfg):
+        return None
+    out = keystroke_guard(cfg)
+    if out:
+        return out
+    allowed = sandbox_windows(cfg)
+    if _norm_addr(window.get("address")) not in allowed\
+            or not title or title != window.get("title"):
+        return ("REFUSED (gauntlet: the element's window is not a sandbox "
+                "window)")
+    from . import hypr
+    try:
+        twins = [c for c in hypr.query("clients")
+                 if c.get("pid") == window.get("pid")
+                 and c.get("title") == title
+                 and _norm_addr(c.get("address")) not in allowed]
+    except Exception:
+        return "REFUSED (gauntlet: cannot read the compositor's windows)"
+    if twins:
+        return ("REFUSED (gauntlet: a window outside the sandbox looks the "
+                "same as the element's window)")
+    return None
+
+
 TEACH_FIXTURES = (pathlib.Path(__file__).resolve().parent.parent
                   / "tests" / "fixtures" / "teach")
                                                                             
