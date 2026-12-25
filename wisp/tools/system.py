@@ -1039,16 +1039,20 @@ def _pointer(arg: str, cfg: dict | None, do_click: bool) -> str:
                                                                         
                                                                        
         if (do_click and not target.element_backed
-                and not _human_coordinates(arg)
-                and not _vp.is_isolated(cfg)
-                and not _gauntlet.is_gauntlet(cfg)):
+                and not _human_coordinates(arg)):
             from .. import grounding
-                                                                         
-                                                          
-            sf = getattr(target, "snapped_from", None)
-            ex, ey = sf if isinstance(sf, tuple) else (x, y)
-            if grounding.target_at_point(ex, ey, cfg) is None\
-                    and not grounding.pixel_grounded_ok(target, cfg):
+
+            def live_ok():
+                sf = getattr(target, "snapped_from", None)
+                ex, ey = sf if isinstance(sf, tuple) else (x, y)
+                return grounding.target_at_point(ex, ey, cfg) is not None\
+                    or grounding.pixel_grounded_ok(target, cfg)
+            # Isolated and gauntlet sessions often expose no accessibility
+            # data, so a refusal there would block every click. The gauntlet
+            # records what live use would have done instead.
+            if _vp.is_isolated(cfg) or _gauntlet.is_gauntlet(cfg):
+                _gauntlet.note_click_contract(cfg, live_ok)
+            elif not live_ok():
                 return ("REFUSED (no element at model-chosen coordinates; "
                         "re-observe or name the target)")
                                                                     

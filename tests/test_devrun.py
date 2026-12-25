@@ -235,6 +235,33 @@ class TestRunner(Base):
         self.assertEqual(rows[1]["steps"], [])
 
 
+class TestEngineAndClicks(Base):
+    def test_a_row_names_its_engine_and_counts_the_click_contract(self):
+        def ev(**data):
+            return {"step": "click_contract", "kind": "ground",
+                    "data": data}
+        self.cfg.setdefault("act", {})["engine"] = " V3 "
+        self.script["click it"] = ("ACTED (4 steps): ok", [
+            ev(would_refuse=True, table_rows=0, table_reason="unbound"),
+            ev(would_refuse=True, table_rows=7, table_reason=""),
+            ev(would_refuse=False),
+            ev(would_refuse=None, error="OSError")])
+        r = self.run_list(self.tasks("click it", "open firefox"))
+        first, second = self.rows(r["run_id"])
+        self.assertEqual(first["engine"], "v3")
+        self.assertEqual(first["clicks"], {
+            "checked": 4, "would_refuse": 2, "unknown": 1, "no_table": 1})
+        self.assertEqual(second["clicks"], {
+            "checked": 0, "would_refuse": 0, "unknown": 0, "no_table": 0})
+
+    def test_the_effective_engine_matches_the_dispatch(self):
+        from wisp import act
+        for raw, want in ((None, "v2"), ("v2", "v2"), (" V3 ", "v3"),
+                          ("typo", "v2")):
+            cfg = {} if raw is None else {"act": {"engine": raw}}
+            self.assertEqual(act.engine_of(cfg), want, raw)
+
+
 class TestPrescreen(Base):
     def test_agent_routed_task_is_skipped_stopped_and_never_runs(self):
         r = self.run_list(self.tasks("have an agent fix my build",

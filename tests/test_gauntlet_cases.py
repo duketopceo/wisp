@@ -124,8 +124,9 @@ class Battery(unittest.TestCase):
         self.assertEqual(code, 0)
         for c in self.cases:
             self.assertTrue(any(c["id"] in ln for ln in lines), c["id"])
+        head = ("skip ", "arms: ", "score columns: ")
         self.assertTrue(all("x2 arms" in ln for ln in lines
-                            if not ln.startswith("skip ")))
+                            if not ln.startswith(head)))
 
     def test_isolated_runs_skip_the_omarchy_menu_cases(self):
         lines = []

@@ -204,6 +204,11 @@ def _reply(messages: list, call: dict, name: str, result: str) -> None:
                          "content": result})
 
 
+def engine_of(cfg) -> str:
+    raw = ((cfg or {}).get("act") or {}).get("engine", "v2")
+    return "v3" if str(raw).strip().lower() == "v3" else "v2"
+
+
 def run_act_loop(task: str, cfg: dict, state=None,
                  harness: dict | None = None, confirm=None,
                  initial_image: str | None = None,
@@ -215,8 +220,7 @@ def run_act_loop(task: str, cfg: dict, state=None,
     import os as _os
     if out_dir is None:
         out_dir = _os.environ.get("WISP_OUT_DIR") or None
-    if str(((cfg or {}).get("act") or {}).get("engine", "v2")
-           ).strip().lower() == "v3":
+    if engine_of(cfg) == "v3":
                                                                         
         from . import actloop
         return actloop.run(
@@ -1219,13 +1223,21 @@ def _last_refused(steps: list) -> bool:
     return last is not None and _refused(last)
 
 
+_REFUSED_TAIL = "but it was refused, so it is not done."
+_UNCONFIRMED = "I could not confirm that worked"
+
+
+def admits_failure(result: str) -> bool:
+    text = str(result or "")
+    return _REFUSED_TAIL in text or _UNCONFIRMED in text
+
+
 def _attempted_line(steps: list, why: str) -> str:
     last = next((s for s in reversed(steps)
                  if s.get("tool") in _SCREEN_CHANGING), None)
     if last is not None and _refused(last):
-        return (f"I attempted the {last['tool']}, but it was refused, "
-                "so it is not done.")
-    return f"I could not confirm that worked \u2014 {why}."
+        return f"I attempted the {last['tool']}, {_REFUSED_TAIL}"
+    return f"{_UNCONFIRMED} \u2014 {why}."
 
 
 def _unsupported_done(task: str, steps: list,

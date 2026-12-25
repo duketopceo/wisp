@@ -139,11 +139,43 @@ class TestHitTest(PolicyBase):
             out = system.click("100,200", cfg)
         return out, hit
 
-    def test_gauntlet_live_run_skips_the_hit_test(self):
+    def recorded_click(self, table, **probe):
         cfg = dict(self.rcfg, pointer={"mode": "drive"})
-        out, hit = self.click(cfg)
+        with mock.patch("wisp.trace.emit") as emit,\
+                mock.patch("wisp.elements.read_table", **table),\
+                mock.patch("wisp.grounding.pixel_grounded_ok",
+                           **(probe or {"return_value": False})):
+            out, hit = self.click(cfg)
+        hit.assert_called_once()
+        noted = [c.args[3] for c in emit.call_args_list
+                 if c.args[1] == "click_contract"]
+        return out, noted
+
+    def test_gauntlet_run_clicks_but_records_a_live_refusal(self):
+        table = mock.Mock(rows=[], reason="a11y_unavailable")
+        out, noted = self.recorded_click({"return_value": table})
         self.assertEqual(out, "CLICKED(100,200)")
-        hit.assert_not_called()
+        self.assertEqual(noted, [{"would_refuse": True, "table_rows": 0,
+                                  "table_reason": "a11y_unavailable"}])
+
+    def test_gauntlet_run_records_a_click_live_use_would_allow(self):
+        out, noted = self.recorded_click(
+            {"side_effect": AssertionError("not read")}, return_value=True)
+        self.assertEqual(out, "CLICKED(100,200)")
+        self.assertEqual(noted, [{"would_refuse": False}])
+
+    def test_a_failed_probe_is_unknown_and_never_blocks_the_click(self):
+        out, noted = self.recorded_click({"return_value": None},
+                                         side_effect=OSError("bus"))
+        self.assertEqual(out, "CLICKED(100,200)")
+        self.assertEqual(noted, [{"would_refuse": None,
+                                  "error": "OSError"}])
+
+    def test_a_cancel_during_the_probe_stops_the_click(self):
+        from wisp import cancel
+        with self.assertRaises(cancel.Cancelled):
+            self.recorded_click({"return_value": None},
+                                side_effect=cancel.Cancelled())
 
     def test_owner_use_keeps_the_hit_test(self):
         out, hit = self.click({"pointer": {"mode": "drive"}})

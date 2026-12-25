@@ -36,6 +36,14 @@ under `docs/dev-tasks/profiles/`, or a path), arms interleaved task by task,
 and the report names the arms. Profiles may set the spend and safety keys
 that `--vs` refuses, because they are checked-in files.
 
+To compare the two act engines, run `scripts/gauntlet.py --profiles
+act-v2,act-v3 --repeats 5`. The arms take turns going first. The report adds:
+
+- a false-done count: Wisp claimed success, but the case check failed. An
+  honest "I could not confirm that worked" does not count;
+- how many clicks live use would have refused. The gauntlet still sends those
+  clicks, because its sandbox apps may expose no accessibility data.
+
 A gauntlet run adds three allowances on its own config copy, and nothing
 else changes (the deny list, "every confirm answers no" and the shell switch
 stay):

@@ -49,6 +49,8 @@ _SLACK_S = 180
                                                               
 JUDGE_RESERVE_USD = 0.02
 _ATTEMPT_INDEX = {1: 0, "learn": 1, 2: 2}
+SCORE_COLUMNS = ("arm", "engine", "tuning", "held-out", "false done tuning",
+                 "false done held-out", "skill wins", "spend", "by provider")
 
 
 class CaseError(ValueError):
@@ -330,6 +332,7 @@ def aggregate_repeats(attempts, cases) -> list:
             "case": case, "arm": arm, "runs": len(xs),
             "passed": int(sum(wins)), "rate": sum(wins) / len(xs),
             "spread": statistics.pstdev(wins) if len(xs) > 1 else 0.0,
+            "false_done": sum(bool(a.get("false_done")) for a in xs),
             "steps_mean": statistics.fmean(steps),
             "steps_sd": statistics.pstdev(steps) if len(xs) > 1 else 0.0,
             "held_out": bool(next(c for c in cases
@@ -493,7 +496,9 @@ class Gauntlet:
                 self.out(self.stopped)
                 return
             for rep in range(1, self.repeats + 1):
-                for label, ref, prof in self.profiles:
+                turn = (ci + rep - 1) % len(self.profiles)
+                for label, ref, prof in (self.profiles[turn:]
+                                         + self.profiles[:turn]):
                     self._case_arm(ci, case, label, ref, rep)
                     if self.stopped:
                         return
@@ -538,7 +543,8 @@ class Gauntlet:
         a = {"case": case["id"], "arm": arm, "n": n, "rep": rep,
              "goal": goal,
              "row": None, "passed": None, "success": False, "steps": 0,
-             "evidence": None, "skill_events": [], "usd": 0.0}
+             "evidence": None, "skill_events": [], "usd": 0.0,
+             "engine": None, "false_done": False, "clicks": None}
         self.attempts.append(a)
         self.box.prepare(case.get("setup"))
         wins = []
@@ -610,6 +616,9 @@ class Gauntlet:
         judged = (row.get("judge") or {}).get("outcome")
         a["success"] = bool(ok) if ok is not None else judged == "success"
         a["steps"] = len(row.get("steps") or [])
+        a["engine"] = row.get("engine")
+        a["clicks"] = row.get("clicks")
+        a["false_done"] = gmode.false_done(row, ok)
         c = row.get("cost") or {}
         a["usd"] = float(c.get("task_usd") or 0) + float(
             c.get("judge_usd") or 0)
@@ -621,7 +630,8 @@ class Gauntlet:
             "check": case["check"], "passed": ok, "detail": detail,
             "judge": row.get("judge"), "outcome": row.get("outcome"),
             "result": row.get("result"), "steps": row.get("steps"),
-            "turn": row.get("turn"),
+            "turn": row.get("turn"), "engine": a["engine"],
+            "clicks": a["clicks"], "false_done": a["false_done"],
             "screenshot": str(shot) if self.deps.screenshot(shot) else None,
         }, indent=1, default=str), encoding="utf-8")
         a["skill_events"] = self._skill_events(row.get("turn"))
@@ -673,7 +683,10 @@ class Gauntlet:
                     and a["case"] not in partial]
             tally = {"tuning": [0, 0], "held_out": [0, 0],
                      "skill_wins": 0, "skill_eligible": 0,
-                     "skill_excluded": 0, "usd": 0.0}
+                     "skill_excluded": 0, "usd": 0.0,
+                     "false_done": 0, "false_done_held_out": 0,
+                     "engines": sorted({a["engine"] for a in mine
+                                        if a.get("engine")})}
             for a in self.attempts:
                 if a["arm"] == label:
                     tally["usd"] += a["usd"]
@@ -682,6 +695,8 @@ class Gauntlet:
                     else "tuning"
                 tally[key][1] += 1
                 tally[key][0] += bool(a["success"])
+                tally["false_done_held_out" if key == "held_out"
+                      else "false_done"] += bool(a.get("false_done"))
                 sk = a.get("skill")
                 if sk:
                     tally["skill_eligible"] += sk["eligible"]
@@ -736,8 +751,8 @@ class Gauntlet:
             L.append(f"- not scored (not every arm ran it): "
                      f"{', '.join(partial)}")
         L += ["", "## Scores", "",
-              "| arm | tuning | held-out | skill wins | spend | by provider |",
-              "|---|---|---|---|---|---|"]
+              f"| {' | '.join(SCORE_COLUMNS)} |",
+              "|" + "---|" * len(SCORE_COLUMNS)]
         by = self._by_provider()
         for label, t in sm.items():
             def frac(x):
@@ -745,17 +760,24 @@ class Gauntlet:
                                            if x[1] else "")
             prov = ", ".join(f"{k} ${v:.4f}" for k, v in
                              sorted(by.get(label, {}).items())) or "-"
-            L.append(f"| {label} | {frac(t['tuning'])} | "
-                     f"{frac(t['held_out'])} | {t['skill_wins']} of "
+            wrong = frac((t["false_done"], t["tuning"][1]))
+            wrong_held = frac((t["false_done_held_out"], t["held_out"][1]))
+            L.append(f"| {label} | {', '.join(t['engines']) or '-'} | "
+                     f"{frac(t['tuning'])} | {frac(t['held_out'])} | "
+                     f"{wrong} | {wrong_held} | {t['skill_wins']} of "
                      f"{t['skill_eligible']} (no headroom "
                      f"{t['skill_excluded']}) | ${t['usd']:.4f} | {prov} |")
+        L += ["", "## Click contract", ""]
+        L += self._click_lines()
         if self.repeats > 1:
             L += ["", f"## Per-case pass rate ({self.repeats} repeats)",
-                  "", "| case | arm | pass | rate | spread | steps "
-                  "mean (sd) |", "|---|---|---|---|---|---|"]
+                  "", "| case | arm | pass | rate | false done | "
+                  "spread | steps mean (sd) |",
+                  "|---|---|---|---|---|---|---|"]
             for r in self.case_stats():
                 L.append(f"| {r['case']} | {r['arm']} | {r['passed']}/"
                          f"{r['runs']} | {r['rate']:.0%} | "
+                         f"{r['false_done']} | "
                          f"{r['spread']:.2f} | {r['steps_mean']:.1f} "
                          f"({r['steps_sd']:.1f}) |")
             flaky = [r for r in self.case_stats() if 0 < r["passed"]
@@ -796,6 +818,19 @@ class Gauntlet:
               "Label gauntlet turns yourself, then import them:", ""]
         L += [f"    {c}" for c in self.review_commands()]
         return "\n".join(L) + "\n"
+
+    def _click_lines(self) -> list:
+        lines = []
+        for label, _ref, _p in self.profiles:
+            got = [a["clicks"] for a in self.attempts if a["arm"] == label
+                   and a["n"] == 1 and a.get("clicks")]
+            n = {k: sum(c.get(k, 0) for c in got) for k in
+                 ("checked", "would_refuse", "no_table", "unknown")}
+            lines.append(
+                f"- {label}: {n['would_refuse']} of {n['checked']} checked "
+                f"clicks would be refused in live use ({n['no_table']} with "
+                f"an empty element table, {n['unknown']} unknown)")
+        return lines
 
     def _by_provider(self) -> dict:
         out: dict = {}
@@ -886,6 +921,11 @@ def main(argv=None, deps=None, out=print) -> int:
         out("cap must be above 0")
         return EXIT_USAGE
     if args.dry_run:
+        from wisp import act
+        out("arms: " + ", ".join(
+            f"{label} (engine {act.engine_of(prof)})"
+            for label, _ref, prof in profiles))
+        out("score columns: " + ", ".join(SCORE_COLUMNS))
         for c in cases:
             if not only or c["id"] in only:
                 out(f"{c['id']:<28} {c['category']:<9} "

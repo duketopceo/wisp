@@ -26,6 +26,38 @@ def is_gauntlet(cfg) -> bool:
                ).lower() == "true"
 
 
+def claims_success(row: dict) -> bool:
+    from . import act
+    return row.get("outcome") == "success"\
+        and not act.admits_failure(row.get("result"))
+
+
+def false_done(row: dict, passed) -> bool:
+    if not claims_success(row):
+        return False
+    if passed is not None:
+        return not passed
+    return (row.get("judge") or {}).get("outcome") in (
+        "incomplete", "stopped", "wrong_tries")
+
+
+def note_click_contract(cfg: dict, live_ok) -> None:
+    from . import cancel, elements, trace
+    if not is_gauntlet(cfg):
+        return
+    try:
+        data = {"would_refuse": not live_ok()}
+        if data["would_refuse"]:
+            table = elements.read_table(0)
+            data["table_rows"] = len(table.rows)
+            data["table_reason"] = table.reason
+    except cancel.Cancelled:
+        raise
+    except Exception as e:
+        data = {"would_refuse": None, "error": type(e).__name__}
+    trace.emit(trace.current(), "click_contract", "ground", data)
+
+
 def parse_flat(text: str) -> dict:
     out: dict = {}
     section = None
