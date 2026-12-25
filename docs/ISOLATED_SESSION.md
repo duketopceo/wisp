@@ -78,7 +78,9 @@ session runs with `GSETTINGS_BACKEND=memory`, so the write stays in
 memory and never reaches the owner's dconf. As proof, `start` reads the
 owner's `org.gnome.desktop.interface toolkit-accessibility` before
 launch and compares it after start and at `stop`. A change, or a value
-that cannot be read before launch, is a failure.
+that cannot be read before launch, is a failure. A change exits 4, and
+`remote.sh` then stops without a retry, because a retry would take the
+changed value as its new starting point.
 
 ## What still moves on the live desktop
 
@@ -168,8 +170,8 @@ manager open on the private bus; no new client on the live session; the owner's 
 show-environment` and `wispd.service` state are byte-identical before
 and after (R7; dbus-broker mirrors systemd's environment as its
 activation environment); and a soak (`--soak-seconds`, default 1800)
-during which the instance stays up with both outputs, and, when smoke
-started the session, the owner's accessibility setting after `stop`.
+during which the instance stays up with both outputs; and the owner's
+accessibility setting still has the value it had before `start`.
 
 If a check fails, the output names it. Fallbacks, in order (KTD5), to be
 added only if smoke fails: Hyprland nested in a headless weston, then a
@@ -205,8 +207,9 @@ seat when its aquamarine has no `AQ_BACKENDS`), runs the gauntlet with
 `~/.local/share/wisp-gauntlet/runs/`. It copies only the run this call
 made. The gauntlet writes its run id to a file when the first case
 starts; with no id (no case ran, or a ref that predates this) nothing is
-copied and the exit code is kept. A failed `stop` turns a clean run into
-exit 1. The eval key is read locally
+copied and the exit code is never 0. A failed `stop` also fails a clean
+run. If the connection drops, the script says so and names the id file on
+the host, where the run may still be going. The eval key is read locally
 (`omaseal get openrouter orchestral`, or `$WISP_GAUNTLET_KEY_CMD`) and
 sent only over the ssh stdin pipe; the host stores no secret. With
 `--repeats N` the report adds a per-case pass rate and spread table and

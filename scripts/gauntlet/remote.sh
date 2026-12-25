@@ -60,7 +60,10 @@ export XDG_RUNTIME_DIR=\"/run/user/\$(id -u)\" WAYLAND_DISPLAY=wayland-1 XDG_SES
 export HYPRLAND_INSTANCE_SIGNATURE=\"\$(ls -t \"\$XDG_RUNTIME_DIR/hypr\" | grep -v lock | head -1)\"
 up=0
 for i in 1 2 3; do
-  if python3 scripts/isolated_session.py start >&2; then up=1; break; fi
+  s=0
+  python3 scripts/isolated_session.py start >&2 || s=\$?
+  if [ \$s = 0 ]; then up=1; break; fi
+  [ \$s != 4 ] || exit 4
   python3 scripts/isolated_session.py stop >&2 || true
 done
 [ \"\$up\" = 1 ] || exit 2
@@ -69,21 +72,35 @@ mkdir -p \"\$HOME/.local/share/wisp-gauntlet\"
 WISP_GAUNTLET_RUN_ID_FILE=\"\$HOME/$run_id_file\" \\
 OPENROUTER_API_KEY=\"\$k\" python3 scripts/gauntlet.py --session isolated$gargs || rc=\$?
 unset k
-python3 scripts/isolated_session.py stop >&2 || { [ \$rc != 0 ] || rc=1; }
+s=0
+python3 scripts/isolated_session.py stop >&2 || s=\$?
+[ \$s != 4 ] || rc=4
+[ \$s = 0 ] || [ \$rc != 0 ] || rc=\$s
 exit \$rc"
 rc=0
 printf '%s\n' "$key" | rbash "$remote_script" || rc=$?
 unset key
 
+fail_copy() {
+  echo "remote.sh: $1; the run's id is in ~/$run_id_file on the host" >&2
+  [ "$rc" != 0 ] || rc=1
+  exit "$rc"
+}
+
+[ "$rc" != 255 ] || fail_copy "lost the connection, the run may still be going"
 run_id="$(rbash "f=\"\$HOME/$run_id_file\"
-cat \"\$f\" 2>/dev/null
-rm -f \"\$f\"" </dev/null || true)"
+[ ! -f \"\$f\" ] || cat \"\$f\"" </dev/null)" \
+  || fail_copy "could not read the run id"
 if [[ "$run_id" =~ ^gauntlet-[A-Za-z0-9._-]+$ ]]; then
   mkdir -p "$local_runs"
   rbash "tar -C \"\$HOME/.local/share/wisp-gauntlet/runs\" -cf - $run_id" \
-    </dev/null | tar -C "$local_runs" -xf -
+    </dev/null | tar -C "$local_runs" -xf - \
+    || fail_copy "could not copy $run_id"
+  rbash "rm -f \"\$HOME/$run_id_file\"" </dev/null \
+    || echo "remote.sh: left ~/$run_id_file on the host" >&2
   echo "run copied to $local_runs/$run_id" >&2
 else
   echo "remote.sh: no case ran (exit $rc); nothing copied" >&2
+  [ "$rc" != 0 ] || rc=1
 fi
 exit "$rc"

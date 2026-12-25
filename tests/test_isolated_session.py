@@ -775,7 +775,7 @@ class TestAccessibility(Base):
 
     def test_a_change_during_start_fails_the_start(self):
         self.sysm.owner_a11y_after_launch = b"false\n"
-        self.assertEqual(self.session().start(), 1)
+        self.assertEqual(self.session().start(), IS.EXIT_OWNER_CHANGED)
         self.assertIn("toolkit-accessibility changed", self.say())
         self.assertFalse(self.sysm.alive[777])
 
@@ -783,7 +783,7 @@ class TestAccessibility(Base):
         s = self.session()
         self.assertEqual(s.start(), 0, self.say())
         self.sysm.owner_a11y_after_launch = b"false\n"
-        self.assertEqual(s.stop(), 1)
+        self.assertEqual(s.stop(), IS.EXIT_OWNER_CHANGED)
         self.assertIn("toolkit-accessibility changed", self.say())
         self.assertFalse(self.sysm.alive[777])
         self.assertFalse(s.env_file.exists())
@@ -814,6 +814,15 @@ class TestAccessibility(Base):
                 self.sysm.owner_a11y_after_launch = b"false\n"
             return r
         s.canary = canary
+        self.assertEqual(s.smoke(soak_s=0), 1)
+        self.assertIn("FAIL owner-settings-unchanged", self.say())
+
+    def test_smoke_checks_a_session_that_was_already_running(self):
+        s = self.session()
+        self.assertEqual(s.start(), 0, self.say())
+        self.assertEqual(s.smoke(soak_s=0), 0, self.say())
+        self.assertIn("PASS owner-settings-unchanged", self.say())
+        self.sysm.owner_a11y_after_launch = b"false\n"
         self.assertEqual(s.smoke(soak_s=0), 1)
         self.assertIn("FAIL owner-settings-unchanged", self.say())
 

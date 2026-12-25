@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 CONFIG_LUA = HERE / "isolated_session" / "hyprland.lua"
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
+EXIT_OWNER_CHANGED = 4
                                                                      
                                                                          
 OUTPUTS = (
@@ -561,8 +562,7 @@ class Session:
             self._launch(meta, rdir, live_sig, wsock)
         except (SessionError, OSError) as e:
             self.out(f"start failed: {e}")
-            self.stop()
-            return EXIT_FAIL
+            return self.stop() or EXIT_FAIL
         state = self.state()
         self.out(f"isolated session up: {state['WAYLAND_DISPLAY']} "
                  f"(instance {state['HYPRLAND_INSTANCE_SIGNATURE']}); "
@@ -786,7 +786,7 @@ class Session:
         self.out("isolated session stopped")
         if changed:
             self.out(f"FAILED: {changed}")
-            return EXIT_FAIL
+            return EXIT_OWNER_CHANGED
         return EXIT_OK
 
     def _graceful_exit(self) -> None:
@@ -990,6 +990,11 @@ class Session:
                 stopped = self.stop() == EXIT_OK
                 check("owner-settings-unchanged", stopped,
                       "" if stopped else "see the stop output above")
+            else:
+                base = self._meta().get("owner_a11y")
+                changed = (self._owner_change(base) if base else
+                           "the session recorded no starting value")
+                check("owner-settings-unchanged", not changed, changed)
         failed = [n for n, ok, _ in results if not ok]
         self.out("smoke " + ("FAILED: " + ", ".join(failed) if failed
                              else "passed"))
