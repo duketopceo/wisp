@@ -46,6 +46,19 @@ class Sources(unittest.TestCase):
         self.assertEqual(r.text.count("alpha line"), 1)
         self.assertLessEqual(len(r.text), window_text.MAX_CHARS)
 
+    def test_a_cut_or_truncated_read_says_partial(self):
+        self.assertFalse(collect(tree=lambda: FakeTextTree(["a line"])).partial)
+        for texts in (["x" * 2000], [f"line {i} " * 9 for i in range(200)]):
+            r = collect(tree=lambda: FakeTextTree(texts))
+            self.assertTrue(r.partial)
+
+        def cut():
+            tree = FakeTextTree(["a line"])
+            tree.truncated = True
+            return tree
+        self.assertTrue(collect(tree=cut).partial)
+        self.assertTrue(collect(cua=lambda win: "from cua").partial)
+
     def test_buttons_only_yields_no_atspi_text(self):
         r = collect(tree=lambda: FakeTextTree([]))
         self.assertEqual((r.source, r.text), ("none", ""))

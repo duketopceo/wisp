@@ -18,6 +18,14 @@ class Result:
     text: str
     source: str
     elapsed: float
+    partial: bool = False
+
+
+def clipped(parts, cap: int = MAX_CHARS) -> bool:
+    lines = {" ".join(x.split()) for p in parts for x in str(p).splitlines()}
+    lines.discard("")
+    return sum(len(x) + 1 for x in lines) - 1 > cap\
+        or any(len(x) > LINE_CAP for x in lines)
 
 
 def tidy(parts, cap: int = MAX_CHARS) -> str:
@@ -88,14 +96,16 @@ def _tesseract(path) -> str:
     return r.stdout if r.returncode == 0 else ""
 
 
-def _read_tree(tree_factory) -> str:
+def _read_tree(tree_factory) -> tuple:
     try:
         tree = tree_factory()
         if tree.state()[0] != "ok":                             
-            return ""
-        return tidy(tree.texts())
+            return "", False
+        texts = tree.texts()
+        return tidy(texts), clipped(texts)\
+            or bool(getattr(tree, "truncated", False))
     except Exception:
-        return ""
+        return "", False
 
 
 def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
@@ -103,8 +113,9 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
     cfg = cfg or {}
     t0 = clock()
 
-    def done(text="", source=NONE) -> Result:
-        return Result(text, source if text else NONE, clock() - t0)
+    def done(text="", source=NONE, partial=True) -> Result:
+        return Result(text, source if text else NONE, clock() - t0,
+                      bool(text) and partial)
 
     if window is None:
         try:
@@ -115,11 +126,11 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
     if _sensitive(cfg, window):
         return done()
 
-    text = _read_tree(tree or _default_tree)
+    text, partial = _read_tree(tree or _default_tree)
     if clock() - t0 > TEXT_BUDGET_S:
         return done()
     if text:
-        return done(text, ATSPI)
+        return done(text, ATSPI, partial)
 
     try:
         text = tidy([(cua or _default_cua)(window)])

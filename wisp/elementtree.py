@@ -370,6 +370,8 @@ class AtspiTree(ElementTree):
                     if el.role in TEXT_ROLES:
                         self._read_text(node)
             if depth >= MAX_DEPTH:
+                if node.get_child_count() > 0:
+                    self.truncated = True
                 continue
             for k in range(node.get_child_count() - 1, -1, -1):
                 child = node.get_child_at_index(k)
@@ -382,8 +384,11 @@ class AtspiTree(ElementTree):
             if iface is None:
                 return
             n = min(iface.get_character_count(), TEXT_CHAR_CAP)
+            if n >= TEXT_CHAR_CAP:
+                self.truncated = True
             got = iface.get_text(0, n) if n > 0 else ""
         except Exception:
+            self.truncated = True
             return
         if got and got.strip():
             self._texts.append(got)
