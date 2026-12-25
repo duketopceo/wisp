@@ -39,7 +39,7 @@ flowchart TD
     TOOLS --> GATE
 
     subgraph BRAIN[brain chain — wisp/brain.py]
-        OR["OpenRouter<br/>gemini-2.5-flash"] -.->|fallback| LOCAL["local<br/>llama-local :8080 ornith-35B"]
+        OR["OpenRouter<br/>gemini-3.5-flash-lite"] -.->|fallback| LOCAL["local<br/>llama-local :8080 ornith-35B"]
         OLL["ollama :11434"]
     end
     ACT --> BRAIN

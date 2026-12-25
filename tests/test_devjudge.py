@@ -30,7 +30,7 @@ class Base(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         self.cfg = config._default_cfg_dict()
-        self.cfg["brain"]["default"] = "openrouter:google/gemini-2.5-flash"
+        self.cfg["brain"]["default"] = "openrouter:google/gemini-3.5-flash-lite"
         self.cfg["brain"]["fallback"] =\
             "openrouter:meta-llama/llama-4-maverick"
         self.reqs = []
@@ -69,7 +69,7 @@ class TestRequest(Base):
         p, msgs = self.reqs[0]
         self.assertEqual(p["name"], "orcheval")
         self.assertEqual(p["key_env"], EVAL_KEY)
-        self.assertEqual(p["model"], "google/gemini-2.5-flash")
+        self.assertEqual(p["model"], "google/gemini-3.5-flash-lite")
         self.assertIn("openrouter.ai", p["base_url"])
         self.assertTrue(p["paid"])
         self.assertNotEqual(p["key_env"], "OPENROUTER_API_KEY")
@@ -91,7 +91,7 @@ class TestRequest(Base):
 
     def test_default_model_is_a_cheap_gemini_flash(self):
         self.assertEqual(devjudge.settings(self.cfg)["model"],
-                         "google/gemini-2.5-flash")
+                         "google/gemini-3.5-flash-lite")
         self.assertEqual(devjudge.settings(self.cfg)["cap_usd"], 1.0)
 
     def test_message_carries_goal_steps_and_the_vetted_shot(self):

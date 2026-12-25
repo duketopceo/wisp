@@ -74,7 +74,7 @@ def _split(cfg: dict, spec: str) -> tuple:
         name, model = spec.split(":", 1)
         return name.strip(), model.strip()
     return spec.strip(), cfg.get("agent", {})\
-        .get("answer_model", "google/gemini-2.5-flash")
+        .get("answer_model", "google/gemini-3.5-flash-lite")
 
 
 def provider(cfg: dict) -> dict:

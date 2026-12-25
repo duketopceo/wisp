@@ -99,7 +99,7 @@ def _brain_entry(spec: str) -> str:
 def models_line(cfg: dict, last=None) -> str:
     b = cfg.get("brain", {}) or {}
     default = _brain_entry(b.get("default") or "openrouter:google/"
-                           "gemini-2.5-flash")
+                           "gemini-3.5-flash-lite")
     parts = [f"I answer with {default}"]
     backups = [e for e in (_brain_entry(s)
                            for s in (b.get("fallback") or "").split(","))

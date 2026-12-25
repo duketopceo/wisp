@@ -7,7 +7,7 @@ PROVIDER = "orcheval"
                                                                     
                                                                       
 EVAL_KEY = "omaseal://openrouter/orchestral,OPENROUTER_API_KEY"
-DEFAULT_MODEL = "google/gemini-2.5-flash"
+DEFAULT_MODEL = "google/gemini-3.5-flash-lite"
 DEFAULT_CAP_USD = 1.0
 OUTCOMES = ("success", "stopped", "incomplete", "wrong_tries")
 TIMEOUT_S = 30

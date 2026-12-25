@@ -68,7 +68,7 @@ port = 47315
 model = "typesafe/jev-1.13"
 # OpenRouter chat model for the answer route — must accept image_url
 # content parts (vision-capable) for screen-aware answers.
-answer_model = "google/gemini-2.5-flash"
+answer_model = "google/gemini-3.5-flash-lite"
 # number of prior turns fed back as context for follow-ups
 session_turns = 8
 # attach a screenshot to answer-route calls when true
@@ -116,7 +116,7 @@ dayflow_every = 4
 # supports — e.g. ollama:gemma3:27b for zero-marginal-cost local mining
 mine_every_s = 2700
 max_calls_per_day = 48
-model = "openrouter:google/gemini-2.5-flash"
+model = "openrouter:google/gemini-3.5-flash-lite"
 
 [pointer]
 # With mode unset, tools guide; live act turns use auto when a backend exists.
@@ -345,7 +345,7 @@ panel = false
 # the run judge (wispd dev run): a cheap vision model on the dedicated
 # eval key reads the screen at the end of each task. A run stops judging
 # at judge_cap_usd and marks the rest unjudged.
-judge_model = "google/gemini-2.5-flash"
+judge_model = "google/gemini-3.5-flash-lite"
 judge_cap_usd = "1.00"
 
 [eval]
@@ -457,7 +457,7 @@ gate_primary = "false"
 router = "act"
 # answer provider as "name:model" — named sections below or any
 # [brain.<name>] table you add (kind: openai_compat | ollama)
-default = "openrouter:google/gemini-2.5-flash"
+default = "openrouter:google/gemini-3.5-flash-lite"
 # fallback chain tried after `default`, comma-separated name:model.
 # Paid entries (openrouter, or paid = "true" on the section) are skipped
 # unless allow_paid = "true". Example: "mlx:ornith, ollama:ornith"
@@ -664,7 +664,7 @@ def _default_cfg_dict() -> dict:
         "audio": {"seconds": "60", "whisper_model": "ggml-small.en.bin"},
         "agent": {
             "model": "typesafe/jev-1.13",
-            "answer_model": "google/gemini-2.5-flash",
+            "answer_model": "google/gemini-3.5-flash-lite",
             "session_turns": "8", "screenshots": "true",
             "risk_threshold": "9",
             "confidence_instant": "0.95", "confidence_ambiguous": "0.8",
@@ -712,7 +712,7 @@ def _default_cfg_dict() -> dict:
         "ui": {"theme": "dark"},
         "brain": {
             "router": "act", "agent_runtime": "auto",
-            "default": "openrouter:google/gemini-2.5-flash",
+            "default": "openrouter:google/gemini-3.5-flash-lite",
             "fallback": "", "allow_paid": "false", "first_token_s": "3",
         },
         "budget": {"monthly_usd": "160.00", "gate_primary": "false"},
@@ -766,6 +766,29 @@ def unseed_engine() -> None:
             pathlib.Path(tmp).unlink(missing_ok=True)
 
 
+RETIRED_MODELS = {
+    "google/gemini-2.5-flash": "google/gemini-3.5-flash-lite",
+}
+_OPENROUTER_MODEL_KEYS = (("agent", "answer_model"), ("dev", "judge_model"),
+                          ("brain", "fast_model"), ("brain", "teach_model"))
+
+
+def _replace_retired(cfg: dict) -> None:
+    prefix = "openrouter:"
+    for section, values in cfg.items():
+        for key, value in values.items():
+            if prefix in value:
+                parts = value.split(",")
+                for i, part in enumerate(parts):
+                    spec = part.strip()
+                    new = RETIRED_MODELS.get(spec[len(prefix):])
+                    if new and spec.startswith(prefix):
+                        parts[i] = part.replace(spec, prefix + new)
+                values[key] = ",".join(parts)
+            elif (section, key) in _OPENROUTER_MODEL_KEYS:
+                values[key] = RETIRED_MODELS.get(value, value)
+
+
 def load_config() -> dict:
     cfg = {}
     if CFG_FILE.exists():
@@ -780,6 +803,7 @@ def load_config() -> dict:
             elif "=" in line and section:
                 k, v = (p.strip() for p in line.split("=", 1))
                 cfg[section][k] = v.strip('"')
+        _replace_retired(cfg)
     else:
         CFG_DIR.mkdir(parents=True, exist_ok=True)
         CFG_FILE.write_text(DEFAULT_CONFIG + _apps_toml(), encoding="utf-8")

@@ -83,7 +83,7 @@ def _budget_ok(cfg: dict) -> bool:
 
 def _sense_cfg(cfg: dict) -> dict:
     model = cfg.get("sense", {}).get(
-        "model", "openrouter:google/gemini-2.5-flash")
+        "model", "openrouter:google/gemini-3.5-flash-lite")
     out = dict(cfg)
     out["brain"] = dict(cfg.get("brain", {}), default=model)
     return out

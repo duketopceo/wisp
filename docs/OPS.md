@@ -7,7 +7,7 @@
 | `wispd` (user) | systemd `--user` | the daemon; `systemctl --user restart wispd` |
 | IPC | `$XDG_RUNTIME_DIR/wisp/wispd.sock` | AF_UNIX + SO_PEERCRED |
 | Live state | `$XDG_RUNTIME_DIR/wisp/state.json` | StateBus snapshot the shell reads |
-| brain (primary) | OpenRouter, `google/gemini-2.5-flash` | `[brain]` in `~/.config/wisp/config.toml` |
+| brain (primary) | OpenRouter, `google/gemini-3.5-flash-lite` | `[brain]` in `~/.config/wisp/config.toml` |
 | llama-local | `127.0.0.1:8080` | Ornith-35B GPU brain (fallback/local mode) |
 | llama-jev | `:8091` | qwen3-4b decisions |
 | jev-shim | `:8931` | decisions-API emulator (`WISP_JEV_ENDPOINT`) |

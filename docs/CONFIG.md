@@ -154,7 +154,7 @@ No model is ever called between the steps of a running job or walkthrough, and a
 | key | default | meaning |
 |-----|---------|---------|
 | `model` | `typesafe/jev-1.13` | Optional structured grounding model; not a turn-router hop |
-| `answer_model` | `google/gemini-2.5-flash` | model that writes answers (used when `brain.default` unset) |
+| `answer_model` | `google/gemini-3.5-flash-lite` | model that writes answers (used when `brain.default` unset) |
 | `session_turns` | `8` | turns of chat history kept in context |
 | `screenshots` | `true` | allow screen capture for context |
 | `confirm_timeout` | `120` | seconds a confirm card waits before it resolves as deny (clamped 5 to 600) |
@@ -623,7 +623,7 @@ Off by default. Local sources only (Hyprland window changes, the dayflow journal
 | `dayflow_every` | `4` | read dayflow every Nth sample |
 | `mine_every_s` | `2700` | how often suggestions are mined |
 | `max_calls_per_day` | `48` | cap on mining model calls |
-| `model` | `openrouter:google/gemini-2.5-flash` | `provider:model` for mining; a local one costs nothing |
+| `model` | `openrouter:google/gemini-3.5-flash-lite` | `provider:model` for mining; a local one costs nothing |
 
 ## [traj], [dev], [eval], [ui] and [apps]
 
@@ -633,7 +633,7 @@ Off by default. Local sources only (Hyprland window changes, the dayflow journal
 | `[traj] max_inject` | `3` | most prior runs injected |
 | `[dev] refine` | `true` | a labelled-bad turn or a correction ("no", "instead") retries with the failed attempt as context |
 | `[dev] panel` | `false` | when `true` the panel gains a fifth tab, Dev (v1 gate, recent turns with per-stage time, top misses); local-only. It reads `wispd dev turns --json` once when the tab opens and when you press refresh, never on a timer |
-| `[dev] judge_model` | `google/gemini-2.5-flash` | vision model that judges each task of a `wispd dev run` at its end, on the eval key (`omaseal://openrouter/orchestral`, then the `OPENROUTER_API_KEY` env var that `orch` injects; never the default key) |
+| `[dev] judge_model` | `google/gemini-3.5-flash-lite` | vision model that judges each task of a `wispd dev run` at its end, on the eval key (`omaseal://openrouter/orchestral`, then the `OPENROUTER_API_KEY` env var that `orch` injects; never the default key) |
 | `[dev] judge_cap_usd` | `1.00` | most a single run may spend on judging; the rest of the run is marked unjudged and the report says so (0 judges nothing; blank or invalid uses 1.00) |
 | `[dev] gauntlet` | unset | run-only: set to `true` on a gauntlet run's own config copy (never in `config.toml`); allows typing into sandbox windows, skill create and edit, and trajectories. A safety key, so `config set` and `--vs` refuse it |
 | `[dev] sandbox_windows` | unset | run-only: comma list of the Hyprland window addresses the gauntlet driver spawned; typing is allowed only while one of them is focused, re-checked before each keystroke. Safety key |

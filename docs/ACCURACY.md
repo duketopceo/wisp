@@ -285,9 +285,10 @@ Open-weight vision models only. Prices are USD per million tokens
 | `google/gemma-4-31b-it` | 0.20 | 0.40 |
 | `meta-llama/llama-4-maverick` | 0.35 | 1.00 |
 
-The shipped default, `google/gemini-2.5-flash` ($0.30 / $2.50), is not
-open-weight, so it is outside this run by the owner's rule. Whether it
-would win is unmeasured here.
+The shipped default at the time, `google/gemini-2.5-flash` ($0.30 / $2.50),
+is not open-weight, so it is outside this run by the owner's rule. OpenRouter
+has since retired it. The default is now `google/gemini-3.5-flash-lite`, at
+the same price; its pointing accuracy is unmeasured here.
 
 ### Run it (owner)
 
