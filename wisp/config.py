@@ -770,23 +770,28 @@ RETIRED_MODELS = {
     "google/gemini-2.5-flash": "google/gemini-3.5-flash-lite",
 }
 _OPENROUTER_MODEL_KEYS = (("agent", "answer_model"), ("dev", "judge_model"),
-                          ("brain", "fast_model"), ("brain", "teach_model"))
+                          ("brain", "fast_model"), ("brain", "teach_model"),
+                          ("decider", "model"), ("grader", "model"))
+
+
+def _current_model(spec: str) -> str:
+    for prefix in ("openrouter:", "openrouter/"):
+        if spec.startswith(prefix):
+            name = spec[len(prefix):]
+            return prefix + RETIRED_MODELS.get(name, name)
+    return spec
 
 
 def _replace_retired(cfg: dict) -> None:
-    prefix = "openrouter:"
     for section, values in cfg.items():
         for key, value in values.items():
-            if prefix in value:
-                parts = value.split(",")
-                for i, part in enumerate(parts):
-                    spec = part.strip()
-                    new = RETIRED_MODELS.get(spec[len(prefix):])
-                    if new and spec.startswith(prefix):
-                        parts[i] = part.replace(spec, prefix + new)
-                values[key] = ",".join(parts)
-            elif (section, key) in _OPENROUTER_MODEL_KEYS:
-                values[key] = RETIRED_MODELS.get(value, value)
+            if (section, key) in _OPENROUTER_MODEL_KEYS:
+                value = RETIRED_MODELS.get(value, value)
+            if "openrouter" in value:
+                value = ",".join(
+                    part.replace(part.strip(), _current_model(part.strip()))
+                    if part.strip() else part for part in value.split(","))
+            values[key] = value
 
 
 def load_config() -> dict:
