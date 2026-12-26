@@ -501,6 +501,8 @@ class FirstImage(unittest.TestCase):
         def paint(path, cfg):
             with open(path, "ab") as f:
                 f.write(b"blanked")
+            later = os.stat(path).st_mtime + 5
+            os.utime(path, (later, later))
             return ""
         self.redact = paint
         with mock.patch.object(system, "model_image",
