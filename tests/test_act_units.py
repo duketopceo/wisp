@@ -1,15 +1,19 @@
 import base64
 import json
+import os
 import pathlib
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
 sys.path.insert(0, ".")
 from wisp import act, actloop, blank, brain, cancel, context, grounding
-from wisp import platform, points, stage_capture, tools
+from wisp import platform, points, redact, stage_capture, tools
 from wisp.tools import system
 
 GEMINI = {"name": "p", "model": "google/gemini-3.5-flash-lite",
@@ -17,6 +21,7 @@ GEMINI = {"name": "p", "model": "google/gemini-3.5-flash-lite",
 OTHER = {**GEMINI, "model": "openai/gpt-5"}
 
 _PATCHES = []
+REDACT = redact.apply
 
 
 def setUpModule():
@@ -237,7 +242,7 @@ class Units(unittest.TestCase):
                 self.assertEqual(run.pointed(), [("click", "1000,300")])
 
     def test_every_pointing_word_keeps_the_users_point(self):
-        for request in ("Tap 500,300", "go to 500,300", "look at 500, 300",
+        for request in ("Tap 500,300", "go to 500,300",
                         "move the mouse to (500,300)",
                         "click on the 500,300"):
             with self.subTest(request=request):
@@ -511,12 +516,15 @@ class FirstImage(unittest.TestCase):
             got, hint = stage_capture._marked(framed("a", "b"), {"w": 1})
         self.assertEqual((got, got.tenths, hint), ("a+ink", "b+ink", "hint"))
 
-    def loop(self, provider, engine):
-        image = framed(url(2000, 1000), url(1000, 500))
+    def loop(self, provider, engine, image=None):
+        if image is None:
+            image = framed(url(2000, 1000), url(1000, 500))
         with mock.patch.object(brain, "provider", return_value=provider),\
                 mock.patch.object(brain, "supports_tools",
                                   return_value=True),\
                 mock.patch.object(brain, "action_text", return_value=False),\
+                mock.patch.object(tools, "run",
+                                  return_value="SKIP (no shot)"),\
                 mock.patch.object(actloop, "run",
                                   return_value="ok") as v3,\
                 mock.patch.object(act, "_post", return_value=DONE) as post:
@@ -525,13 +533,211 @@ class FirstImage(unittest.TestCase):
                              initial_image=image)
         if engine == "v3":
             return v3.call_args.args[5]
-        return post.call_args.args[0][1]["content"][1]["image_url"]["url"]
+        sent = post.call_args.args[0][1]["content"]
+        if isinstance(sent, str):
+            return None
+        return sent[1]["image_url"]["url"]
 
     def test_both_engines_take_the_copy_only_for_a_normalising_model(self):
         for engine in ("v2", "v3"):
             with self.subTest(engine=engine):
                 self.assertEqual(self.loop(GEMINI, engine), url(1000, 500))
                 self.assertEqual(self.loop(OTHER, engine), url(2000, 1000))
+
+
+    def test_redaction_blanks_the_same_boxes_on_the_copy(self):
+        seen = []
+
+        def black(path, boxes):
+            seen.append((str(path), boxes))
+            with open(path, "ab") as f:
+                f.write(b"#")
+            return True
+        with mock.patch("wisp.redact.apply", REDACT),\
+                mock.patch.object(redact.cua_safety, "settings",
+                                  return_value={"safety": True}),\
+                mock.patch.object(redact, "rects",
+                                  return_value=([(0, 0, 100, 100)], True)),\
+                mock.patch.object(redact, "blank", side_effect=black),\
+                mock.patch.object(system, "model_image",
+                                  return_value="data:redacted"):
+            got = self.shot()
+        self.assertEqual([p.rsplit(".png", 1)[1] for p, _ in seen],
+                         ["", ".tenths.jpg"])
+        self.assertEqual(seen[0][1], seen[1][1])
+        self.assertEqual(got.tenths, data_url(TENTHS_JPEG + b"#"))
+        self.assertNotIn(".tenths.jpg", "".join(self.left()))
+
+    def test_a_copy_that_cannot_be_blanked_is_never_sent(self):
+        with mock.patch("wisp.redact.apply", REDACT),\
+                mock.patch.object(redact.cua_safety, "settings",
+                                  return_value={"safety": True}),\
+                mock.patch.object(redact, "rects",
+                                  return_value=([(0, 0, 100, 100)], True)),\
+                mock.patch.object(
+                    redact, "blank",
+                    side_effect=lambda p, b: not str(p).endswith(".jpg")),\
+                mock.patch.object(system, "model_image",
+                                  return_value="data:redacted"):
+            got = self.shot()
+        self.assertEqual(got.tenths, "")
+        self.assertNotIn(".tenths.jpg", "".join(self.left()))
+
+    def test_a_loop_without_the_copy_never_sends_the_pixel_ruler(self):
+        for engine in ("v2", "v3"):
+            with self.subTest(engine=engine):
+                bare = framed(url(2000, 1000), "")
+                self.assertNotEqual(self.loop(GEMINI, engine, bare),
+                                    url(2000, 1000))
+                self.assertEqual(self.loop(OTHER, engine, bare),
+                                 url(2000, 1000))
+
+
+@unittest.skipUnless(shutil.which("magick"), "needs ImageMagick")
+class BlankedCopy(unittest.TestCase):
+    def test_a_jpeg_copy_stays_a_jpeg_with_the_box_black(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            png_path = os.path.join(tmp, "a.png")
+            copy = os.path.join(tmp, "a.png.tenths.jpg")
+            for p in (png_path, copy):
+                subprocess.run(["magick", "-size", "200x100", "xc:white", p],
+                               check=True, capture_output=True)
+            with mock.patch.object(redact.cua_safety, "settings",
+                                   return_value={"safety": True}),\
+                    mock.patch.object(redact, "rects", return_value=(
+                        [(0, 0, 100, 100)], True)):
+                why = redact.apply(
+                    png_path, {}, copies=[copy],
+                    monitors=[{"x": 0, "y": 0, "width": 200,
+                               "height": 100, "scale": 1}])
+            self.assertEqual(why, "")
+            self.assertEqual(pathlib.Path(copy).read_bytes()[:2], b"\xff\xd8")
+            got = subprocess.run(
+                ["magick", copy, "-format",
+                 "%[fx:p{50,50}.r<0.1] %[fx:p{150,50}.r>0.9]", "info:"],
+                check=True, capture_output=True, text=True).stdout
+            self.assertEqual(got, "1 1")
+
+
+class StaleSidecar(unittest.TestCase):
+    def test_a_sidecar_older_than_its_picture_is_deleted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            shot = pathlib.Path(tmp) / "screen.png"
+            side = pathlib.Path(tmp) / "screen.png.model.jpg"
+            side.write_bytes(b"\xff\xd8x")
+            shot.write_bytes(b"x")
+            old = time.time() - 60
+            os.utime(side, (old, old))
+            self.assertIsNone(system._fresh_model_jpeg(shot))
+            self.assertFalse(side.exists())
+
+
+class Leftovers(unittest.TestCase):
+    def test_only_old_capture_files_are_removed(self):
+        hexed = "0123456789abcdef" * 2
+        gone = ["screen.png", f"screen-{hexed}.png",
+                f"screen-{hexed}.png.model.jpg",
+                f"screen-{hexed}.png.tenths.jpg", "screen.png.tenths.jpg",
+                f"screen-{hexed}.png.jpg", f"screen.png.{hexed}.gray"]
+        kept = ["state.json", "screen.png.bak", "my-screen.png",
+                "screen-1.png", f"screen-{hexed}.jpg"]
+        with tempfile.TemporaryDirectory() as tmp:
+            run = pathlib.Path(tmp) / "run"
+            run.mkdir()
+            old = time.time() - 700
+            for name in gone + kept:
+                (run / name).write_bytes(b"x")
+                os.utime(run / name, (old, old))
+            fresh = run / f"screen-{'f' * 32}.png"
+            fresh.write_bytes(b"x")
+            target = pathlib.Path(tmp) / "screen.png"
+            target.write_bytes(b"x")
+            os.utime(target, (old, old))
+            link = run / f"screen-{'e' * 32}.png"
+            link.symlink_to(target)
+            os.utime(link, (old, old), follow_symlinks=False)
+            with mock.patch("wisp.config.RUN_DIR", run):
+                stage_capture.sweep_leftovers()
+            self.assertEqual(sorted(p.name for p in run.iterdir()),
+                             sorted(kept + [fresh.name, link.name]))
+            self.assertTrue(target.exists())
+            linked = pathlib.Path(tmp) / "linked"
+            linked.symlink_to(run)
+            old_shot = run / "screen.png"
+            old_shot.write_bytes(b"x")
+            os.utime(old_shot, (old, old))
+            with mock.patch("wisp.config.RUN_DIR", linked):
+                stage_capture.sweep_leftovers()
+            self.assertTrue(old_shot.exists())
+
+    def test_the_daemon_sweeps_after_it_takes_the_lock(self):
+        src = pathlib.Path("wispd").read_text()
+        body = src[src.index("def run_daemon"):]
+        self.assertLess(body.index("instance.acquire()"),
+                        body.index("sweep_leftovers()"))
+
+
+class UserPoints(unittest.TestCase):
+    def test_points_the_user_gave(self):
+        for request in (
+                "click the point (100, 200)",
+                "click coordinates 100,200",
+                "click x=100, y=200",
+                "move it to 100,200",
+                "drag from 100,200",
+                "drag from 10,20 to 100,200",
+                "double-click at 100,200",
+                "please tap the coordinates: 100, 200."):
+            with self.subTest(request=request):
+                self.assertEqual(
+                    act._in_pixels("click", "100,200", (2000, 1000),
+                                   request), ("100,200", None))
+
+    def test_numbers_that_are_not_points(self):
+        for request, arg in (
+                ("the total at 1,234", "1,234"),
+                ("meet at 2,30", "2,30"),
+                ("look at 10,000", "10,000"),
+                ("click the row with 10,000", "10,000"),
+                ("click 10,000", "10,000"),
+                ("click 1,234,567", "1,234"),
+                ("click Export 1,250 rows", "1,250"),
+                ("click save. total 100,200", "100,200"),
+                ("at 100,200", "100,200")):
+            with self.subTest(request=request):
+                self.assertNotEqual(
+                    act._in_pixels("click", arg, (2000, 1000), request)[0],
+                    arg)
+
+
+class VerifyText(unittest.TestCase):
+    CLAIM = {"kind": "region", "tool": "click", "label": "",
+             "rect": [930, 510, 60, 60], "point": [960, 540]}
+
+    def run_with_verdict(self, provider):
+        verdict = {"verdict": "landed", "claim": dict(self.CLAIM)}
+        with mock.patch.object(act, "_run_verify", return_value=verdict):
+            return Run([calls(("click", "500,500"))], provider=provider)
+
+    def test_a_normalising_model_never_reads_the_claimed_position(self):
+        run = self.run_with_verdict(GEMINI)
+        text = run.text()
+        self.assertIn('"verdict":"landed"', text)
+        self.assertIn('"kind":"region"', text)
+        self.assertNotIn("960", text)
+        self.assertNotIn('"rect"', text)
+        self.assertEqual(run.steps[0]["verify"]["claim"], self.CLAIM)
+        self.assertIn("960,540", run.steps[0]["result"])
+
+    def test_a_pixel_model_reads_it_as_before(self):
+        self.assertIn('"point":[960,540]',
+                      self.run_with_verdict(OTHER).text())
+
+    def test_other_text_is_left_alone(self):
+        for result in ('OK verify {"claim": oops', 'OK — verify [1,2]',
+                       'the list is [960,540]'):
+            with self.subTest(result=result):
+                self.assertEqual(act._model_text("key", result), result)
 
 
 class OwnMessages(unittest.TestCase):

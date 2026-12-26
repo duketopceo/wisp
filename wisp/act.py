@@ -146,10 +146,17 @@ _NO_IMAGE = ("REFUSED (there is no screen image to aim on yet; take a "
              "screenshot first)")
 _OUT_OF_RANGE = ("REFUSED (coordinates run from 0 to 1000 across and down "
                  "the image)")
+_PAIR = (r"(?:x\s*=\s*)?(-?\d+)\s*,\s*(?:y\s*=\s*)?"
+         r"(?!-?0\d)(-?\d+)(?![.,]?\d)")
 _POINTED_RE = re.compile(
-    r"\b(?:click|move|tap|go to|at)\b"
-    r"(?:\s+(?:on|at|to|the|my|mouse|cursor|pointer)\b)*"
-    r"\s*:?\s*\(?\s*(-?\d+)\s*,\s*(-?\d+)(?![.,]?\d)", re.I)
+    r"\b(?:click|tap|move|hover|drag|drop|go(?=\s+to\b)"
+    r"|point(?=\s+(?:at|to)\b))\b"
+    r"(?:\s+(?:on|at|to|over|from|of|the|a|my|it|that|mouse|cursor|pointer"
+    r"|point|position|spot|coordinates?|coords)\b|\s*:)*"
+    r"\s*\(?\s*" + _PAIR
+    + r"(?:\s*\)?\s*(?:to|and|then)\s+\(?\s*" + _PAIR + r")*", re.I)
+_PAIR_RE = re.compile(_PAIR, re.I)
+_VERIFY_MARK = " \u2014 verify "
 _PLACED_RE = re.compile(
     r"^(CLICKED|MOVE-GUIDE|MOVED|GUIDE)\(-?\d+, ?-?\d+\)")
 _DRYRUN_AT_RE = re.compile(
@@ -167,7 +174,8 @@ def _in_pixels(name: str, arg: str, dims, request: str) -> tuple:
         return arg, None
     xy = tuple(int(v) for v in arg.split(","))
     if any((int(x), int(y)) == xy
-           for x, y in _POINTED_RE.findall(request or "")):
+           for said in _POINTED_RE.finditer(request or "")
+           for x, y in _PAIR_RE.findall(said.group(0))):
         return arg, None
     if dims is None:
         return arg, _NO_IMAGE
@@ -177,7 +185,23 @@ def _in_pixels(name: str, arg: str, dims, request: str) -> tuple:
     return f"{at[0]},{at[1]}", None
 
 
+def _without_position(result: str) -> str:
+    head, mark, tail = result.rpartition(_VERIFY_MARK)
+    if not mark:
+        return result
+    try:
+        verdict = json.loads(tail)
+        claim = verdict["claim"]
+        claim.pop("point", None)
+        claim.pop("rect", None)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return result
+    return head + mark + json.dumps(
+        verdict, separators=(",", ":"), sort_keys=True)
+
+
 def _model_text(name: str, result: str) -> str:
+    result = _without_position(result)
     if name == "ground" and result.startswith("GROUNDED("):
         return result.replace(")", "@logical)", 1)
     if name in _AIMED:
@@ -274,12 +298,12 @@ def run_act_loop(task: str, cfg: dict, state=None,
     import os as _os
     if out_dir is None:
         out_dir = _os.environ.get("WISP_OUT_DIR") or None
-    tenths = getattr(initial_image, "tenths", "")
-    if tenths:
+    tenths = getattr(initial_image, "tenths", None)
+    if tenths is not None:
         p = brain.provider(cfg)
         if grounding.with_ruler(cfg, p.get("model"),
                                 p.get("vision", "false") == "true") is not cfg:
-            initial_image = tenths
+            initial_image = tenths or None
     if engine_of(cfg) == "v3":
                                                                         
         from . import actloop

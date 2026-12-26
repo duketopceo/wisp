@@ -951,6 +951,8 @@ def run_daemon(cfg: dict) -> int:
                                                                     
                                                                 
     _apply_private()
+    from wisp import stage_capture
+    stage_capture.sweep_leftovers()
     from wisp import send as _send
     _send.release_all_cli()                                        
     from wisp import skills, theme, memory as _memory

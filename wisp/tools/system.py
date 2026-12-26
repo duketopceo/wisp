@@ -432,6 +432,7 @@ def _fresh_model_jpeg(path) -> bytes | None:
     side = _model_jpeg(path)
     try:
         if _os.path.getmtime(side) < _os.path.getmtime(path):
+            pathlib.Path(side).unlink(missing_ok=True)
             return None
         data = pathlib.Path(side).read_bytes()
     except OSError:

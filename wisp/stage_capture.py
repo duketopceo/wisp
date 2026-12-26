@@ -517,24 +517,20 @@ def capture_screen_meta(window: bool = False, output: str | None = None
             except Exception:
                 pass
             from . import redact
-            before = _stamp(out) if _TENTHS.get() else None
-            if redact.apply(out, config.load_config()):
+            copies = {}
+            if _TENTHS.get():
+                from .tools.system import _tenths_jpeg
+                copies["copies"] = [_tenths_jpeg(out)]
+            if redact.apply(out, config.load_config(), **copies):
                 out.unlink(missing_ok=True)
                 _drop_copy(out)
                 return None, None
-            if before and _stamp(out) != before:
-                _drop_copy(out)
             next_frame_seq()
             return out, origin
         return None, None
     except Exception:
         _drop_copy(out)
         return None, None
-
-
-def _stamp(path: pathlib.Path) -> tuple:
-    st = path.stat()
-    return st.st_mtime_ns, st.st_size, st.st_ino
 
 
 def _drop_copy(path: pathlib.Path) -> None:
@@ -567,11 +563,37 @@ def _wants_tenths(cfg: dict | None) -> bool:
 
 def _marked(shot: str | None, marks) -> tuple:
     from . import scribble
-    tenths = getattr(shot, "tenths", "")
+    tenths = getattr(shot, "tenths", None)
     out, hint = scribble.apply(shot, marks)
-    if tenths and marks:
-        out = _framed(out, scribble.apply(tenths, marks)[0])
+    if tenths is not None and marks:
+        out = _framed(
+            out, scribble.apply(tenths, marks)[0] if tenths else "")
     return out, hint
+
+
+_LEFTOVER_RE = re.compile(
+    r"screen(-[0-9a-f]{32})?\.png"
+    r"(\.model\.jpg|\.tenths\.jpg|\.jpg|\.[0-9a-f]{32}\.gray)?")
+_LEFTOVER_AGE_S = 600
+
+
+def sweep_leftovers() -> None:
+    run = config.RUN_DIR
+    if os.path.islink(run):
+        return
+    try:
+        entries = list(os.scandir(run))
+    except OSError:
+        return
+    cutoff = time.time() - _LEFTOVER_AGE_S
+    for e in entries:
+        try:
+            if _LEFTOVER_RE.fullmatch(e.name)\
+                    and e.is_file(follow_symlinks=False)\
+                    and e.stat(follow_symlinks=False).st_mtime < cutoff:
+                os.unlink(e.path)
+        except OSError:
+            continue
 
 
 def _png_b64(png: pathlib.Path | None) -> str | None:
@@ -632,7 +654,7 @@ def _vetted_b64(cfg: dict | None = None):
         from .tools.system import _take_tenths
         tenths = _take_tenths(got) if _TENTHS.get() else ""
         url = _png_b64(got)
-        return _framed(url, tenths) if url and tenths else url
+        return _framed(url, tenths) if url and _TENTHS.get() else url
     finally:
         if _TENTHS.get():
             from .tools.system import _tenths_jpeg
