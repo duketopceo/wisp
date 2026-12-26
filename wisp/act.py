@@ -136,6 +136,82 @@ SYSTEM = ("You are Wisp's hands on a Linux desktop (Hyprland). Complete "
           "and security warnings.")
 
 
+_PIXEL_UNIT = "click/move take 'x,y' in that screenshot's pixels or "
+_NORM_UNIT = ("click/move take 'x,y' on a 0 to 1000 scale across and down "
+              "that screenshot (0,0 is its top left, 1000,1000 its bottom "
+              "right) or ")
+_POINT_TOOLS = ("click", "move", "ground")
+_AIMED = ("click", "move", "scroll", "press_el", "type_el", "focus_el")
+_NO_IMAGE = ("REFUSED (there is no screen image to aim on yet; take a "
+             "screenshot first)")
+_OUT_OF_RANGE = ("REFUSED (coordinates run from 0 to 1000 across and down "
+                 "the image)")
+_PAIR = (r"(?:x\s*=\s*)?(-?\d+)\s*,\s*(?:y\s*=\s*)?"
+         r"(?!-?0\d)(-?\d+)(?![.,]?\d)")
+_POINTED_RE = re.compile(
+    r"\b(?:click|tap|move|hover|drag|drop|go(?=\s+to\b)"
+    r"|point(?=\s+(?:at|to)\b))\b"
+    r"(?:\s+(?:on|at|to|over|from|of|the|a|my|it|that|mouse|cursor|pointer"
+    r"|point|position|spot|coordinates?|coords)\b|\s*:)*"
+    r"\s*\(?\s*" + _PAIR
+    + r"(?:\s*\)?\s*(?:to|and|then)\s+\(?\s*" + _PAIR + r")*", re.I)
+_PAIR_RE = re.compile(_PAIR, re.I)
+_VERIFY_MARK = " \u2014 verify "
+_PLACED_RE = re.compile(
+    r"^(CLICKED|MOVE-GUIDE|MOVED|GUIDE)\(-?\d+, ?-?\d+\)")
+_DRYRUN_AT_RE = re.compile(
+    r"^(DRYRUN would (?:click|move)) at -?\d+,-?\d+")
+_OFF_SCREEN_RE = re.compile(
+    r"^FAIL \(-?\d+,-?\d+ is off every screen \(screen spans "
+    r"-?\d+,-?\d+ to -?\d+,-?\d+\); ")
+_PRIOR_XY = re.compile(
+    r"\b(click|move|ground) -?\d+, ?-?\d+(?:@logical)?")
+
+
+def _in_pixels(name: str, arg: str, dims, request: str) -> tuple:
+    if name not in _POINT_TOOLS or not _XY_ARG.match(arg or "")\
+            or "@logical" in arg:
+        return arg, None
+    xy = tuple(int(v) for v in arg.split(","))
+    if any((int(x), int(y)) == xy
+           for said in _POINTED_RE.finditer(request or "")
+           for x, y in _PAIR_RE.findall(said.group(0))):
+        return arg, None
+    if dims is None:
+        return arg, _NO_IMAGE
+    at = grounding.norm1000_to_px(*xy, *dims)
+    if at is None:
+        return arg, _OUT_OF_RANGE
+    return f"{at[0]},{at[1]}", None
+
+
+def _without_position(result: str) -> str:
+    head, mark, tail = result.rpartition(_VERIFY_MARK)
+    if not mark:
+        return result
+    try:
+        verdict = json.loads(tail)
+        claim = verdict["claim"]
+        claim.pop("point", None)
+        claim.pop("rect", None)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return result
+    return head + mark + json.dumps(
+        verdict, separators=(",", ":"), sort_keys=True)
+
+
+def _model_text(name: str, result: str) -> str:
+    result = _without_position(result)
+    if name == "ground" and result.startswith("GROUNDED("):
+        return result.replace(")", "@logical)", 1)
+    if name in _AIMED:
+        result = _PLACED_RE.sub(r"\1", result)
+        result = _DRYRUN_AT_RE.sub(r"\1", result)
+        return _OFF_SCREEN_RE.sub(
+            "FAIL (that point is off every screen; ", result)
+    return result
+
+
 DRY_RUN_NOTE = ("Dry run, nothing was clicked or typed ([cua] dry_run "
                 "is on): ")
 
@@ -222,6 +298,12 @@ def run_act_loop(task: str, cfg: dict, state=None,
     import os as _os
     if out_dir is None:
         out_dir = _os.environ.get("WISP_OUT_DIR") or None
+    tenths = getattr(initial_image, "tenths", None)
+    if tenths is not None:
+        p = brain.provider(cfg)
+        if grounding.with_ruler(cfg, p.get("model"),
+                                p.get("vision", "false") == "true") is not cfg:
+            initial_image = tenths or None
     if engine_of(cfg) == "v3":
                                                                         
         from . import actloop
@@ -259,6 +341,7 @@ def run_act_loop(task: str, cfg: dict, state=None,
     user_msg = "\n\n".join(t for t in (goal_txt, prev_txt, task) if t)
     p = brain.provider(cfg)
     vision = p.get("vision", "false") == "true"
+    cfg = grounding.with_ruler(cfg, p.get("model"), vision)
     if not initial_image and vision:
                                                                       
                                                         
@@ -270,6 +353,10 @@ def run_act_loop(task: str, cfg: dict, state=None,
             import pathlib as _pl
             from .tools.system import model_image
             initial_image = model_image(_pl.Path(shot[5:].strip()))
+    shot_dims = None
+    norm = vision and not initial_image\
+        and grounding.model_wants_norm1000(p.get("model"))\
+        and not cfg.get("screen", {}).get("dom_page")
     if initial_image:
                                                                         
                                                                       
@@ -280,8 +367,15 @@ def run_act_loop(task: str, cfg: dict, state=None,
             url = f"data:image/png;base64,{initial_image}"
             b64 = initial_image
         dims = _img_dims(b64)
+        norm = bool(vision and dims)\
+            and grounding.model_wants_norm1000(p.get("model"))\
+            and not cfg.get("screen", {}).get("dom_page")
         cap = ""
-        if dims:
+        if norm:
+            shot_dims = dims
+            cap = ("[screen image — click/move x,y run from 0 to 1000 "
+                   "across and down it]\n\n")
+        elif dims:
             cap = (f"[screen image: {dims[0]}x{dims[1]} px — "
                    "click/move x,y use THESE pixels")
             if cfg.get("screen", {}).get("dom_page"):
@@ -298,6 +392,10 @@ def run_act_loop(task: str, cfg: dict, state=None,
                                                                      
         from . import job_memory
         system += "\n\n" + job_memory.MEMORY_TRIGGER
+    if norm:
+        system = system.replace(_PIXEL_UNIT, _NORM_UNIT, 1)
+        if prior:
+            system = system.replace(prior, _PRIOR_XY.sub(r"\1", prior), 1)
     messages = [{"role": "system", "content": system},
                 {"role": "user", "content": user_msg}]
     steps = steps_out if steps_out is not None else []
@@ -345,6 +443,15 @@ def run_act_loop(task: str, cfg: dict, state=None,
                                                                 
                                                                      
     dirty_step = ""
+
+    def attach(path: str, why: str = "", coords: bool = True) -> None:
+        nonlocal shot_dims
+        seen = len(messages)
+        _attach_image(messages, path, cfg, why=why, coords=coords,
+                      **({"norm": True} if norm else {}))
+        if norm and coords and len(messages) > seen:
+            sent = messages[-1]["content"][1]["image_url"]["url"]
+            shot_dims = _img_dims(sent.split(",", 1)[1]) or shot_dims
 
     def _user_interrupted() -> bool:
         return bool(interrupted and interrupted())\
@@ -462,7 +569,9 @@ def run_act_loop(task: str, cfg: dict, state=None,
                     continue
                 if (retry_nudges < MAX_RETRY_NUDGES and not hard_blocked
                         and not text.upper().startswith("ASK_USER:")):
-                    nudge = _retry_nudge(text, steps)
+                    nudge = _retry_nudge(text, [
+                        {**s, "result": _model_text(s["tool"], s["result"])}
+                        for s in steps] if norm else steps)
                     if nudge:
                         retry_nudges += 1
                         messages.append({"role": "assistant",
@@ -485,8 +594,8 @@ def run_act_loop(task: str, cfg: dict, state=None,
                     if shot.startswith("SHOT "):
                         messages.append({"role": "assistant",
                                          "content": text})
-                        _attach_image(messages, shot[5:].strip(), cfg,
-                                      why=f"verify: after '{dirty_step}'")
+                        attach(shot[5:].strip(),
+                               why=f"verify: after '{dirty_step}'")
                         last_shot = shot
                         messages.append({"role": "user",
                                          "content": _VERIFY_DONE_NUDGE})
@@ -513,11 +622,18 @@ def run_act_loop(task: str, cfg: dict, state=None,
                 want_traj = True
                 return out
             messages.append(msg)
+            points = []
+            for c in calls:
+                n, said = _name_arg(c)
+                at, off = _in_pixels(n, said, shot_dims,
+                                     user_request or task)\
+                    if norm else (said, None)
+                points.append((n, said, at, off))
                                                                       
                                                                        
             plan, plan_focus, plan_no = [], "", 0
             if callable(confirm):
-                pairs = [_name_arg(c) for c in calls]
+                pairs = [(n, at) for n, _, at, off in points if off is None]
                 minimum = _limit(cfg, "act_preview_min", policy.PREVIEW_MIN)
                 try:
                                                                           
@@ -543,7 +659,7 @@ def run_act_loop(task: str, cfg: dict, state=None,
                 if stopped():                                            
                     _goals.record_steps(steps)
                     return "INTERRUPTED (user)"
-                name, arg = _name_arg(call)
+                name, said, arg, off = points[ci]
                 if (name, arg) in plan_names:
                     plan_no += 1
                     why = _stale_why(plan_focus, plan_no, len(plan))
@@ -582,9 +698,9 @@ def run_act_loop(task: str, cfg: dict, state=None,
                                                                           
                                                            
                 hard_before = gate_ctx.get("hard_declined", False)
-                refused = _gate(
+                refused = off or _gate(
                     name, arg, cfg, confirm, state=state,
-                    batch=[_name_arg(c) for c in calls[ci + 1:]],
+                    batch=[(n, at) for n, _, at, _ in points[ci + 1:]],
                     ctx=gate_ctx)
                                                                         
                                 
@@ -617,8 +733,8 @@ def run_act_loop(task: str, cfg: dict, state=None,
                                       "result": shot})
                         _publish(state, task, steps)
                         if shot.startswith("SHOT "):
-                            _attach_image(
-                                messages, shot[5:].strip(), cfg,
+                            attach(
+                                shot[5:].strip(),
                                 why=f"re-observe: verify "
                                     f"'{dirty_step or 'last step'}' landed")
                             last_shot = shot
@@ -696,7 +812,7 @@ def run_act_loop(task: str, cfg: dict, state=None,
                         ("ERROR", "SKIP", "REFUS", "DRYRUN", "FAIL",
                          "BLOCKED")):
                     screen_dirty = True
-                    dirty_step = f"{name} {arg}".strip()[:60]
+                    dirty_step = f"{name} {said}".strip()[:60]
                 step = {"tool": name, "arg": arg, "result": result,
                         "reply": (msg.get("content") or "")[:500]}
                 if aim_mono is not None:
@@ -736,6 +852,7 @@ def run_act_loop(task: str, cfg: dict, state=None,
                                                                 
                 if not result.endswith("declined by user)"):
                     errors = errors + 1 if _blocked(result) else 0
+                heard = _model_text(name, result) if norm else result
                 if _blocked(result):
                                                                          
                                                                           
@@ -747,14 +864,13 @@ def run_act_loop(task: str, cfg: dict, state=None,
                                                                        
                                                 
                     _reply(messages, call, name,
-                           result + (_HARD_TAIL if hard else _RETRY_TAIL))
+                           heard + (_HARD_TAIL if hard else _RETRY_TAIL))
                 else:
-                    _reply(messages, call, name, result)
+                    _reply(messages, call, name, heard)
                 if name in ("screenshot", "observe") and vision\
                         and result.startswith("SHOT ")\
                         and not served_cached:
-                    _attach_image(messages, result[5:].strip(), cfg,
-                                  coords=name == "screenshot")
+                    attach(result[5:].strip(), coords=name == "screenshot")
                 if errors > max_errors:
                     _goals.record_steps(steps)
                     out = f"ABORTED (repeated failures): {_last(steps)}"
@@ -1453,6 +1569,9 @@ def _attach_image(messages: list, path: str, cfg: dict | None = None,
         caption += (f"current screen ({dims[0]}x{dims[1]} px — "
                     "click/move x,y use these pixels"
                     if dims else "current screen")
+    elif norm and dims:
+        caption += ("observed frame (inspect only; click/move do NOT use "
+                    "points from it")
     else:
         caption += (f"observed frame ({dims[0]}x{dims[1]} px — inspect "
                     "only; click/move do NOT use these pixels"

@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import pathlib
@@ -372,7 +373,53 @@ class ConfirmTier(unittest.TestCase):
                                         ("click", "firefox")})
 
 
+def shot_2000x1000():
+    raw = (b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR"
+           + (2000).to_bytes(4, "big") + (1000).to_bytes(4, "big"))
+    return base64.b64encode(raw).decode()
+
+
+GEMINI = {"name": "p", "model": "google/gemini-3.5-flash-lite",
+          "vision": "true", "tools": "true"}
+
+
 class ActWiring(unittest.TestCase):
+    def test_the_guard_denies_a_normalising_model_with_a_screenshot(self):
+        c = cfg()
+        c["agent"] = {}
+        c["brain"] = {}
+        calls, steps = [], []
+        msgs = iter([
+            {"role": "assistant", "content": None, "tool_calls": [
+                {"id": "1", "function": {"name": "click",
+                                         "arguments": '{"arg":"500,500"}'}}]},
+            {"role": "assistant", "content": "done"},
+            {"role": "assistant", "content": "done"}])
+        with mock.patch.object(act, "_post", lambda m, cf: next(msgs)),\
+                mock.patch.object(act.tools, "run",
+                                  lambda *a, **k: calls.append(a) or "X"),\
+                mock.patch("wisp.brain.provider", return_value=GEMINI),\
+                mock.patch("wisp.brain.supports_tools", return_value=True),\
+                mock.patch("wisp.context.snapshot", return_value=""),\
+                mock.patch("wisp.context.focused_app", return_value=""),\
+                mock.patch("wisp.platform.active_window",
+                           return_value={"class": "KeePassXC",
+                                         "title": "Password vault"}),\
+                mock.patch("wisp.trajectories.context_for",
+                           return_value=""),\
+                mock.patch("wisp.trajectories.record"),\
+                mock.patch("wisp.goals.context_text", return_value=""),\
+                mock.patch("wisp.goals.record_steps"),\
+                mock.patch("wisp.goals.close"),\
+                mock.patch.object(cua_safety, "audit_default_path",
+                                  lambda: pathlib.Path(os.devnull)):
+            act.run_act_loop("click it", c, steps_out=steps,
+                             initial_image=shot_2000x1000())
+        self.assertNotIn("click", [c[0] for c in calls])
+        self.assertEqual(steps[0]["arg"], "1000,500")
+        self.assertTrue(steps[0]["result"].startswith("REFUSED"))
+        self.assertNotIn("0 to 1000", steps[0]["result"])
+
     def test_loop_dispatches_through_guard_and_denies(self):
         c = cfg()
         c["agent"] = {}
@@ -388,6 +435,8 @@ class ActWiring(unittest.TestCase):
                 mock.patch.object(act.tools, "run",
                                   lambda *a, **k: calls.append(a) or "X"),\
                 mock.patch("wisp.brain.supports_tools", return_value=True),\
+                mock.patch("wisp.grounding.model_wants_norm1000",
+                           return_value=False),\
                 mock.patch("wisp.context.snapshot", return_value=""),\
                 mock.patch("wisp.context.focused_app", return_value=""),\
                 mock.patch("wisp.platform.active_window",

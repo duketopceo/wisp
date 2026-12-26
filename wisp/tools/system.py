@@ -105,7 +105,9 @@ def screenshot(arg: str = "", cfg: dict | None = None) -> str:
         f.unlink(missing_ok=True)
         return "SKIP (screenshot timed out — output powered off?)"
     if r.returncode == 0 and f.exists():
-        _normalize_shot(f, output or None)
+        ruler = (cfg or {}).get("screen", {}).get("_ruler")
+        _normalize_shot(f, output or None,
+                        **({"tenths": True} if ruler == "norm1000" else {}))
         from .. import redact
         why = redact.apply(f, cfg, output=output or None)
         if why:
@@ -279,7 +281,9 @@ def _grid_font() -> str:
 
 
 def _normalize_shot(path, output: str | None = None,
-                    levels: bool = False) -> tuple | None:
+                    levels: bool = False,
+                    tenths: bool = False,
+                    tenths_copy: bool = False) -> tuple | None:
     from .. import points
     magick = shutil.which("magick")
     if not magick:
@@ -311,17 +315,14 @@ def _normalize_shot(path, output: str | None = None,
     except OSError:
         pass
     global _GRID_FONT
+    done = False
     gray = None
     if levels:
                                                                       
                                                     
         gray = f"{path}.{uuid.uuid4().hex}.gray"
     try:
-        draw = " ".join(
-            [f"line {gx},0 {gx},{h}" for gx in range(100, w, 100)]
-            + [f"line 0,{gy} {w},{gy}" for gy in range(100, h, 100)]
-            + [f"text {gx + 2},12 '{gx}'" for gx in range(0, w, 100)]
-            + [f"text 2,{gy + 12} '{gy}'" for gy in range(0, h, 100)])
+        draw = _ruler(w, h, tenths)
 
         def argv(font: str) -> list:
                                                                     
@@ -330,14 +331,20 @@ def _normalize_shot(path, output: str | None = None,
             if gray:
                 a += ["(", "+clone", "-colorspace", "Gray", "-depth", "8",
                       "-write", f"gray:{gray}", "+delete", ")"]
+            if tenths_copy:
+                a += ["-write", "mpr:plain"]
             a += ["-stroke", "rgba(255,80,80,0.45)", "-strokewidth", "1",
                   "-fill", "rgba(255,80,80,0.9)"]
             if font:
                 a += ["-font", font]
-            return a + ["-pointsize", "12", "-draw", draw,
-                        "-define", "png:compression-level=1",
-                        "-write", str(path), "-quality", "85",
-                        _model_jpeg(path)]
+            a += ["-pointsize", "12", "-draw", draw,
+                  "-define", "png:compression-level=1",
+                  "-write", str(path), "-quality", "85"]
+            if not tenths_copy:
+                return a + [_model_jpeg(path)]
+            return a + ["-write", _model_jpeg(path), "+delete", "mpr:plain",
+                        "-draw", _ruler(w, h, True), "-quality", "85",
+                        _tenths_jpeg(path)]
         r = _cancel.run(argv(_GRID_FONT or ""), capture_output=True,
                         timeout=15)
         if r.returncode != 0 and _GRID_FONT is None:
@@ -357,12 +364,28 @@ def _normalize_shot(path, output: str | None = None,
                      "origin": [x, y], "levels": bool(gray),
                      "font_fallback": bool(_GRID_FONT)},
                     ms=round((_time.monotonic() - t0) * 1000))
-        return (x, y) if r.returncode == 0 else None
+        done = r.returncode == 0
+        return (x, y) if done else None
     except (OSError, subprocess.SubprocessError):
         return None
     finally:
+        if tenths_copy and not done:
+            pathlib.Path(_tenths_jpeg(path)).unlink(missing_ok=True)
         if gray:
             pathlib.Path(gray).unlink(missing_ok=True)
+
+
+def _ruler(w: int, h: int, tenths: bool) -> str:
+    xs = [(gx, gx) for gx in range(0, w, 100)]
+    ys = [(gy, gy) for gy in range(0, h, 100)]
+    if tenths:
+        xs = [(round(w * i / 10), i * 100) for i in range(10)]
+        ys = [(round(h * i / 10), i * 100) for i in range(10)]
+    return " ".join(
+        [f"line {gx},0 {gx},{h}" for gx, _ in xs[1:]]
+        + [f"line 0,{gy} {w},{gy}" for gy, _ in ys[1:]]
+        + [f"text {gx + 2},12 '{n}'" for gx, n in xs]
+        + [f"text 2,{gy + 12} '{n}'" for gy, n in ys])
 
 
 def _remember_levels(path, gray: str) -> None:
@@ -379,11 +402,37 @@ def _model_jpeg(path) -> str:
     return f"{path}.model.jpg"
 
 
+def _tenths_jpeg(path) -> str:
+    return f"{path}.tenths.jpg"
+
+
+def _drop_sidecars(path) -> None:
+    for side in (_model_jpeg(path), _tenths_jpeg(path)):
+        pathlib.Path(side).unlink(missing_ok=True)
+
+
+def _take_tenths(path) -> str:
+    import base64 as _b64
+    side = pathlib.Path(_tenths_jpeg(path))
+    try:
+        if side.stat().st_mtime < pathlib.Path(path).stat().st_mtime:
+            return ""
+        data = side.read_bytes()
+    except OSError:
+        return ""
+    finally:
+        side.unlink(missing_ok=True)
+    if data[:2] != b"\xff\xd8":
+        return ""
+    return "data:image/jpeg;base64," + _b64.b64encode(data).decode()
+
+
 def _fresh_model_jpeg(path) -> bytes | None:
     import os as _os
     side = _model_jpeg(path)
     try:
         if _os.path.getmtime(side) < _os.path.getmtime(path):
+            pathlib.Path(side).unlink(missing_ok=True)
             return None
         data = pathlib.Path(side).read_bytes()
     except OSError:
