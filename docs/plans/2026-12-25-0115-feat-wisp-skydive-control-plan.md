@@ -136,9 +136,9 @@ Read at TerpPilot `bab9fb3`, OpenSky `1740d9e` and DeskDive `6a9a532`.
   - Review proved false "done" results: an install that was still running, a crash, a rejected `git push`, an error in another language, and an error that had scrolled away. Success cannot be judged from the words on screen, because there is always another wording.
   - On the owner's desktop, bars and notification layers are always mapped over the terminal area, so the overlap rule would refuse every reading.
   - The sound source is the shell, which knows each command's exit status. The owner chose that add-on on 2026-12-26 (KTD12, U16).
-- KTD12. **The shell reports success, not the command.** Wisp asks for one report just before it presses Enter. The shell answers with that command's exit statuses and a hash of its text. When Wisp has not asked, the shell writes nothing. The report never holds the command or its output.
-- KTD13. **An exit status proves that a command worked, not that it was the right command.** So `ran` proves a task only when the command also shares a word with the request, and commands that only print their own arguments never count. A correct command that shares no word, such as `pwd`, stays "unproven". That loses some proofs and avoids false ones.
-- KTD14. **Both setup steps are opt-in and reversible.** One command turns them on, off, or shows their state. Without them v3 works as before and says "unproven". The benchmark runs with both on and records that, so its result holds for a set-up machine only. The default can change only together with an onboarding offer of both steps.
+- KTD12. **The shell reports success, not the command.** Wisp asks for one report just before it submits a line. The shell answers with that command's exit statuses and a hash of its text. Without a request the shell writes nothing; it only deletes an old answer when the next command starts. The report never holds the command or its output.
+- KTD13. **An exit status proves that a command worked, not that it was the right command.** So `ran` proves a task only when the command also fits the request. The kind of program must match what was asked, from one general table (`rm` with delete or remove, `wc` with count or how many, `mkdir` with make or create, `pwd` with where), or the request names the program itself. Every file name and number in the request must appear in the command as a whole word; a shared extension is not a match. A program that is not in the table and not named stays "unproven", and so do commands that only print their own arguments, `true`, `:`, `test`, `--help` and dry runs. The table is written from what programs do, never from benchmark cases. In a terminal, after v3 submits a line, only `ran` can prove the task: an error message can repeat the very words that `shows` looks for.
+- KTD14. **Both setup steps are opt-in and reversible.** One command turns them on, off, or shows their state. Without them v3 works as before and says "unproven". The benchmark runs with both on and records that, so its result holds for a set-up machine only. The default can change only together with an onboarding offer of both steps; that offer is its own unit after the verdict.
 ### High-Level Technical Design
 
 This is directional guidance, not an implementation specification.
@@ -355,14 +355,17 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
 - **Goal:** v3 can confirm a terminal command that succeeded, and never confirms one that failed.
 - **Requirements:** R1, R2, R13, R14. Implements KTD12, KTD13 and KTD14.
 - **Dependencies:** U3, U15
-- **Files:** `assets/shell/wisp-proof.bash`, `wisp/shell_proof.py`, `wisp/actloop/proof.py`, `wisp/actloop/turn.py`, `wisp/commands.py`, `wispd`, `scripts/gauntlet/rsh`, `scripts/gauntlet/sandbox.py`, `scripts/gauntlet.py`, `docs/CONFIG.md`, `CHANGELOG.md`, `tests/test_shell_proof.py`, `tests/test_actloop_proof.py`, `tests/test_gauntlet_terminal.py`
+- **Files:** `assets/shell/wisp-proof.bash`, `wisp/shell_proof.py`, `wisp/actloop/proof.py`, `wisp/actloop/goal_words.py`, `wisp/actloop/prompt.py`, `wisp/actloop/turn.py`, `wisp/commands.py`, `wisp/cli/registry.py` and a new handler beside it, `wispd` (only if the installer must ship the asset), `scripts/gauntlet/rsh`, `scripts/gauntlet/sandbox.py`, `scripts/gauntlet.py`, `docs/CONFIG.md`, `CHANGELOG.md`, `tests/test_shell_proof.py`, `tests/test_actloop_proof.py`, `tests/test_gauntlet_terminal.py`
 - **Approach:**
-  1. **Ask.** Before v3 sends Enter to a terminal window, it finds the one shell that owns the window and is waiting at its prompt. It writes a request with a random id in a private directory under `$XDG_RUNTIME_DIR`, readable only by the user. No request is made when the window has no shell or several, when another program is in front (an editor, `ssh`, `tmux`), or when the typed text has more than one line.
-  2. **Answer.** The bash hook marks the request as started when a command line is read, and finishes it at the next prompt. The answer holds the request id, the exit status of every part of a pipeline, and the hash of the command text. An empty Enter starts nothing, so it is never an answer. The hook must leave the prompt, `$?` and `PIPESTATUS` as they were, also with starship.
-  3. **Check.** Add `ran` to the check grammar: `done ran "<command>"`. It holds only when the answer matches the request, every status is 0, and the hash equals the text v3 typed. Commands with `;`, `||`, `&` or a line break never count, because their status can hide a failure. Then KTD13 applies.
-  4. **Doubt.** A missing, late, stale, unreadable or mismatched answer is "unproven". A command that is still running is refused with that reason, so v3 can wait and check again. Any later command makes an older answer useless.
+  1. **Ask.** Before v3 submits a line to a terminal window, with Enter or with a line break in the typed text, it finds the shell. The window's process must have exactly one child terminal device, of any kind, and that device's front process must be a bash waiting at its prompt with the hook loaded. Otherwise there is no request: several tabs, an editor, `ssh`, `tmux` or another shell. The request holds a random id, in a directory under `$XDG_RUNTIME_DIR` that only the user can read. Typed text with more than one line gets no request.
+  2. **Answer.** `PS0` marks the request as started, because bash expands it only when it has really read a command. It also deletes any older answer. The first entry of `PROMPT_COMMAND` finishes the request at the next prompt. The answer holds the id, the exit status of every part of a pipeline, and the hash of the command text.
+     - The hook needs bash 5.1 or later and makes `PROMPT_COMMAND` an array with itself first. As a string, the next entry loses `PIPESTATUS`.
+     - The text comes from `history 1` with `HISTTIMEFORMAT` cleared, and counts only if the history number moved since the last prompt. With history off, or a line that history skipped, the answer has no hash.
+     - The hook says so when a program in the line is a function, or an alias for anything but one simple command, because those can hide a failure.
+  3. **Check.** Add `ran` to the check grammar and the model's instructions: `done ran "<command>"`. It holds only when the answer matches the request, every status is 0, the hash equals the text v3 typed, and no function or complex alias took part. Commands with `;`, `||`, `&` or a line break never count, because their status can hide a failure. Then KTD13 applies.
+  4. **Doubt.** A missing, late, stale, unreadable or mismatched answer is "unproven". A command that is still running is refused with that reason, so v3 can wait and check again.
   5. **Setup.** `wispd proof on shell` adds one marked line to `~/.bashrc` that loads the hook, `off` removes exactly that line, and `status` shows it. Other shells are refused with a clear message. A `.bashrc` that is a link is edited at its target, and a failed write leaves the old file whole.
-  6. **Benchmark.** The scripted shell answers requests in the same format, through the same reader. `run.json` records that shell proof was on.
+  6. **Benchmark.** The scripted shell is a Python program, so it announces itself with the same loaded-hook marker as bash. It answers requests in the same format, through the same reader. `run.json` records that shell proof was on.
 - **Test scenarios:**
   - A real bash runs `mkdir a`, `false`, `false | true`, `true | false`, a missing command and an empty Enter: only the first is proven.
   - The same command typed twice, with the second failing: not proven.
@@ -370,6 +373,12 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
   - `cmd; true`, `cmd || true` and `cmd &`: not proven.
   - The user had half a command on the line before v3 typed: the hash differs, so not proven.
   - `echo done` for "delete the draft": not proven. `mkdir reports` for "make a folder called reports": proven.
+  - `rm a.txt` or `rm b.txt` for "read a.txt": not proven. `cat a.txt` for "count the lines in a.txt": not proven. `head -n 2 a.txt` for "show the first 3 lines of a.txt": not proven.
+  - `mkdir reports` fails because it exists, and the screen shows "reports": `done shows "reports"` is not proven.
+  - With `HISTCONTROL=ignorespace`, `set +o history` or a comment line, an older matching history entry is never taken as the answer.
+  - `alias mk='false; true'` and a function named `mkdir`: not proven. `alias ls='ls --color'`: proven.
+  - An idle bash in one tab and a focused `zsh` or `ssh` in another: no request.
+  - The user runs a command after v3's: the old answer is gone.
   - No request: the hook writes no file. The command text is in no file or log.
   - `$?`, `PIPESTATUS` and an existing `PROMPT_COMMAND`, as a string or an array, behave as before.
   - `on` twice adds one line, `off` restores the file byte for byte, and other lines are untouched.
@@ -398,7 +407,7 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
 - **Goal:** v3 can read web pages and confirm results on them.
 - **Requirements:** R1, R2, R6, R14. Implements KTD10 and KTD14.
 - **Dependencies:** U15, U16 (shares the `wispd proof` command), U17
-- **Files:** `wisp/browser_proof.py`, `wispd`, `scripts/gauntlet/sandbox.py`, `scripts/gauntlet.py`, `docs/CONFIG.md`, `docs/ISOLATED_SESSION.md`, `CHANGELOG.md`, `tests/test_browser_proof.py`, `tests/test_gauntlet_driver.py`
+- **Files:** `wisp/browser_proof.py`, the `wispd proof` handler from U16, `scripts/gauntlet/sandbox.py`, `scripts/gauntlet.py`, `docs/CONFIG.md`, `docs/ISOLATED_SESSION.md`, `CHANGELOG.md`, `tests/test_browser_proof.py`, `tests/test_gauntlet_driver.py`
 - **Approach:**
   1. `wispd proof on browser` adds `--force-renderer-accessibility` to `chromium-flags.conf` in the user's config directory. `off` removes it only if Wisp added it. `status` says whether it is set and that the browser must be restarted. Wisp never restarts the browser.
   2. The message before the change states the cost: Chromium does extra work for every page, and any program of the same user that uses accessibility can read page text.
