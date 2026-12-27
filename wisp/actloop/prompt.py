@@ -36,8 +36,9 @@ At least one check must have been false when the task began. Text you typed
 proves nothing until it is submitted. selected alone does not show that
 something opened or ran. Example: done shows "Ada", #13 selected "Added."
 After you submit a command in a terminal, only ran proves it. Type the whole
-command as one line, without ; & || or redirects, then for example
-done ran "mkdir reports" "Made the folder."
+command as one line, without ; & | or redirects, the plainest form that does
+exactly what was asked, ending a folder you copy, move or list into with /.
+Then for example done ran "mkdir reports" "Made the folder."
 
 Rules:
 - Prefer an element from the table (#N) over a pixel guess when it is listed.

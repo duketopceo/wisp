@@ -4,8 +4,11 @@
 # started once bash has really read a command, and the first PROMPT_COMMAND
 # entry answers it with the exit statuses and a hash of the command text. The
 # command and its output are never written. Needs bash 5.1 or later.
+# Each function turns tracing off for itself, so `set -x` cannot log the text.
 
 __wisp_proof_start() {
+    local -
+    set +x
     [[ -n ${__wisp_proof_dir-} ]] || return 0
     local base=$__wisp_proof_dir/$$ id made
     if [[ -e $base.ans || -e $base.run ]]; then
@@ -23,6 +26,8 @@ __wisp_proof_start() {
 }
 
 __wisp_proof_history() {
+    local -
+    set +x
     local HISTTIMEFORMAT= text
     text=$(\builtin history 1 2>/dev/null) || text=
     __wisp_proof_num=0
@@ -34,6 +39,8 @@ __wisp_proof_history() {
 }
 
 __wisp_proof_flag() {
+    local -
+    set +x
     local part word kind body first option i
     local -a parts words
     IFS='|' \builtin read -ra parts <<< "$1"
@@ -89,7 +96,10 @@ __wisp_proof_flag() {
 }
 
 __wisp_proof_prompt() {
+    # the statuses first: any command before this line replaces them
     local status=$? pipes="${PIPESTATUS[*]}"
+    local -
+    set +x
     [[ -n ${__wisp_proof_dir-} ]] || return 0
     local base=$__wisp_proof_dir/$$ id sum=- flag=-
     if [[ ! -f $base.run ]]; then
@@ -120,6 +130,8 @@ __wisp_proof_prompt() {
 }
 
 __wisp_proof_mark() {
+    local -
+    set +x
     __wisp_proof_history
     __wisp_proof_last=$__wisp_proof_num
     __wisp_proof_text=

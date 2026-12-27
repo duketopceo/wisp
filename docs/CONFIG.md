@@ -353,10 +353,13 @@ Just before v3 submits a line, it leaves a request with a random id under `$XDG_
 - the window has one terminal, and its front program is a bash at its prompt with the hook (not another tab, an editor, `ssh`, `tmux` or another shell);
 - the shell's hash equals the one line v3 typed, and every exit status is 0;
 - no function, complex alias or missing program took part, and the line has no `;`, `&`, `||`, redirect, substitution, glob or line break;
-- the command is the kind of thing you asked for (`rm` to delete, `wc` to count, `mkdir` to make a folder, `pwd` for where), or you named the program and its arguments;
-- every file name and number in your request is in the command, the command names nothing you did not, and your request has no "not", "if" or "only".
+- your whole request matches one of a fixed list of forms, and the command is the one that form asks for.
 
-So it stays unproven, even when it worked, when your words differ from the file name, when history is off or skips the line (a repeat under `HISTCONTROL=ignoredups`, a leading space under `ignorespace`), when a tool such as bash-preexec takes over `PROMPT_COMMAND`, or while the command is still running.
+The forms are: delete a file or a folder, make a folder or an empty file, copy, move, rename, show a file, show its first or last lines, count its lines, words, characters or bytes, search it for a word, list files, where am I, the date or time, who am I. For any other program, say the command itself ("run git status"); it must match exactly. Every other word means unproven, except politeness and "in the terminal". So "delete a.txt and b.txt", "delete a.txt on the server" and "remove duplicates from names.txt" are never confirmed. A file needs a name with an extension or a path, or the words "the file". "X from the backup folder" means `backup/X`. A folder you copy, move or list into is written with a `/`.
+
+So it also stays unproven, even when it worked, when you phrase it another way, when history is off or skips the line (a repeat under `HISTCONTROL=ignoredups`, a leading space under `ignorespace`), when a tool such as bash-preexec takes over `PROMPT_COMMAND`, or while the command is still running.
+
+A terminal is known by its window class, or by terminal text in its accessibility tree.
 
 ## [decider] - typed decider (U5)
 

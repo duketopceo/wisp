@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 from .. import commands, elements, shell_proof, window_text
 from . import goal_words
+from .command_forms import command_misfit
 from .history import (DROPPED, History, flat as _flat, history, ran,
                       submits_line, submitted_line)
 
@@ -197,15 +198,16 @@ class Proof:
     def before_submit(self, tool: str, arg: str, steps) -> dict:
         """Ask the shell for a report just before a line goes to it.
 
-        Returns what to record on the step. Any doubt about the window counts
-        it as a terminal, where only the shell's report proves anything.
+        Returns what to record on the step. A window is a terminal by its app
+        class or by the terminal text read from it; a failure to tell counts it
+        as one, where only the shell's report proves anything.
         """
         if not submits_line(tool, str(arg)):
             return {}
         try:
             win = self.reader.active()
             snap = self.base.get(win.get("id"))
-            if not (shell_proof.is_terminal(win.get("app"), win.get("pid"))
+            if not (shell_proof.is_terminal(win.get("app"))
                     or snap is not None and snap.page.term):
                 return {}
             facts = {"terminal_submit": True}
@@ -435,7 +437,7 @@ class Proof:
                                    "that can hide a failure")
         if any(answer.statuses):
             return Found(False, why="failed in the shell")
-        why = goal_words.command_misfit(req.line, self.goal)
+        why = command_misfit(req.line, self.goal)
         if why:
             return Found(None, why=why)
         return Found(True, True)

@@ -588,6 +588,16 @@ class Terminal(Base):
         self.unproven(out)
         self.assertIn("wispd proof on shell", self.fed(rig))
 
+    def test_enter_in_an_editor_does_not_demand_the_shells_report(self):
+        for app, outcome in (("code", self.acted), ("foot", self.unproven)):
+            with self.subTest(app):
+                desk = Desk()
+                desk.app = app
+                desk.on["key"] = adds("3 results")
+                outcome(self.rig(['press enter\ndone shows "3 results" "Done."',
+                                  'done shows "3 results" "Done."'],
+                                 desk).go("search for the helper"))
+
     def test_ran_means_nothing_outside_a_terminal(self):
         desk = Desk()
         desk.on["key"] = adds("x")

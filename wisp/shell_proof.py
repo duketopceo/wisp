@@ -38,7 +38,8 @@ _TERMINALS = re.compile(
     r"|(org\.wezfurlong\.)?wezterm(-gui)?|(org\.kde\.)?konsole|st(-256color)?"
     r"|(org\.gnome\.)?(terminal|console|ptyxis)|gnome-terminal(-server)?|kgx"
     r"|ptyxis|xfce4-terminal|(com\.gexperts\.)?tilix|terminator|u?rxvt|rio"
-    r"|contour|hyper|dev\.warp\.warp|warp)$", re.I)
+    r"|contour|hyper|dev\.warp\.warp|warp|org\.omarchy\.[\w.-]+"
+    r"|tui\.[\w.-]+)$", re.I)
 
 
 @dataclass(frozen=True)
@@ -131,10 +132,10 @@ def _terminals(pid: int, proc="/proc") -> dict:
     return out
 
 
-def is_terminal(app: str, pid, proc="/proc") -> bool:
-    if _TERMINALS.match(str(app or "")):
-        return True
-    return bool(pid) and bool(_terminals(int(pid), proc))
+def is_terminal(app: str) -> bool:
+    """A terminal app by its window class. A child terminal device alone does
+    not count: an editor keeps one while its terminal panel is open."""
+    return bool(_TERMINALS.match(str(app or "")))
 
 
 def _marker(folder, pid: int):

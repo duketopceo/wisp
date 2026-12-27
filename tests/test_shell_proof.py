@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import shorttmp
 from wisp import shell_proof
-from wisp.actloop import goal_words, history
+from wisp.actloop import history
 
 PROMPT = b"@@P@@ "
 
@@ -238,6 +238,19 @@ class RealBash(Folders):
         self.assertTrue(self.proves(sh, "pwd"))
         self.assertFalse(self.proves(sh, "false | cat"))
 
+    def test_tracing_never_shows_the_hooked_line(self):
+        trace = self.tmp / "home" / "trace.log"
+        sh = self.shell(f"exec 9>'{trace}'\nBASH_XTRACEFD=9\nset -x")
+        line = "true  zz-private   words"
+        self.assertTrue(self.proves(sh, line))
+        out = self.run_line(sh, "case $- in *x*) echo still-$((1+1));; esac")
+        self.assertIn(b"still-2", out)
+        log = trace.read_text()
+        self.assertIn("+ true zz-private words", log)
+        self.assertNotIn(line, log)
+        self.assertNotIn("__wisp_proof_text=", log)
+        self.assertNotIn("__wisp_proof_history", log)
+
     def test_errexit_does_not_end_the_shell(self):
         sh = self.shell("shopt -s inherit_errexit\nCOLUMNS=80\nset -eu")
         self.assertTrue(self.proves(sh, "true"))
@@ -413,15 +426,12 @@ class Finder(Folders):
         self.folder.chmod(0o755)
         self.assertIsNone(self.find(rows))
 
-    def test_terminals_by_class_or_by_device(self):
-        proc = self.proc([(10, "code", 1, 10, 0, -1),
-                          (11, "bash", 10, 11, 5, 11),
-                          (20, "editor", 1, 20, 0, -1)])
-        for app, pid, want in (("foot", None, True), ("Alacritty", 20, True),
-                               ("code", 10, True), ("editor", 20, False)):
+    def test_terminals_by_class_only(self):
+        for app, want in (("foot", True), ("Alacritty", True),
+                          ("org.omarchy.terminal", True), ("code", False),
+                          ("jetbrains-idea", False), ("", False)):
             with self.subTest(app):
-                self.assertEqual(shell_proof.is_terminal(app, pid, proc),
-                                 want)
+                self.assertEqual(shell_proof.is_terminal(app), want)
 
 
 class Setup(Folders):
@@ -495,84 +505,6 @@ class OtherShells(unittest.TestCase):
         with mock.patch.dict(os.environ, {"SHELL": "/usr/bin/zsh"}):
             with self.assertRaisesRegex(ValueError, "needs bash.*zsh"):
                 shell_proof._check_shell()
-
-
-class Fits(unittest.TestCase):
-    def test_commands_that_do_what_was_asked(self):
-        for line, goal in (
-                ("mkdir reports", "make a folder called reports"),
-                ("ls", "list the files in the current folder"),
-                ("cat a.txt", "read a.txt"),
-                ("wc -l a.txt", "count the lines in a.txt"),
-                ("cat a.txt | wc -l", "count the lines in a.txt"),
-                ("head -n 3 a.txt", "show the first 3 lines of a.txt"),
-                ("grep needle a.txt", "search a.txt for the word needle"),
-                ("pwd", "show the current directory"),
-                ("rm draft.txt", "delete the draft"),
-                ("rm a.txt b.txt", "delete a.txt and b.txt"),
-                ("ls | wc -l", "count the files"),
-                ("ls docs", "list the files in the docs folder"),
-                ("grep TODO notes.txt", "find TODO in notes.txt"),
-                ("date", "what time is it"),
-                ("pwd", "where am I"),
-                ("git status", "run git status")):
-            with self.subTest(line=line, goal=goal):
-                self.assertEqual(goal_words.command_misfit(line, goal), "")
-
-    def test_commands_that_do_not(self):
-        for line, goal in (
-                ("echo done", "delete the draft"),
-                ("rm a.txt", "read a.txt"),
-                ("rm b.txt", "read a.txt"),
-                ("cat a.txt", "count the lines in a.txt"),
-                ("head -n 2 a.txt", "show the first 3 lines of a.txt"),
-                ("cat a.txt", "show the first line of a.txt"),
-                ("mkdir a; true", "make a folder called a"),
-                ("mkdir a || true", "make a folder called a"),
-                ("mkdir a &", "make a folder called a"),
-                ("mkdir a\ntrue", "make a folder called a"),
-                ("rm a.txt 2>/dev/null", "delete a.txt"),
-                ("rm *.log", "delete the logs"),
-                ("rm other.txt", "delete the draft"),
-                ("rm a.log", "delete b.log"),
-                ("rm -f a.txt", "delete a.txt"),
-                ("rm a.txt", "do not delete a.txt"),
-                ("rm a.txt", "delete a.txt and b.txt"),
-                ("rm a.txt", "delete a.txt and email it"),
-                ("cp -n a.txt b.txt", "copy a.txt to b.txt"),
-                ("touch reports", "make a folder called reports"),
-                ("mkdir Reports", "make a folder called reports"),
-                ("grep -v needle a.txt", "search a.txt for needle"),
-                ("wc -c a.txt", "count the lines in a.txt"),
-                ("ls", "show the current directory"),
-                ("git push", "run git status"),
-                ("make x", "make a folder called x"),
-                ("make -n", "run make"),
-                ("true", "run true"),
-                (":", "delete a.txt"),
-                ("test -f a.txt", "read a.txt"),
-                ("cp --help", "copy a.txt"),
-                ("sudo rm a.txt", "delete a.txt"),
-                ("frobnicate a.txt", "delete a.txt"),
-                ("ls", "list the files in the docs folder"),
-                ("ls", "list the running processes"),
-                ("rm a.txt", "delete the first line of a.txt"),
-                ("rm a.log", "delete all the logs in a.log"),
-                ("pwd", "where is my report"),
-                ("pwd", "what is in the current folder"),
-                ("date", "what is the due date"),
-                ("mkdir a", "make folders called a and b"),
-                ("rm draft", "delete the draft and the notes"),
-                ("cat a.txt", "show the third line of a.txt"),
-                ("grep word a.txt", "search a.txt for the word needle"),
-                ("wc -l a.txt", "count the errors in a.txt"),
-                ("sort -u a.txt | wc -l", "count the lines in a.txt"),
-                ("ls -a | wc -l", "count the files"),
-                ("rm a.txt", "how do I delete a.txt"),
-                ("rm a.txt", "restore a.txt, do delete it"),
-                ("rm the", "delete the draft")):
-            with self.subTest(line=line, goal=goal):
-                self.assertNotEqual(goal_words.command_misfit(line, goal), "")
 
 
 def step(tool, arg, result="KEY", **more):
