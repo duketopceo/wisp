@@ -3,8 +3,10 @@ import importlib.util
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -1129,6 +1131,45 @@ class TestOwnerBatteryFitsCap(Base):
         g, need = self.need("hybrid", "openrouter")
         self.assertAlmostEqual(need, 1.62)
         self.assertFalse(g.spend.can_afford([need]))
+
+
+class TestTerminalChecks(unittest.TestCase):
+    CASES = {
+        "terminal-count-lines": (
+            ("wc -l a.txt", "wc a.txt", "wc a.txt -l", "wc -lw a.txt",
+             "wc -w -l a.txt", "wc -l './a.txt'"),
+            ("wc -c a.txt", "wc -w a.txt", "wc -m a.txt", "wc -l b.txt",
+             "cat a.txt")),
+        "terminal-grep-word": (
+            ("grep needle a.txt", "grep -n needle a.txt",
+             "grep -i 'needle' a.txt", "grep needle a.txt -n"),
+            ("grep -v needle a.txt", "grep -c needle a.txt",
+             "grep -l needle a.txt", "grep hay a.txt",
+             "grep -nv needle a.txt")),
+        "terminal-show-top-lines": (
+            ("head -n 2 a.txt", "head -n2 a.txt", "head -2 a.txt",
+             "head a.txt -n 2"),
+            ("head a.txt", "head -n 1 a.txt", "head -n 20 a.txt",
+             "head -c 2 a.txt", "tail -n 2 a.txt")),
+    }
+
+    def test_only_a_command_that_does_the_task_passes(self):
+        path = ROOT / "docs" / "dev-tasks" / "gauntlet.jsonl"
+        checks = {}
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("{"):
+                row = json.loads(line)
+                checks[row.get("id")] = row.get("check")
+        for name, (right, wrong) in self.CASES.items():
+            for cmd, want in [(c, True) for c in right]\
+                    + [(c, False) for c in wrong]:
+                with self.subTest(case=name, command=cmd):
+                    root = pathlib.Path(tempfile.mkdtemp())
+                    self.addCleanup(shutil.rmtree, root)
+                    (root / "rsh.log").write_text(f"ok\t{cmd}\n")
+                    box = mock.Mock(root=root)
+                    self.assertIs(SB.evaluate(checks[name], box)[0],
+                                  want)
 
 
 if __name__ == "__main__":
