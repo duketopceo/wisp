@@ -372,6 +372,7 @@ class Gauntlet:
         self.stopped = ""
         self.seeded: set = set()
         self.box = None
+        self.terminal = None
         self.iso = iso                                                    
         self.repeats = max(1, int(repeats))
         self._profile_refs: dict = {}
@@ -410,6 +411,8 @@ class Gauntlet:
             self._snapshot_seed()
             d.send({"cmd": "dev", "op": "on"})
             self.box = d.make_sandbox(self.gdir / "sandbox")
+            with contextlib.suppress(sandbox.SandboxError):
+                self.terminal = self.box.terminal_info()
             self._cases()
         except KeyboardInterrupt:
             self.stopped = "interrupted"
@@ -537,7 +540,14 @@ class Gauntlet:
         for f in ("trajectories.jsonl", "trajectories.jsonl.1"):
             (self.data / f).unlink(missing_ok=True)
 
+    def _note_run_id(self) -> None:
+        path = self.deps.env.get("WISP_GAUNTLET_RUN_ID_FILE")
+        if path:
+            pathlib.Path(path).write_text(self.run_id + "\n",
+                                          encoding="utf-8")
+
     def _case_arm(self, ci, case, arm, ref, rep=1) -> None:
+        self._note_run_id()
         self._reset_learning()
         r1 = self._attempt(ci, case, arm, ref, 1, case["goal"], rep)
         if not case["learnable"] or r1["row"] is None:
@@ -753,7 +763,8 @@ class Gauntlet:
         self.rundir.mkdir(parents=True, exist_ok=True)
         (self.rundir / "run.json").write_text(json.dumps(
             {"commit": _commit(), "arms": [p[0] for p in self.profiles],
-             "repeats": self.repeats}) + "\n", encoding="utf-8")
+             "repeats": self.repeats,
+             "terminal": self.terminal}) + "\n", encoding="utf-8")
         with open(self.rundir / "rows.jsonl", "w", encoding="utf-8") as f:
             for a in self.attempts:
                 f.write(json.dumps({k: v for k, v in a.items()
@@ -775,6 +786,9 @@ class Gauntlet:
              f" (repeats per arm: {self.repeats})",
              f"- spend: ${sum(t['usd'] for t in sm.values()):.4f} this run,"
              f" ${self.spend.total():.4f} of ${self.cap:.2f} cumulative"]
+        if self.terminal:
+            L.append(f"- terminal: {self.terminal['name']}, "
+                     f"font: {self.terminal['font']}")
         if self.stopped:
             L.append(f"- stopped: {self.stopped}")
         whole = set(self.partial_cases())

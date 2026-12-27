@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -17,7 +18,8 @@ SANDBOX_WS = (91, 92)
                                                                          
                                                                       
 ENV_KEEP = ("PATH", "LANG", "LC_ALL", "TERM", "XDG_RUNTIME_DIR",
-            "WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE")
+            "WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE",
+            "GSETTINGS_BACKEND")
 _SECRET = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|"
                      r"AUTH|SESSION_BUS)", re.I)
 BROWSERS = ("chromium", "google-chrome-stable", "brave", "firefox")
@@ -26,6 +28,25 @@ FILE_MANAGERS = ("nautilus", "thunar", "pcmanfm", "dolphin")
 TERMINALS = {"alacritty": ["-e"], "ghostty": ["-e"], "kitty": [],
              "foot": [], "xterm": ["-e"]}
 APPS = ("browser", "files", "terminal")
+DESKTOP_IDS = {"alacritty": "alacritty", "ghostty": "ghostty",
+               "kitty": "kitty", "foot": "foot", "footclient": "foot",
+               "xterm": "xterm", "debian-xterm": "xterm"}
+CONFIG_FILES = {"foot": "foot/foot.ini",
+                "alacritty": "alacritty/alacritty.toml",
+                "kitty": "kitty/kitty.conf", "ghostty": "ghostty/config"}
+FOOT_MAIN = {"font", "font-bold", "font-italic", "font-bold-italic",
+             "font-size-adjustment", "line-height", "letter-spacing",
+             "dpi-aware", "initial-color-theme"}
+KITTY_KEYS = re.compile(
+    r"font_family|bold_font|italic_font|bold_italic_font|font_size|"
+    r"foreground|background|background_opacity|selection_foreground|"
+    r"selection_background|cursor|cursor_text_color|url_color|color\d+")
+GHOSTTY_KEYS = re.compile(
+    r"font-family(-bold|-italic|-bold-italic)?|font-size|"
+    r"font-style(-bold|-italic|-bold-italic)?|background|foreground|"
+    r"background-opacity|palette|cursor-color|cursor-text|"
+    r"selection-foreground|selection-background")
+MAX_INCLUDE_DEPTH = 5
 
 
 class SandboxError(RuntimeError):
@@ -121,6 +142,174 @@ def procs_under(root, proc="/proc") -> list:
     return out
 
 
+class TerminalLook:
+
+    def __init__(self, name, env):
+        self.name = name
+        self.home = pathlib.Path(env.get("HOME") or pathlib.Path.home())
+        cfg = pathlib.Path(env.get("XDG_CONFIG_HOME")
+                           or self.home / ".config")
+        self.rel = CONFIG_FILES.get(name)
+        self.path = cfg / self.rel if self.rel else None
+
+    def read(self) -> tuple:
+        if self.path is None:
+            return "", "default"
+        return getattr(self, "_" + self.name)()
+
+    def _text(self, path) -> str:
+        try:
+            return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return ""
+
+    def _lines(self, path):
+        for line in self._text(path).splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                yield line
+
+    def _include(self, raw, base, depth):
+        raw = str(raw).strip().lstrip("?").strip("\"'")
+        if not raw or "$" in raw or depth >= MAX_INCLUDE_DEPTH:
+            return None
+        if raw.startswith("~/"):
+            p = self.home / raw[2:]
+        else:
+            p = base.parent / raw
+        p = pathlib.Path(os.path.normpath(p))
+        own = self.path.parent in p.parents
+        theme = bool({"theme", "themes"} & set(p.parts[:-1]))\
+            and (p.stem == self.name or self.name in p.parts[:-1])
+        return p if own or theme else None
+
+    def _foot_rows(self, path, depth=0) -> list:
+        rows, section = [], "main"
+        for line in self._lines(path):
+            if line.startswith("["):
+                section = line.strip("[]")
+                continue
+            key, sep, value = (x.strip() for x in line.partition("="))
+            if not sep:
+                continue
+            if key == "include":
+                child = self._include(value, path, depth)
+                if child:
+                    rows += self._foot_rows(child, depth + 1)
+                continue
+            keep = (section == "main" and key in FOOT_MAIN
+                    or re.fullmatch(r"colors[\w-]*", section)
+                    and re.fullmatch(r"[a-z0-9-]+", key)
+                    or section == "cursor" and key == "color")
+            if keep:
+                rows.append((section, key, value))
+        return rows
+
+    def _foot(self) -> tuple:
+        rows = self._foot_rows(self.path)
+        font = "default"
+        sections: dict = {}
+        for section, key, value in rows:
+            sections.setdefault(section, []).append(f"{key}={value}")
+            if (section, key) == ("main", "font"):
+                font = value
+        out = sections.pop("main", [])
+        for section, lines in sections.items():
+            out += [f"[{section}]", *lines]
+        return "".join(f"{x}\n" for x in out), font
+
+    def _kitty_rows(self, path, depth=0) -> list:
+        rows = []
+        for line in self._lines(path):
+            key, _, value = line.partition(" ")
+            value = value.strip()
+            if key == "include":
+                child = self._include(value, path, depth)
+                if child:
+                    rows += self._kitty_rows(child, depth + 1)
+            elif KITTY_KEYS.fullmatch(key) and value:
+                rows.append((key, value))
+        return rows
+
+    def _kitty(self) -> tuple:
+        rows = self._kitty_rows(self.path)
+        font = dict(rows).get("font_family", "default")
+        return "".join(f"{k} {v}\n" for k, v in rows), font
+
+    def _ghostty_rows(self, path, depth=0) -> list:
+        rows = []
+        for line in self._lines(path):
+            key, sep, value = (x.strip() for x in line.partition("="))
+            if not sep:
+                continue
+            if key in ("config-file", "theme"):
+                raw = value
+                if key == "theme":
+                    local = self.path.parent / "themes" / value.strip("\"'")
+                    raw = str(local) if local.is_file() else value
+                child = self._include(raw, path, depth)
+                if child and child.is_file():
+                    rows += self._ghostty_rows(child, depth + 1)
+                elif key == "theme" and "/" not in value:
+                    rows.append((key, value))
+            elif GHOSTTY_KEYS.fullmatch(key):
+                rows.append((key, value))
+        return rows
+
+    def _ghostty(self) -> tuple:
+        rows = self._ghostty_rows(self.path)
+        font = next((v.strip("\"'") for k, v in rows
+                     if k == "font-family" and v), "default")
+        return "".join(f"{k} = {v}\n" for k, v in rows), font
+
+    def _toml(self, path, depth=0) -> dict:
+        try:
+            data = tomllib.loads(self._text(path))
+        except tomllib.TOMLDecodeError:
+            return {}
+        general = data.get("general")
+        imports = (general.get("import") if isinstance(general, dict)
+                   else None) or data.get("import") or []
+        out: dict = {}
+        for raw in imports if isinstance(imports, list) else []:
+            child = self._include(raw, path, depth)
+            if child:
+                out = _merged(out, self._toml(child, depth + 1))
+        return _merged(out, {k: data[k] for k in ("font", "colors")
+                             if isinstance(data.get(k), dict)})
+
+    def _alacritty(self) -> tuple:
+        data = self._toml(self.path)
+        normal = data.get("font", {}).get("normal")
+        font = normal.get("family") if isinstance(normal, dict) else None
+        text = "".join(f"{k} = {_toml_value(v)}\n" for k, v in data.items())
+        return text, font or "default"
+
+
+def _merged(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merged(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def _toml_value(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, str):
+        return json.dumps(v, ensure_ascii=False)
+    if isinstance(v, list):
+        return "[" + ", ".join(_toml_value(x) for x in v) + "]"
+    if isinstance(v, dict):
+        return "{ " + ", ".join(
+            f"{json.dumps(k)} = {_toml_value(x)}"
+            for k, x in v.items()) + " }"
+    return repr(v)
+
+
 class Window:
     def __init__(self, app, address, pid, proc, port=None):
         self.app, self.address, self.pid = app, address, pid
@@ -140,7 +329,8 @@ class Sandbox:
                  killpg=os.killpg, sleep=time.sleep, clock=time.monotonic,
                  base_env=None, port=free_port, tree=descendants,
                  fetch=None, window_timeout=15.0, dbus=None,
-                 stragglers=procs_under, kill=os.kill):
+                 stragglers=procs_under, kill=os.kill,
+                 run=subprocess.run):
         self.root = pathlib.Path(root)
         self.workspace = self.root / "workspace"
         self.spawn, self.clients, self.move = spawn, clients, move
@@ -151,6 +341,8 @@ class Sandbox:
         self.fetch = fetch or _fetch_json
         self.window_timeout = window_timeout
         self.stragglers, self.kill = stragglers, kill
+        self.run = run
+        self._terminal = None
         self.dbus = dbus                                               
         self.windows: dict = {}
         self._procs: list = []
@@ -207,12 +399,61 @@ class Sandbox:
             return [self.which(exe), *(["--new-window"] if exe == "nautilus"
                                        else []), str(self.workspace)]
         if app == "terminal":
-            exe = next((t for t in TERMINALS if self.which(t)), None)
-            if exe is None:
-                raise SandboxError("no terminal found")
+            exe = self.terminal()
             return [self.which(exe), *TERMINALS[exe], sys.executable,
                     str(RSH)]
         raise SandboxError(f"unknown sandbox app {app!r}")
+
+    def _owner_env(self) -> dict:
+        return dict(os.environ if self.base_env is None else self.base_env)
+
+    def _default_terminal(self) -> str:
+        env = self._owner_env()
+        ident = ""
+        helper = self.which("xdg-terminal-exec")
+        if helper:
+            try:
+                r = self.run([helper, "--print-id"], env=env,
+                             capture_output=True, timeout=10)
+                if r.returncode == 0:
+                    ident = r.stdout.decode(errors="replace")
+            except (OSError, subprocess.SubprocessError):
+                pass
+        if not ident.strip():
+            home = env.get("HOME") or str(pathlib.Path.home())
+            cfg = env.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+            try:
+                lines = pathlib.Path(
+                    cfg, "xdg-terminals.list").read_text().splitlines()
+            except (OSError, UnicodeError):
+                lines = []
+            ident = next((x for x in map(str.strip, lines)
+                          if x and x[0] not in "#/+-"), "")
+        stem = ident.strip().split(":")[0].removesuffix(".desktop")
+        return DESKTOP_IDS.get(stem.split(".")[-1].lower(), "")
+
+    def terminal(self) -> str:
+        if self._terminal is None:
+            order = [self._default_terminal(), *TERMINALS]
+            exe = next((t for t in order if t and self.which(t)), None)
+            if exe is None:
+                raise SandboxError("no terminal found")
+            self._terminal = exe
+        return self._terminal
+
+    def terminal_info(self) -> dict:
+        name = self.terminal()
+        return {"name": name,
+                "font": TerminalLook(name, self._owner_env()).read()[1]}
+
+    def copy_terminal_look(self) -> None:
+        look = TerminalLook(self.terminal(), self._owner_env())
+        text = look.read()[0]
+        if not text:
+            return
+        dest = self.home("terminal") / ".config" / look.rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8")
 
     def start(self, app: str, setup=None, workspace: int = SANDBOX_WS[0]):
         home = self.home(app)
@@ -221,6 +462,7 @@ class Sandbox:
         argv = self.command(app, setup, port)
         env = scrubbed_env(home, self.base_env, self.dbus)
         if app == "terminal":
+            self.copy_terminal_look()
             env["GAUNTLET_ROOT"] = str(self.workspace)
             env["GAUNTLET_LOG"] = str(self.root / "rsh.log")
         before = {c.get("address") for c in self.clients()}
