@@ -88,12 +88,20 @@ def judge(rows, cases: dict, exposed=EXPOSED) -> dict:
         if r.get("n") == 1 and not r.get("capped") and r.get("row")\
                 and r["case"] in cases:
             cells.setdefault((r["case"], r["arm"]), []).append(r)
-    short = [c for c in cases if any(
-        len(cells.get((c, arm), ())) < MIN_RUNS for arm in (OLD, NEW))]
+    def reps(case, arm):
+        return sorted(r.get("rep", 1) for r in cells.get((case, arm), ()))
+
+    most = max((len(got) for got in cells.values()), default=0)
+    want = list(range(1, max(MIN_RUNS, most) + 1))
+    short = [c for c in cases
+             if any(reps(c, arm) != want for arm in (OLD, NEW))]
     ids = [c for c in cases if c not in short]
     out = {"cases": len(cases), "short": short, "r7": "inconclusive",
            "r7_without_exposed": "inconclusive", "r14": "not met",
            "stop": False, "flip": False}
+    out["terminal_false_done"] = sum(
+        bool(r.get("false_done")) for (case, arm), got in cells.items()
+        for r in got if arm == NEW and cases[case] == "terminal")
     if not ids:
         return out
     plain = _compare(cells, ids, OLD, NEW, lambda r: bool(r["success"]))
@@ -106,20 +114,17 @@ def judge(rows, cases: dict, exposed=EXPOSED) -> dict:
                                   for r in cells[c, arm])
                          for arm in (OLD, NEW)}
     apps: dict = {}
-    terminal_false = 0
     for c in ids:
         for r in cells[c, NEW]:
-            terminal_false += cases[c] == "terminal"\
-                and bool(r.get("false_done"))
             if r["success"]:
                 n, total = apps.get(cases[c], (0, 0))
                 said = str(r["row"].get("result") or "")
                 apps[cases[c]] = (n + said.startswith("UNPROVEN"), total + 1)
     unproven = sum(n for n, _ in apps.values())
     passed = sum(t for _, t in apps.values())
-    out.update(unproven=unproven, passed=passed, unproven_by_app=apps,
-               terminal_false_done=terminal_false)
-    if passed and unproven <= MAX_UNPROVEN * passed and not terminal_false:
+    out.update(unproven=unproven, passed=passed, unproven_by_app=apps)
+    if passed and unproven <= MAX_UNPROVEN * passed\
+            and not out["terminal_false_done"]:
         out["r14"] = "met"
     if short:
         return out
