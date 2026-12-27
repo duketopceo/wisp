@@ -769,6 +769,17 @@ def _wants_norm1000(vcfg: dict) -> bool:
     return model_wants_norm1000(_model_of(vcfg))
 
 
+RESULT_XY = re.compile(r"\(?-?\d+, ?-?\d+(?:\)|(?!\d))")
+
+
+def with_ruler(cfg: dict | None, model: str, vision: bool) -> dict | None:
+    screen = (cfg or {}).get("screen", {})
+    if not (vision and model_wants_norm1000(model))\
+            or screen.get("dom_page"):
+        return cfg
+    return {**(cfg or {}), "screen": {**screen, "_ruler": "norm1000"}}
+
+
 def norm1000_to_px(x: float, y: float, width: int, height: int):
     try:
         a, b = float(x), float(y)

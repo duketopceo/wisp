@@ -24,6 +24,7 @@ How this file is kept:
 
 - fix: the default brain works again. OpenRouter retired `google/gemini-2.5-flash`, so every request failed with a 404; the default is now `google/gemini-3.5-flash-lite`, at the same price. A config that still names the old model uses the new one without being edited.
 - fix: with `[act] engine = "v3"` and a Gemini, Gemma or Qwen3-VL brain, clicks land where the model aimed. Those models answer on a 0 to 1000 scale, and Wisp read the numbers as pixels.
+- fix: the default `v2` loop now does the same: with a Gemini, Gemma or Qwen3-VL brain, clicks land where the model aimed.
 - With `[act] engine = "v3"`, Wisp says a task is done only when it can check it: something on screen holds now that did not when the task began. Otherwise it says it could not confirm the result, and says so too when nothing needed doing.
 - With `[act] engine = "v3"`, a command in a terminal is confirmed only by the shell's own report: turn it on with `wispd proof on shell` (bash 5.1 or later), which adds one line to `~/.bashrc`; `wispd proof off shell` removes it. Output on screen no longer counts after a command is submitted.
 - With `[act] engine = "v3"`, Wisp stops after three actions in a row that change nothing on screen, even when the actions differ, and says it got stuck.
