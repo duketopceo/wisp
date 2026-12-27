@@ -144,6 +144,25 @@ class Unread(unittest.TestCase):
         tree.texts()
         self.assertTrue(tree.truncated)
 
+    def test_a_picture_outside_a_terminal_is_not_matched_by_its_text(self):
+        tree = tree_of(node("image", "Saved"), node("terminal", "", "Saved"))
+        tree.texts()
+        self.assertTrue(tree.truncated)
+
+    def test_a_picture_matches_one_line_of_a_longer_text(self):
+        tree = tree_of(node("image", "Home"),
+                       node("paragraph", "", "Places\nHome\nTrash"))
+        tree.texts()
+        self.assertFalse(tree.truncated)
+
+    def test_text_below_the_deeper_limit_is_partial(self):
+        deep = node("label", "", "Deep")
+        for _ in range(et.TEXT_MAX_DEPTH + 1):
+            deep = node("panel", kids=[deep])
+        tree = tree_of(deep)
+        self.assertEqual(tree.texts(), [])
+        self.assertTrue(tree.truncated)
+
     def test_text_deeper_than_the_plain_walk_is_read(self):
         deep = node("label", "", "Deep")
         for _ in range(et.MAX_DEPTH + 4):
@@ -186,6 +205,24 @@ class Time(unittest.TestCase):
         self.assertEqual(r.source, "atspi")
         self.assertIn("row 0", r.text)
         self.assertNotIn("row 19", r.text)
+        self.assertTrue(r.partial)
+
+    def test_a_walk_inside_the_tree_budget_is_complete(self):
+        r = self.read(0.04, tree_text=True)
+        self.assertGreater(r.elapsed, window_text.TEXT_BUDGET_S)
+        self.assertIn("row 19", r.text)
+        self.assertFalse(r.partial)
+
+    def test_a_read_that_ends_late_is_partial(self):
+        clock = SimpleNamespace(t=0.0)
+
+        def factory():
+            clock.t += window_text.TREE_TEXT_BUDGET_S + 0.1
+            return tree_of(node("label", "", "Saved"))
+        r = window_text.collect(
+            {}, window=WIN, tree=factory, cua=lambda _w: "",
+            which=lambda _n: None, clock=lambda: clock.t, tree_text=True)
+        self.assertEqual(r.text, "Saved")
         self.assertTrue(r.partial)
 
     def test_the_opted_in_tree_walks_within_the_callers_budget(self):
