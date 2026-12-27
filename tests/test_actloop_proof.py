@@ -1,4 +1,5 @@
 import json
+import pathlib
 import sys
 import types
 import unittest
@@ -7,9 +8,10 @@ from unittest import mock
 sys.path.insert(0, ".")
 sys.path.insert(0, "tests")
 from wisp import (act, actloop, commands, devrun, elements, gauntlet, learn,
-                  session, stage_speak, state, telemetry, tools, trace,
-                  trajectories, window_text, copy as wcopy)
+                  session, shell_proof, stage_speak, state, telemetry, tools,
+                  trace, trajectories, window_text, copy as wcopy)
 from wisp.actloop import progress, proof
+import shorttmp
 import test_actloop as base
 
 
@@ -469,6 +471,129 @@ class Privacy(Base):
                if line.startswith("done not proven")]
         self.assertIn("[redacted]", fed[0])
         self.assertNotIn("abc123", fed[0])
+
+
+_ASK, _READ = shell_proof.ask, shell_proof.read
+
+
+class FakeShell:
+    """A hooked shell that runs what the desk is told to submit."""
+
+    def __init__(self, test, desk, folder):
+        self.desk, self.env = desk, {"XDG_RUNTIME_DIR": folder}
+        self.status, self.ran, self.flag = 0, None, "-"
+        self.running = False
+        self.asked = []
+        ours = shell_proof.Proc("bash", 1, 7, 5, 7, "9")
+
+        def ask(shell, line, env=None):
+            req = _ASK(shell, line, self.env)
+            self.asked.append(req)
+            return req
+
+        for p in (mock.patch.object(shell_proof, "find",
+                                    lambda pid: shell_proof.Shell(7, "9")),
+                  mock.patch.object(shell_proof, "ask", ask),
+                  mock.patch.object(shell_proof, "proc_stat",
+                                    lambda pid, proc="/proc": ours),
+                  mock.patch.object(shell_proof, "read",
+                                    lambda req: _READ(req, wait=0))):
+            p.start()
+            test.addCleanup(p.stop)
+        (pathlib.Path(folder) / "wisp-proof").mkdir(mode=0o700)
+
+    def enter(self, desk):
+        desk.lines.append("reports")
+        desk.paint = (desk.paint + 120) % 251
+        if not self.asked:
+            return
+        req = self.asked[-1]
+        if self.running:
+            req.path("run").write_text(req.id + "\n")
+            return
+        ran = req.line if self.ran is None else self.ran
+        req.path("ans").write_text(
+            f"id {req.id}\nstatus {self.status} {self.status}\n"
+            f"hash {shell_proof.digest(ran)}\nflag {self.flag}\n")
+
+
+class Terminal(Base):
+
+    TASK = "make a folder called reports"
+    TYPE = ['type "mkdir reports"', "press enter"]
+
+    def shell(self):
+        td = shorttmp.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        desk = Desk(["$"])
+        desk.app = "foot"
+        shell = FakeShell(self, desk, td.name)
+
+        def typed(d):
+            d.lines.append("$ mkdir reports")
+            d.paint = (d.paint + 120) % 251
+        desk.on["type_text"], desk.on["key"] = typed, shell.enter
+        return shell
+
+    def ends(self, shell, check, task=TASK, actions=TYPE):
+        done = f'done {check} "Done."'
+        rig = self.rig(["\n".join([*actions, done]), done, done], shell.desk)
+        return rig, rig.go(task)
+
+    def test_the_shells_report_proves_the_command(self):
+        shell = self.shell()
+        _, out = self.ends(shell, 'ran "mkdir reports"')
+        self.acted(out)
+        self.assertEqual(shell.asked[0].line, "mkdir reports")
+        self.assertEqual(list(shell.asked[0].folder.glob("7.*")), [])
+
+    def test_a_typed_newline_is_asked_about_too(self):
+        shell = self.shell()
+        shell.desk.on["type_text"] = shell.enter
+        self.acted(self.ends(shell, 'ran "mkdir reports"',
+                             actions=['type "mkdir reports\\n"'])[1])
+
+    def test_screen_words_never_prove_a_submitted_command(self):
+        shell = self.shell()
+        shell.status = 1
+        rig, out = self.ends(shell, 'shows "reports"')
+        self.unproven(out)
+        self.assertIn("only ran", rig.fed_back(1))
+
+    def test_doubts_about_the_report_are_unproven(self):
+        for name, value, why in (("status", 1, "failed in the shell"),
+                                 ("ran", "true", "does not match"),
+                                 ("flag", "function", "function"),
+                                 ("running", True, "still running")):
+            with self.subTest(name):
+                shell = self.shell()
+                setattr(shell, name, value)
+                rig, out = self.ends(shell, 'ran "mkdir reports"')
+                self.unproven(out)
+                self.assertIn(why, self.fed(rig) + out)
+
+    def test_another_command_than_the_one_typed_is_refused(self):
+        _, out = self.ends(self.shell(), 'ran "mkdir other"')
+        self.unproven(out)
+
+    def test_a_good_command_for_another_task_is_refused(self):
+        _, out = self.ends(self.shell(), 'ran "mkdir reports"',
+                           task="delete the draft")
+        self.unproven(out)
+
+    def test_without_the_hook_it_is_unproven(self):
+        shell = self.shell()
+        with mock.patch.object(shell_proof, "find", lambda pid: None):
+            rig, out = self.ends(shell, 'ran "mkdir reports"')
+        self.unproven(out)
+        self.assertIn("wispd proof on shell", self.fed(rig))
+
+    def test_ran_means_nothing_outside_a_terminal(self):
+        desk = Desk()
+        desk.on["key"] = adds("x")
+        rig = self.rig(['press enter\ndone ran "mkdir reports" "Done."',
+                        'done ran "mkdir reports" "Done."'], desk)
+        self.unproven(rig.go(self.TASK))
 
 
 class Grammar(unittest.TestCase):

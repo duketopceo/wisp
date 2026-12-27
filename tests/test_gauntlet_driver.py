@@ -440,6 +440,16 @@ class TestRunRecord(Base):
         self.assertEqual(meta["terminal"],
                          {"name": "alacritty", "font": "default"})
 
+    def test_the_run_record_says_whether_shell_proof_was_on(self):
+        for runtime, want in ((str(self.tmp), True), ("", False)):
+            with self.subTest(runtime=runtime):
+                deps = self.deps()
+                deps.env["XDG_RUNTIME_DIR"] = runtime
+                g, _, _ = self.run_g([case("c1")], deps,
+                                     profiles=("openrouter",))
+                meta = json.loads((g.rundir / "run.json").read_text())
+                self.assertIs(meta["shell_proof"], want)
+
     def test_the_run_id_is_written_once_a_case_starts(self):
         f = self.tmp / "rid"
         deps = self.deps()

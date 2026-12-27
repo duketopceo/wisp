@@ -12,8 +12,8 @@ def load_groups():
         return
     _LOADED = True
     from . import (agents, browser, core, cua, diagnose,              
-                   diagnostics, dictate, learning, note, scribble, settings,
-                   settings_window, share)
+                   diagnostics, dictate, learning, note, proof, scribble,
+                   settings, settings_window, share)
                                                                           
                                                                            
     registry.SECTIONS[:] = [

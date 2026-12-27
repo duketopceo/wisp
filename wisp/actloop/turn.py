@@ -365,6 +365,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                             if _marked(_tgt):
                                 marks += targets
                             box["before"] = moved.look(targets, marks)
+                        box["shell"] = proving.before_submit(_name, _arg,
+                                                             steps)
                         box["at"], box["mono"] = time.time(), time.monotonic()
                         from ..tools.system import pointer_context
                         with pointer_context(target=_tgt,
@@ -409,7 +411,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             st["dirty_step"] = f"{name} {arg}".strip()[:60]
         step = {"tool": name, "arg": arg, "result": result,
                 "reply": reply_text[:500],
-                **proving.element_facts(name, arg, st.get("table"))}
+                **proving.element_facts(name, arg, st.get("table")),
+                **box.get("shell", {})}
         if name == "observe":
             odir = act._observe_dir(result)
             if odir:
@@ -741,6 +744,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 act._record_traj(task, harness, steps, out, cfg, recorder)
         except Exception:                
             pass
+        proving.close()
         was_recorded = recorder.started
         recorder.stop()
         try:

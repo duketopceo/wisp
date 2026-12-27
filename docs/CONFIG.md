@@ -304,7 +304,7 @@ v3 also stops after 6 model turns per task, on top of the `[agents]` bounds.
 
 ### Proof before done (v3)
 
-The model finishes with one to three checks, then a summary. The checks are `shows "text"`, `gone "text"`, `#N value "text"`, `#N selected`, `#N off` and `changed`. Code judges them; all must hold. After work ran, at least one must be newly true compared with the first reading of the window. A window opened during the task counts as new. A window that was open at the start but first read after an action counts as unknown.
+The model finishes with one to three checks, then a summary. The checks are `shows "text"`, `gone "text"`, `#N value "text"`, `#N selected`, `#N off`, `changed` and `ran "command"`. Code judges them; all must hold. After work ran, at least one must be newly true compared with the first reading of the window. A window opened during the task counts as new. A window that was open at the start but first read after an action counts as unknown.
 
 The task then ends `ACTED`. A missing check is asked for once. A check that cannot be shown ends `UNPROVEN`: Wisp could not confirm the result. `UNPROVEN` is never counted as success, and it is not retried. The same applies when a turn, step, time or spend limit is reached after a refused `done` and after work ran, unless the last step was blocked or refused: then the limit result keeps that reason.
 
@@ -317,7 +317,7 @@ How each check is limited:
 - `#N off`: the element is off now and was seen on before.
 - `changed`: only for a single view instruction that starts with its verb (scroll, expand, collapse, zoom, show or hide a panel, menu, sidebar or toolbar, back, forward, next, previous). A second clause or any action word such as delete, send or unsubscribe rules it out. Typed text is ignored in the comparison.
 
-Text Wisp typed counts only when it shows outside editable fields. It also needs a confirmed Enter or newline, or a confirmed press of a submit-like button (Add, Save, OK, Send and so on), or a press after which no field holds it. In a terminal, only output that is not the typed text counts.
+Text Wisp typed counts only when it shows outside editable fields. It also needs a confirmed Enter or newline, or a confirmed press of a submit-like button (Add, Save, OK, Send and so on), or a press after which no field holds it. In a terminal, once a line is submitted only `ran` counts (below).
 
 Page Up, Page Down and the scroll command always count as scrolling. Arrows, Home, End and space count unless the action before them typed into or focused a field. After a confirmed Enter or submit press, earlier scrolling no longer blocks `shows`; it still blocks `gone`.
 
@@ -333,6 +333,30 @@ Common tasks that still end `UNPROVEN`, even when they worked:
 - Results that were already on screen at the start, or that need scrolling to see.
 - Playing or pausing media, dragging, resizing and drawing.
 - Very large pages that cannot be read in full, when the check is `gone` or `changed`.
+
+### Proof in terminals (v3)
+
+An error message can repeat the very words a check looks for, so after v3 submits a line in a terminal, only `ran "<command>"` can prove the task. The answer comes from the shell, which knows each command's exit status. It is off until you turn it on:
+
+```
+wispd proof on shell
+wispd proof status shell
+wispd proof off shell
+```
+
+`on` adds one marked line to `~/.bashrc` that loads `assets/shell/wisp-proof.bash`; `off` removes exactly that line. It needs bash 5.1 or later as your login shell. Keep the line after your prompt setup, and open a new terminal. Without it v3 works as before and says it could not confirm a command.
+
+Just before v3 submits a line, it leaves a request with a random id under `$XDG_RUNTIME_DIR/wisp-proof`, which only you can read. The shell answers with that command's exit statuses and a hash of its text, never the command or its output. Without a request nothing is written per command.
+
+`ran` holds only when all of these are true. Anything else is `UNPROVEN`:
+
+- the window has one terminal, and its front program is a bash at its prompt with the hook (not another tab, an editor, `ssh`, `tmux` or another shell);
+- the shell's hash equals the one line v3 typed, and every exit status is 0;
+- no function, complex alias or missing program took part, and the line has no `;`, `&`, `||`, redirect, substitution, glob or line break;
+- the command is the kind of thing you asked for (`rm` to delete, `wc` to count, `mkdir` to make a folder, `pwd` for where), or you named the program and its arguments;
+- every file name and number in your request is in the command, the command names nothing you did not, and your request has no "not", "if" or "only".
+
+So it stays unproven, even when it worked, when your words differ from the file name, when history is off or skips the line (a repeat under `HISTCONTROL=ignoredups`, a leading space under `ignorespace`), when a tool such as bash-preexec takes over `PROMPT_COMMAND`, or while the command is still running.
 
 ## [decider] - typed decider (U5)
 
