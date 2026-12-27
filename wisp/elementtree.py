@@ -13,6 +13,7 @@ FIXTURE_FORMAT = "wisp-elementtree/1"
                                                                           
 MAX_NODES = 3000
 MAX_DEPTH = 24
+TEXT_MAX_DEPTH = 48
 WALK_BUDGET_S = 0.6                                                       
 FRAME_TOLERANCE_PX = 2                                                      
 
@@ -210,6 +211,8 @@ class AtspiTree(ElementTree):
         # Text is read only for a caller that asks for it.
         self._reads = read_text
         self._budget_s = budget_s
+        self._max_depth = TEXT_MAX_DEPTH if read_text else MAX_DEPTH
+        self._pictures: list = []
         self._bound = None
         self._loaded = False
         self._state = (OK, "")
@@ -422,7 +425,7 @@ class AtspiTree(ElementTree):
                         self.truncated = True
                     elif self._reads:
                         self._read_node(atspi, node, el, inside)
-            if depth >= MAX_DEPTH:
+            if depth >= self._max_depth:
                 if node.get_child_count() > 0:
                     self.truncated = True
                 continue
@@ -432,6 +435,17 @@ class AtspiTree(ElementTree):
                     self.truncated = self.truncated or self._reads
                 else:
                     stack.append((child, depth + 1, inside, secret))
+        self._match_pictures()
+
+    def _match_pictures(self) -> None:
+        """A picture's name is unread text unless a whole line repeats it."""
+        def lines(texts):
+            return {" ".join(x.split()) for t in texts
+                    for x in t.splitlines()}
+        outside, everywhere = lines(self._fixed), lines(self._texts)
+        if any(name not in (everywhere if inside else outside)
+               for name, inside in self._pictures):
+            self.truncated = True
 
     def _read_node(self, atspi, node, el, inside: str) -> None:
         got = self._read_text(atspi, node, inside)
@@ -441,6 +455,8 @@ class AtspiTree(ElementTree):
             return
         if el.role in NAMED_ROLES:
             self._keep(el.label, inside)
+        elif el.role == "image":
+            self._pictures.append((el.label, inside))
         elif el.role not in CONTAINER_ROLES:
             self.truncated = True
 

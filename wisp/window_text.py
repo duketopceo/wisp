@@ -6,6 +6,7 @@ import tempfile
 import time
 
 TEXT_BUDGET_S = 0.3
+TREE_TEXT_BUDGET_S = 1.5
 OCR_BUDGET_S = 0.7
 MAX_CHARS = 6000
 LINE_CAP = 1000
@@ -62,7 +63,8 @@ def _default_tree():
 
 def _text_tree():
     from . import elementtree
-    return elementtree.default_tree(read_text=True, budget_s=TEXT_BUDGET_S)
+    return elementtree.default_tree(read_text=True,
+                                    budget_s=TREE_TEXT_BUDGET_S)
 
 
 def _default_cua(win) -> str:
@@ -138,6 +140,7 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
     """
     cfg = cfg or {}
     t0 = clock()
+    budget = TREE_TEXT_BUDGET_S if tree_text else TEXT_BUDGET_S
 
     def done(text="", source=NONE, partial=True, **extra) -> Result:
         return Result(text, source if text else NONE, clock() - t0,
@@ -154,7 +157,7 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
 
     factory = tree or (_text_tree if tree_text else _default_tree)
     text, partial, extra = _read_tree(factory, cap, line_cap, tree_text)
-    late = clock() - t0 > TEXT_BUDGET_S
+    late = clock() - t0 > budget
     if text:
         # The walk has its own deadline: a late read is kept, as partial.
         return done(text, ATSPI, partial or late, **extra)
@@ -165,7 +168,7 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
         text = tidy([(cua or _default_cua)(window)])
     except Exception:
         text = ""
-    if clock() - t0 > TEXT_BUDGET_S:
+    if clock() - t0 > budget:
         return done()
     if text:
         return done(text, CUA)

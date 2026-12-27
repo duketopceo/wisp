@@ -126,6 +126,35 @@ class Unread(unittest.TestCase):
             tree.texts()
             self.assertTrue(tree.truncated, kid.role)
 
+    def test_a_picture_named_like_its_label_is_not_partial(self):
+        for kids in ([node("image", "Home"), node("label", "", "Home")],
+                     [node("label", "", "Home"), node("image", "Home")]):
+            tree = tree_of(*kids)
+            self.assertEqual(tree.texts(), ["Home"])
+            self.assertFalse(tree.truncated)
+
+    def test_a_picture_name_must_match_a_whole_line(self):
+        tree = tree_of(node("image", "Error"),
+                       node("label", "", "No Error found"))
+        tree.texts()
+        self.assertTrue(tree.truncated)
+
+    def test_a_picture_is_not_matched_by_typed_words(self):
+        tree = tree_of(node("image", "Saved"), node("entry", "", "Saved"))
+        tree.texts()
+        self.assertTrue(tree.truncated)
+
+    def test_text_deeper_than_the_plain_walk_is_read(self):
+        deep = node("label", "", "Deep")
+        for _ in range(et.MAX_DEPTH + 4):
+            deep = node("panel", kids=[deep])
+        tree = tree_of(deep)
+        self.assertEqual(tree.texts(), ["Deep"])
+        self.assertFalse(tree.truncated)
+        plain = tree_of(deep, read_text=False)
+        plain.texts()
+        self.assertTrue(plain.truncated)
+
     def test_gone_never_holds_on_an_incomplete_read(self):
         judge = proof.Proof("delete the draft", "", SimpleNamespace())
         page = proof.Page(True, ("inbox",), True)
@@ -146,14 +175,14 @@ class Time(unittest.TestCase):
 
         def factory():
             made["tree"] = tree_of(*kids, clock=tick,
-                                   budget_s=window_text.TEXT_BUDGET_S)
+                                   budget_s=window_text.TREE_TEXT_BUDGET_S)
             return made["tree"]
         return window_text.collect(
             {}, window=WIN, tree=factory, cua=lambda _w: "",
             which=lambda _n: None, clock=lambda: clock.t, **kw)
 
     def test_a_slow_walk_keeps_what_it_read_and_says_partial(self):
-        r = self.read(0.05, tree_text=True)
+        r = self.read(0.25, tree_text=True)
         self.assertEqual(r.source, "atspi")
         self.assertIn("row 0", r.text)
         self.assertNotIn("row 19", r.text)
@@ -165,7 +194,7 @@ class Time(unittest.TestCase):
             window_text.collect({}, window=WIN, tree_text=True,
                                 cua=lambda _w: "", which=lambda _n: None)
         made.assert_called_once_with(read_text=True,
-                                     budget_s=window_text.TEXT_BUDGET_S)
+                                     budget_s=window_text.TREE_TEXT_BUDGET_S)
 
 
 class Echo(unittest.TestCase):
