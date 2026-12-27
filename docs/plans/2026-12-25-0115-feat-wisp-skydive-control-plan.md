@@ -18,7 +18,7 @@ execution: code
 - **Stop conditions:**
   - A hard stop, a name-floor ask or a click-contract refusal runs without asking.
   - Adapted source lands without its license notice (KTD7).
-  - v2 beats v3 by the R7 margin. An inconclusive result is not a stop: `engine` stays `v2`, and U6 adds cases or repeats.
+  - v2 beats v3 by the R7 margin. An inconclusive result is not a stop: `engine` stays `v2`, and the next comparison follows U6's rerun rules.
   - Fewer than 40% of the first 20 owner-labelled turns on the chosen engine are right first time. Stop and re-plan.
 - **Execution profile:** one PR per unit, in phase order. Phase 1 comes before the v1.0 tag. Phase 2 opens only through the gate in Definition of Done.
 - **Tail ownership:** the owner runs live gauntlets, labels turns and approves the default flip.
@@ -46,7 +46,7 @@ Skydive has no Linux client. OpenSky is the closest open rival on Hyprland, and 
 
 ### Requirements
 
-R1 to R5 bind v3. v2 stays as it is, as the control arm. While v2 is the default, Phase 1 stays open.
+R1 to R5 bind v3. v2 is the control arm and changes only under KTD9. While v2 is the default, Phase 1 stays open.
 
 **Reliable**
 
@@ -57,6 +57,7 @@ R1 to R5 bind v3. v2 stays as it is, as the control arm. While v2 is the default
 - R5. Wisp stops after three consecutive actions that change neither the target area, the focus nor the window title, even when the actions differ.
 - R6. The gauntlet compares v2 and v3 on the same cases, models and repeat count, and reports false "done" claims for each.
 - R7. v3 becomes the default only when, over at least 5 interleaved repeats of every held-out case, its mean pass rate is at least 10 points above v2's, it wins at least 4 more cases than it loses, and its false-done rate is not higher. The result must also hold when runs that include a `would_refuse` click count as failures.
+- R14. v3 does not become the default while it reports "unproven" on more than one in four of the held-out runs that passed their case check. This applies on top of R7. The report also gives the rate per app. Any v3 false "done" in a terminal case also blocks the default.
 
 **Fast**
 
@@ -121,7 +122,7 @@ Read at TerpPilot `bab9fb3`, OpenSky `1740d9e` and DeskDive `6a9a532`.
 
 ### Key Technical Decisions
 
-- KTD1. **Extend v3; do not add a fourth loop or merge a foreign one.** v3 already has streaming commands, re-verified elements, replan watch and stale-pointer checks. v2 stays unchanged as the control arm.
+- KTD1. **Extend v3; do not add a fourth loop or merge a foreign one.** v3 already has streaming commands, re-verified elements, replan watch and stale-pointer checks. v2 is the control arm; KTD9 is the only change allowed to it.
 - KTD2. **Checks are part of the `done` command.** The model names one to three checks with `done`. Code evaluates them against the first observed state and a fresh read. The kinds are `shows`, `gone`, `value`, `selected`, `off` and `changed`. Text that Wisp typed cannot satisfy `shows` or `value` until a later submit or activate action changes the screen. `selected` alone cannot prove a goal that opens, runs, loads or goes somewhere.
 - KTD3. **Each kind has one source.** `shows` and `gone` read the window text from `wisp/window_text.py`, because `wisp/elements.py` lists only actionable roles. `value` and `selected` find the element again by role, name and path, because row numbers change on every read. `changed` means the target area of the last action, from U5. A pixel change alone proves only a goal about the view itself, such as scroll, expand or zoom. It never proves send, save, submit, delete or any other outcome. When nothing ran, a check must also name something from the goal. Code cannot judge every irrelevant `shows` check: U1's false-done count measures what is left, and R7 blocks the default if it rises.
 - KTD4. **A partial read cannot prove `gone`.** This covers a read that hit its time limit or its size limit.
@@ -129,7 +130,12 @@ Read at TerpPilot `bab9fb3`, OpenSky `1740d9e` and DeskDive `6a9a532`.
 - KTD6. **Correction words are matched by code, not a model.** Stop words win, then correction words, then replacement. This follows the roadmap's rule against a decision model on routing.
 - KTD7. **Reuse code directly wherever it fits, with credit.** (session-settled: user-directed — chosen over the ideas-only rule in the December 18 research note: the owner allows anything to be reused, pulled in or cut out for Wisp.) Prefer a direct port over a rewrite when the source is Python or is self-contained. Each adapted file names its source and commit. `THIRD_PARTY_NOTICES.md` carries the license text, and Apache-2.0 files state that they were changed. Prompt text may be adapted under the same rule.
 - KTD8. **No new Python dependency.** The signature works on the raw `grim` output that `wisp/settle.py` already parses.
-
+- KTD9. **v2 gets the same coordinate fix as v3.** (session-settled: user-approved — chosen over leaving v2 frozen: v2 is what people use today, and v3 could otherwise win only because it alone got the fix.) Gemini, Gemma and Qwen3-VL point on a 0 to 1000 scale. #494 fixed this in v3. v2 gets the same conversion and no other change.
+- KTD10. **The isolated session matches the real desktop's accessibility setting.** The owner's desktop reports accessibility as enabled, and Chromium appears in its accessibility tree. In the isolated session Chromium exposed nothing, so v3 had nothing to check. Turn the setting on in the private session. Do not add a browser flag that real users do not have. A live check on 2026-12-25 then showed that the setting alone is not enough: Chromium 159 lists its window but no page elements unless it starts with `--force-renderer-accessibility`, and the owner's Chromium does not have that flag. Whether Wisp's setup should add it is the owner's decision.
+- KTD11. **Reading a terminal with OCR was built and rejected.** `foot` is absent from the accessibility tree on the owner's real desktop too, so U16 tried OCR (reading text from a picture). It is not merged, for two reasons:
+  - Review proved false "done" results: an install that was still running, a crash, a rejected `git push`, an error in another language, and an error that had scrolled away. Success cannot be judged from the words on screen, because there is always another wording.
+  - On the owner's desktop, bars and notification layers are always mapped over the terminal area, so the overlap rule would refuse every reading.
+  - The sound source is the shell, which knows each command's exit status. That needs an add-on in the owner's shell setup, so the owner decides. Until then every terminal check ends as "unproven".
 ### High-Level Technical Design
 
 This is directional guidance, not an implementation specification.
@@ -162,6 +168,7 @@ done "Nothing to check."          -> asks once for a check, then unproven
 
 ### Assumptions
 
+- The one-in-four limit in R14 is a starting value that this plan proposes. The owner can change it before the full run, not after.
 - Phase 1 lands before the v1.0 tag. The owner confirmed this on 2026-12-25.
 - The gauntlet's isolated Hyprland session still runs on the owner's machine.
 - TerpPilot's published scores are its own tests on one PC. They justify trying the mechanism, not a target for Wisp.
@@ -169,6 +176,8 @@ done "Nothing to check."          -> asks once for a check, then unproven
 ### Sequencing
 
 U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U13's counts then set the order of U2 to U5. Their dependencies still hold: U5 follows U4, and U3 follows U2 and U5. U6 closes Phase 1.
+
+U14, U15 and U16 were added after the first live runs on 2026-12-25. Their dependencies are already merged and their code does not overlap, so they can be built at the same time. U17 was added the same day, after the live check of U15. U6's full run starts only when U14, U15 and U17 are merged and the owner has decided U16 and the browser flag in KTD10.
 
 ---
 
@@ -183,7 +192,11 @@ U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U1
 | U3 | Proof before done | `wisp/actloop/proof.py`, `wisp/window_text.py` | U2, U5, U12 |
 | U4 | Stale clicks after scroll and typing | `wisp/actloop/turn.py` | none |
 | U5 | Changed regions and no-progress stop | `wisp/settle.py`, `wisp/actloop/progress.py` | U4, U12 |
-| U6 | v2 against v3, then the default | `wisp/config.py`, `docs/research/` | U1, U3, U4, U5 |
+| U14 | Click coordinates in v2 | `wisp/act.py`, `wisp/grounding.py` | none |
+| U15 | A faithful, steady test session | `scripts/isolated_session.py`, `scripts/gauntlet/remote.sh` | U1 |
+| U16 | Proof in terminals (waits for the owner) | Set by the owner's choice | U3 |
+| U17 | v3 can read text and use its own actions in the benchmark | `wisp/elementtree.py`, `wisp/gauntlet.py` | U2, U3 |
+| U6 | v2 against v3, then the default | `wisp/config.py`, `docs/research/` | U1, U3, U4, U5, U14, U15, U16, U17 |
 | U7 | Early short commands | `wisp/stt_stream.py`, `wispd` | U6 |
 | U8 | Change-triggered screenshots | `wisp/actloop/turn.py`, `wisp/stage_capture.py` | U5, U6 |
 | U9 | Takeover pause and resume | `wisp/realinput.py`, `wisp/actloop/turn.py` | U6 |
@@ -292,19 +305,99 @@ U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U1
   - An unavailable capture is unknown: it neither adds to nor resets the count.
 - **Verification:** walkthrough and click-watch tests pass unchanged. The signature adds less than 50 ms per check on the owner's display.
 
+### U14. Click coordinates in v2
+
+- **Goal:** a v2 click lands where the model aimed.
+- **Requirements:** R6, R7. Implements KTD9.
+- **Dependencies:** none
+- **Files:** `wisp/act.py`, `wisp/grounding.py`, `wisp/actloop/turn.py`, `tests/test_act_units.py` (new), `tests/test_actloop_units.py`, `CHANGELOG.md`
+- **Approach:** move v3's point conversion to `wisp/grounding.py` and use it in both engines. For the models that `model_wants_norm1000` names, v2's prompt and screenshot captions state the 0 to 1000 scale, and raw points in `click`, `move` and any other tool that takes screen points are converted before the safety gate. Arguments marked `@logical` are already real positions and pass through. `ground` returns a desktop position, not an image position, so for these models its result is shown as `x,y@logical`, which passes back unchanged. Positions in `CLICKED`, `MOVED` and `GUIDE` results are removed only from the text sent to the model, as v3 does; the overlay still reads the originals. Coordinates that the user said or typed are real pixels and are never converted. Element-id mode (`dom_page`) and models that use pixels do not change.
+- **Execution note:** write the failing tests first. Leave v2's loop, limits and other prompt text alone.
+- **Test scenarios:**
+  - A Gemini brain on a 5168x1440 image sends `346,120`; the tool gets the matching pixel, about `1788,173`.
+  - `ground` followed by a click on the position it returned lands exactly there.
+  - The user asks to click at `500,300`, and the model sends `500,300`: it is not converted.
+  - A guide-mode click still draws its marker in the right place.
+  - `1776,183@logical` is not converted.
+  - A point above 1000 is refused with the reason, and nothing is clicked.
+  - A pixel-based model gets today's prompt and today's clicks, byte for byte.
+  - `dom_page` mode is unchanged.
+  - No screenshot yet: a raw point is refused.
+- **Verification:** the v2 suites and replays pass. One live pass over the tuning cases shows no v2 click refused because of the scale.
+
+### U15. A faithful, steady test session
+
+- **Goal:** the hidden session shows Wisp what a real desktop shows, and starts cleanly.
+- **Requirements:** R6. Implements KTD10.
+- **Dependencies:** U1
+- **Files:** `scripts/isolated_session.py`, `scripts/gauntlet/remote.sh`, `scripts/gauntlet.py`, `docs/ISOLATED_SESSION.md`, `tests/test_isolated_session.py`, `tests/test_gauntlet_repeats.py`
+- **Approach:**
+  - Confirm the cause first: read `org.a11y.Status` in the private session. Then enable it on the private bus before any sandbox app starts, because Chromium checks at startup, and confirm that it took effect. The accessibility service may save this setting to the user's desktop settings, and the private session shares the owner's home. Give the private session its own settings store (`GSETTINGS_BACKEND=memory` or a private config directory), and prove that the owner's value is the same before and after.
+  - Wait for each monitor to reach its requested size, up to a short limit, instead of reading it once. Three starts in a row failed on this and the next three passed.
+  - The nested window opens on the live workspace for a moment, which moves the owner's focus and cursor. The input check already takes its baseline after hiding, so only a window rule can prevent the jump. The rule must match only this session's window and be removed on stop and on a failed start. If Hyprland cannot do this, document the jump and start the session once per run. The input check itself does not change.
+  - Use the desktop's default terminal, with its font and colours copied into the sandbox. Today the sandbox prefers other terminals over `foot`. Record the terminal and font in the research note.
+  - When no case ran, `remote.sh` says so and copies nothing. Today it copies the previous run.
+- **Test scenarios:**
+  - Accessibility reads as off after start: start turns it on. If it cannot, start fails with the reason.
+  - A monitor reports the wrong size twice, then the right one: start succeeds. If it never does, start fails as today.
+  - The owner's accessibility setting is the same before and after a start, a stop and a failed start.
+  - The window rule is gone after a stop and after a failed start, and never matches another window.
+  - The default terminal is `foot`: the sandbox opens `foot`.
+  - The gauntlet exits before any case: no run is copied and the exit code is kept.
+- **Verification:** ten starts in a row succeed on the test machine. The file manager lists elements. The sandbox browser lists page elements only if the owner accepts the flag in KTD10. If the owner declines, the research note states that v3 cannot read pages in either session, and the benchmark runs without the flag. The live cursor and focused window are the same before and after a start, or `docs/ISOLATED_SESSION.md` states what still moves.
+
+### U16. Proof in terminals (waits for the owner)
+
+- **Goal:** v3 can confirm a terminal command that succeeded, and never confirms one that failed.
+- **Requirements:** R1, R2, R14. See KTD11.
+- **Dependencies:** U3, and the owner's decision.
+- **Status:** the OCR version was built, reviewed and rejected.
+- **Options:**
+  - **A. Shell add-on.** The shell reports the last command and its exit status to Wisp. The benchmark's scripted shell must send the same report. This unit gets its own detailed plan before any code.
+  - **B. No terminal proof.** Terminal tasks end as "unproven". About a third of the held-out cases use a terminal, so R14 is then likely to fail and `v2` stays.
+- **Order:** decide before the full run in U6. An engine change after that run means running it again.
+
+### U17. v3 can read text and use its own actions in the benchmark
+
+- **Goal:** v3 reads window text through the accessibility tree, and benchmark runs do not refuse the actions that only v3 has.
+- **Requirements:** R1, R2, R6
+- **Dependencies:** U2, U3
+- **Files:** `wisp/elementtree.py`, `wisp/gauntlet.py`, `tests/test_elements.py`, `tests/test_actloop_proof_guards.py`, `tests/test_gauntlet_mode.py`, `CHANGELOG.md`
+- **Why:** an accessibility element has its own `get_text` with no arguments, which hid the call that reads text. Every read failed silently, so v3 could not confirm anything, on any desktop. The benchmark's allow-list was written before v3 and refused `press_el`, `type_el` and `focus_el`.
+- **Approach:**
+  - Call the text interface directly. Make the test stand-ins behave like the real library, so the old call fails in tests.
+  - Add the three actions to the benchmark's allow-list, behind the same sandbox-window gate as typing. Nothing changes for live v3 use.
+  - Only v3's checks use the text that can now be read. v2 and every other caller keep their present source. Secret fields are never read.
+- **Test scenarios:**
+  - An element with its own `get_text`: its text is read.
+  - A read that fails: the text is marked partial.
+  - Each of the three actions in a benchmark run: allowed on a sandbox window, refused on any other window. Live v3 use does not change. Other dev runs refuse them, as they refuse typing.
+- **Verification:** in the hidden session, the file manager's text is read. A browser started with the accessibility flag also gives its page text.
+
 ### U6. v2 against v3, then the default
 
 - **Goal:** choose the engine from evidence.
-- **Requirements:** R6, R7
-- **Dependencies:** U1, U3, U4, U5
-- **Files:** `wisp/config.py`, `wisp/settings_schema.py`, `wisp/copy.py`, `docs/CONFIG.md`, `docs/research/2026-12-skydive-control-bakeoff.md` (new), `tests/test_actloop.py`
-- **Approach:** the owner runs both arms on the isolated session. Record the date, commit, models, cases, repeats, spend and every failure. Flip the default only under R7. Existing installs carry a seeded `engine = "v2"`, because the first run writes the whole default file. Comment that line out in `DEFAULT_CONFIG`, and migrate the untouched seeded line once. The settings page writes the same line, so a `v2` choice made before the migration cannot be told apart from the seeded one; `docs/CONFIG.md` says so. An `engine` value set after the migration always wins.
+- **Requirements:** R6, R7, R14
+- **Dependencies:** U1, U3, U4, U5, U14, U15, U16, U17
+- **Files:** `docs/research/2026-12-skydive-control-bakeoff.md`, `scripts/gauntlet.py`, `tests/test_gauntlet_driver.py`; only if the default changes: `wisp/config.py`, `tests/test_actloop.py`, `shell-plugin/lib/settings_schema.js`, `docs/CONFIG.md`, `CHANGELOG.md`
+- **Already merged (#492):** the single `DEFAULT_ENGINE` constant, the one-time move of the seeded `v2` line, the strict rate and the runbook. The settings page writes the same line, so a `v2` choice made before the move cannot be told apart from the seeded one; `docs/CONFIG.md` says so.
+- **Approach:**
+  1. Add the count of passed runs that ended "unproven" to the report, per arm and per app.
+     Add a scoring script that combines the isolated and live runs, from the same commit, into one result for R7, R7 without the exposed cases, and R14. It replaces the snippet in the research note.
+  2. Run the tuning cases once on both arms, and fix what they show.
+  3. Run every held-out case in the isolated session, 5 interleaved repeats per arm, on one merged commit. Expect about 3 hours and $2, inside the $10 cumulative cap. Do not raise the cap without the owner.
+     The first complete run is the verdict. Do not add repeats after reading results. Rerun a case only for a harness or provider fault, on both arms, and record it. If an engine change follows from a held-out failure, that case becomes a tuning case, a new held-out case replaces it, and the full run starts again.
+  4. Run `menu-launcher-close` in the live session only at a time the owner agrees to, because it drives the real desktop and stops their Wisp. R7 needs every held-out case, so the verdict stays open until it has run.
+  5. Read every claim the report lists for a check by hand. A terminal case passes only when the command does the task: `terminal-count-lines`, `terminal-grep-word` and `terminal-show-top-lines` each had a check that a wrong command could pass, so tighten them before the run.
+  6. Record the date, commit, models, cases, repeats, spend, every failure and the R7 and R14 results.
+  7. Change the default to v3 only when R7 and R14 are both met and the owner says yes.
+- **Known exposure:** `browser-follow-contact`, `files-new-folder` and `terminal-make-dir` are held out, but ran once in a smoke test that exposed the coordinate bug. Keep them in the R7 count, and also report the result without them. If the two disagree, the result is inconclusive.
 - **Test scenarios:**
-  - A config with no `engine` key uses the new default.
-  - A config seeded by the old template moves to the new default once.
-  - A user who then sets `engine = "v2"` keeps v2.
-  - The settings page shows the correct default.
-- **Verification:** the research note shows both arms and states the R7 result.
+  - A passed run that ended "unproven" is counted for its arm and app.
+  - A failed run that ended "unproven" is not counted.
+  - Two runs from different commits are refused as one comparison.
+  - If the default changes: a config with no `engine` key uses v3, a user who set `v2` after the move keeps it, and the settings page shows v3.
+- **Verification:** the research note shows both arms and states the R7 and R14 results in plain words. If either is not met, `v2` stays and the note names the next step.
 
 ### Phase 2 - Fast (after the Phase 1 gate)
 
@@ -405,7 +498,7 @@ Unit tests do not prove desktop success. Only the owner gauntlet and owner label
 
 ## Definition of Done
 
-- **Phase 1:** its units are merged, the research note states the R7 result, and v3 is the default because it met R7.
+- **Phase 1:** its units are merged, the research note states the R7 and R14 results, and v3 is the default because it met both.
 - **Gate to Phase 2:** `wispd eval` reaches 60% right first time over at least 50 owner-labelled turns on the chosen engine. `wispd eval` filters by date, not engine, so use a controlled window: start it at a UTC time after the last engine change, do not change `[act] engine` during it, and restart it if you do.
 - **Phase 2:** instant commands start sooner in owner traces, with no double dispatch.
 - **Phase 3:** the owner pauses, corrects, resumes and stops a real task on Omarchy.
@@ -416,7 +509,10 @@ Unit tests do not prove desktop success. Only the owner gauntlet and owner label
 
 | Risk | Response |
 |---|---|
+| Silent terminal commands stay "unproven" | Accepted for now, because an honest "could not confirm" beats a false "done". The per-app rate shows the cost |
 | Many apps expose little accessibility data, so proof reports "unproven" too often | Track the unproven rate per app in U6. Improve reads before loosening checks |
+| Terminal tasks cannot be confirmed, so R14 fails | The owner decides U16 before the full run |
+| A hosted model is retired during the work | Check that both models answer before the full run, and record their ids |
 | The model writes weak checks | Refuse checks that were already true, and score false-done claims in U1. A new but irrelevant check can still pass, so read the disputed claims in U6 before trusting a win |
 | The gauntlet passes while live clicks are refused | U1 keeps the live click contract in both arms |
 | Proof adds a model turn | Ask for a missing check once only |
