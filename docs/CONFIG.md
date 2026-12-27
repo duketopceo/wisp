@@ -334,6 +334,21 @@ Common tasks that still end `UNPROVEN`, even when they worked:
 - Playing or pausing media, dragging, resizing and drawing.
 - Very large pages that cannot be read in full, when the check is `gone` or `changed`.
 
+### Page elements in Chromium
+
+Chromium lists its window in the accessibility tree, but no page elements, unless it starts with `--force-renderer-accessibility`. Without it v3 cannot confirm results on a web page. Wisp adds the flag only when you ask:
+
+<!-- doclint: skip -->
+```
+wispd proof on browser
+wispd proof status browser
+wispd proof off browser
+```
+
+This costs something: Chromium does extra work for every page, and any program running as you that uses accessibility can then read page text.
+
+`on` adds the flag, with a Wisp comment line above it, to `chromium-flags.conf` in your config directory (`$XDG_CONFIG_HOME`, else `~/.config`). A linked file is edited at its target. `off` removes it only if Wisp added it, and puts the file back as it was. Restart the browser after either one; Wisp never restarts it. Only a Chromium whose launcher reads that file picks the flag up. Google Chrome, Brave and Firefox do not read it.
+
 ## [decider] - typed decider (U5)
 
 Three questions, each one small structured-JSON request through the normal

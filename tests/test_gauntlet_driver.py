@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import shorttmp              
 from fakes import BinDir, FakeSystemctl              
-from wisp import config, devreport, gauntlet as gmode, learn              
+from wisp import browser_proof, config, devreport, gauntlet as gmode, learn              
 
 _spec = importlib.util.spec_from_file_location(
     "gauntlet_script", ROOT / "scripts" / "gauntlet.py")
@@ -410,6 +410,24 @@ class TestIsolation(Base):
         argv = box.command("browser", None, 9333)
         self.assertIn("--disable-extensions", argv)
 
+    def test_both_arms_start_the_browser_with_the_same_arguments(self):
+        deps = self.deps()
+        self.run_g([case("c1", app="browser")], deps,
+                   profiles=("act-v2", "act-v3"))
+        argvs = [[x for x in s["argv"]
+                  if not x.startswith("--remote-debugging-port=")]
+                 for s in deps.desktop.spawned if s["app"] == "browser"]
+        self.assertEqual(len(argvs), 2)
+        self.assertEqual(argvs[0], argvs[1])
+        self.assertIn(browser_proof.FLAG, argvs[0])
+
+    def test_a_firefox_sandbox_gets_no_chromium_flag(self):
+        box = SB.Sandbox(self.tmp / "sb", which=lambda n: (
+            "/usr/bin/firefox" if n == "firefox" else None))
+        self.assertNotIn(browser_proof.FLAG,
+                         box.command("browser", None, 9333))
+        self.assertEqual(box.browser_proof_flag(), "")
+
     def test_run_puts_the_owner_back_on_their_workspace(self):
         deps = self.deps()
         with mock.patch.object(G, "_active_workspace", return_value=7),\
@@ -439,6 +457,12 @@ class TestRunRecord(Base):
         meta = json.loads((g.rundir / "run.json").read_text())
         self.assertEqual(meta["terminal"],
                          {"name": "alacritty", "font": "default"})
+
+    def test_meta_records_the_browser_flag(self):
+        g, _, _ = self.run_g([case("c1")], self.deps(),
+                             profiles=("openrouter",))
+        meta = json.loads((g.rundir / "run.json").read_text())
+        self.assertEqual(meta["browser_proof"], browser_proof.FLAG)
 
     def test_the_run_id_is_written_once_a_case_starts(self):
         f = self.tmp / "rid"

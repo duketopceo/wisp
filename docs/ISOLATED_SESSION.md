@@ -82,6 +82,12 @@ that cannot be read before launch, is a failure. A change exits 4, and
 `remote.sh` then stops without a retry, because a retry would take the
 changed value as its new starting point.
 
+The setting alone shows Chromium's window but no page elements. The
+sandbox browser therefore starts with `--force-renderer-accessibility`,
+on both arms of a benchmark, and `run.json` records it as
+`browser_proof`. A Firefox sandbox browser gets no flag and records
+`null`.
+
 ## What still moves on the live desktop
 
 The nested window opens on the live active workspace for a moment before

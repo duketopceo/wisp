@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+import os
+import pathlib
+import stat
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from wisp import browser_proof as B
+
+FLAG_LINE = B.FLAG.encode() + b"\n"
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = pathlib.Path(tmp.name)
+        self.env = {"HOME": str(self.home)}
+        self.conf = self.home / ".config" / "chromium-flags.conf"
+
+    def put(self, data, mode=0o644):
+        self.conf.parent.mkdir(parents=True, exist_ok=True)
+        self.conf.write_bytes(data)
+        self.conf.chmod(mode)
+
+
+class TestRoundTrip(Base):
+    CASES = (b"", b"--a\n", b"--a", b"# note\n\n--a\n--b", b"--a\r\n",
+             b"\n\n", b"# --force-renderer-accessibility\n",
+             b"--a # --force-renderer-accessibility\n", b"--x=\xff\n")
+
+    def test_on_then_off_restores_the_file_byte_for_byte(self):
+        for data in self.CASES:
+            with self.subTest(data=data):
+                self.put(data, 0o640)
+                on = B.enable(self.env)
+                self.assertEqual((on.ok, on.on, on.changed), (True,) * 3)
+                after = self.conf.read_bytes()
+                self.assertTrue(after.startswith(data))
+                self.assertEqual(after.count(b"\n" + FLAG_LINE), 1)
+                off = B.disable(self.env)
+                self.assertEqual((off.ok, off.on, off.changed),
+                                 (True, False, True))
+                self.assertEqual(self.conf.read_bytes(), data)
+                self.assertEqual(stat.S_IMODE(self.conf.stat().st_mode),
+                                 0o640)
+
+    def test_no_file_is_created_and_removed_again(self):
+        self.assertTrue(B.enable(self.env).changed)
+        self.assertTrue(self.conf.read_bytes().endswith(FLAG_LINE))
+        self.assertEqual(stat.S_IMODE(self.conf.stat().st_mode), 0o644)
+        self.assertTrue(B.disable(self.env).changed)
+        self.assertFalse(self.conf.exists())
+        self.assertEqual(list(self.conf.parent.iterdir()), [])
+
+    def test_on_twice_adds_the_flag_once(self):
+        self.put(b"--a\n")
+        B.enable(self.env)
+        once = self.conf.read_bytes()
+        again = B.enable(self.env)
+        self.assertEqual((again.ok, again.on, again.changed),
+                         (True, True, False))
+        self.assertEqual(self.conf.read_bytes(), once)
+
+    def test_lines_added_afterwards_stay_on_their_own_lines(self):
+        self.put(b"--a")
+        B.enable(self.env)
+        with open(self.conf, "ab") as f:
+            f.write(b"--later\n")
+        B.disable(self.env)
+        self.assertEqual(self.conf.read_bytes(), b"--a\n--later\n")
+
+    def test_a_new_file_the_user_added_to_is_kept(self):
+        B.enable(self.env)
+        with open(self.conf, "ab") as f:
+            f.write(b"--later\n")
+        B.disable(self.env)
+        self.assertEqual(self.conf.read_bytes(), b"--later\n")
+
+
+class TestNotOurs(Base):
+    def test_a_flag_that_was_already_there_is_left_alone(self):
+        for data in (FLAG_LINE, b"--a " + FLAG_LINE,
+                     b"'" + B.FLAG.encode() + b"'", B.FLAG.encode() + b"=x\n"):
+            with self.subTest(data=data):
+                self.put(data)
+                self.assertFalse(B.enable(self.env).changed)
+                off = B.disable(self.env)
+                self.assertEqual((off.ok, off.on, off.changed),
+                                 (True, True, False))
+                self.assertEqual(self.conf.read_bytes(), data)
+
+    def test_a_second_copy_of_the_flag_survives_off(self):
+        B.enable(self.env)
+        with open(self.conf, "ab") as f:
+            f.write(FLAG_LINE)
+        off = B.disable(self.env)
+        self.assertEqual((off.on, off.changed), (True, True))
+        self.assertEqual(self.conf.read_bytes(), FLAG_LINE)
+
+    def test_off_with_no_file_does_nothing(self):
+        off = B.disable(self.env)
+        self.assertEqual((off.ok, off.on, off.changed), (True, False, False))
+        self.assertFalse(self.conf.exists())
+
+
+class TestFiles(Base):
+    def test_xdg_config_home_wins_when_absolute(self):
+        other = self.home / "cfg"
+        env = dict(self.env, XDG_CONFIG_HOME=str(other))
+        self.assertEqual(B.enable(env).path,
+                         str(other / "chromium-flags.conf"))
+        self.assertFalse(self.conf.exists())
+        env["XDG_CONFIG_HOME"] = "relative"
+        self.assertEqual(B.flags_path(env), self.conf)
+
+    def test_a_link_is_edited_at_its_target(self):
+        real = self.home / "dotfiles" / "flags"
+        real.parent.mkdir()
+        real.write_bytes(b"--a")
+        real.chmod(0o600)
+        self.conf.parent.mkdir()
+        self.conf.symlink_to(real)
+        B.enable(self.env)
+        self.assertTrue(self.conf.is_symlink())
+        self.assertIn(FLAG_LINE, real.read_bytes())
+        B.disable(self.env)
+        self.assertTrue(self.conf.is_symlink())
+        self.assertEqual(real.read_bytes(), b"--a")
+        self.assertEqual(stat.S_IMODE(real.stat().st_mode), 0o600)
+
+    def test_a_failed_write_leaves_the_old_file_whole(self):
+        self.put(b"--a\n")
+        with mock.patch.object(B.os, "replace", side_effect=OSError("full")):
+            r = B.enable(self.env)
+        self.assertEqual((r.ok, r.changed), (False, False))
+        self.assertIn("full", r.message)
+        self.assertEqual(self.conf.read_bytes(), b"--a\n")
+        self.assertEqual(os.listdir(self.conf.parent), [self.conf.name])
+
+    def test_files_that_cannot_be_edited_are_refused(self):
+        for data, mode in ((b"--a\n", 0o444), (b"--a='open\n", 0o644)):
+            with self.subTest(data=data):
+                self.conf.unlink(missing_ok=True)
+                self.put(data, mode)
+                r = B.enable(self.env)
+                self.assertEqual((r.ok, r.changed), (False, False))
+                self.assertEqual(self.conf.read_bytes(), data)
+
+    def test_a_directory_in_the_way_is_an_error(self):
+        self.conf.mkdir(parents=True)
+        for call in (B.status, B.enable, B.disable):
+            self.assertFalse(call(self.env).ok)
+
+
+class TestStatus(Base):
+    def test_status_says_set_or_not_and_to_restart(self):
+        off = B.status(self.env)
+        self.assertEqual((off.ok, off.on), (True, False))
+        self.assertIn("not set", off.message)
+        B.enable(self.env)
+        on = B.status(self.env)
+        self.assertEqual((on.on, on.changed), (True, False))
+        self.assertIn("restarted", on.message)
+
+    def test_the_cost_message_states_both_costs(self):
+        self.assertIn("extra work", B.COST)
+        self.assertIn("read page text", B.COST)
+
+
+if __name__ == "__main__":
+    unittest.main()
