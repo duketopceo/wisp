@@ -1,3 +1,4 @@
+import base64
 import json
 import sys
 import unittest
@@ -221,6 +222,16 @@ class GrantsNeverCoverAHardStop(unittest.TestCase):
                                       confirm, state=_state(), ctx=ctx))
 
 
+def shot_2000x1000():
+    raw = (b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR"
+           + (2000).to_bytes(4, "big") + (1000).to_bytes(4, "big"))
+    return base64.b64encode(raw).decode()
+
+
+GEMINI = {"name": "p", "model": "google/gemini-3.5-flash-lite",
+          "vision": "true", "tools": "true"}
+
+
 class RetryNudge(unittest.TestCase):
     def run_loop(self, replies, results=None, confirm=None, cfg=None):
         sent = []
@@ -234,7 +245,9 @@ class RetryNudge(unittest.TestCase):
             return (results or {}).get(name, "OK")
         steps = []
         with mock.patch.object(act, "_post", side_effect=post),\
-                mock.patch.object(tools, "run", side_effect=run):
+                mock.patch.object(tools, "run", side_effect=run),\
+                mock.patch("wisp.grounding.model_wants_norm1000",
+                           return_value=False):
             out = act.run_act_loop("do it", cfg or {"agent": {}},
                                    confirm=confirm, steps_out=steps)
         return out, sent, steps
@@ -337,6 +350,30 @@ class RetryNudge(unittest.TestCase):
              _msg(content="Input is paused.")],
             results={"click": "REFUSED (cua kill switch is on)"})
         self.assertEqual(len(sent), 2)
+
+    def test_the_kill_switch_holds_for_a_normalising_model(self):
+        sent, ran = [], []
+        replies = iter([_msg(calls=[_call("click", "500,500")]),
+                        _msg(content="Input is paused.")])
+
+        def post(messages, cfg_):
+            sent.append(list(messages))
+            return next(replies)
+
+        def run(name, arg, cfg_, harness=None):
+            ran.append((name, arg))
+            return "REFUSED (cua kill switch is on)"
+        with mock.patch("wisp.brain.provider", return_value=GEMINI),\
+                mock.patch("wisp.brain.supports_tools", return_value=True),\
+                mock.patch.object(act, "_post", side_effect=post),\
+                mock.patch.object(tools, "run", side_effect=run),\
+                mock.patch("wisp.platform.active_window", return_value={
+                    "class": "kate", "title": "Doc"}):
+            act.run_act_loop("do it", {"agent": {}},
+                             initial_image=shot_2000x1000())
+        self.assertEqual(ran, [("click", "1000,500")])
+        self.assertEqual(len(sent), 2)
+        self.assertIn("hard stop", sent[1][-1]["content"])
 
     def test_the_helper_directly(self):
         blocked = [{"tool": "launch", "result": "SKIPPED (x)"}]

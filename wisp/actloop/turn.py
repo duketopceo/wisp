@@ -1,7 +1,6 @@
 import dataclasses
 import json
 import queue
-import re
 import threading
 import time
 
@@ -55,7 +54,6 @@ def _scroll_arg(a):
 
 
 _POINTS = (("x", "y"), ("x1", "y1"), ("x2", "y2"))
-_RESULT_XY = re.compile(r"\(?-?\d+, ?-?\d+(?:\)|(?!\d))")
 _AIMED = ("click", "press_el", "scroll", "type_el", "focus_el")
 
 
@@ -172,6 +170,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         out_dir = _os.environ.get("WISP_OUT_DIR") or None
     p = brain.provider(cfg)
     vision = p.get("vision", "false") == "true"
+    cfg = grounding.with_ruler(cfg, p.get("model"), vision)
     from .. import context as _ctx
     focus = _ctx.snapshot(cfg)
     goal_txt = _goals.context_text()
@@ -636,7 +635,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     else:
                         rw.dispatched()
                     if norm and item.verb in _AIMED:
-                        result_text = _RESULT_XY.sub("", result)
+                        result_text = grounding.RESULT_XY.sub("", result)
                     else:
                         result_text = result
                     feedback.append(f"{item.raw} -> {result_text[:200]}")

@@ -58,7 +58,8 @@ def blank(path, boxes) -> bool:
                 d = ImageDraw.Draw(im)
                 for x0, y0, x1, y1 in boxes:
                     d.rectangle([x0, y0, x1 - 1, y1 - 1], fill=(0, 0, 0))
-                im.save(path, format="PNG")
+                im.save(path, format="JPEG" if path.suffix == ".jpg"
+                        else "PNG")
             return True
         except (OSError, ValueError):
             return False
@@ -95,7 +96,7 @@ def _size(path):
 
 
 def apply(path, cfg=None, *, output=None, clients=None,
-          monitors=None) -> str:
+          monitors=None, copies=()) -> str:
     if not cua_safety.settings(cfg)["safety"]:
         return ""
     found, readable = rects(cfg, clients, monitors)
@@ -113,4 +114,7 @@ def apply(path, cfg=None, *, output=None, clients=None,
         return ""                                                           
     if not blank(path, boxes):
         return "a sensitive window is visible and could not be blanked"
+    for copy in map(pathlib.Path, copies):
+        if copy.exists() and not blank(copy, boxes):
+            copy.unlink(missing_ok=True)
     return ""
