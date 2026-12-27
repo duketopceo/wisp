@@ -382,6 +382,9 @@ def element_guard(cfg: dict, window: dict, title: str) -> str | None:
     out = keystroke_guard(cfg)
     if out:
         return out
+    if window.get("by_pid") is not True:
+        return ("REFUSED (gauntlet: the element's app is known only by its "
+                "name)")
     allowed = sandbox_windows(cfg)
     if _norm_addr(window.get("address")) not in allowed\
             or not title or title != window.get("title"):

@@ -35,6 +35,7 @@ TEXT_ROLES = frozenset({
     "terminal", "entry", "heading", "static", "label", "list item",
     "table cell", "block quote", "article",
 })
+ICON_MAX_PX = 128
 TEXT_CHAR_CAP = 20000                                                     
                                                                           
                                                                             
@@ -214,6 +215,7 @@ class AtspiTree(ElementTree):
         self._max_depth = TEXT_MAX_DEPTH if read_text else MAX_DEPTH
         self._pictures: list = []
         self._bound = None
+        self._by_pid = False
         self._loaded = False
         self._state = (OK, "")
         self._name = ""
@@ -292,8 +294,13 @@ class AtspiTree(ElementTree):
         return self._bound if self._state[0] == OK else None
 
     def bound_window(self) -> dict:
-        """The compositor's window that the tree was bound against."""
-        return dict(self._focus) if self.bound() is not None else {}
+        """The compositor's window that the tree was bound against.
+
+        `by_pid` is False when only the app's name matched.
+        """
+        if self.bound() is None:
+            return {}
+        return {**self._focus, "by_pid": self._by_pid}
 
     def occluded(self, rect) -> bool:
         self._load()
@@ -372,6 +379,7 @@ class AtspiTree(ElementTree):
                                     "window")
             return
         app, frame = top
+        self._by_pid = bool(by_pid)
         self._name = app.get_name() or ""
         self._frame = (int(at[0]), int(at[1]), int(size[0]), int(size[1]))
         self._bound = (atspi, app, frame, self._frame)
@@ -449,7 +457,9 @@ class AtspiTree(ElementTree):
 
     def _read_node(self, atspi, node, el, inside: str) -> None:
         got = self._read_text(atspi, node, inside)
-        if el.role in UNREAD_ROLES:
+        # A picture wider than an icon can show words nobody can read here.
+        if el.role in UNREAD_ROLES\
+                or el.role == "image" and el.rect[2] > ICON_MAX_PX:
             self.truncated = True
         if not el.label or el.label in " ".join(got.split()):
             return

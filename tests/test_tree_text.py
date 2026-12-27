@@ -126,6 +126,17 @@ class Unread(unittest.TestCase):
             tree.texts()
             self.assertTrue(tree.truncated, kid.role)
 
+    def test_a_large_picture_is_partial_named_or_not(self):
+        for name in ("", "Preview"):
+            for width, partial in ((et.ICON_MAX_PX, False),
+                                   (et.ICON_MAX_PX + 1, True)):
+                tree = tree_of(
+                    Node(name, "image", (0, 0, width, 90),
+                         states=("showing",)),
+                    node("label", "", "Preview"))
+                self.assertEqual(tree.texts(), ["Preview"])
+                self.assertIs(tree.truncated, partial, (name, width))
+
     def test_a_picture_named_like_its_label_is_not_partial(self):
         for kids in ([node("image", "Home"), node("label", "", "Home")],
                      [node("label", "", "Home"), node("image", "Home")]):
@@ -312,6 +323,16 @@ class Gauntlet(unittest.TestCase):
 
     def test_a_tree_bound_to_a_window_with_another_title_refuses(self):
         self.env.focus["title"] = "another"
+        self.refused(self.run_all(self.cfg))
+
+    def test_an_app_known_only_by_name_refuses(self):
+        self.env.focus["class"] = "Fixture App"
+        self.assertTrue(self.run_all(self.cfg)[0].startswith("PRESSED"))
+        for part in ("save", "name"):
+            self.n[part].done.clear()
+            self.n[part].inserted.clear()
+            self.n[part].focused = 0
+        self.env.focus["pid"] = 9999
         self.refused(self.run_all(self.cfg))
 
     def test_a_twin_window_outside_the_sandbox_refuses(self):
