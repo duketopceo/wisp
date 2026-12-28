@@ -75,7 +75,7 @@ def _enters(tool: str, arg: str) -> bool:
 
 def _line_so_far(line: str, tool: str, arg: str) -> str:
     """The line being typed, as this action finds it."""
-    if tool in ("click", "press_el", "focus_el", "type_el", "launch")\
+    if tool in ("click", "press_el", "focus_el", "launch")\
             or _enters(tool, arg):
         return ""
     if tool == "key":
@@ -136,6 +136,7 @@ def submitted_line(tool: str, arg: str, steps) -> str | None:
 
 def history(steps) -> History:
     typed, pending, keys, line = [], [], "", ""
+    element = None
     pressed = submitted = scrolled = unseen = False
     attempted = acted = in_field = entered = False
     last = shell = None
@@ -158,10 +159,21 @@ def history(steps) -> History:
         text = _typed_text(tool, arg)
         key = _key_text(arg) if tool == "key" else ""
         keys = keys + key if key else ""
+        before = line
         if did:
             line = _line_so_far(line, tool, arg)
-        # One command can be typed in several actions.
-        whole = line + text + key if text or key else ""
+            if tool == "type_el":
+                named = arg.partition(" ")[0]
+                line = line if named == element else ""
+                element = named
+            elif tool != "key":
+                element = None
+        # One command can be typed in several actions, and Tab stays part of
+        # it: a shell completes the word, and a false "done" is worse than a
+        # result that is not confirmed.
+        edited = tool == "key" and arg.lower() == "backspace"\
+            and line != before
+        whole = line + text + key if text or key or edited else ""
         new = list(dict.fromkeys(_pieces(text, keys, whole)))
         if did and whole:
             line = re.split(r"[\r\n]", whole)[-1]

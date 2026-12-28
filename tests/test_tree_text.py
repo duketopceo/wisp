@@ -60,6 +60,27 @@ class OptIn(unittest.TestCase):
                                     tree_text=True, cap=cap)
             self.assertIs(r.partial, partial, cap)
 
+    def test_a_window_that_turned_private_is_not_read(self):
+        tree = tree_of(node("label", "", "Saved"))
+        for private, want in (("", "Saved"), ("main", "")):
+            with mock.patch.object(
+                    window_text, "_sensitive",
+                    side_effect=lambda _c, w: w.get("title") == private):
+                r = window_text.collect(
+                    {}, window={**WIN, "title": "before"},
+                    tree=lambda: tree, cua=lambda _w: "",
+                    which=lambda _n: None, tree_text=True)
+            self.assertEqual(r.text, want)
+
+    def test_visible_text_without_a_size_is_partial(self):
+        for text, partial in (("Order failed", True), ("", False),
+                              (None, False)):
+            tree = tree_of(node("label", "", "Saved"),
+                           Node("", "label", (0, 0, 0, 0), text=text))
+            r = window_text.collect({}, window=WIN, tree=lambda: tree,
+                                    tree_text=True)
+            self.assertEqual((r.text, r.partial), ("Saved", partial))
+
     def test_text_of_another_window_is_not_read(self):
         def read(address, pid=4242, *others):
             frames = [Node(name, "frame", (0, 0, 800, 600),
@@ -350,7 +371,13 @@ class Echo(unittest.TestCase):
                  ("key", "enter")],
                 [("type_text", "true dox"), ("key", "BackSpace"),
                  ("type_text", "ne\n")],
-                [("type_text", "ls\ntrue do"), ("type_text", "ne\n")]):
+                [("type_text", "ls\ntrue do"), ("type_text", "ne\n")],
+                [("type_el", "#2 true do"), ("type_el", "#2 ne"),
+                 ("key", "enter")],
+                [("type_text", "true donex"), ("key", "BackSpace"),
+                 ("key", "enter")],
+                [("type_text", "true do"), ("key", "tab"),
+                 ("type_text", "ne\n")]):
             judge = proof.Proof("run it", "", SimpleNamespace())
             judge.base["0x1"] = proof.Snap("t", proof.Page(True, ("$",),
                                                            False), None)
@@ -360,6 +387,9 @@ class Echo(unittest.TestCase):
             self.assertIsNot(found.holds, True, acts)
         apart = proof.history(typing(("type_text", "ab"), ("click", "5,5"),
                                      ("type_text", "cd")))
+        self.assertEqual(apart.typed, ("ab", "cd"))
+        apart = proof.history(typing(("type_el", "#1 ab"),
+                                     ("type_el", "#2 cd")))
         self.assertEqual(apart.typed, ("ab", "cd"))
 
     def test_spaces_tell_output_from_the_command(self):

@@ -166,7 +166,7 @@ class Table(unittest.TestCase):
                     states=("showing", "active"),
                     kids=[Node(f"l{i}", "label", (0, 0, 5, 5))
                           for i in range(el.TABLE_MAX_NODES + 50)])
-        t = read(many)
+        t = read(many, clock=lambda: 0.0)
         self.assertTrue(t.truncated)
         self.assertEqual(t.truncated_by, "node_cap")
         self.assertEqual(t.rows, [])

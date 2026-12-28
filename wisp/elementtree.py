@@ -566,12 +566,14 @@ def _secret(atspi, node) -> bool:
 
 
 def _shown_without_extents(atspi, node) -> bool:
-    """A node on screen that has words but no component to place it."""
+    """A node on screen that has words but no place or no size."""
     try:
-        if not node.get_state_set().contains(atspi.StateType.SHOWING)\
-                or node.get_component_iface() is not None:
+        if not node.get_state_set().contains(atspi.StateType.SHOWING):
             return False
-        return bool(node.get_name()) or node.get_text_iface() is not None
+        text = node.get_text_iface()
+        if node.get_component_iface() is not None:
+            return text is not None and text.get_character_count() > 0
+        return bool(node.get_name()) or text is not None
     except Exception:
         return True
 
