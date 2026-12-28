@@ -23,11 +23,13 @@ class Result:
     fixed: str = ""
     terminal: str = ""
     field: bool = False
+    fields: str = ""
 
 
-def clipped(parts, cap: int = MAX_CHARS, line_cap: int = LINE_CAP) -> bool:
-    lines = {" ".join(x.split()) for p in parts for x in str(p).splitlines()}
-    lines.discard("")
+def clipped(parts, cap: int = MAX_CHARS, line_cap: int = LINE_CAP,
+            unique: bool = True) -> bool:
+    lines = [" ".join(x.split()) for p in parts for x in str(p).splitlines()]
+    lines = [x for x in (set(lines) if unique else lines) if x]
     return sum(len(x) + 1 for x in lines) - 1 > cap\
         or any(len(x) > line_cap for x in lines)
 
@@ -108,21 +110,27 @@ def _tesseract(path) -> str:
 
 
 def _read_tree(tree_factory, cap: int, line_cap: int,
-               tree_text: bool) -> tuple:
+               tree_text: bool, address=None) -> tuple:
     try:
         tree = tree_factory()
         # state() walks the window, so it takes its time for every caller.
         if tree.state()[0] != "ok" or not tree_text:
             return "", False, {}
+        reads_window = getattr(tree, "reads_window", None)
+        if reads_window is not None and not reads_window(address):
+            return "", False, {}
         texts = tree.texts()
+        terminal = getattr(tree, "terminal_texts", list)()
         extra = {
             "fixed": tidy(getattr(tree, "fixed_texts", list)(), cap, line_cap),
             # Repeats stay, so a wrapped command keeps all its lines.
-            "terminal": tidy(getattr(tree, "terminal_texts", list)(), cap,
-                             line_cap, unique=False),
+            "terminal": tidy(terminal, cap, line_cap, unique=False),
+            "fields": tidy(getattr(tree, "field_texts", list)(), cap,
+                           line_cap),
             "field": bool(getattr(tree, "has_field", False))}
         return (tidy(texts, cap, line_cap),
                 clipped(texts, cap, line_cap)
+                or clipped(terminal, cap, line_cap, unique=False)
                 or bool(getattr(tree, "truncated", False)),
                 extra)
     except Exception:
@@ -156,7 +164,8 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
         return done()
 
     factory = tree or (_text_tree if tree_text else _default_tree)
-    text, partial, extra = _read_tree(factory, cap, line_cap, tree_text)
+    text, partial, extra = _read_tree(factory, cap, line_cap, tree_text,
+                                      window.get("address"))
     late = clock() - t0 > budget
     if text:
         # The walk has its own deadline: a late read is kept, as partial.
