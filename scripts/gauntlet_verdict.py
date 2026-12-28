@@ -30,8 +30,9 @@ def load(dirs) -> list:
         try:
             meta = json.loads((d / "run.json").read_text(encoding="utf-8"))
             commit = str(meta.get("commit") or "")
-        except (OSError, ValueError, AttributeError):
-            commit = ""
+            repeats = int(meta.get("repeats") or 0)
+        except (OSError, ValueError, TypeError, AttributeError):
+            commit, repeats = "", 0
         if not commit:
             raise ValueError(f"{d.name} does not say which commit it ran")
         if commit.endswith("-dirty"):
@@ -45,7 +46,7 @@ def load(dirs) -> list:
             if key in seen:
                 raise ValueError(f"{d.name} repeats {key}")
             seen.add(key)
-            rows.append(r)
+            rows.append({**r, "repeats": repeats})
     if len(commits) > 1:
         raise ValueError(f"runs are from different commits: {sorted(commits)}")
     return rows
@@ -91,8 +92,9 @@ def judge(rows, cases: dict, exposed=EXPOSED) -> dict:
     def reps(case, arm):
         return sorted(r.get("rep", 1) for r in cells.get((case, arm), ()))
 
-    most = max((len(got) for (_, arm), got in cells.items()
-                if arm in (OLD, NEW)), default=0)
+    most = max((max(len(got), *(r.get("repeats", 0) for r in got))
+                for (_, arm), got in cells.items() if arm in (OLD, NEW)),
+               default=0)
     want = list(range(1, max(MIN_RUNS, most) + 1))
     short = [c for c in cases
              if any(reps(c, arm) != want for arm in (OLD, NEW))]

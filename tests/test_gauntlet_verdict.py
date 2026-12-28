@@ -39,6 +39,13 @@ class Verdict(unittest.TestCase):
         self.assertEqual((v["r7"], v["r14"], v["flip"]),
                          ("met", "met", True))
 
+    def test_a_run_short_of_its_own_repeat_count_is_inconclusive(self):
+        got = rows(lambda c: 2, lambda c: 4)
+        for repeats, want in ((5, "met"), (6, "inconclusive")):
+            for r in got:
+                r["repeats"] = repeats
+            self.assertEqual(self.judge(got)["r7"], want)
+
     def test_a_ten_point_gain_on_few_cases_is_not_enough(self):
         big = ("c0", "c1", "c2")
         v = self.judge(rows(lambda c: 0 if c in big else 5, lambda c: 5))
@@ -146,7 +153,7 @@ class Load(unittest.TestCase):
         (d / "rows.jsonl").write_text("".join(
             json.dumps(r) + "\n" for r in got), encoding="utf-8")
         if commit:
-            (d / "run.json").write_text(json.dumps({"commit": commit}),
+            (d / "run.json").write_text(json.dumps({"commit": commit, "repeats": 6}),
                                         encoding="utf-8")
         return d
 
@@ -157,7 +164,8 @@ class Load(unittest.TestCase):
     def test_runs_from_one_commit_combine(self):
         a = self.run_dir("a", "abc", [row("c0", "act-v2", 1, True)])
         b = self.run_dir("b", "abc", [row("c1", "act-v2", 1, True)])
-        self.assertEqual(len(gv.load([a, b])), 2)
+        got = gv.load([a, b])
+        self.assertEqual([r["repeats"] for r in got], [6, 6])
 
     def test_other_commits_unknown_commits_and_repeats_are_refused(self):
         a = self.run_dir("a", "abc", [row("c0", "act-v2", 1, True)])

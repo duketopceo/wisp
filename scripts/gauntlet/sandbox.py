@@ -608,9 +608,9 @@ def evaluate(check: dict, box: Sandbox):
             log = (box.root / "rsh.log").read_text()
             rows = [ln.split("\t", 1) for ln in log.splitlines()]
             verdict = check.get("verdict", "ok")
-            ok = any(v == verdict and re.search(check["pattern"], text)
-                     for v, c in (r for r in rows if len(r) == 2)
-                     for text in (c, _plain(c)))
+            seen = _plain if check.get("parsed") else str
+            ok = any(v == verdict and re.search(check["pattern"], seen(c))
+                     for v, c in (r for r in rows if len(r) == 2))
             return ok, {"pattern": check["pattern"], "verdict": verdict,
                         "lines": len(rows)}
         if kind == "window_workspace":
