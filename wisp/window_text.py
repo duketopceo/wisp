@@ -109,12 +109,21 @@ def _tesseract(path) -> str:
     return r.stdout if r.returncode == 0 else ""
 
 
+class _Private(Exception):
+    """The window may not be read, by any source."""
+
+
 def _read_tree(tree_factory, cap: int, line_cap: int,
                tree_text: bool, address=None, private=None) -> tuple:
     try:
         tree = tree_factory()
+        if private is not None and hasattr(tree, "refuses"):
+            tree.refuses = private
         # state() walks the window, so it takes its time for every caller.
-        if tree.state()[0] != "ok" or not tree_text:
+        state = tree.state()[0]
+        if getattr(tree, "refused", False):
+            raise _Private
+        if state != "ok" or not tree_text:
             return "", False, {}
         reads_window = getattr(tree, "reads_window", None)
         if reads_window is not None and not reads_window(address):
@@ -122,7 +131,7 @@ def _read_tree(tree_factory, cap: int, line_cap: int,
         # The window may have changed since the caller was allowed to read it.
         bound = getattr(tree, "bound_window", dict)()
         if bound and private is not None and private(bound):
-            return "", False, {}
+            raise _Private
         texts = tree.texts()
         terminal = getattr(tree, "terminal_texts", list)()
         extra = {
@@ -137,6 +146,8 @@ def _read_tree(tree_factory, cap: int, line_cap: int,
                 or clipped(terminal, cap, line_cap, unique=False)
                 or bool(getattr(tree, "truncated", False)),
                 extra)
+    except _Private:
+        raise
     except Exception:
         return "", False, {}
 
@@ -168,9 +179,12 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
         return done()
 
     factory = tree or (_text_tree if tree_text else _default_tree)
-    text, partial, extra = _read_tree(factory, cap, line_cap, tree_text,
-                                      window.get("address"),
-                                      lambda w: _sensitive(cfg, w))
+    try:
+        text, partial, extra = _read_tree(factory, cap, line_cap, tree_text,
+                                          window.get("address"),
+                                          lambda w: _sensitive(cfg, w))
+    except _Private:
+        return done()
     late = clock() - t0 > budget
     if text:
         # The walk has its own deadline: a late read is kept, as partial.

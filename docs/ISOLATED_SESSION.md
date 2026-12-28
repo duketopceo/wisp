@@ -28,12 +28,10 @@ Both read the env file `start` wrote (default
   parent socket it falls to DRM/libseat and aborts with
   `CBackend::create() failed!`. So the instance runs as a client of the
   live compositor: only the Hyprland process gets `WAYLAND_DISPLAY` set to
-  the ABSOLUTE live socket. Its window (class `aquamarine`) is found by
-  the instance's own pid (never by class) and moved at once, silently, to
-  the live special workspace `special:wispisolated`, which nothing
-  toggles; the owner's active workspace is unchanged (start fails if it
-  changes). `--mode headless` (`AQ_BACKENDS=headless`, no parent socket)
-  exists only for a future aquamarine: it is refused unless
+  the ABSOLUTE live socket. Its window opens on live workspace 3 or 4,
+  without focus (see "Nothing takes attention on the live desktop").
+  `--mode headless` (`AQ_BACKENDS=headless`, no parent socket) exists
+  only for a future aquamarine: it is refused unless
   libaquamarine contains `AQ_BACKENDS`. Neither mode tries DRM on
   purpose; nothing starts from a tty; start refuses when the instance
   signature equals the live one.
@@ -90,22 +88,27 @@ on both arms of a benchmark, and `run.json` records it as
 `browser_proof`. A Firefox sandbox browser gets no flag and records
 `null`.
 
-## What still moves on the live desktop
+## Nothing takes attention on the live desktop
 
-The nested window opens on the live active workspace for a moment before
-`start` moves it away. Focus and the cursor can jump to it. Nothing
-prevents this, on purpose:
+The nested window opens on live workspace 3 or 4 from its first frame. It
+never gets focus, and the cursor and the visible workspace do not change.
 
-- A Hyprland window rule can match on class, title and similar, but not
-  on a process id (checked against the 0.57.2 source and the wiki's
-  window rules page).
-- Every nested Hyprland has the same class (`aquamarine`) and title
-  (`aquamarine - WAYLAND-1`), so a rule would also catch a nested
-  session the owner opens.
+- `start` picks the one that is not on screen, and the emptier one if both
+  are free. If both are on screen it refuses to start.
+- It asks the live compositor to run a one-line shell command with the
+  launch rules `workspace = "N silent"`, `no_initial_focus` and
+  `suppress_event`. That command only writes its `HL_EXEC_RULE_TOKEN` to
+  the private runtime directory. The nested Hyprland then starts with that
+  token, so the rules apply to its window and to no other.
+- Hyprland drops such a rule once it is used, or after one minute (checked
+  against the 0.57.2 source). No lasting rule is added.
+- Without a token nothing is opened. If the window still lands elsewhere
+  or has focus, `start` fails and closes it.
 
-`start` therefore adds no rule to the live compositor. Start the session
-once per run (`remote.sh` does), when a jump is harmless. The canary
-takes its baseline after hiding and is as strict as before.
+The canary compares the live cursor just before and just after its click.
+It first waits for the mouse to rest. If the cursor moved anyway, it
+clicks another spot in the same window, up to three times, instead of
+restarting the session. A leaked click would move the cursor every time.
 
 ## The live-session leak (found live, fixed)
 

@@ -205,6 +205,9 @@ class AtspiTree(ElementTree):
         self._snap = snap
         # Text is read only for a caller that asks for it.
         self._reads = read_text
+        # Asked with the bound window before any of its text is read.
+        self.refuses = None
+        self.refused = False
         self._budget_s = budget_s
         self._max_depth = TEXT_MAX_DEPTH if read_text else MAX_DEPTH
         self._pictures: list = []
@@ -387,13 +390,22 @@ class AtspiTree(ElementTree):
             return
         app, frame = top
         self._by_pid = bool(by_pid)
-        # One of several windows is only known by its title.
+        # One of several windows is only known by a title no other one has.
+        named = [f.get_name() or "" for a in apps for f in (
+            a.get_child_at_index(j) for j in range(a.get_child_count()))
+            if f is not None]
+        title = self._focus.get("title")
         self._sure = self._by_pid and (
             sum(a.get_child_count() for a in apps) == 1
-            or (frame.get_name() or "") == self._focus.get("title"))
+            or (frame.get_name() or "") == title and named.count(title) == 1)
         self._name = app.get_name() or ""
         self._frame = (int(at[0]), int(at[1]), int(size[0]), int(size[1]))
         self._bound = (atspi, app, frame, self._frame)
+        if self.refuses is not None and self.refuses(
+                {**self._focus, "by_pid": self._by_pid}):
+            self.refused = True
+            self._state = (UNBOUND, "the window may not be read")
+            return
         if self._snap:
             self._walk(atspi, frame)
 
@@ -572,7 +584,9 @@ def _shown_without_extents(atspi, node) -> bool:
             return False
         text = node.get_text_iface()
         if node.get_component_iface() is not None:
-            return text is not None and text.get_character_count() > 0
+            return text is not None and text.get_character_count() > 0\
+                or bool(node.get_name())\
+                and (node.get_role_name() or "") in NAMED_ROLES
         return bool(node.get_name()) or text is not None
     except Exception:
         return True

@@ -72,6 +72,31 @@ class OptIn(unittest.TestCase):
                     which=lambda _n: None, tree_text=True)
             self.assertEqual(r.text, want)
 
+    def test_a_private_window_is_neither_walked_nor_captured(self):
+        label = node("label", "", "Saved")
+        label.get_text_iface = mock.Mock(side_effect=AssertionError)
+        tree, others = tree_of(label), mock.Mock(return_value="words")
+        with mock.patch.object(
+                window_text, "_sensitive",
+                side_effect=lambda _c, w: w.get("title") == "main"):
+            r = window_text.collect(
+                {}, window={**WIN, "title": "before"}, tree=lambda: tree,
+                cua=others, capture=others, ocr=others,
+                which=lambda _n: "/usr/bin/tesseract", tree_text=True)
+        self.assertEqual((r.text, r.source), ("", window_text.NONE))
+        others.assert_not_called()
+        label.get_text_iface.assert_not_called()
+
+    def test_a_visible_name_without_a_size_is_partial(self):
+        for role, name, partial in (("label", "draft", True),
+                                    ("label", "", False),
+                                    ("panel", "draft", False)):
+            tree = tree_of(node("label", "", "Saved"),
+                           Node(name, role, (0, 0, 0, 0)))
+            r = window_text.collect({}, window=WIN, tree=lambda: tree,
+                                    tree_text=True)
+            self.assertEqual((r.text, r.partial), ("Saved", partial), role)
+
     def test_visible_text_without_a_size_is_partial(self):
         for text, partial in (("Order failed", True), ("", False),
                               (None, False)):
@@ -101,6 +126,10 @@ class OptIn(unittest.TestCase):
         self.assertEqual(read(here, 1), "")
         self.assertEqual(read(here, 4242, ("main", ()),
                               ("settings", ("active",))), "")
+        self.assertEqual(read(here, 4242, ("main", ()),
+                              ("main", ("active",))), "")
+        self.assertEqual(read(here, 4242, ("settings", ()),
+                              ("main", ("active",))), "Saved")
 
     def test_a_caller_that_asks_gets_the_tree_text(self):
         r = self.collect(tree_text=True)
@@ -374,6 +403,8 @@ class Echo(unittest.TestCase):
                 [("type_text", "ls\ntrue do"), ("type_text", "ne\n")],
                 [("type_el", "#2 true do"), ("type_el", "#2 ne"),
                  ("key", "enter")],
+                [("type_el", "#2 true "), ("type_text", "do"),
+                 ("type_el", "#2 ne"), ("key", "enter")],
                 [("type_text", "true donex"), ("key", "BackSpace"),
                  ("key", "enter")],
                 [("type_text", "true do"), ("key", "tab"),
