@@ -1167,6 +1167,13 @@ class TestOwnerBatteryFitsCap(Base):
 
 
 class TestTerminalChecks(unittest.TestCase):
+    def test_a_pattern_written_for_the_raw_line_still_matches(self):
+        root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "rsh.log").write_text('ok\techo "hello world"\n')
+        check = {"type": "rsh_log", "pattern": '^echo "hello world"$'}
+        self.assertTrue(SB.evaluate(check, mock.Mock(root=root))[0])
+
     CASES = {
         "terminal-count-lines": (
             ("wc -l a.txt", "wc a.txt", "wc a.txt -l", "wc -lw a.txt",

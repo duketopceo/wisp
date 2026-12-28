@@ -150,9 +150,10 @@ def render(v: dict) -> str:
         lines += [
             f"v3 won {v['wins']}, lost {v['losses']}, gain "
             f"{v['gain']:.1f} points",
-            f"false done: v2 {v['false_done'][OLD]}, "
+            f"false done in complete cases: v2 {v['false_done'][OLD]}, "
             f"v3 {v['false_done'][NEW]} "
-            f"(v3 in terminals: {v['terminal_false_done']})",
+            f"(v3 in all terminal cases: "
+            f"{v['terminal_false_done']})",
             f"v3 passes that ended unproven: {v['unproven']} of "
             f"{v['passed']} (" + ", ".join(
                 f"{a} {n}/{t}" for a, (n, t) in
