@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import re
 import time
-from collections import Counter
 from dataclasses import dataclass
 
 from .. import commands, elements, window_text
@@ -70,7 +69,8 @@ class Reader:
     def text(self, win: dict):
         return window_text.collect(
             self.cfg, window={"class": win.get("app"),
-                              "title": win.get("title")},
+                              "title": win.get("title"),
+                              "address": win.get("id")},
             cua=lambda _w: "", which=lambda _name: None,
             cap=PROOF_CHARS, line_cap=PROOF_LINE, tree_text=True)
 
@@ -94,10 +94,11 @@ def _has(lines, needle: str) -> bool:
 
 def _echo(typed: str) -> re.Pattern:
     """Typed text wherever it sits, also wrapped over several lines."""
-    chars = "".join(typed.split())
+    chars = " ".join(typed.split())
     pre = r"(?<!\w)" if _WORD_EDGE.match(chars[0]) else ""
     post = r"(?!\w)" if _WORD_EDGE.match(chars[-1]) else ""
-    return re.compile(pre + r"\s*".join(map(re.escape, chars)) + post)
+    return re.compile(pre + r"\n?".join(
+        r"\s+" if c == " " else re.escape(c) for c in chars) + post)
 
 
 def _without(lines, typed) -> list:
@@ -136,6 +137,7 @@ class Page:
     fixed: tuple = ()
     term: tuple = ()
     field: bool = False
+    fields: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -271,10 +273,11 @@ class Proof:
         got = self.reader.text(win)
         if got.source != window_text.ATSPI:
             return Page()
-        lines, fixed, term = (
+        lines, fixed, term, fields = (
             tuple(x for x in map(_flat, t.split("\n")) if x)
-            for t in (got.text, got.fixed, got.terminal))
-        return Page(True, lines, got.partial, fixed, term, got.field)
+            for t in (got.text, got.fixed, got.terminal, got.fields))
+        return Page(True, lines, got.partial, fixed, term, got.field,
+                    fields)
 
     def _read(self, win: dict) -> tuple:
         page, table = self._page(win), self.reader.elements()
@@ -416,8 +419,7 @@ class Proof:
             return True
         if not (past.pressed and page.field) or page.partial:
             return False
-        editable = (Counter(page.lines) - Counter(page.fixed)).elements()
-        left = "\n".join(editable)
+        left = "\n".join((*page.fields, *page.term))
         return not any(_echo(t).search(left) for t in past.pending)
 
     def _shows(self, needle, past, now) -> Found:
@@ -442,10 +444,8 @@ class Proof:
             lines = [*page.fixed, *_without(term, past.typed)]
         elif past.typed:
             # A check can match the prompt and only part of what was typed.
-            fields = (Counter(page.lines) - Counter(page.fixed)
-                      - Counter(page.term)).elements()
             lines = [*page.fixed, *_without(page.term, past.typed),
-                     *_without(fields, past.typed)]
+                     *_without(page.fields, past.typed)]
         if not _has(lines, needle):
             if typed:
                 return Found(None, why="matches text I typed and shows "

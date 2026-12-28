@@ -65,9 +65,11 @@ class Desk:
         if not read:
             return window_text.Result("", self.source, 0.0, self.partial)
         return window_text.Result(
-            "\n".join(self.lines + self.fields + self.term), self.source,
-            0.0, self.partial, "\n".join(self.lines), "\n".join(self.term),
-            self.has_field or bool(self.fields or self.term))
+            window_text.tidy(self.lines + self.fields + self.term),
+            self.source, 0.0, self.partial, "\n".join(self.lines),
+            "\n".join(self.term),
+            self.has_field or bool(self.fields or self.term),
+            "\n".join(self.fields))
 
     def elements(self):
         return elements.ElementTable(frame_seq=1, rows=list(self.rows))

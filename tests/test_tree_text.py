@@ -43,6 +43,44 @@ class OptIn(unittest.TestCase):
         self.assertTrue(r.partial)
         self.assertEqual((r.fixed, r.terminal, r.field), ("", "", False))
 
+    def test_field_text_is_kept_apart_from_equal_text_outside(self):
+        tree = tree_of(node("entry", "", "Ada", states=(
+            "showing", "editable")), node("label", "", "Ada"),
+            node("terminal", "", "$ ls"))
+        r = window_text.collect({}, window=WIN, tree=lambda: tree,
+                                tree_text=True)
+        self.assertEqual((r.text, r.fixed, r.fields, r.terminal),
+                         ("Ada\n$ ls", "Ada", "Ada", "$ ls"))
+
+    def test_repeated_terminal_lines_over_the_cap_are_partial(self):
+        text = "\n".join(["same line"] * 20 + ["$ echo one two"])
+        for cap, partial in ((100, True), (1000, False)):
+            tree = tree_of(node("terminal", "", text))
+            r = window_text.collect({}, window=WIN, tree=lambda: tree,
+                                    tree_text=True, cap=cap)
+            self.assertIs(r.partial, partial, cap)
+
+    def test_text_of_another_window_is_not_read(self):
+        def read(address, pid=4242, *others):
+            frames = [Node(name, "frame", (0, 0, 800, 600),
+                           states=("showing", *state),
+                           kids=[node("label", "", "Saved")])
+                      for name, state in others or [("main", ("active",))]]
+            app = Node(FOCUS["class"], "application", pid=pid, kids=frames)
+            tree = et.AtspiTree(focused=lambda: dict(FOCUS),
+                                clients=lambda: [], read_text=True,
+                                atspi=FakeAtspi([app]))
+            return window_text.collect(
+                {}, window={**WIN, "address": address}, tree=lambda: tree,
+                cua=lambda _w: "", which=lambda _n: None, tree_text=True).text
+        here = FOCUS["address"]
+        self.assertEqual(read(here), "Saved")
+        self.assertEqual(read(here, 4242, ("renamed", ("active",))), "Saved")
+        self.assertEqual(read("0xother"), "")
+        self.assertEqual(read(here, 1), "")
+        self.assertEqual(read(here, 4242, ("main", ()),
+                              ("settings", ("active",))), "")
+
     def test_a_caller_that_asks_gets_the_tree_text(self):
         r = self.collect(tree_text=True)
         self.assertEqual((r.source, r.text), ("atspi", "Saved"))
@@ -291,6 +329,18 @@ class Echo(unittest.TestCase):
         found = self.shows("big echo", "$ " + self.CMD,
                            fixed=("big " + self.CMD,))
         self.assertIs(found.holds, True)
+
+    def test_spaces_tell_output_from_the_command(self):
+        judge = proof.Proof("list files", "", SimpleNamespace())
+        judge.base["0x1"] = proof.Snap("t", proof.Page(True, ("$",), False),
+                                       None)
+        steps = [{"tool": "type_text", "arg": "ls\n", "result": "TYPED",
+                  "progress": {"changed": True}}]
+        term = ("$ ls", "l s")
+        page = proof.Page(True, term, False, (), term, True)
+        now = ({"id": "0x1", "title": "t"}, page, None)
+        self.assertIs(judge._shows("l s", proof.history(steps), now).holds,
+                      True)
 
     def test_a_wrapped_command_is_not_new_text(self):
         for lines in (("$ echo this is a very", "long command that wraps"),

@@ -216,6 +216,7 @@ class AtspiTree(ElementTree):
         self._pictures: list = []
         self._bound = None
         self._by_pid = False
+        self._sure = False
         self._loaded = False
         self._state = (OK, "")
         self._name = ""
@@ -224,6 +225,7 @@ class AtspiTree(ElementTree):
         self._texts: list = []
         self._fixed: list = []
         self._terminal: list = []
+        self._fields: list = []
         self.has_field = False
         self._focus: dict = {}
         self.truncated = False
@@ -288,6 +290,17 @@ class AtspiTree(ElementTree):
     def terminal_texts(self) -> list:
         self._load()
         return self._terminal
+
+    def field_texts(self) -> list:
+        self._load()
+        return self._fields
+
+    def reads_window(self, address=None) -> bool:
+        """Whether the text surely comes from the focused window, and from
+        the one at `address` when that is given."""
+        if self.bound() is None or not self._sure:
+            return False
+        return not address or address == self._focus.get("address")
 
     def bound(self):
         self._load()
@@ -380,6 +393,10 @@ class AtspiTree(ElementTree):
             return
         app, frame = top
         self._by_pid = bool(by_pid)
+        # One of several windows is only known by its title.
+        self._sure = self._by_pid and (
+            sum(a.get_child_count() for a in apps) == 1
+            or (frame.get_name() or "") == self._focus.get("title"))
         self._name = app.get_name() or ""
         self._frame = (int(at[0]), int(at[1]), int(size[0]), int(size[1]))
         self._bound = (atspi, app, frame, self._frame)
@@ -501,7 +518,9 @@ class AtspiTree(ElementTree):
         self._texts.append(clean)
         if inside == "terminal":
             self._terminal.append(clean)
-        elif not inside:
+        elif inside:
+            self._fields.append(clean)
+        else:
             self._fixed.append(clean)
 
     @staticmethod

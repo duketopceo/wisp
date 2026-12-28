@@ -584,6 +584,17 @@ class SecondPass(Case):
                 self.acted(self.pressing(name, clears=False))
         self.acted(self.pressing("Help", clears=True))
 
+    def test_a_suggestion_equal_to_the_field_does_not_release_it(self):
+        desk = Desk(["Todo"])
+        desk.rows = [row(1, "push button", "Help")]
+
+        def press(d):
+            d.lines.append("Ada")
+            hover(d)
+        desk.on["type_text"], desk.on["press_el"] = typed("Ada"), press
+        self.unproven(self.check(desk, ['type "Ada"', "press #1"],
+                                 'shows "Ada"', "add Ada to the list"))
+
     def saving(self, actions, **rows):
         desk = Desk(["Todo"])
         desk.rows = [row(1, "entry", "Name")]
