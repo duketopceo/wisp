@@ -14,6 +14,8 @@ import unicodedata
 NOT_FITTING = "succeeded, but I cannot tell it is the command you asked for"
 _SYNTAX = re.compile(r"[;&|<>`$(){}#\\*?\[\]!~\r\n]")
 _PRINTS = frozenset("echo printf true false yes test [ :".split())
+_STAYS = frozenset("ls cat head tail wc grep pwd date whoami mkdir touch cp "
+                   "mv rm rmdir".split())
 _AROUND = (r"please|for me|thanks|thank you|(?:in|using) (?:the |a |my )?"
            r"terminal")
 _BEFORE = re.compile(rf"^(?:{_AROUND}|hey wisp|wisp|can you|could you|would "
@@ -31,7 +33,8 @@ _NUMBERS = {w: str(i) for i, w in enumerate(
     "one two three four five six seven eight nine ten eleven twelve thirteen "
     "fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(), 1)}
 _UNITS = {"lines": "-l", "words": "-w", "characters": "-m", "bytes": "-c"}
-# cat cannot show these, and "print" means a printer, so neither proves it.
+# Their text is packed, so reading, counting or searching the raw file is not
+# what was asked.
 _NOT_TEXT = re.compile(r"\.(pdf|docx?|xlsx?|pptx?|od[tsp]|png|jpe?g|gif|webp"
                        r"|bmp|mp[34]|mkv|mov|avi|wav|flac|zip|tar|gz|7z|iso)$",
                        re.I)
@@ -51,7 +54,8 @@ _SLOTS = {
     "a": _file("a"), "b": _file("b"), "name": rf"(?P<a>{_ANY})",
     "at": rf"(?: (?:in|from|inside) (?:(?:the )?(?:current|this) {_DIR}|"
           rf"(?:the )?(?P<at>{_ANY}) {_DIR}))?",
-    "to": rf" (?:to|as|into) (?:(?:the )?(?P<into>{_ANY}) {_DIR}|{_file('b')})",
+    "to": rf" (?:(?:to|into) (?:the )?(?P<into>{_ANY}) {_DIR}|"
+          rf"(?:to|as) {_file('b')})",
     "dir": _DIR, "new": r"(?:a |an )?(?:new )?", "see":
     r"(?:show|print|display|read)(?: me)?", "show": r"(?:show|print)(?: me)?",
     "n": rf"(?:(?P<n>\d{{1,4}}|{'|'.join(_NUMBERS)}) lines|line)",
@@ -84,7 +88,7 @@ _FORMS = _forms(
     (r"(?:make|create) {new}(?:empty )?{b}{at}", "touch {b}"),
     (r"(?:copy|duplicate) {a}{at}{to}", "cp {a} {b}"),
     (r"move {a}{at}{to}", "mv {a} {b}"),
-    (r"rename {a}{at} (?:to|as) {b}", "mv {a} {b}"),
+    (r"rename {a}{at} (?:to|as) {b}", "mv {a} {renamed}"),
     (r"(?:(?:show|display|read|cat)(?: me)?(?: (?:the )?contents of)?|what is "
      r"in|what's in) {a}{at}", "cat {a}"),
     (r"{see} (?:the )?(?:first|top) {n} (?:of|in|from) {a}{at}", _HEAD),
@@ -145,6 +149,10 @@ def _values(got: dict) -> dict:
         out["{b}"] = [name("into", True).rstrip("/") + "/"]
     elif got.get("b"):
         out["{b}"] = [name("b") if got.get("a") else inside(name("b"))]
+    if "{a}" in out and "{b}" in out:
+        folder, slash, _ = out["{a}"][0].rpartition("/")
+        new = out["{b}"][0]
+        out["{renamed}"] = [new if "/" in new else folder + slash + new]
     n = got.get("n")
     out["{n}"] = [_NUMBERS.get(n.casefold(), n) if n else "1"]
     out["{ten}"] = out.get("{a}", []) if out["{n}"] == ["10"] else []
@@ -184,7 +192,7 @@ def _does(request: str, line: str, argv: tuple) -> bool:
             values = _values(dict(match.groupdict(), folder=folder))
         except ValueError:
             continue
-        if commands[0].split()[0] in ("cat", "head")\
+        if commands[0].split()[0] in ("cat", "head", "tail", "wc", "grep")\
                 and _NOT_TEXT.search(values["{a}"][0]):
             continue
         if any(argv in _accepted(c, values) for c in commands):
@@ -203,12 +211,18 @@ def _request(line: str) -> str:
         text = cut
 
 
+def stays(line: str) -> bool:
+    """Whether this line surely leaves the shell in the same folder."""
+    words = line.split()
+    return bool(words) and words[0] in _STAYS and not _SYNTAX.search(line)
+
+
 def command_misfit(line: str, goal: str) -> str:
     """Why this successful command does not show the request was done, or "".
 
     Every line of the goal (the task and the user's own words) must ask for it.
     """
-    line = line.strip()
+    line = line.strip(" \t")
     if _SYNTAX.search(line):
         return "used shell syntax that can hide a failure"
     try:
