@@ -66,7 +66,8 @@ class Proven:
         return {"id": "0x1", "title": "Finished", "app": "firefox"}
 
     def text(self, win):
-        return window_text.Result("Finished", window_text.ATSPI, 0.0)
+        return window_text.Result("Finished", window_text.ATSPI, 0.0,
+                                  fixed="Finished")
 
     def elements(self):
         return elements.ElementTable(frame_seq=1)

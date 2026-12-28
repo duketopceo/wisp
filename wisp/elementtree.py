@@ -29,12 +29,6 @@ CONTAINER_ROLES = frozenset({
     "landmark",
 })
                                                                   
-TEXT_ROLES = frozenset({
-    "document frame", "document web", "document text", "document email",
-    "document spreadsheet", "document presentation", "text", "paragraph",
-    "terminal", "entry", "heading", "static", "label", "list item",
-    "table cell", "block quote", "article",
-})
 ICON_MAX_PX = 128
 TEXT_CHAR_CAP = 20000                                                     
                                                                           
@@ -433,19 +427,15 @@ class AtspiTree(ElementTree):
             if depth > 0:
                 if self._reads and not secret:
                     secret = _secret(atspi, node)
+                if self._reads:
+                    # A field without a size can still hold visible text.
+                    inside = _context(atspi, node, inside)
                 el = self._element(atspi, node, ox, oy, title)
                 if el is None:
                     if self._reads and _shown_without_extents(atspi, node):
                         self.truncated = True
                 else:
                     self._els.append(el)
-                    if el.role == "terminal":
-                        inside = "terminal"
-                    elif not inside\
-                            and (self._reads or el.role in TEXT_ROLES
-                                 or node.get_child_count())\
-                            and _editable(atspi, node, el.role):
-                        inside = "field"
                     if secret and self._reads:
                         self.truncated = True
                     elif self._reads:
@@ -540,6 +530,16 @@ class AtspiTree(ElementTree):
 
 
 _TYPED_INTO = frozenset({"entry", "password text", "terminal"})
+
+
+def _context(atspi, node, inside: str) -> str:
+    """Whether a node's text is in a terminal, in a field, or neither ("")."""
+    role = node.get_role_name() or ""
+    if role == "terminal":
+        return "terminal"
+    if not inside and _editable(atspi, node, role):
+        return "field"
+    return inside
 
 
 def _editable(atspi, node, role: str) -> bool:

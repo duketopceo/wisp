@@ -142,6 +142,15 @@ class Unread(unittest.TestCase):
             "showing", "editable")))
         self.assertEqual(tree.fixed_texts(), [])
 
+    def test_a_field_without_a_size_still_holds_typed_text(self):
+        for role, kept in (("entry", "fields"), ("terminal", "terminal")):
+            tree = tree_of(Node("", role, (0, 0, 0, 0), states=(
+                "showing", "editable"), kids=[
+                    node("paragraph", "", "confirmed")]))
+            r = window_text.collect({}, window=WIN, tree=lambda: tree,
+                                    tree_text=True)
+            self.assertEqual((r.fixed, getattr(r, kept)), ("", "confirmed"))
+
     def test_text_of_a_container_is_read(self):
         tree = tree_of(node("section", "", "inside a div"))
         self.assertEqual(tree.texts(), ["inside a div"])
@@ -329,6 +338,29 @@ class Echo(unittest.TestCase):
         found = self.shows("big echo", "$ " + self.CMD,
                            fixed=("big " + self.CMD,))
         self.assertIs(found.holds, True)
+
+    def test_a_command_typed_in_pieces_is_not_output(self):
+        def typing(*acts):
+            return [{"tool": t, "arg": a, "result": "OK",
+                     "progress": {"changed": True}} for t, a in acts]
+        term = ("$ true done",)
+        for acts in (
+                [("type_text", "true do"), ("type_text", "ne\n")],
+                [("type_text", "true do"), ("key", "n"), ("key", "e"),
+                 ("key", "enter")],
+                [("type_text", "true dox"), ("key", "BackSpace"),
+                 ("type_text", "ne\n")],
+                [("type_text", "ls\ntrue do"), ("type_text", "ne\n")]):
+            judge = proof.Proof("run it", "", SimpleNamespace())
+            judge.base["0x1"] = proof.Snap("t", proof.Page(True, ("$",),
+                                                           False), None)
+            page = proof.Page(True, term, False, (), term, True)
+            found = judge._shows("done", proof.history(typing(*acts)),
+                                 ({"id": "0x1", "title": "t"}, page, None))
+            self.assertIsNot(found.holds, True, acts)
+        apart = proof.history(typing(("type_text", "ab"), ("click", "5,5"),
+                                     ("type_text", "cd")))
+        self.assertEqual(apart.typed, ("ab", "cd"))
 
     def test_spaces_tell_output_from_the_command(self):
         judge = proof.Proof("list files", "", SimpleNamespace())
