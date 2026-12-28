@@ -372,6 +372,7 @@ class Gauntlet:
         self.stopped = ""
         self.seeded: set = set()
         self.box = None
+        self.commit = _commit()
         self.terminal = None
         self.browser_proof = None
         self.iso = iso                                                    
@@ -764,7 +765,7 @@ class Gauntlet:
     def _report(self) -> None:
         self.rundir.mkdir(parents=True, exist_ok=True)
         (self.rundir / "run.json").write_text(json.dumps(
-            {"commit": _commit(), "arms": [p[0] for p in self.profiles],
+            {"commit": self._same_commit(), "arms": [p[0] for p in self.profiles],
              "repeats": self.repeats,
              "terminal": self.terminal,
              "browser_proof": self.browser_proof,
@@ -782,6 +783,10 @@ class Gauntlet:
         text = self.render()
         (self.rundir / "report.md").write_text(text, encoding="utf-8")
         self.out(text)
+
+    def _same_commit(self) -> str:
+        """The commit the whole run used, or "" when the checkout moved."""
+        return self.commit if _commit() == self.commit else ""
 
     def render(self) -> str:
         sm = self.summary()

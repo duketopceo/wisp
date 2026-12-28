@@ -2,6 +2,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -570,6 +571,14 @@ def _fetch_json(url: str):
         return json.loads(r.read().decode())
 
 
+def _plain(command: str) -> str:
+    """The command with only the quotes it needs, as rsh splits it."""
+    try:
+        return shlex.join(shlex.split(command))
+    except ValueError:
+        return command
+
+
 def evaluate(check: dict, box: Sandbox):
     kind = (check or {}).get("type", "judge")
     try:
@@ -599,8 +608,9 @@ def evaluate(check: dict, box: Sandbox):
             log = (box.root / "rsh.log").read_text()
             rows = [ln.split("\t", 1) for ln in log.splitlines()]
             verdict = check.get("verdict", "ok")
-            ok = any(v == verdict and re.search(check["pattern"], c)
-                     for v, c in (r for r in rows if len(r) == 2))
+            ok = any(v == verdict and re.search(check["pattern"], text)
+                     for v, c in (r for r in rows if len(r) == 2)
+                     for text in (c, _plain(c)))
             return ok, {"pattern": check["pattern"], "verdict": verdict,
                         "lines": len(rows)}
         if kind == "window_workspace":

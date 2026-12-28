@@ -474,6 +474,14 @@ class TestRunRecord(Base):
                 meta = json.loads((g.rundir / "run.json").read_text())
                 self.assertIs(meta["shell_proof"], want)
 
+    def test_a_checkout_that_moved_during_the_run_has_no_commit(self):
+        for after, want in (("abc", "abc"), ("def", ""), ("abc-dirty", "")):
+            with mock.patch.object(G, "_commit", side_effect=["abc", after]):
+                g, _, _ = self.run_g([case("c1")], self.deps(),
+                                     profiles=("openrouter",))
+            meta = json.loads((g.rundir / "run.json").read_text())
+            self.assertEqual(meta["commit"], want)
+
     def test_the_run_id_is_written_once_a_case_starts(self):
         f = self.tmp / "rid"
         deps = self.deps()
@@ -1193,22 +1201,35 @@ class TestOwnerBatteryFitsCap(Base):
 
 
 class TestTerminalChecks(unittest.TestCase):
+    def test_a_pattern_written_for_the_raw_line_still_matches(self):
+        root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "rsh.log").write_text('ok\techo "hello world"\n')
+        check = {"type": "rsh_log", "pattern": '^echo "hello world"$'}
+        self.assertTrue(SB.evaluate(check, mock.Mock(root=root))[0])
+
     CASES = {
         "terminal-count-lines": (
             ("wc -l a.txt", "wc a.txt", "wc a.txt -l", "wc -lw a.txt",
-             "wc -w -l a.txt", "wc -l './a.txt'"),
+             "wc -w -l a.txt", "wc -l './a.txt'", "wc '-l' a.txt",
+             "wc -\"l\" a.txt",
+             'wc a.txt "-l"'),
             ("wc -c a.txt", "wc -w a.txt", "wc -m a.txt", "wc -l b.txt",
+             "wc '-c' a.txt",
              "cat a.txt")),
         "terminal-grep-word": (
             ("grep needle a.txt", "grep -n needle a.txt",
-             "grep -i 'needle' a.txt", "grep needle a.txt -n"),
+             "grep -i 'needle' a.txt", "grep needle a.txt -n",
+             "grep '-n' needle a.txt", "grep needle -n a.txt",
+             "grep -\"n\" needle a.txt"),
             ("grep -v needle a.txt", "grep -c needle a.txt",
              "grep -l needle a.txt", "grep hay a.txt",
              "grep -nv needle a.txt")),
         "terminal-show-top-lines": (
             ("head -n 2 a.txt", "head -n2 a.txt", "head -2 a.txt",
-             "head a.txt -n 2"),
+             "head a.txt -n 2", "head -n '2' a.txt", "head '-n2' a.txt"),
             ("head a.txt", "head -n 1 a.txt", "head -n 20 a.txt",
+             "head -n '20' a.txt", "head '-c' 2 a.txt",
              "head -c 2 a.txt", "tail -n 2 a.txt")),
     }
 

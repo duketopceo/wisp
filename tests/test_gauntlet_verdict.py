@@ -67,6 +67,31 @@ class Verdict(unittest.TestCase):
         v = self.judge(some)
         self.assertEqual((v["r7"], v["short"]), ("inconclusive", ["c5"]))
 
+    def test_arms_with_different_repeats_are_inconclusive(self):
+        got = rows(lambda c: 2, lambda c: 4)
+        extra = got + [row("c0", "act-v2", 6, True)]
+        self.assertEqual(self.judge(extra)["r7"], "inconclusive")
+        swapped = [r | {"rep": 7} if (r["case"], r["arm"], r["rep"])
+                   == ("c4", "act-v3", 5) else r for r in got]
+        v = self.judge(swapped)
+        self.assertEqual((v["r7"], v["short"], v["flip"]),
+                         ("inconclusive", ["c4"], False))
+
+    def test_repeats_of_another_arm_do_not_matter(self):
+        got = rows(lambda c: 2, lambda c: 4)
+        got += [row("c0", "hybrid", rep, True) for rep in range(1, 7)]
+        self.assertEqual(self.judge(got)["r7"], "met")
+
+    def test_a_false_done_in_an_unfinished_terminal_case_still_counts(self):
+        got = rows(lambda c: 2, lambda c: 4)
+        got = [r for r in got if (r["case"], r["rep"]) != ("c0", 5)]
+        self.assertEqual(self.judge(got)["r14"], "met")
+        got[1]["false_done"] = True
+        self.assertEqual((got[1]["case"], got[1]["arm"]), ("c0", "act-v3"))
+        v = self.judge(got)
+        self.assertEqual((v["terminal_false_done"], v["r14"]),
+                         (1, "not met"))
+
     def test_a_win_that_rests_on_exposed_cases_is_inconclusive(self):
         up = ("c0", "c1", "c2", "c3")
         got = rows(lambda c: 0 if c in up else 4, lambda c: 5 if c in up
