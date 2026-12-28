@@ -862,6 +862,15 @@ class TestNoLiveWindowRule(Base):
         self.assert_only_the_move()
 
 
+class TestConfig(unittest.TestCase):
+    def test_the_owners_keyboard_is_ignored(self):
+        text = IS.CONFIG_LUA.read_text(encoding="utf-8")
+        code = " ".join(x for x in text.splitlines()
+                        if not x.startswith("--"))
+        self.assertRegex(code, r'hl\.device\(\{ name = "wl_keyboard", '
+                               r'enabled = false \}\)')
+
+
 class TestEnvFile(unittest.TestCase):
     def test_round_trip_and_missing_file(self):
         with shorttmp.TemporaryDirectory() as td:

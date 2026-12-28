@@ -44,7 +44,9 @@ Both read the env file `start` wrote (default
   `HYPRLAND_CMD`, `NOTIFY_SOCKET` and the live bus address are dropped;
   `HYPRLAND_NO_SD_VARS=1`, `HYPRLAND_NO_SD_NOTIFY=1`,
   `HYPRLAND_NO_CRASHREPORTER=1`. Config: `scripts/isolated_session/
-  hyprland.lua` (xwayland off).
+  hyprland.lua` (xwayland off, the owner's keyboard ignored: a Super key
+  held during `start` used to stay held inside, and Enter then arrived as
+  Super+Enter for the whole session).
 - **Private bus:** `dbus-run-session --config-file=<runtime>/dbus.conf`,
   a minimal config with no includes and at most one service directory,
   our own, holding the accessibility bus launcher. Nothing else can be
