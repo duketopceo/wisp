@@ -73,6 +73,19 @@ def _enters(tool: str, arg: str) -> bool:
     return tool == "key" and parts[-1] in _ENTER and "shift" not in parts
 
 
+def _line_so_far(line: str, tool: str, arg: str) -> str:
+    """The line being typed, as this action finds it."""
+    if tool in ("click", "press_el", "focus_el", "type_el", "launch")\
+            or _enters(tool, arg):
+        return ""
+    if tool == "key":
+        if arg.lower() in _LINE_DROPS:
+            return ""
+        if arg.lower() == "backspace":
+            return line[:-1]
+    return line
+
+
 def _pieces(*texts) -> list:
     return [x for x in (flat(line) for text in texts
                         for line in re.split(r"[\r\n]", text)) if x]
@@ -122,7 +135,7 @@ def submitted_line(tool: str, arg: str, steps) -> str | None:
 
 
 def history(steps) -> History:
-    typed, pending, keys = [], [], ""
+    typed, pending, keys, line = [], [], "", ""
     pressed = submitted = scrolled = unseen = False
     attempted = acted = in_field = entered = False
     last = shell = None
@@ -145,7 +158,13 @@ def history(steps) -> History:
         text = _typed_text(tool, arg)
         key = _key_text(arg) if tool == "key" else ""
         keys = keys + key if key else ""
-        new = _pieces(text, keys)
+        if did:
+            line = _line_so_far(line, tool, arg)
+        # One command can be typed in several actions.
+        whole = line + text + key if text or key else ""
+        new = list(dict.fromkeys(_pieces(text, keys, whole)))
+        if did and whole:
+            line = re.split(r"[\r\n]", whole)[-1]
         typed += new
         pending += new
         if new:
