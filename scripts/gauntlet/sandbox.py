@@ -2,6 +2,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -387,6 +388,7 @@ class Sandbox:
                 return [self.which(exe), "--no-remote", "--profile",
                         str(prof), url]
             return [self.which(exe), f"--user-data-dir={prof}",
+                    self.browser_proof_flag(),
                     "--no-first-run", "--no-default-browser-check",
                     "--disable-sync", "--disable-extensions",
                     "--password-store=basic",
@@ -403,6 +405,11 @@ class Sandbox:
             return [self.which(exe), *TERMINALS[exe], sys.executable,
                     str(RSH)]
         raise SandboxError(f"unknown sandbox app {app!r}")
+
+    def browser_proof_flag(self) -> str:
+        from wisp import browser_proof
+        exe = next((b for b in BROWSERS if self.which(b)), None)
+        return "" if exe in (None, "firefox") else browser_proof.FLAG
 
     def _owner_env(self) -> dict:
         return dict(os.environ if self.base_env is None else self.base_env)
@@ -564,6 +571,14 @@ def _fetch_json(url: str):
         return json.loads(r.read().decode())
 
 
+def _plain(command: str) -> str:
+    """The command with only the quotes it needs, as rsh splits it."""
+    try:
+        return shlex.join(shlex.split(command))
+    except ValueError:
+        return command
+
+
 def evaluate(check: dict, box: Sandbox):
     kind = (check or {}).get("type", "judge")
     try:
@@ -593,7 +608,8 @@ def evaluate(check: dict, box: Sandbox):
             log = (box.root / "rsh.log").read_text()
             rows = [ln.split("\t", 1) for ln in log.splitlines()]
             verdict = check.get("verdict", "ok")
-            ok = any(v == verdict and re.search(check["pattern"], c)
+            seen = _plain if check.get("parsed") else str
+            ok = any(v == verdict and re.search(check["pattern"], seen(c))
                      for v, c in (r for r in rows if len(r) == 2))
             return ok, {"pattern": check["pattern"], "verdict": verdict,
                         "lines": len(rows)}

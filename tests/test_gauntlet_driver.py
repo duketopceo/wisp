@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import shorttmp              
 from fakes import BinDir, FakeSystemctl              
-from wisp import config, devreport, gauntlet as gmode, learn              
+from wisp import browser_proof, config, devreport, gauntlet as gmode, learn              
 
 _spec = importlib.util.spec_from_file_location(
     "gauntlet_script", ROOT / "scripts" / "gauntlet.py")
@@ -410,6 +410,24 @@ class TestIsolation(Base):
         argv = box.command("browser", None, 9333)
         self.assertIn("--disable-extensions", argv)
 
+    def test_both_arms_start_the_browser_with_the_same_arguments(self):
+        deps = self.deps()
+        self.run_g([case("c1", app="browser")], deps,
+                   profiles=("act-v2", "act-v3"))
+        argvs = [[x for x in s["argv"]
+                  if not x.startswith("--remote-debugging-port=")]
+                 for s in deps.desktop.spawned if s["app"] == "browser"]
+        self.assertEqual(len(argvs), 2)
+        self.assertEqual(argvs[0], argvs[1])
+        self.assertIn(browser_proof.FLAG, argvs[0])
+
+    def test_a_firefox_sandbox_gets_no_chromium_flag(self):
+        box = SB.Sandbox(self.tmp / "sb", which=lambda n: (
+            "/usr/bin/firefox" if n == "firefox" else None))
+        self.assertNotIn(browser_proof.FLAG,
+                         box.command("browser", None, 9333))
+        self.assertEqual(box.browser_proof_flag(), "")
+
     def test_run_puts_the_owner_back_on_their_workspace(self):
         deps = self.deps()
         with mock.patch.object(G, "_active_workspace", return_value=7),\
@@ -440,6 +458,12 @@ class TestRunRecord(Base):
         self.assertEqual(meta["terminal"],
                          {"name": "alacritty", "font": "default"})
 
+    def test_meta_records_the_browser_flag(self):
+        g, _, _ = self.run_g([case("c1")], self.deps(),
+                             profiles=("openrouter",))
+        meta = json.loads((g.rundir / "run.json").read_text())
+        self.assertEqual(meta["browser_proof"], browser_proof.FLAG)
+
     def test_the_run_record_says_whether_shell_proof_was_on(self):
         for runtime, want in ((str(self.tmp), True), ("", False)):
             with self.subTest(runtime=runtime):
@@ -449,6 +473,14 @@ class TestRunRecord(Base):
                                      profiles=("openrouter",))
                 meta = json.loads((g.rundir / "run.json").read_text())
                 self.assertIs(meta["shell_proof"], want)
+
+    def test_a_checkout_that_moved_during_the_run_has_no_commit(self):
+        for after, want in (("abc", "abc"), ("def", ""), ("abc-dirty", "")):
+            with mock.patch.object(G, "_commit", side_effect=["abc", after]):
+                g, _, _ = self.run_g([case("c1")], self.deps(),
+                                     profiles=("openrouter",))
+            meta = json.loads((g.rundir / "run.json").read_text())
+            self.assertEqual(meta["commit"], want)
 
     def test_the_run_id_is_written_once_a_case_starts(self):
         f = self.tmp / "rid"
@@ -1169,22 +1201,39 @@ class TestOwnerBatteryFitsCap(Base):
 
 
 class TestTerminalChecks(unittest.TestCase):
+    def test_a_pattern_written_for_the_raw_line_still_matches(self):
+        root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "rsh.log").write_text('ok\techo "hello world"\n')
+        check = {"type": "rsh_log", "pattern": '^echo "hello world"$'}
+        self.assertTrue(SB.evaluate(check, mock.Mock(root=root))[0])
+        check["pattern"] = "^echo 'hello world'$"
+        self.assertFalse(SB.evaluate(check, mock.Mock(root=root))[0])
+        check["parsed"] = True
+        self.assertTrue(SB.evaluate(check, mock.Mock(root=root))[0])
+
     CASES = {
         "terminal-count-lines": (
             ("wc -l a.txt", "wc a.txt", "wc a.txt -l", "wc -lw a.txt",
-             "wc -w -l a.txt", "wc -l './a.txt'"),
+             "wc -w -l a.txt", "wc -l './a.txt'", "wc '-l' a.txt",
+             "wc -\"l\" a.txt",
+             'wc a.txt "-l"'),
             ("wc -c a.txt", "wc -w a.txt", "wc -m a.txt", "wc -l b.txt",
+             "wc '-c' a.txt",
              "cat a.txt")),
         "terminal-grep-word": (
             ("grep needle a.txt", "grep -n needle a.txt",
-             "grep -i 'needle' a.txt", "grep needle a.txt -n"),
+             "grep -i 'needle' a.txt", "grep needle a.txt -n",
+             "grep '-n' needle a.txt", "grep needle -n a.txt",
+             "grep -\"n\" needle a.txt"),
             ("grep -v needle a.txt", "grep -c needle a.txt",
              "grep -l needle a.txt", "grep hay a.txt",
              "grep -nv needle a.txt")),
         "terminal-show-top-lines": (
             ("head -n 2 a.txt", "head -n2 a.txt", "head -2 a.txt",
-             "head a.txt -n 2"),
+             "head a.txt -n 2", "head -n '2' a.txt", "head '-n2' a.txt"),
             ("head a.txt", "head -n 1 a.txt", "head -n 20 a.txt",
+             "head -n '20' a.txt", "head '-c' 2 a.txt",
              "head -c 2 a.txt", "tail -n 2 a.txt")),
     }
 

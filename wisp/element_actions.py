@@ -38,6 +38,8 @@ class Fresh:
     pid: int
     start: int | None
     handle: object
+    window: dict = dataclasses.field(default_factory=dict)
+    title: str = ""
 
 
 def _refuse(code: str, why: str) -> str:
@@ -81,7 +83,8 @@ def reread(row, *, tree_factory=None, proc_start=_el.read_proc_start):
             enabled=node.get_state_set().contains(st.ENABLED),
             rect=(frame[0] + e.x, frame[1] + e.y, e.width, e.height),
             pid=pid, start=proc_start(pid) if pid > 0 else None,
-            handle=node)
+            handle=node, window=tree.bound_window(),
+            title=top.get_name() or "")
     except Exception:
         return None
 
@@ -156,6 +159,12 @@ def _call(fn, *args):
         return False
 
 
+def _outside_sandbox(cfg, fresh) -> str | None:
+    """The benchmark's window rule, asked immediately before an act."""
+    from . import gauntlet
+    return gauntlet.element_guard(cfg or {}, fresh.window, fresh.title)
+
+
 def press_el(arg: str, cfg: dict | None = None, *, table=None,
              tree_factory=None, proc_start=_el.read_proc_start) -> str:
     row, fresh, err, _ = _prepare(arg, cfg, table, tree_factory,
@@ -168,12 +177,15 @@ def press_el(arg: str, cfg: dict | None = None, *, table=None,
     idx = _pick_action(node)
     if idx is not None:
         iface = node.get_action_iface()
+        refused = _outside_sandbox(cfg, fresh)
+        if refused:
+            return refused
         out = _send.send(_call, iface.do_action, idx)
         return _sent(out, f"PRESSED #{row.n}")
     if _mode(cfg, "act", "normal") != "normal":
         return _refuse("no_action", f"#{row.n} has no action and "
                        "background or private mode never moves the pointer")
-    return _pointer_click(row, cfg)
+    return _outside_sandbox(cfg, fresh) or _pointer_click(row, cfg)
 
 
 def _pick_action(node):
@@ -224,6 +236,9 @@ def type_el(arg: str, cfg: dict | None = None, *, table=None,
         pos = int(ti.get_character_count()) if ti is not None else 0
     except Exception:
         pos = 0
+    refused = _outside_sandbox(cfg, fresh)
+    if refused:
+        return refused
     out = _send.send(_call, et.insert_text, pos, rest, len(rest.encode()))
     return _sent(out, f"TYPED #{row.n} {len(rest)} chars")
 
@@ -237,5 +252,8 @@ def focus_el(arg: str, cfg: dict | None = None, *, table=None,
     if _mode(cfg, "pointer", "guide") == "guide":
         return _guide(row)
     comp = fresh.handle.get_component_iface()
+    refused = _outside_sandbox(cfg, fresh)
+    if refused:
+        return refused
     out = _send.send(_call, comp.grab_focus)
     return _sent(out, f"FOCUSED #{row.n}")

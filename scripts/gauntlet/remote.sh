@@ -64,7 +64,9 @@ for i in 1 2 3; do
   python3 scripts/isolated_session.py start >&2 || s=\$?
   if [ \$s = 0 ]; then up=1; break; fi
   [ \$s != 4 ] || exit 4
-  python3 scripts/isolated_session.py stop >&2 || true
+  s=0
+  python3 scripts/isolated_session.py stop >&2 || s=\$?
+  [ \$s != 4 ] || exit 4
 done
 [ \"\$up\" = 1 ] || exit 2
 rc=0

@@ -30,8 +30,9 @@ def load(dirs) -> list:
         try:
             meta = json.loads((d / "run.json").read_text(encoding="utf-8"))
             commit = str(meta.get("commit") or "")
-        except (OSError, ValueError, AttributeError):
-            commit = ""
+            repeats = int(meta.get("repeats") or 0)
+        except (OSError, ValueError, TypeError, AttributeError):
+            commit, repeats = "", 0
         if not commit:
             raise ValueError(f"{d.name} does not say which commit it ran")
         if commit.endswith("-dirty"):
@@ -45,7 +46,7 @@ def load(dirs) -> list:
             if key in seen:
                 raise ValueError(f"{d.name} repeats {key}")
             seen.add(key)
-            rows.append(r)
+            rows.append({**r, "repeats": repeats})
     if len(commits) > 1:
         raise ValueError(f"runs are from different commits: {sorted(commits)}")
     return rows
@@ -88,12 +89,22 @@ def judge(rows, cases: dict, exposed=EXPOSED) -> dict:
         if r.get("n") == 1 and not r.get("capped") and r.get("row")\
                 and r["case"] in cases:
             cells.setdefault((r["case"], r["arm"]), []).append(r)
-    short = [c for c in cases if any(
-        len(cells.get((c, arm), ())) < MIN_RUNS for arm in (OLD, NEW))]
+    def reps(case, arm):
+        return sorted(r.get("rep", 1) for r in cells.get((case, arm), ()))
+
+    most = max((max(len(got), *(r.get("repeats", 0) for r in got))
+                for (_, arm), got in cells.items() if arm in (OLD, NEW)),
+               default=0)
+    want = list(range(1, max(MIN_RUNS, most) + 1))
+    short = [c for c in cases
+             if any(reps(c, arm) != want for arm in (OLD, NEW))]
     ids = [c for c in cases if c not in short]
     out = {"cases": len(cases), "short": short, "r7": "inconclusive",
            "r7_without_exposed": "inconclusive", "r14": "not met",
            "stop": False, "flip": False}
+    out["terminal_false_done"] = sum(
+        bool(r.get("false_done")) for (case, arm), got in cells.items()
+        for r in got if arm == NEW and cases[case] == "terminal")
     if not ids:
         return out
     plain = _compare(cells, ids, OLD, NEW, lambda r: bool(r["success"]))
@@ -106,20 +117,17 @@ def judge(rows, cases: dict, exposed=EXPOSED) -> dict:
                                   for r in cells[c, arm])
                          for arm in (OLD, NEW)}
     apps: dict = {}
-    terminal_false = 0
     for c in ids:
         for r in cells[c, NEW]:
-            terminal_false += cases[c] == "terminal"\
-                and bool(r.get("false_done"))
             if r["success"]:
                 n, total = apps.get(cases[c], (0, 0))
                 said = str(r["row"].get("result") or "")
                 apps[cases[c]] = (n + said.startswith("UNPROVEN"), total + 1)
     unproven = sum(n for n, _ in apps.values())
     passed = sum(t for _, t in apps.values())
-    out.update(unproven=unproven, passed=passed, unproven_by_app=apps,
-               terminal_false_done=terminal_false)
-    if passed and unproven <= MAX_UNPROVEN * passed and not terminal_false:
+    out.update(unproven=unproven, passed=passed, unproven_by_app=apps)
+    if passed and unproven <= MAX_UNPROVEN * passed\
+            and not out["terminal_false_done"]:
         out["r14"] = "met"
     if short:
         return out
@@ -144,9 +152,10 @@ def render(v: dict) -> str:
         lines += [
             f"v3 won {v['wins']}, lost {v['losses']}, gain "
             f"{v['gain']:.1f} points",
-            f"false done: v2 {v['false_done'][OLD]}, "
+            f"false done in complete cases: v2 {v['false_done'][OLD]}, "
             f"v3 {v['false_done'][NEW]} "
-            f"(v3 in terminals: {v['terminal_false_done']})",
+            f"(v3 in all terminal cases: "
+            f"{v['terminal_false_done']})",
             f"v3 passes that ended unproven: {v['unproven']} of "
             f"{v['passed']} (" + ", ".join(
                 f"{a} {n}/{t}" for a, (n, t) in

@@ -13,11 +13,11 @@ class FakeTextTree(et.ElementTree):
         self._texts_in, self._state, self._tick = list(texts), state, tick
 
     def state(self):
+        if self._tick:
+            self._tick()
         return self._state
 
     def texts(self):
-        if self._tick:
-            self._tick()
         return list(self._texts_in)
 
 
@@ -35,6 +35,7 @@ def collect(**kw):
     kw.setdefault("tree", lambda: FakeTextTree())
     kw.setdefault("cua", lambda win: "")
     kw.setdefault("which", lambda name: None)
+    kw.setdefault("tree_text", True)
     return window_text.collect(**kw)
 
 
@@ -97,7 +98,7 @@ class Guards(unittest.TestCase):
 
     def test_read_past_budget_is_none(self):
         clk = Clock()
-        r = collect(clock=clk,
+        r = collect(clock=clk, tree_text=False,
                     tree=lambda: FakeTextTree(
                         ["late text"], tick=lambda: setattr(clk, "t", 0.5)),
                     cua=lambda win: "must not be used")

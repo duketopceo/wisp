@@ -361,6 +361,20 @@ So it also stays unproven, even when it worked, when you phrase it another way, 
 
 A terminal is known by its window class, or by terminal text in its accessibility tree.
 
+### Page elements in Chromium
+
+Chromium lists its window in the accessibility tree, but no page elements, unless it starts with `--force-renderer-accessibility`. Without it v3 cannot confirm results on a web page. Wisp adds the flag only when you ask:
+
+```
+wispd proof on browser
+wispd proof status browser
+wispd proof off browser
+```
+
+This costs something: Chromium does extra work for every page, and any program running as you that uses accessibility can then read page text.
+
+`on` adds the flag, with a Wisp comment line above it, to `chromium-flags.conf` in your config directory (`$XDG_CONFIG_HOME`, else `~/.config`). A symlinked file is edited at its target; a file with a second hard link is refused. `off` removes only the lines Wisp added. If you edited those lines, it changes nothing and says so. A `=basic` or `=form-controls` mode does not count as set, because it leaves out page text. Restart the browser after either one; Wisp never restarts it. Only a Chromium whose launcher reads that file picks the flag up. Google Chrome, Brave and Firefox do not read it.
+
 ## [decider] - typed decider (U5)
 
 Three questions, each one small structured-JSON request through the normal

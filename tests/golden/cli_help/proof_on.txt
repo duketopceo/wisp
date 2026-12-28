@@ -1,17 +1,18 @@
-usage: wispd proof on [-h] [--json] [--quiet] [--no-color] {shell}
+usage: wispd proof on [-h] [--json] [--quiet] [--no-color] {browser,shell}
 
 Set up proof for one target
 
 positional arguments:
-  {shell}
+  {browser,shell}
 
 options:
-  -h, --help   show this help message and exit
+  -h, --help       show this help message and exit
 
 global options:
-  --json       machine-readable output (one JSON object)
-  --quiet, -q  print nothing on success
-  --no-color   plain output (also NO_COLOR, or not a tty)
+  --json           machine-readable output (one JSON object)
+  --quiet, -q      print nothing on success
+  --no-color       plain output (also NO_COLOR, or not a tty)
 
 Examples:
   wispd proof on shell
+  wispd proof on browser

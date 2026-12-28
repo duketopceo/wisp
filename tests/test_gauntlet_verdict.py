@@ -39,6 +39,13 @@ class Verdict(unittest.TestCase):
         self.assertEqual((v["r7"], v["r14"], v["flip"]),
                          ("met", "met", True))
 
+    def test_a_run_short_of_its_own_repeat_count_is_inconclusive(self):
+        got = rows(lambda c: 2, lambda c: 4)
+        for repeats, want in ((5, "met"), (6, "inconclusive")):
+            for r in got:
+                r["repeats"] = repeats
+            self.assertEqual(self.judge(got)["r7"], want)
+
     def test_a_ten_point_gain_on_few_cases_is_not_enough(self):
         big = ("c0", "c1", "c2")
         v = self.judge(rows(lambda c: 0 if c in big else 5, lambda c: 5))
@@ -66,6 +73,31 @@ class Verdict(unittest.TestCase):
         some = [r for r in got if r["case"] != "c5"]
         v = self.judge(some)
         self.assertEqual((v["r7"], v["short"]), ("inconclusive", ["c5"]))
+
+    def test_arms_with_different_repeats_are_inconclusive(self):
+        got = rows(lambda c: 2, lambda c: 4)
+        extra = got + [row("c0", "act-v2", 6, True)]
+        self.assertEqual(self.judge(extra)["r7"], "inconclusive")
+        swapped = [r | {"rep": 7} if (r["case"], r["arm"], r["rep"])
+                   == ("c4", "act-v3", 5) else r for r in got]
+        v = self.judge(swapped)
+        self.assertEqual((v["r7"], v["short"], v["flip"]),
+                         ("inconclusive", ["c4"], False))
+
+    def test_repeats_of_another_arm_do_not_matter(self):
+        got = rows(lambda c: 2, lambda c: 4)
+        got += [row("c0", "hybrid", rep, True) for rep in range(1, 7)]
+        self.assertEqual(self.judge(got)["r7"], "met")
+
+    def test_a_false_done_in_an_unfinished_terminal_case_still_counts(self):
+        got = rows(lambda c: 2, lambda c: 4)
+        got = [r for r in got if (r["case"], r["rep"]) != ("c0", 5)]
+        self.assertEqual(self.judge(got)["r14"], "met")
+        got[1]["false_done"] = True
+        self.assertEqual((got[1]["case"], got[1]["arm"]), ("c0", "act-v3"))
+        v = self.judge(got)
+        self.assertEqual((v["terminal_false_done"], v["r14"]),
+                         (1, "not met"))
 
     def test_a_win_that_rests_on_exposed_cases_is_inconclusive(self):
         up = ("c0", "c1", "c2", "c3")
@@ -121,7 +153,7 @@ class Load(unittest.TestCase):
         (d / "rows.jsonl").write_text("".join(
             json.dumps(r) + "\n" for r in got), encoding="utf-8")
         if commit:
-            (d / "run.json").write_text(json.dumps({"commit": commit}),
+            (d / "run.json").write_text(json.dumps({"commit": commit, "repeats": 6}),
                                         encoding="utf-8")
         return d
 
@@ -132,7 +164,8 @@ class Load(unittest.TestCase):
     def test_runs_from_one_commit_combine(self):
         a = self.run_dir("a", "abc", [row("c0", "act-v2", 1, True)])
         b = self.run_dir("b", "abc", [row("c1", "act-v2", 1, True)])
-        self.assertEqual(len(gv.load([a, b])), 2)
+        got = gv.load([a, b])
+        self.assertEqual([r["repeats"] for r in got], [6, 6])
 
     def test_other_commits_unknown_commits_and_repeats_are_refused(self):
         a = self.run_dir("a", "abc", [row("c0", "act-v2", 1, True)])

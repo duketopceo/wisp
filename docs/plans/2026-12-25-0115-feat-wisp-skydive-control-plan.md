@@ -410,7 +410,7 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
 - **Files:** `wisp/browser_proof.py`, the `wispd proof` handler from U16, `scripts/gauntlet/sandbox.py`, `scripts/gauntlet.py`, `docs/CONFIG.md`, `docs/ISOLATED_SESSION.md`, `CHANGELOG.md`, `tests/test_browser_proof.py`, `tests/test_gauntlet_driver.py`
 - **Approach:**
   1. `wispd proof on browser` adds `--force-renderer-accessibility` to `chromium-flags.conf` in the user's config directory. `off` removes it only if Wisp added it. `status` says whether it is set and that the browser must be restarted. Wisp never restarts the browser.
-  2. The message before the change states the cost: Chromium does extra work for every page, and any program of the same user that uses accessibility can read page text.
+  2. The command's output and the docs state the cost: Chromium does extra work for every page, and any program of the same user that uses accessibility can read page text.
   3. The sandbox browser starts with the same flag, from the same constant, on both arms. `run.json` records it.
 - **Test scenarios:**
   - No file, an empty file, a file without a final line break, and comments: the flag is added once and the rest is unchanged.
