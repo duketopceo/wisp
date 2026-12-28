@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from .. import commands, elements, shell_proof, window_text
 from . import goal_words
-from .command_forms import command_misfit
+from .command_forms import command_misfit, stays
 from .history import (DROPPED, History, flat as _flat, history, ran,
                       submits_line, submitted_line)
 
@@ -217,8 +217,7 @@ class Proof:
                 return facts
             # After a folder change, or a line nobody can name, the same file
             # name can mean another file.
-            self._strayed = not line\
-                or line.split()[0] in ("cd", "pushd", "popd")
+            self._strayed = not line or not stays(line)
             shell = line and shell_proof.find(win.get("pid"))
             req = shell and shell_proof.ask(shell, line)
             if req:

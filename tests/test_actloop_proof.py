@@ -583,7 +583,10 @@ class Terminal(Base):
 
     def test_nothing_counts_after_the_folder_may_have_changed(self):
         for first in ('type "cd other"\npress enter',
-                      'type "ls\\ncd other\\n"'):
+                      'type "ls\\ncd other\\n"',
+                      'type ".."\npress enter',
+                      'type "z docs"\npress enter',
+                      'type "ls && cd /tmp"\npress enter'):
             with self.subTest(first):
                 shell = self.shell()
                 _, out = self.ends(shell, 'ran "mkdir reports"',

@@ -28,6 +28,9 @@ PROVES = (
     ("copy a.txt to the backup folder", "cp a.txt backup/"),
     ("move a.txt into the archive folder", "mv a.txt archive/"),
     ("rename draft.txt to final.txt", "mv draft.txt final.txt"),
+    ("rename a.txt in the docs folder to b.txt", "mv docs/a.txt docs/b.txt"),
+    ("rename docs/a.txt to b.txt", "mv docs/a.txt docs/b.txt"),
+    ("rename docs/a.txt to docs/b.txt", "mv docs/a.txt docs/b.txt"),
     ("show me the contents of a.txt", "cat a.txt"),
     ("read a.txt in the terminal", "cat a.txt"),
     ("what's in config.toml?", "cat config.toml"),
@@ -56,6 +59,13 @@ PROVES = (
 )
 
 REVIEWED = (
+    ("rename a.txt in the docs folder to b.txt", "mv docs/a.txt b.txt"),
+    ("rename docs/a.txt to b.txt", "mv docs/a.txt b.txt"),
+    ("how many words are in report.docx", "wc -w report.docx"),
+    ("search report.pdf for the word budget", "grep budget report.pdf"),
+    ("show the last 5 lines of report.pdf", "tail -n 5 report.pdf"),
+    ("copy a.txt into notes.md", "cp a.txt notes.md"),
+    ("make a folder called foo", "mkdir foo\u00a0"),
     ("delete report.txt from the backup folder", "rm -r backup report.txt"),
     ("copy new.conf to app.conf", "cp app.conf new.conf"),
     ("rename draft.txt to final.txt", "mv final.txt draft.txt"),
