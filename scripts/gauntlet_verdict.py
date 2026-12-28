@@ -91,7 +91,8 @@ def judge(rows, cases: dict, exposed=EXPOSED) -> dict:
     def reps(case, arm):
         return sorted(r.get("rep", 1) for r in cells.get((case, arm), ()))
 
-    most = max((len(got) for got in cells.values()), default=0)
+    most = max((len(got) for (_, arm), got in cells.items()
+                if arm in (OLD, NEW)), default=0)
     want = list(range(1, max(MIN_RUNS, most) + 1))
     short = [c for c in cases
              if any(reps(c, arm) != want for arm in (OLD, NEW))]

@@ -77,6 +77,11 @@ class Verdict(unittest.TestCase):
         self.assertEqual((v["r7"], v["short"], v["flip"]),
                          ("inconclusive", ["c4"], False))
 
+    def test_repeats_of_another_arm_do_not_matter(self):
+        got = rows(lambda c: 2, lambda c: 4)
+        got += [row("c0", "hybrid", rep, True) for rep in range(1, 7)]
+        self.assertEqual(self.judge(got)["r7"], "met")
+
     def test_a_false_done_in_an_unfinished_terminal_case_still_counts(self):
         got = rows(lambda c: 2, lambda c: 4)
         got = [r for r in got if (r["case"], r["rep"]) != ("c0", 5)]

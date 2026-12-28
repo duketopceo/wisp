@@ -1171,6 +1171,7 @@ class TestTerminalChecks(unittest.TestCase):
         "terminal-count-lines": (
             ("wc -l a.txt", "wc a.txt", "wc a.txt -l", "wc -lw a.txt",
              "wc -w -l a.txt", "wc -l './a.txt'", "wc '-l' a.txt",
+             "wc -\"l\" a.txt",
              'wc a.txt "-l"'),
             ("wc -c a.txt", "wc -w a.txt", "wc -m a.txt", "wc -l b.txt",
              "wc '-c' a.txt",
@@ -1178,7 +1179,8 @@ class TestTerminalChecks(unittest.TestCase):
         "terminal-grep-word": (
             ("grep needle a.txt", "grep -n needle a.txt",
              "grep -i 'needle' a.txt", "grep needle a.txt -n",
-             "grep '-n' needle a.txt"),
+             "grep '-n' needle a.txt", "grep needle -n a.txt",
+             "grep -\"n\" needle a.txt"),
             ("grep -v needle a.txt", "grep -c needle a.txt",
              "grep -l needle a.txt", "grep hay a.txt",
              "grep -nv needle a.txt")),
