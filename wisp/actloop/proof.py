@@ -434,10 +434,11 @@ class Proof:
         if not page.ok:
             return Found(None, why="needs window text I could not read")
         lines = _without(page.lines, past.pending)
-        if typed:
+        if page.partial and past.typed:
             # A clipped or redacted echo no longer matches what was typed.
-            term = () if page.partial\
-                else _after_cut_echo(page.term, past.typed)
+            lines = page.fixed
+        elif typed:
+            term = _after_cut_echo(page.term, past.typed)
             lines = [*page.fixed, *_without(term, past.typed)]
         if not _has(lines, needle):
             if typed:
