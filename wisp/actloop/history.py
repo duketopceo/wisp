@@ -117,7 +117,7 @@ def history(steps) -> History:
                 named = arg.partition(" ")[0]
                 line = line if named == element else ""
                 element = named
-            elif tool != "key":
+            elif tool not in ("type_text", "key"):
                 element = None
         # One command can be typed in several actions, and Tab stays part of
         # it: a shell completes the word, and a false "done" is worse than a
