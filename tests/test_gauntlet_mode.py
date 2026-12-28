@@ -14,7 +14,8 @@ import shorttmp
 import test_devrun as td              
 from wisp import (config, context, cua_safety, devjudge, devreport,              
                   devrun, devsession, gauntlet, ledger, policy, trace)
-from wisp.tools import system              
+from wisp import tools
+from wisp.tools import system
 
 WIN = "0xaaa1"
 OTHER = "0xbbb2"
@@ -117,6 +118,19 @@ class TestSandboxTyping(GauntletBase):
                       policy.gate("type_text", "x", plain, None))
         self.assertIn("type_text", plain["dev"]["deny_tools"])
         self.assertNotIn("type_text", self.rcfg["dev"]["deny_tools"])
+
+    def test_v3s_element_actions_run_only_in_a_gauntlet_run(self):
+        plain = devrun.run_config(self.cfg, "r1")
+        self.assertTrue(tools.V3_ONLY)
+        for name in tools.V3_ONLY:
+            self.assertIn(name, plain["dev"]["deny_tools"])
+            self.assertNotIn(name, self.rcfg["dev"]["deny_tools"])
+            arg = "#2 hello" if name == "type_el" else "#2"
+            self.focused = WIN
+            self.assertIsNone(policy.gate(name, arg, self.rcfg, None), name)
+            self.focused = OTHER
+            self.assertIn("REFUSED (gauntlet sandbox",
+                          policy.gate(name, arg, self.rcfg, None), name)
 
     def test_a_confirm_gate_in_a_gauntlet_run_answers_no(self):
                                                                         
