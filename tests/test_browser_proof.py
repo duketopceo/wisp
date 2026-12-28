@@ -87,7 +87,7 @@ class TestRoundTrip(Base):
 class TestNotOurs(Base):
     def test_a_flag_that_was_already_there_is_left_alone(self):
         for data in (FLAG_LINE, b"--a " + FLAG_LINE,
-                     b"'" + B.FLAG.encode() + b"'", B.FLAG.encode() + b"=x\n"):
+                     b"'" + B.FLAG.encode() + b"'", B.FLAG.encode() + b"=complete\n"):
             with self.subTest(data=data):
                 self.put(data)
                 self.assertFalse(B.enable(self.env).changed)
@@ -103,6 +103,66 @@ class TestNotOurs(Base):
         off = B.disable(self.env)
         self.assertEqual((off.on, off.changed), (True, True))
         self.assertEqual(self.conf.read_bytes(), FLAG_LINE)
+
+    def test_off_works_after_the_line_endings_changed(self):
+        for data in (b"", b"--a\n", b"--a"):
+            with self.subTest(data=data):
+                self.put(data)
+                B.enable(self.env)
+                self.put(self.conf.read_bytes().replace(b"\n", b"\r\n"))
+                off = B.disable(self.env)
+                self.assertEqual((off.changed, off.on), (True, False))
+                self.assertEqual(self.conf.read_bytes(),
+                                 data.replace(b"\n", b"\r\n"))
+
+    def test_off_says_so_when_its_lines_were_edited(self):
+        self.put(b"--a\n")
+        B.enable(self.env)
+        self.put(self.conf.read_bytes().replace(FLAG_LINE, b"\n" + FLAG_LINE))
+        off = B.disable(self.env)
+        self.assertEqual((off.ok, off.on, off.changed), (False, True, False))
+        self.assertIn("were edited", off.message)
+
+    def test_off_works_beside_a_line_that_cannot_be_parsed(self):
+        B.enable(self.env)
+        with open(self.conf, "ab") as f:
+            f.write(b"--b='x\n")
+        off = B.disable(self.env)
+        self.assertEqual((off.ok, off.on, off.changed), (True, False, True))
+        self.assertEqual(self.conf.read_bytes(), b"--b='x\n")
+
+    def test_off_never_deletes_the_target_of_a_link(self):
+        B.enable(self.env)
+        real = self.home / "dot"
+        self.conf.rename(real)
+        self.conf.symlink_to(real)
+        self.assertTrue(B.disable(self.env).changed)
+        self.assertEqual(real.read_bytes(), b"")
+        self.assertTrue(self.conf.is_symlink())
+
+    def test_a_hard_linked_file_is_refused(self):
+        self.put(b"--a\n")
+        other = self.home / "dot"
+        os.link(self.conf, other)
+        on = B.enable(self.env)
+        self.assertEqual((on.ok, on.changed), (False, False))
+        self.assertTrue(self.conf.samefile(other))
+        self.assertEqual(other.read_bytes(), b"--a\n")
+
+    def test_the_last_mode_on_the_command_line_counts(self):
+        flag = B.FLAG.encode()
+        for data, want in ((flag + b"=basic\n", False),
+                           (flag + b"=complete\n", True),
+                           (flag + b"\n" + flag + b"=basic\n", False),
+                           (flag + b"=basic\n" + flag + b"\n", True)):
+            with self.subTest(data=data):
+                self.put(data)
+                self.assertIs(B.status(self.env).on, want)
+                self.assertIs(B.enable(self.env).changed, not want)
+
+    def test_the_messages_name_browsers_that_ignore_the_file(self):
+        for got in (B.enable(self.env), B.status(self.env)):
+            self.assertIn("Google Chrome", got.message)
 
     def test_off_with_no_file_does_nothing(self):
         off = B.disable(self.env)

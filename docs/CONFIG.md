@@ -373,7 +373,7 @@ wispd proof off browser
 
 This costs something: Chromium does extra work for every page, and any program running as you that uses accessibility can then read page text.
 
-`on` adds the flag, with a Wisp comment line above it, to `chromium-flags.conf` in your config directory (`$XDG_CONFIG_HOME`, else `~/.config`). A linked file is edited at its target. `off` removes it only if Wisp added it, and puts the file back as it was. Restart the browser after either one; Wisp never restarts it. Only a Chromium whose launcher reads that file picks the flag up. Google Chrome, Brave and Firefox do not read it.
+`on` adds the flag, with a Wisp comment line above it, to `chromium-flags.conf` in your config directory (`$XDG_CONFIG_HOME`, else `~/.config`). A symlinked file is edited at its target; a file with a second hard link is refused. `off` removes only the lines Wisp added. If you edited those lines, it changes nothing and says so. A `=basic` or `=form-controls` mode does not count as set, because it leaves out page text. Restart the browser after either one; Wisp never restarts it. Only a Chromium whose launcher reads that file picks the flag up. Google Chrome, Brave and Firefox do not read it.
 
 ## [decider] - typed decider (U5)
 
