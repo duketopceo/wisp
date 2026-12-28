@@ -457,9 +457,9 @@ class AtspiTree(ElementTree):
 
     def _read_node(self, atspi, node, el, inside: str) -> None:
         got = self._read_text(atspi, node, inside)
-        # A picture wider than an icon can show words nobody can read here.
+        # A picture larger than an icon can show words nobody can read here.
         if el.role in UNREAD_ROLES\
-                or el.role == "image" and el.rect[2] > ICON_MAX_PX:
+                or el.role == "image" and max(el.rect[2:]) > ICON_MAX_PX:
             self.truncated = True
         if not el.label or el.label in " ".join(got.split()):
             return

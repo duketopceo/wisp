@@ -128,14 +128,15 @@ class Unread(unittest.TestCase):
 
     def test_a_large_picture_is_partial_named_or_not(self):
         for name in ("", "Preview"):
-            for width, partial in ((et.ICON_MAX_PX, False),
-                                   (et.ICON_MAX_PX + 1, True)):
+            for size, partial in (((et.ICON_MAX_PX, 90), False),
+                                  ((et.ICON_MAX_PX + 1, 90), True),
+                                  ((90, et.ICON_MAX_PX + 1), True)):
                 tree = tree_of(
-                    Node(name, "image", (0, 0, width, 90),
+                    Node(name, "image", (0, 0, *size),
                          states=("showing",)),
                     node("label", "", "Preview"))
                 self.assertEqual(tree.texts(), ["Preview"])
-                self.assertIs(tree.truncated, partial, (name, width))
+                self.assertIs(tree.truncated, partial, (name, size))
 
     def test_a_picture_named_like_its_label_is_not_partial(self):
         for kids in ([node("image", "Home"), node("label", "", "Home")],
@@ -248,15 +249,24 @@ class Time(unittest.TestCase):
 class Echo(unittest.TestCase):
     CMD = "echo this is a very long command that wraps"
 
-    def shows(self, needle, *term, before=()):
+    def shows(self, needle, *term, before=(), partial=False, fixed=()):
         judge = proof.Proof("run it", "", SimpleNamespace())
         judge.base["0x1"] = proof.Snap(
             "t", proof.Page(True, before, False), None)
         steps = [{"tool": "type_text", "arg": self.CMD + "\n",
                   "result": "TYPED", "progress": {"changed": True}}]
-        page = proof.Page(True, term, False, (), term, True)
+        page = proof.Page(True, (*fixed, *term), partial, fixed, term, True)
         return judge._shows(needle, proof.history(steps),
                             ({"id": "0x1", "title": "t"}, page, None))
+
+    def test_a_cut_or_redacted_echo_proves_nothing(self):
+        for line in ("$ echo this is a very long comm",
+                     "$ echo this is a very long command [redacted]"):
+            found = self.shows("this is a very", line, partial=True)
+            self.assertIsNot(found.holds, True, line)
+        found = self.shows("this is a very", "$ echo", partial=True,
+                           fixed=("this is a very long answer",))
+        self.assertIs(found.holds, True)
 
     def test_a_wrapped_command_is_not_new_text(self):
         for lines in (("$ echo this is a very", "long command that wraps"),
