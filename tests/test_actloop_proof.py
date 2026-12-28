@@ -581,6 +581,23 @@ class Terminal(Base):
                            task="delete the draft")
         self.unproven(out)
 
+    def test_nothing_counts_after_the_folder_may_have_changed(self):
+        for first in ('type "cd other"\npress enter',
+                      'type "ls\\ncd other\\n"'):
+            with self.subTest(first):
+                shell = self.shell()
+                _, out = self.ends(shell, 'ran "mkdir reports"',
+                                   actions=[first, *self.TYPE])
+                self.unproven(out)
+                self.assertNotIn("mkdir reports",
+                                 [r.line for r in shell.asked])
+
+    def test_an_earlier_plain_command_does_not_matter(self):
+        shell = self.shell()
+        _, out = self.ends(shell, 'ran "mkdir reports"',
+                           actions=['type "ls"\npress enter', *self.TYPE])
+        self.acted(out)
+
     def test_without_the_hook_it_is_unproven(self):
         shell = self.shell()
         with mock.patch.object(shell_proof, "find", lambda pid: None):

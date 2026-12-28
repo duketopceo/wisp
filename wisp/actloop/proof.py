@@ -194,6 +194,7 @@ class Proof:
         self._last_try = None
         self._refusals = 0
         self._requests: dict = {}
+        self._strayed = False
 
     def before_submit(self, tool: str, arg: str, steps) -> dict:
         """Ask the shell for a report just before a line goes to it.
@@ -212,6 +213,12 @@ class Proof:
                 return {}
             facts = {"terminal_submit": True}
             line = submitted_line(tool, str(arg), steps)
+            if self._strayed:
+                return facts
+            # After a folder change, or a line nobody can name, the same file
+            # name can mean another file.
+            self._strayed = not line\
+                or line.split()[0] in ("cd", "pushd", "popd")
             shell = line and shell_proof.find(win.get("pid"))
             req = shell and shell_proof.ask(shell, line)
             if req:
