@@ -4,6 +4,7 @@ import pathlib
 import stat
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -171,6 +172,24 @@ class TestStatus(Base):
     def test_the_cost_message_states_both_costs(self):
         self.assertIn("extra work", B.COST)
         self.assertIn("read page text", B.COST)
+
+    def test_the_command_reaches_this_module(self):
+        from wisp.cli import proof
+        from wisp.cli.registry import CliError
+        seen = []
+        ctx = types.SimpleNamespace(
+            emit=lambda data, text: seen.append(text) or 0)
+        with mock.patch.dict(
+                os.environ, {**self.env, "XDG_CONFIG_HOME": ""}):
+            proof._run(ctx, "browser", "enable")
+            self.assertTrue(B.status().on)
+            self.assertIn(B.COST, seen[0])
+            proof._run(ctx, "browser", "disable")
+            self.assertFalse(B.status().on)
+        bad = B.Result(False, False, False, "", "no")
+        with mock.patch.object(B, "enable", return_value=bad):
+            with self.assertRaises(CliError):
+                proof._run(ctx, "browser", "enable")
 
 
 if __name__ == "__main__":

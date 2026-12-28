@@ -37,6 +37,31 @@ class Units(unittest.TestCase):
     def args(self, rig):
         return [c[:2] for c in rig.calls]
 
+    def test_in_loop_screenshots_ask_for_the_matching_ruler(self):
+        for provider, ruler in ((GEMINI, "norm1000"), (OTHER, None)):
+            with self.subTest(model=provider["model"]):
+                seen = []
+
+                def run_tool(name, arg, cfg, harness=None):
+                    if name == "screenshot":
+                        seen.append(cfg.get("screen", {}).get("_ruler"))
+                        return "SKIP (no shot)"
+                    return "OK"
+
+                rig = Rig(self, [DONE], react=True)
+                with mock.patch.object(brain, "provider",
+                                       return_value=provider),\
+                        mock.patch.object(tools, "run",
+                                          side_effect=run_tool),\
+                        ordinary_window(),\
+                        mock.patch.object(send, "release_all"):
+                    actloop.run("open Finished", rig.cfg,
+                                _stream=rig.stream, _frame=rig.screen.frame,
+                                _sleep=rig.clock.sleep,
+                                _clock=rig.clock.now, _table=rig.table_fn,
+                                _proof=Proven())
+                self.assertEqual(seen[:1], [ruler])
+
     def test_a_normalising_model_clicks_where_it_aimed(self):
         rig = self.go(["click 344 121", DONE])
         self.assertEqual(self.args(rig), [("click", "1778,174")])

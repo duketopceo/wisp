@@ -146,10 +146,12 @@ def _rest_text(rest, toks, verb, required):
     return text
 
 
-CHECK_KINDS = ("shows", "gone", "value", "selected", "off", "changed")
+CHECK_KINDS = ("shows", "gone", "value", "selected", "off", "changed",
+               "ran")
 MAX_CHECKS = 3
 _CHECK_HELP = ('write done shows "text", gone "text", #N value "text", '
-               '#N selected, #N off or changed, separated by commas, then '
+               '#N selected, #N off, changed or ran "command", separated by '
+               'commas, then '
                '"summary"')
 
 

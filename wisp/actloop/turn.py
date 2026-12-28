@@ -1,7 +1,6 @@
 import dataclasses
 import json
 import queue
-import re
 import threading
 import time
 
@@ -55,7 +54,6 @@ def _scroll_arg(a):
 
 
 _POINTS = (("x", "y"), ("x1", "y1"), ("x2", "y2"))
-_RESULT_XY = re.compile(r"\(?-?\d+, ?-?\d+(?:\)|(?!\d))")
 _AIMED = ("click", "press_el", "scroll", "type_el", "focus_el")
 
 
@@ -172,6 +170,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         out_dir = _os.environ.get("WISP_OUT_DIR") or None
     p = brain.provider(cfg)
     vision = p.get("vision", "false") == "true"
+    cfg = grounding.with_ruler(cfg, p.get("model"), vision)
     from .. import context as _ctx
     focus = _ctx.snapshot(cfg)
     goal_txt = _goals.context_text()
@@ -365,6 +364,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                             if _marked(_tgt):
                                 marks += targets
                             box["before"] = moved.look(targets, marks)
+                        box["shell"] = proving.before_submit(_name, _arg,
+                                                             steps)
                         box["at"], box["mono"] = time.time(), time.monotonic()
                         from ..tools.system import pointer_context
                         with pointer_context(target=_tgt,
@@ -409,7 +410,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             st["dirty_step"] = f"{name} {arg}".strip()[:60]
         step = {"tool": name, "arg": arg, "result": result,
                 "reply": reply_text[:500],
-                **proving.element_facts(name, arg, st.get("table"))}
+                **proving.element_facts(name, arg, st.get("table")),
+                **box.get("shell", {})}
         if name == "observe":
             odir = act._observe_dir(result)
             if odir:
@@ -636,7 +638,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                     else:
                         rw.dispatched()
                     if norm and item.verb in _AIMED:
-                        result_text = _RESULT_XY.sub("", result)
+                        result_text = grounding.RESULT_XY.sub("", result)
                     else:
                         result_text = result
                     feedback.append(f"{item.raw} -> {result_text[:200]}")
@@ -741,6 +743,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 act._record_traj(task, harness, steps, out, cfg, recorder)
         except Exception:                
             pass
+        proving.close()
         was_recorded = recorder.started
         recorder.stop()
         try:

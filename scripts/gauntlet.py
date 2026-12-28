@@ -767,8 +767,10 @@ class Gauntlet:
             {"commit": _commit(), "arms": [p[0] for p in self.profiles],
              "repeats": self.repeats,
              "terminal": self.terminal,
-             "browser_proof": self.browser_proof}) + "\n",
-            encoding="utf-8")
+             "browser_proof": self.browser_proof,
+             "shell_proof": bool(getattr(self.deps, "env", {}).get(
+                 "XDG_RUNTIME_DIR"))})
+            + "\n", encoding="utf-8")
         with open(self.rundir / "rows.jsonl", "w", encoding="utf-8") as f:
             for a in self.attempts:
                 f.write(json.dumps({k: v for k, v in a.items()
