@@ -268,6 +268,20 @@ class Echo(unittest.TestCase):
                            fixed=("this is a very long answer",))
         self.assertIs(found.holds, True)
 
+    def test_a_redacted_echo_with_its_prompt_proves_nothing(self):
+        line = "$ echo this is a very long command [redacted]"
+        for spot in ({"term": (line,)}, {"field": (line,)}):
+            judge = proof.Proof("run it", "", SimpleNamespace())
+            judge.base["0x1"] = proof.Snap("t", proof.Page(True, (), False),
+                                           None)
+            steps = [{"tool": "type_text", "arg": self.CMD + "\n",
+                      "result": "TYPED", "progress": {"changed": True}}]
+            page = proof.Page(True, (line,), True, (), spot.get("term", ()),
+                              True)
+            found = judge._shows("$ echo this", proof.history(steps),
+                                 ({"id": "0x1", "title": "t"}, page, None))
+            self.assertIsNot(found.holds, True, spot)
+
     def test_a_wrapped_command_is_not_new_text(self):
         for lines in (("$ echo this is a very", "long command that wraps"),
                       ("$ echo this is a very lo", "ng command tha",
