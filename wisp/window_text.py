@@ -110,7 +110,7 @@ def _tesseract(path) -> str:
 
 
 def _read_tree(tree_factory, cap: int, line_cap: int,
-               tree_text: bool, address=None) -> tuple:
+               tree_text: bool, address=None, private=None) -> tuple:
     try:
         tree = tree_factory()
         # state() walks the window, so it takes its time for every caller.
@@ -118,6 +118,10 @@ def _read_tree(tree_factory, cap: int, line_cap: int,
             return "", False, {}
         reads_window = getattr(tree, "reads_window", None)
         if reads_window is not None and not reads_window(address):
+            return "", False, {}
+        # The window may have changed since the caller was allowed to read it.
+        bound = getattr(tree, "bound_window", dict)()
+        if bound and private is not None and private(bound):
             return "", False, {}
         texts = tree.texts()
         terminal = getattr(tree, "terminal_texts", list)()
@@ -165,7 +169,8 @@ def collect(cfg=None, *, window=None, tree=None, cua=None, capture=None,
 
     factory = tree or (_text_tree if tree_text else _default_tree)
     text, partial, extra = _read_tree(factory, cap, line_cap, tree_text,
-                                      window.get("address"))
+                                      window.get("address"),
+                                      lambda w: _sensitive(cfg, w))
     late = clock() - t0 > budget
     if text:
         # The walk has its own deadline: a late read is kept, as partial.
