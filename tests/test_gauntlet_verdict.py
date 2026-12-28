@@ -46,6 +46,23 @@ class Verdict(unittest.TestCase):
                 r["repeats"] = repeats
             self.assertEqual(self.judge(got)["r7"], want)
 
+    def test_an_unfinished_run_does_not_settle_r14(self):
+        got = [r for r in rows(lambda c: 2, lambda c: 4)
+               if r["case"] == "c5" or r["rep"] < 5]
+        v = self.judge(got)
+        self.assertEqual((v["r14"], v["flip"]), ("inconclusive", False))
+        next(r for r in got if r["case"] == "c0"
+             and r["arm"] == "act-v3")["false_done"] = True
+        self.assertEqual(self.judge(got)["r14"], "not met")
+
+    def test_a_terminal_false_done_shows_when_no_case_is_complete(self):
+        got = rows(lambda c: 2, lambda c: 4, reps=4)
+        next(r for r in got if r["case"] == "c0"
+             and r["arm"] == "act-v3")["false_done"] = True
+        v = self.judge(got)
+        self.assertEqual(v["r14"], "not met")
+        self.assertIn("v3 false done in all terminal cases: 1", gv.render(v))
+
     def test_a_ten_point_gain_on_few_cases_is_not_enough(self):
         big = ("c0", "c1", "c2")
         v = self.judge(rows(lambda c: 0 if c in big else 5, lambda c: 5))
@@ -92,7 +109,7 @@ class Verdict(unittest.TestCase):
     def test_a_false_done_in_an_unfinished_terminal_case_still_counts(self):
         got = rows(lambda c: 2, lambda c: 4)
         got = [r for r in got if (r["case"], r["rep"]) != ("c0", 5)]
-        self.assertEqual(self.judge(got)["r14"], "met")
+        self.assertEqual(self.judge(got)["r14"], "inconclusive")
         got[1]["false_done"] = True
         self.assertEqual((got[1]["case"], got[1]["arm"]), ("c0", "act-v3"))
         v = self.judge(got)

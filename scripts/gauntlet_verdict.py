@@ -105,6 +105,8 @@ def judge(rows, cases: dict, exposed=EXPOSED) -> dict:
     out["terminal_false_done"] = sum(
         bool(r.get("false_done")) for (case, arm), got in cells.items()
         for r in got if arm == NEW and cases[case] == "terminal")
+    if short and not out["terminal_false_done"]:
+        out["r14"] = "inconclusive"
     if not ids:
         return out
     plain = _compare(cells, ids, OLD, NEW, lambda r: bool(r["success"]))
@@ -126,11 +128,11 @@ def judge(rows, cases: dict, exposed=EXPOSED) -> dict:
     unproven = sum(n for n, _ in apps.values())
     passed = sum(t for _, t in apps.values())
     out.update(unproven=unproven, passed=passed, unproven_by_app=apps)
+    if short:
+        return out
     if passed and unproven <= MAX_UNPROVEN * passed\
             and not out["terminal_false_done"]:
         out["r14"] = "met"
-    if short:
-        return out
     rest = [c for c in ids if c not in exposed]
     full = _beats(cells, ids, OLD, NEW)
     part = _beats(cells, rest, OLD, NEW) if rest else full
@@ -144,7 +146,9 @@ def judge(rows, cases: dict, exposed=EXPOSED) -> dict:
 
 def render(v: dict) -> str:
     lines = [f"held-out cases: {v['cases']}, short: "
-             f"{', '.join(v['short']) or 'none'}"]
+             f"{', '.join(v['short']) or 'none'}",
+             f"v3 false done in all terminal cases: "
+             f"{v['terminal_false_done']}"]
     if "gain" in v:
         for name in ("rate", "strict_rate"):
             lines.append(f"{name}: v2 {v[name][OLD]:.1f}% "
@@ -153,9 +157,7 @@ def render(v: dict) -> str:
             f"v3 won {v['wins']}, lost {v['losses']}, gain "
             f"{v['gain']:.1f} points",
             f"false done in complete cases: v2 {v['false_done'][OLD]}, "
-            f"v3 {v['false_done'][NEW]} "
-            f"(v3 in all terminal cases: "
-            f"{v['terminal_false_done']})",
+            f"v3 {v['false_done'][NEW]}",
             f"v3 passes that ended unproven: {v['unproven']} of "
             f"{v['passed']} (" + ", ".join(
                 f"{a} {n}/{t}" for a, (n, t) in

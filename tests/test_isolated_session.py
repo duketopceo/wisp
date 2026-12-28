@@ -67,9 +67,14 @@ class FakeSystem(IS.Deps):
         self.evals, self.exit_dispatched = [], False
         self.aq_backends = False                                            
         self.preload_nested_output = False
-        self.hide_fails = False
+        self.quiet_ignored = False
+        self.token_fails = False
+        self.nested_focused = False
+        self.user_moves = 0
+        self.token_rule = None
+        self.shown = [3]
+        self.windows = {3: 1, 4: 0}
         self.stray_after_start = None                                      
-        self.live_ws = 3
         self.a11y_on = False
         self.a11y_set_works = True
         self.a11y_at_marker = []
@@ -96,9 +101,14 @@ class FakeSystem(IS.Deps):
                                    "width": 1280, "height": 720,
                                    "scale": 1.0})
         if "AQ_BACKENDS" not in env:                                        
+            ws = self.shown[0]
+            if self.token_rule and not self.quiet_ignored\
+                    and env.get("HL_EXEC_RULE_TOKEN") == "tok-1":
+                ws = self.token_rule
             self.live_clients_.append(
                 {"address": "0xnest", "pid": 4242, "class": "aquamarine",
-                 "title": "Hyprland", "workspace": {"id": 3, "name": "3"}})
+                 "title": "Hyprland",
+                 "workspace": {"id": ws, "name": str(ws)}})
         self.wl = FakeWayland(rd / "wayland-iso").start()
         p = FakeProc(777)
         self.alive[777] = True
@@ -165,8 +175,17 @@ class FakeSystem(IS.Deps):
     def _hyprctl(self, args, env):
         args = list(args)
         live = self._is_live(env)
-        if args[:2] == ["-j", "activeworkspace"]:
-            return json.dumps({"id": self.live_ws}).encode()
+        if args[:2] == ["-j", "monitors"] and live:
+            return json.dumps([{"activeWorkspace": {"id": n}}
+                               for n in self.shown]).encode()
+        if args[:2] == ["-j", "workspaces"]:
+            return json.dumps(
+                [{"name": "special:notes", "type": "special", "windows": 1}]
+                + [{"id": k, "windows": v}
+                   for k, v in self.windows.items()]).encode()
+        if args[:2] == ["-j", "activewindow"]:
+            return json.dumps({"address": "0xnest" if self.nested_focused
+                               else "0xlive1"}).encode()
         if args[:2] == ["-j", "cursorpos"]:
             x, y = self.live_cursor
             return json.dumps({"x": x, "y": y}).encode()
@@ -182,7 +201,7 @@ class FakeSystem(IS.Deps):
             if self.marker is not None:
                 m = dict(self.marker)
                 if self._clicked() and not m["title"].startswith("typed"):
-                    m["title"] = "canary-hit"
+                    m["title"] = f"canary-hit{self._presses()}"
                 cl.append(m)
             return json.dumps(cl).encode()
         if args[:3] == ["-j", "monitors", "all"]:
@@ -206,13 +225,12 @@ class FakeSystem(IS.Deps):
             if "dsp.exit" in code:
                 self.exit_dispatched = True
                 return b"ok"
-            if "window.move" in code:
-                if live and not self.hide_fails:
-                    addr = re.search(r'address:(\w+)', code).group(1)
-                    for c in self.live_clients_:
-                        if c["address"] == addr:
-                            c["workspace"] = {"id": -99, "name": re.search(
-                                r'workspace = "([^"]+)"', code).group(1)}
+            if "exec_cmd" in code:
+                if live and not self.token_fails:
+                    self.token_rule = int(re.search(
+                        r'workspace = "(\d+) silent"', code).group(1))
+                    path = re.search(r"mv \S+ ([^\s\"]+)", code).group(1)
+                    pathlib.Path(path).write_text("tok-1")
                 return b"ok"
             if "disabled = true" in code:
                 n = re.search(r'output = "([^"]+)"', code).group(1)
@@ -232,11 +250,17 @@ class FakeSystem(IS.Deps):
             return b"ok"
         return b"ok"
 
-    def _clicked(self):
+    def _presses(self):
         if self.wl is None:
-            return False
-        hit = any(r == "button" and a[2] == 1
-                  for _o, r, a in self.wl.requests[self.marker_base:])
+            return 0
+        return sum(r == "button" and a[2] == 1
+                   for _o, r, a in self.wl.requests[self.marker_base:])
+
+    def _clicked(self):
+        n = self._presses()
+        hit = n > 0
+        if hit and self.user_moves >= n:
+            self.live_cursor = (self.live_cursor[0] + 1, 400)
         if hit and self.move_live_cursor_on_click:
             self.live_cursor = (self.live_cursor[0] + 5,
                                 self.live_cursor[1])
@@ -341,26 +365,54 @@ class TestStart(Base):
         self.assertNotIn("servicedir", conf)
         self.assertFalse((rd / "services").exists())
 
-    def test_nested_window_is_hidden_by_pid_on_the_live_session(self):
-        before = self.sysm.live_ws
-        self.assertEqual(self.session().start(), 0, self.say())
-        moves = [(live, c) for live, c in self.sysm.evals
-                 if "window.move" in c]
-        self.assertEqual(len(moves), 1)
-        live, code = moves[0]
-        self.assertTrue(live)
-        self.assertIn("address:0xnest", code)                          
-        self.assertIn("special:wispisolated", code)
-        self.assertIn("silent = true", code)
-        self.assertNotIn("class:", code)
-        self.assertEqual(self.sysm.live_ws, before)
+    def nest(self):
+        return next(c for c in self.sysm.live_clients_
+                    if c["address"] == "0xnest")
 
-    def test_start_fails_and_cleans_up_when_the_window_cannot_be_hidden(self):
-        self.sysm.hide_fails = True
-        s = self.session()
-        self.assertEqual(s.start(), 1)
-        self.assertIn("not on special:wispisolated", self.say())
+    def test_the_window_opens_on_a_workspace_that_is_not_on_screen(self):
+        for shown, windows, want in (([3], {3: 1}, 4), ([4], {4: 1}, 3),
+                                     ([1], {1: 1}, 3), ([1], {3: 2}, 4),
+                                     ([1], {3: 1, 4: 2}, 3)):
+            with self.subTest(shown=shown, windows=windows):
+                self.setUp()
+                self.sysm.shown, self.sysm.windows = shown, windows
+                self.assertEqual(self.session().start(), 0, self.say())
+                self.assertEqual(self.nest()["workspace"]["id"], want)
+
+    def test_the_launch_asks_for_no_focus(self):
+        self.assertEqual(self.session().start(), 0, self.say())
+        code = next(c for live, c in self.sysm.evals if live)
+        self.assertIn('workspace = "4 silent"', code)
+        self.assertIn("no_initial_focus = true", code)
+        self.assertIn('suppress_event = "activate activatefocus"', code)
+
+    def test_nothing_opens_when_both_quiet_workspaces_are_on_screen(self):
+        self.sysm.shown = [3, 4]
+        self.assertEqual(self.session().start(), 1)
+        self.assertIn("all on screen", self.say())
+        self.assertEqual(self.sysm.spawned, [])
+
+    def test_nothing_opens_without_a_launch_token(self):
+        self.sysm.token_fails = True
+        self.assertEqual(self.session().start(), 1)
+        self.assertIn("no launch token", self.say())
+        self.assertEqual(self.sysm.spawned, [])
+
+    def test_a_window_on_the_wrong_workspace_stops_the_session(self):
+        self.sysm.quiet_ignored = True
+        self.assertEqual(self.session().start(), 1)
+        self.assertIn("not on workspace 4", self.say())
         self.assertFalse(self.sysm.alive[777])
+
+    def test_a_window_that_took_focus_stops_the_session(self):
+        self.sysm.nested_focused = True
+        self.assertEqual(self.session().start(), 1)
+        self.assertIn("took the live focus", self.say())
+        self.assertFalse(self.sysm.alive[777])
+
+    def test_an_inherited_launch_token_is_dropped(self):
+        env = IS.launch_env({"HL_EXEC_RULE_TOKEN": "old"}, "/tmp/x")
+        self.assertNotIn("HL_EXEC_RULE_TOKEN", env)
 
     def test_the_nested_output_is_disabled_after_the_headless_ones(self):
         self.sysm.preload_nested_output = True
@@ -405,7 +457,7 @@ class TestStart(Base):
         s.start()
         inst = [e for a, e in self.sysm.runs
                 if a[0] == "hyprctl" and a[1] in ("output", "eval")
-                and "window.move" not in a[-1]]
+                and "hl.exec_cmd" not in a[-1]]
         self.assertTrue(inst)
         for e in inst:
             self.assertEqual(e["HYPRLAND_INSTANCE_SIGNATURE"], INST_SIG)
@@ -470,6 +522,19 @@ class TestCanary(Base):
         ok, detail = s.canary()
         self.assertFalse(ok)
         self.assertIn("LIVE cursor moved", detail)
+
+    def test_the_owner_moving_the_mouse_is_retried_in_place(self):
+        s = self.session()
+        self.assertEqual(s.start(), 0)
+        self.sysm.user_moves = 2
+        before = len(self.sysm.wl.requests)
+        ok, detail = s.canary()
+        self.assertTrue(ok, detail)
+        seen = self.sysm.wl.requests[before:]
+        spots = [seen[i - 1] for i, (_o, r, a) in enumerate(seen)
+                 if r == "button" and a[2] == 1]
+        self.assertEqual(self.sysm._presses(), 3)
+        self.assertEqual(len(spots), 3)
 
     def test_fails_when_a_new_client_appears_on_the_live_session(self):
         s = self.session()
@@ -789,7 +854,7 @@ class TestAccessibility(Base):
         self.assertFalse(s.env_file.exists())
 
     def test_a_failed_start_leaves_the_owners_value_alone(self):
-        self.sysm.hide_fails = True
+        self.sysm.quiet_ignored = True
         self.assertEqual(self.session().start(), 1)
         self.assertNotIn("toolkit-accessibility changed", self.say())
         self.assertGreaterEqual(len(self.calls("gsettings")), 2)
@@ -845,21 +910,30 @@ class TestNoLiveWindowRule(Base):
     def live_evals(self):
         return [c for live, c in self.sysm.evals if live]
 
-    def assert_only_the_move(self):
+    def assert_only_the_launch(self):
         self.assertEqual(len(self.live_evals()), 1)
-        self.assertIn("window.move", self.live_evals()[0])
-        self.assertIn("address:0xnest", self.live_evals()[0])
+        self.assertIn("hl.exec_cmd(", self.live_evals()[0])
+        self.assertNotIn("window_rule", self.live_evals()[0])
 
-    def test_start_and_stop_add_no_rule_to_the_live_session(self):
+    def test_start_and_stop_add_no_lasting_rule_to_the_live_session(self):
         s = self.session()
         self.assertEqual(s.start(), 0, self.say())
         self.assertEqual(s.stop(), 0, self.say())
-        self.assert_only_the_move()
+        self.assert_only_the_launch()
 
-    def test_a_failed_start_adds_no_rule_either(self):
+    def test_a_failed_start_adds_no_lasting_rule_either(self):
         self.sysm.move_live_cursor_on_click = True
         self.assertEqual(self.session().start(), 1)
-        self.assert_only_the_move()
+        self.assert_only_the_launch()
+
+
+class TestConfig(unittest.TestCase):
+    def test_the_owners_keyboard_is_ignored(self):
+        text = IS.CONFIG_LUA.read_text(encoding="utf-8")
+        code = " ".join(x for x in text.splitlines()
+                        if not x.startswith("--"))
+        self.assertRegex(code, r'hl\.device\(\{ name = "wl_keyboard", '
+                               r'enabled = false \}\)')
 
 
 class TestEnvFile(unittest.TestCase):
