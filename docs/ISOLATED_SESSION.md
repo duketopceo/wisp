@@ -30,7 +30,8 @@ Both read the env file `start` wrote (default
   live compositor: only the Hyprland process gets `WAYLAND_DISPLAY` set to
   the ABSOLUTE live socket. Its window opens on live workspace 3 or 4,
   without focus (see "Nothing takes attention on the live desktop").
-  `--mode headless` (`AQ_BACKENDS=headless`, no parent socket) exists only for a future aquamarine: it is refused unless
+  `--mode headless` (`AQ_BACKENDS=headless`, no parent socket) exists
+  only for a future aquamarine: it is refused unless
   libaquamarine contains `AQ_BACKENDS`. Neither mode tries DRM on
   purpose; nothing starts from a tty; start refuses when the instance
   signature equals the live one.

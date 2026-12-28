@@ -466,7 +466,7 @@ class Session:
         try:
             shown = {m["activeWorkspace"]["id"]
                      for m in self._live_json("monitors")}
-            count = {w["id"]: w.get("windows", 0)
+            count = {w.get("id"): w.get("windows", 0)
                      for w in self._live_json("workspaces")}
         except (KeyError, TypeError):
             raise SessionError("cannot read the live workspaces") from None

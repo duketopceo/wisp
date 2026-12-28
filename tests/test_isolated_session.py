@@ -179,8 +179,10 @@ class FakeSystem(IS.Deps):
             return json.dumps([{"activeWorkspace": {"id": n}}
                                for n in self.shown]).encode()
         if args[:2] == ["-j", "workspaces"]:
-            return json.dumps([{"id": k, "windows": v}
-                               for k, v in self.windows.items()]).encode()
+            return json.dumps(
+                [{"name": "special:notes", "type": "special", "windows": 1}]
+                + [{"id": k, "windows": v}
+                   for k, v in self.windows.items()]).encode()
         if args[:2] == ["-j", "activewindow"]:
             return json.dumps({"address": "0xnest" if self.nested_focused
                                else "0xlive1"}).encode()
