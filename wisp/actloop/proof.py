@@ -523,6 +523,12 @@ class Proof:
         elif typed:
             term = _after_cut_echo(page.term, past.typed)
             lines = [*page.fixed, *_without(term, past.typed)]
+        elif past.typed:
+            # A check can match the prompt and only part of what was typed.
+            fields = (Counter(page.lines) - Counter(page.fixed)
+                      - Counter(page.term)).elements()
+            lines = [*page.fixed, *_without(page.term, past.typed),
+                     *_without(fields, past.typed)]
         if not _has(lines, needle):
             if typed:
                 return Found(None, why="matches text I typed and shows "

@@ -282,6 +282,16 @@ class Echo(unittest.TestCase):
                                  ({"id": "0x1", "title": "t"}, page, None))
             self.assertIsNot(found.holds, True, spot)
 
+    def test_a_prompt_with_part_of_the_command_is_not_output(self):
+        for lines in (("$ " + self.CMD,), ("$ ls", "$ ls", "$ echo this is a",
+                                          "very long command that wraps")):
+            self.assertIsNot(self.shows("$ echo this", *lines).holds, True)
+        found = self.shows("$ all done", "$ " + self.CMD, "$ all done")
+        self.assertIs(found.holds, True)
+        found = self.shows("big echo", "$ " + self.CMD,
+                           fixed=("big " + self.CMD,))
+        self.assertIs(found.holds, True)
+
     def test_a_wrapped_command_is_not_new_text(self):
         for lines in (("$ echo this is a very", "long command that wraps"),
                       ("$ echo this is a very lo", "ng command tha",
