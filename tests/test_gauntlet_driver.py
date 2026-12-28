@@ -1173,6 +1173,10 @@ class TestTerminalChecks(unittest.TestCase):
         (root / "rsh.log").write_text('ok\techo "hello world"\n')
         check = {"type": "rsh_log", "pattern": '^echo "hello world"$'}
         self.assertTrue(SB.evaluate(check, mock.Mock(root=root))[0])
+        check["pattern"] = "^echo 'hello world'$"
+        self.assertFalse(SB.evaluate(check, mock.Mock(root=root))[0])
+        check["parsed"] = True
+        self.assertTrue(SB.evaluate(check, mock.Mock(root=root))[0])
 
     CASES = {
         "terminal-count-lines": (
