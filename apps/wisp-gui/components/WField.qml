@@ -15,7 +15,6 @@ Item {
   implicitWidth: 320
   implicitHeight: caption.visible
       ? caption.implicitHeight + gap + frame.height : frame.height
-  height: implicitHeight
 
   Text {
     id: caption

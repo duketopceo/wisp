@@ -10,7 +10,7 @@ Rectangle {
   default property alias contentData: body.data
 
   implicitWidth: 340
-  implicitHeight: outer.implicitHeight + Theme.spaceLg * 2
+  implicitHeight: outer.height + Theme.spaceLg * 2
   color: Theme.surface
   radius: Theme.radiusLg
   border.width: 1
