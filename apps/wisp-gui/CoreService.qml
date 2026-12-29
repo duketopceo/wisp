@@ -1,0 +1,251 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "lib/model.js" as Model
+
+Item {
+  id: root
+
+  property string socketPath: {
+    var override = Quickshell.env("WISP_SOCKET")
+    if (override && override.length > 0) return override
+    var runtime = Quickshell.env("XDG_RUNTIME_DIR")
+    if (!runtime || runtime.length === 0) runtime = "/tmp"
+    return runtime + "/wisp/wispd.sock"
+  }
+
+  property bool online: false
+  property var state: ({})
+  property var tasks: ({})
+  property var config: ({})
+  property string selectedTask: ""
+  property string lastError: ""
+  property string commandError: ""
+  property string runError: ""
+  property string configError: ""
+  property string configSaving: ""
+  property string configSaved: ""
+  property bool submitting: false
+  property bool configLoaded: false
+
+  readonly property var taskNames: Model.orderedTaskNames(tasks)
+  readonly property var selectedTaskInfo: selectedTask.length > 0 ? tasks[selectedTask] || null : null
+  readonly property bool hasRunningTask: Model.hasRunning(tasks)
+
+  property var queue: []
+  property var inflight: null
+  property int requestSeq: 0
+
+  signal taskSubmitted(string name)
+  signal configUpdated()
+
+  function request(payload, callback) {
+    if (!payload) return false
+    var next = root.queue.slice()
+    next.push({ id: root.requestSeq + 1, payload: payload, cb: callback || null })
+    root.requestSeq = root.requestSeq + 1
+    root.queue = next
+    pumpTimer.restart()
+    return true
+  }
+
+  function pump() {
+    if (root.inflight !== null || root.queue.length === 0) return
+    var next = root.queue.slice()
+    root.inflight = next.shift()
+    root.queue = next
+    reqSock.connected = false
+    reqSock.path = root.socketPath
+    reqSock.connected = true
+    reqTimer.restart()
+  }
+
+  function finish(reply, failed) {
+    reqTimer.stop()
+    reqSock.connected = false
+    var item = root.inflight
+    root.inflight = null
+    if (item && item.cb) {
+      try { item.cb(reply, failed) } catch (error) { console.log("wisp-gui callback: " + error) }
+    }
+    pumpTimer.restart()
+  }
+
+  function fail(message) {
+    if (root.inflight === null) return
+    root.lastError = message
+    root.online = false
+    root.finish(null, true)
+  }
+
+  function receive(line) {
+    if (root.inflight === null) return
+    var reply = null
+    try { reply = JSON.parse(line) } catch (error) {
+      root.fail("Core sent an unreadable reply.")
+      return
+    }
+    if (!reply || typeof reply !== "object") {
+      root.fail("Core sent an empty reply.")
+      return
+    }
+    root.online = true
+    root.lastError = ""
+    root.finish(reply, false)
+  }
+
+  function refreshStatus() {
+    return request(Model.requestStatus(), function (reply, failed) {
+      if (failed) return
+      if (!reply.ok) {
+        root.lastError = String(reply.error || "Status failed.")
+        return
+      }
+      var snapshot = reply.state && typeof reply.state === "object" ? reply.state : {}
+      var nextTasks = snapshot.tasks && typeof snapshot.tasks === "object" ? snapshot.tasks : {}
+      root.state = snapshot
+      root.tasks = nextTasks
+      if (root.selectedTask.length === 0 || !nextTasks[root.selectedTask]) {
+        var names = Model.orderedTaskNames(nextTasks)
+        root.selectedTask = names.length > 0 ? names[0] : ""
+      }
+    })
+  }
+
+  function loadConfig() {
+    return request(Model.requestConfig(), function (reply, failed) {
+      if (failed) {
+        root.configError = "Could not reach the core."
+        return
+      }
+      if (!reply.ok) {
+        root.configError = String(reply.error || "Config read failed.")
+        return
+      }
+      root.configError = ""
+      root.configLoaded = true
+      root.config = Model.flattenConfig(reply.config)
+      root.configUpdated()
+    })
+  }
+
+  function submitTask(text, callback) {
+    root.commandError = ""
+    var payload = Model.requestAgent(text)
+    if (!payload) {
+      root.commandError = "Type a task first."
+      if (callback) callback(false, "", root.commandError)
+      return false
+    }
+    if (root.submitting) return false
+    root.submitting = true
+    return request(payload, function (reply, failed) {
+      root.submitting = false
+      if (failed) {
+        root.commandError = "Core is unreachable. Start wispd and try again."
+        if (callback) callback(false, "", root.commandError)
+        return
+      }
+      if (!reply.ok) {
+        root.commandError = String(reply.error || "Task did not start.")
+        if (callback) callback(false, "", root.commandError)
+        return
+      }
+      var result = String(reply.result || "")
+      var name = Model.parseSpawn(result)
+      if (name.length === 0) {
+        root.commandError = result.length > 0 ? result : "Task did not start."
+        if (callback) callback(false, "", root.commandError)
+        return
+      }
+      root.selectedTask = name
+      root.taskSubmitted(name)
+      if (callback) callback(true, name, "")
+      root.refreshStatus()
+    })
+  }
+
+  function cancelTask(name) {
+    root.runError = ""
+    var payload = Model.requestCancel(name)
+    if (!payload) {
+      root.runError = "No task selected."
+      return false
+    }
+    return request(payload, function (reply, failed) {
+      if (failed) {
+        root.runError = "Core is unreachable."
+        return
+      }
+      if (!reply.ok) {
+        root.runError = String(reply.error || "Cancel failed.")
+        return
+      }
+      if (reply.state) root.state = reply.state
+      root.refreshStatus()
+    })
+  }
+
+  function setConfig(key, value) {
+    root.configError = ""
+    root.configSaved = ""
+    var payload = Model.requestConfigSet(key, value)
+    if (!payload) {
+      root.configError = "Config key is empty."
+      return false
+    }
+    root.configSaving = key
+    return request(payload, function (reply, failed) {
+      if (root.configSaving === key) root.configSaving = ""
+      if (failed) {
+        root.configError = "Core is unreachable."
+        return
+      }
+      if (!reply.ok) {
+        root.configError = String(reply.error || "Config save failed.")
+        return
+      }
+      var next = Model.flattenConfig(reply.config)
+      if (Object.keys(next).length === 0) {
+        for (var k in root.config) next[k] = root.config[k]
+        next[key] = String(value)
+      }
+      root.config = next
+      root.configSaved = key
+      root.configUpdated()
+    })
+  }
+
+  Socket {
+    id: reqSock
+    path: root.socketPath
+    connected: false
+    onConnectedChanged: {
+      if (!connected || root.inflight === null) return
+      write(JSON.stringify(root.inflight.payload) + "\n")
+      flush()
+    }
+    onError: function (error) {
+      if (root.inflight !== null) root.fail("Core is unreachable.")
+    }
+    parser: SplitParser {
+      onRead: function (line) { root.receive(line) }
+    }
+  }
+
+  Timer {
+    id: reqTimer
+    interval: 5000
+    repeat: false
+    onTriggered: {
+      if (root.inflight !== null) root.fail("Core request timed out.")
+    }
+  }
+
+  Timer {
+    id: pumpTimer
+    interval: 0
+    repeat: false
+    onTriggered: root.pump()
+  }
+}
