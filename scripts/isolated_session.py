@@ -36,8 +36,13 @@ MODE_NESTED, MODE_HEADLESS = "nested", "headless"
                                                                
 INSTANCE_DISPLAY = "wayland-1"
                                                                            
-HIDE_WORKSPACE = "special:wispisolated"
-HIDE_TIMEOUT_S = 15.0
+QUIET_WORKSPACES = (3, 4)
+TOKEN_ENV = "HL_EXEC_RULE_TOKEN"
+TOKEN_TIMEOUT_S = 5.0
+WINDOW_TIMEOUT_S = 15.0
+CANARY_TRIES = 3
+STILL_S = 0.4
+STILL_TIMEOUT_S = 20.0
 MONITOR_SETTLE_S = 10.0
 A11Y_STATUS = ("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Status",
                "IsEnabled")
@@ -64,7 +69,8 @@ MARKER_HTML = (
     "<input id=i autofocus style='position:fixed;top:0;left:0;"
     "width:100%;height:8%' oninput=\"document.title='typed-'+this.value\">"
     "<button style='position:fixed;top:8%;left:0;width:100%;height:92%' "
-    "onclick=\"document.title='canary-hit'\">x</button>")
+    "onclick=\"window.n=(window.n||0)+1;"
+    "document.title='canary-hit'+window.n\">x</button>")
 LIVE_SERVICE = "wispd.service"
 
 
@@ -168,7 +174,7 @@ def launch_env(environ: dict, runtime_dir, mode=MODE_NESTED) -> dict:
     env = dict(environ)
     for k in ("DISPLAY", "WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE",
               "HYPRLAND_CMD", "DBUS_SESSION_BUS_ADDRESS", "WAYLAND_SOCKET",
-              "XDG_SESSION_ID", "NOTIFY_SOCKET", "AQ_BACKENDS"):
+              "XDG_SESSION_ID", "NOTIFY_SOCKET", "AQ_BACKENDS", TOKEN_ENV):
         env.pop(k, None)
     env.update({**PRIVATE_SETTINGS,
                 "XDG_RUNTIME_DIR": str(runtime_dir),
@@ -449,12 +455,36 @@ class Session:
     def live_clients(self) -> set:
         return set(self.live_client_infos())
 
-    def live_workspace(self):
-        r = self.live_hyprctl("-j", "activeworkspace")
+    def _live_json(self, what):
+        r = self.live_hyprctl("-j", what)
         try:
-            return json.loads(r.stdout.decode()).get("id")
-        except (ValueError, AttributeError, TypeError):
-            return None
+            return json.loads(r.stdout.decode())
+        except ValueError:
+            raise SessionError(f"cannot read the live {what}") from None
+
+    def _shown_workspaces(self) -> set:
+        try:
+            return {m["activeWorkspace"]["id"]
+                    for m in self._live_json("monitors")}
+        except (KeyError, TypeError):
+            raise SessionError("cannot read the live monitors") from None
+
+    def quiet_workspace(self) -> int:
+        shown = self._shown_workspaces()
+        try:
+            live = self._live_json("workspaces")
+            count = {w.get("id"): w.get("windows", 0) for w in live}
+            # A new window would end the owner's fullscreen there.
+            full = {w.get("id") for w in live if w.get("hasfullscreen")}
+        except (AttributeError, TypeError):
+            raise SessionError("cannot read the live workspaces") from None
+        free = [w for w in QUIET_WORKSPACES if w not in shown | full]
+        if not free:
+            raise SessionError(
+                "workspaces %s are all on screen or hold a fullscreen "
+                "window; the test window would be in the way"
+                % " and ".join(map(str, QUIET_WORKSPACES)))
+        return min(free, key=lambda w: count.get(w, 0))
 
     def live_leaks(self, baseline=None) -> list:
         m = self._meta()
@@ -552,7 +582,6 @@ class Session:
         try:
                                                                       
             meta["live_baseline"] = sorted(self.live_clients())
-            meta["live_workspace"] = self.live_workspace()
             meta["owner_a11y"] = self.owner_a11y()
             if meta["owner_a11y"] is None:
                 raise SessionError(
@@ -574,12 +603,15 @@ class Session:
         argv = launch_argv(rdir, mode=self.mode,
                            parent_socket=parent_socket,
                            dbus_conf=write_dbus_conf(rdir))
-        proc = d.spawn(argv, launch_env(d.environ, rdir, self.mode),
-                       self.state_dir / "hyprland.log")
+        env = launch_env(d.environ, rdir, self.mode)
+        if self.mode == MODE_NESTED:
+            meta["quiet_workspace"] = self.quiet_workspace()
+            env[TOKEN_ENV] = self._quiet_token(meta, rdir)
+        proc = d.spawn(argv, env, self.state_dir / "hyprland.log")
         meta["pid"] = proc.pid
         self.meta_file.write_text(json.dumps(meta))
         if self.mode == MODE_NESTED:
-            self._hide_nested(meta, rdir, proc)
+            self._check_quiet(meta, rdir, proc)
         sig, disp = self._wait_socket(rdir, proc)
         if sig == live_sig:
             raise SessionError("the instance signature equals the live "
@@ -625,47 +657,60 @@ class Session:
             raise SessionError("accessibility still reads off on the "
                                "private bus after enabling it")
 
-    def _hide_nested(self, meta, rdir, proc) -> None:
+    def _quiet_token(self, meta, rdir) -> str:
         d = self.d
-        end = d.clock() + HIDE_TIMEOUT_S
-        hpid = None
+        path = os.path.join(rdir, "launch.token")
+        q = shlex.quote(path)
+        cmd = f'printf %s "${TOKEN_ENV}" > {q}.new && mv {q}.new {q}'
+        lua = ("hl.exec_cmd(%s, { workspace = %s, no_initial_focus = true, "
+               "suppress_event = \"activate activatefocus\" })" % (
+                   _lua(cmd), _lua(f"{meta['quiet_workspace']} silent")))
+        r = self.live_hyprctl("eval", lua)
+        if r.returncode != 0 or r.stdout.decode().strip().startswith(
+                "error"):
+            raise SessionError("could not reserve a quiet launch: "
+                               + (r.stdout + r.stderr).decode()[:120])
+        end = d.clock() + TOKEN_TIMEOUT_S
+        while True:
+            token = d.read_text(path).strip()
+            if token:
+                return token
+            if d.clock() > end:
+                raise SessionError("the live compositor gave no launch "
+                                   "token; not opening a window that could "
+                                   "take focus")
+            d.sleep(0.05)
+
+    def _check_quiet(self, meta, rdir, proc) -> None:
+        d = self.d
+        end = d.clock() + WINDOW_TIMEOUT_S
         while True:
             if hasattr(proc, "poll") and proc.poll() is not None:
                 raise SessionError("Hyprland exited at startup (see "
                                    f"{self.state_dir / 'hyprland.log'})")
             txt = d.read_text(os.path.join(rdir, "hyprland.pid")).strip()
-            if txt.isdigit():
-                hpid = int(txt)
-                hit = [a for a, c in self.live_client_infos().items()
-                       if c.get("pid") == hpid
-                       and a not in meta.get("live_baseline", [])]
-                if hit:
-                    break
+            hit = [c for a, c in self.live_client_infos().items()
+                   if txt.isdigit() and c.get("pid") == int(txt)
+                   and a not in meta.get("live_baseline", [])]
+            if hit:
+                break
             if d.clock() > end:
                 raise SessionError("the nested Hyprland's window never "
-                                   "appeared on the live session; cannot "
-                                   "hide it")
+                                   "appeared on the live session")
             d.sleep(0.1)
-        addr = hit[0]
+        addr = hit[0]["address"]
         meta["hidden_address"] = addr
         self.meta_file.write_text(json.dumps(meta))
-        lua = ("hl.dispatch(hl.dsp.window.move({ workspace = %s, "
-               "window = %s, silent = true }))" % (
-                   _lua(HIDE_WORKSPACE), _lua(f"address:{addr}")))
-        r = self.live_hyprctl("eval", lua)
-        if r.returncode != 0 or r.stdout.decode().strip().startswith(
-                "error"):
-            raise SessionError("could not hide the nested window: "
-                               + (r.stdout + r.stderr).decode()[:120])
-        ws = (self.live_client_infos().get(addr) or {}).get(
-            "workspace") or {}
-        if ws.get("name") != HIDE_WORKSPACE:
-            raise SessionError("the nested window is not on "
-                               f"{HIDE_WORKSPACE} (on {ws.get('name')!r})")
-        was = meta.get("live_workspace")
-        if was is not None and self.live_workspace() != was:
-            raise SessionError("the live active workspace changed while "
-                               "hiding the nested window")
+        want, ws = meta["quiet_workspace"], hit[0].get("workspace") or {}
+        if ws.get("id") != want:
+            raise SessionError("the nested window is not on workspace "
+                               f"{want} (on {ws.get('name')!r})")
+        if want in self._shown_workspaces():
+            raise SessionError(f"workspace {want} came on screen during the "
+                               "launch")
+        active = self._live_json("activewindow")
+        if isinstance(active, dict) and active.get("address") == addr:
+            raise SessionError("the nested window took the live focus")
 
     def _wait_socket(self, rdir, proc) -> tuple:
         d = self.d
@@ -889,15 +934,29 @@ class Session:
                 return client
             d.sleep(0.25)
 
-    def _click_center(self, state, client) -> None:
+    def _live_still(self) -> tuple:
+        d = self.d
+        end = d.clock() + STILL_TIMEOUT_S
+        cur = self.live_cursor()
+        while True:
+            d.sleep(STILL_S)
+            now = self.live_cursor()
+            if now == cur or d.clock() > end:
+                return now
+            cur = now
+
+    def _click_marker(self, state, client, turn=0) -> tuple:
         from wisp import points, vpointer
         mons = [m for m in self.monitors(state) if not m.get("disabled")]
         bx, by, bw, bh = points.logical_bbox(mons)
         client = self._wait_ready(state, client)
         at, size = client["at"], client["size"]
-        cx, cy = at[0] + size[0] // 2, at[1] + size[1] // 2
+        cx = at[0] + size[0] // 2 + turn * size[0] // 10
+        cy = at[1] + size[1] // 2 + turn * size[1] // 10
+        cursor = self._live_still()
         vpointer.click(cx, cy, (bw, bh), origin=(bx, by),
                        env=vpointer.isolated_env(self._ienv(state)))
+        return cursor
 
                                                                                  
     def canary(self) -> tuple:
@@ -909,7 +968,7 @@ class Session:
                                                                  
                 return False, ("cannot tell the live session from the "
                                "instance (no session record from start)")
-            cur0, cl0 = self.live_cursor(), self.live_clients()
+            cl0 = self.live_clients()
             base = self._meta().get("live_baseline")
             base = cl0 if base is None else set(base)
         except SessionError as e:
@@ -917,15 +976,21 @@ class Session:
         holder = {}
         try:
             client = self._marker(state, holder)
-            self._click_center(state, client)
-            title = self._wait_title(state, client["address"],
-                                     "canary-hit")
-            cur1, leaks = self.live_cursor(), self.live_leaks(base)
+            for turn in range(CANARY_TRIES):
+                want = f"canary-hit{turn + 1}"
+                cur0 = self._click_marker(state, client, turn)
+                title = self._wait_title(state, client["address"], want)
+                cur1 = self.live_cursor()
+                if title != want or cur1 == cur0:
+                    break
+                self.out(f"canary: the live cursor moved {cur0} -> {cur1} "
+                         f"on click {turn + 1} of {CANARY_TRIES}")
+            leaks = self.live_leaks(base)
         except Exception as e:                                        
             return False, f"{type(e).__name__}: {e}"[:200]
         finally:
             self._close_marker(holder)
-        if title != "canary-hit":
+        if title != want:
             return False, ("the marker window never saw the click "
                            f"(title {title!r})")
         if cur1 != cur0:
