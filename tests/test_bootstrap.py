@@ -318,6 +318,7 @@ class BootstrapTests(unittest.TestCase):
         builder = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(builder)
         files = builder.collect(ROOT)
+        files["bin/wispd-rs"] = (b"#!/bin/sh\n# synthetic core\n", 0o755)
         files["release.json"] = (json.dumps({"version": "v1.0.0-rc.1",
                                              "commit": "a" * 40}).encode(), 0o644)
         payload = io.BytesIO()
