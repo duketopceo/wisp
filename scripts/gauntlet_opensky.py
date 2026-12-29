@@ -542,6 +542,7 @@ def main(argv=None):
             try:
                 for app in gauntlet.case_apps(case):
                     app_windows.append(box.start(app, case.get("setup")))
+                time.sleep(0.8)
                 box.capture_baseline()
                 env = sandbox.scrubbed_env(
                     box.home("opensky"), base_env,
