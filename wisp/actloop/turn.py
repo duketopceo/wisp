@@ -1,6 +1,7 @@
 import dataclasses
 import json
 import queue
+import secrets
 import threading
 import time
 
@@ -145,23 +146,84 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
     steps = steps_out if steps_out is not None else []
     if steps_out is not None:
         steps_out.clear()
+    max_steps = _num(cfg, "act_max_steps", act.MAX_STEPS, int)
+    max_errors = _num(cfg, "act_max_errors", act.MAX_ERRORS, int)
+    eng = None
+    try:
+        from .. import engine_core
+        eng = engine_core.open_session(
+            task, max_turns=MAX_TURNS, max_steps=max_steps,
+            max_errors=max_errors)
+    except Exception:
+        eng = None
     try:
         if _decider is None:
             from .. import decide as _decider
-        return _run(act, brain, _goals, stream, frame, sleep, clock, _table,
-                    task, cfg, state, harness, confirm, initial_image,
-                    interrupted, steps, ask, user_request, lang, out_dir,
-                    _decider, probe, _proof)
+        result = _run(act, brain, _goals, stream, frame, sleep, clock,
+                      _table, task, cfg, state, harness, confirm,
+                      initial_image, interrupted, steps, ask, user_request,
+                      lang, out_dir, _decider, probe, _proof, engine=eng)
+        if eng is not None:
+            try:
+                outcome, summary = _receipt_outcome(result)
+                receipt = eng.finish(outcome, summary)
+                _emit_receipt(receipt)
+            except Exception as e:
+                _emit_engine_degraded(e)
+        return result
+    except BaseException:
+        if eng is not None:
+            try:
+                eng.finish("failed", "engine adapter aborted")
+            except Exception:
+                pass
+        raise
     finally:
+        if eng is not None:
+            try:
+                eng.close()
+            except Exception:
+                pass
         try:
             send.release_all()
         except Exception:                                                   
             pass
 
 
+def _receipt_outcome(result) -> tuple[str, str]:
+    text = str(result or "").strip()
+    prefix = text.split(" ", 1)[0].strip("(").upper()
+    outcome = {
+        "ACTED": "completed",
+        "UNPROVEN": "unproven",
+        "INTERRUPTED": "interrupted",
+        "ABORTED": "failed",
+        "STALLED": "failed",
+    }.get(prefix, "failed")
+    if outcome == "failed" and (
+            text.startswith("budget:") or "max " in text[:120]):
+        outcome = "limit"
+    return outcome, text[:500]
+
+
+def _emit_receipt(receipt: dict) -> None:
+    from .. import trace as _trace
+    _trace.emit(_trace.current(), "engine_receipt", "engine",
+                {"receipt": receipt})
+
+
+def _emit_engine_degraded(error) -> None:
+    try:
+        from .. import trace as _trace
+        _trace.emit(_trace.current(), "engine_degraded", "engine",
+                    {"reason": f"{type(error).__name__}: {error}"[:300]})
+    except Exception:
+        pass
+
+
 def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
          state, harness, confirm, initial_image, interrupted, steps, ask,
-         user_request, lang, out_dir, dec, probe, reader):
+         user_request, lang, out_dir, dec, probe, reader, engine=None):
     import os as _os
     from .. import (act_guards, bgwriter, cua_safety, framing, grounding,
                     ledger, realinput)
@@ -266,6 +328,18 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     moved = progress.Guard(probe)
     feedback: list = []
     proving = proof.Proof(task, user_request, reader or proof.Reader(cfg))
+    eng = engine
+
+    def _eng_call(name, *args):
+        nonlocal eng
+        if eng is None:
+            return None
+        try:
+            return getattr(eng, name)(*args)
+        except Exception as e:
+            eng = None
+            _emit_engine_degraded(e)
+            return None
 
     def attach_shot(why="", first=False):
         shot = tools.run("screenshot", "", cfg, harness)
@@ -332,6 +406,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         gen = send.generation()                                         
         mapped = _sig_tool(cmd)
         if mapped is None:
+            _eng_call("reject", "unknown tool")
             return None, prompt.NO_TOOL.format(verb=cmd.verb), None
         name, arg = mapped
         base = frame() if _needs_settle(cmd) else None
@@ -344,6 +419,15 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         hard_no = gate_ctx["hard_declined"] and not hard_before
         if refused is None:
             refused = route_guards.pre_dispatch(name, arg, steps)
+        eng_pending = eng is not None
+        if eng_pending:
+            if refused is None:
+                _eng_call("guard", True, "", False)
+            else:
+                stop = bool(hard_no or act._blocked(str(refused))
+                            or policy.hard_stop(name, arg, cfg))
+                _eng_call("guard", False, str(refused)[:200], stop)
+                eng_pending = False
         tool_arg, dispatched_at, tgt, aim_mono, mono =\
             arg, None, None, None, None
         if refused is None:
@@ -459,6 +543,15 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 step["progress"] = seen.as_dict()
             else:
                 moved.note(before, seen, step)
+        if eng_pending:
+            blocked_flag = act._blocked(result)
+            changed_flag = bool(changed) or (
+                name in act._SCREEN_CHANGING and not blocked_flag
+                and not result.startswith(
+                    ("ERROR", "SKIP", "FAIL", "REFUS", "DRYRUN", "BLOCKED")))
+            _eng_call("acted", changed_flag,
+                      not blocked_flag and not result.startswith("ERROR"),
+                      str(result)[:200])
         return step, result, changed
 
     def over(why):
@@ -508,6 +601,18 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             proving.observe(steps)
             tbl = read_table()
             st["table_text"] = tbl
+            if eng is not None:
+                sid = f"obs-{turn}-{secrets.token_hex(6)}"
+                obs = {
+                    "id": sid, "source": "window",
+                    "partial": not bool(tbl), "title": "", "app": "",
+                    "lines": list(tbl.splitlines())[:4000], "fixed": [],
+                    "terminal": [], "fields": [],
+                    "hidden_child_exposed": False,
+                }
+                _eng_call("observe", obs)
+                if eng is not None:
+                    _eng_call("begin_turn")
             text = prompt.user_text(task_text, tbl, feedback, first)
             feedback = []
             if first:
@@ -600,10 +705,37 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                             feedback.append(prompt.DONE_REFUSED.format(
                                 why="a click before it was skipped"))
                             continue
+                        if eng is not None:
+                            checks = []
+                            for c in (item.args.get("checks") or ()):
+                                if (len(c) == 3 and c[0] in ("shows", "gone")
+                                        and isinstance(c[2], str)
+                                        and c[2].strip()):
+                                    checks.append({"kind": c[0],
+                                                   "text": c[2]})
+                            if checks:
+                                _eng_call("proof", checks)
                         finished = True
                         done_cmd = item
                         continue
+                    if eng is not None and item.verb not in ("say", "wait"):
+                        decision = _eng_call("command", item.verb, item.args,
+                                             item.raw)
+                        if isinstance(decision, dict):
+                            kind = decision.get("decision")
+                            if kind == "reobserve":
+                                outdated = True
+                                feedback.append(prompt.STALE_POINTER.format(
+                                    raw=item.raw))
+                                continue
+                            if kind == "stop":
+                                skipping = True
+                                feedback.append(
+                                    prompt.SKIPPED_AFTER_FAIL.format(
+                                        raw=item.raw))
+                                continue
                     if st["stale"] and commands.needs_fresh_view(item):
+                        _eng_call("reject", "stale pointer")
                         outdated = True
                         feedback.append(prompt.STALE_POINTER.format(
                             raw=item.raw))
@@ -615,6 +747,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                         want_traj = True
                         return out
                     if len(steps) >= max_steps:
+                        _eng_call("reject", "max steps")
                         skipping = True
                         feedback.append(prompt.SKIPPED_AFTER_FAIL.format(
                             raw=item.raw))

@@ -1,3 +1,3 @@
 [workspace]
 resolver = "2"
-members = ["wisp-policy", "wisp-element-table", "wisp-proof", "wispd"]
+members = ["wisp-policy", "wisp-element-table", "wisp-proof", "wisp-engine", "wispd"]

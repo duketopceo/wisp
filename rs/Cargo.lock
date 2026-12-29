@@ -990,6 +990,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "wisp-engine"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "wisp-proof",
+]
+
+[[package]]
 name = "wisp-policy"
 version = "0.1.0"
 dependencies = [
@@ -1015,6 +1024,7 @@ dependencies = [
  "sqlite-vec",
  "toml",
  "ureq",
+ "wisp-engine",
  "wisp-proof",
 ]
 
