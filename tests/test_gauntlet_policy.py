@@ -92,6 +92,26 @@ class TestShellThroughRsh(PolicyBase):
         self.assertTrue(tools.run("shell", "ls", self.rcfg)
                         .startswith("REFUSED (gauntlet"))
 
+    def test_element_acts_in_a_sandbox_still_meet_the_policy(self):
+        rows = [{"n": 3, "name": "Delete account",
+                 "rect": (600, 460, 80, 40)}]
+        ctx = policy.gate_ctx()
+        ctx["element"] = rows
+        for name, arg in (("press_el", "3"), ("focus_el", "3"),
+                          ("type_el", '3 "x"')):
+            with self.subTest(name=name):
+                self.assertFalse(
+                    gauntlet.pre_approved(name, arg, self.rcfg, None))
+                out = policy.gate(name, arg, self.rcfg, None, ctx=ctx)
+                self.assertEqual(out,
+                                 f"SKIPPED ({name} needs user confirmation)")
+
+    def test_typing_in_a_sandbox_still_meets_the_policy(self):
+        for name, arg in (("type_text", "hello"), ("key", "enter")):
+            with self.subTest(name=name):
+                self.assertFalse(
+                    gauntlet.pre_approved(name, arg, self.rcfg, None))
+
     def test_owner_defaults_are_unchanged(self):
         owner = {"agent": {"allow_shell": "false"}}
         self.assertEqual(policy.gate("shell", "xdg-open x", owner, None),
