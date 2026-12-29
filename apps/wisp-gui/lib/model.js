@@ -30,6 +30,49 @@ function badgeState(info) {
   return "notDone"
 }
 
+function receiptBadgeState(status) {
+  var value = s(status).toLowerCase()
+  if (value === "done") return "done"
+  if (value === "failed" || value === "blocked" || value === "limit") return value
+  if (value === "unproven") return "unproven"
+  if (value === "cancelled" || value === "canceled" || value === "interrupted") return "cancelled"
+  return "notDone"
+}
+
+function receiptStatusLabel(status) {
+  var value = s(status).toLowerCase()
+  if (value === "done") return "Done"
+  if (value === "failed") return "Failed"
+  if (value === "unproven") return "Not proven"
+  if (value === "blocked") return "Blocked"
+  if (value === "limit") return "Limit reached"
+  if (value === "cancelled" || value === "canceled" || value === "interrupted") return "Cancelled"
+  return "Not done"
+}
+
+function proofBadgeState(status) {
+  var value = s(status).toLowerCase()
+  if (value === "proven") return "done"
+  if (value === "unproven") return "unproven"
+  return "notDone"
+}
+
+function proofLabel(status) {
+  var value = s(status).toLowerCase()
+  if (value === "proven") return "Proof passed"
+  if (value === "unproven") return "Proof failed"
+  return "No proof"
+}
+
+function receiptDetail(receipt) {
+  if (!receipt) return ""
+  var failing = oneLine(receipt.failing_check)
+  if (failing !== "") return "Failing check: " + failing
+  var evidence = oneLine(receipt.evidence_excerpt)
+  if (evidence !== "") return "Evidence: " + evidence
+  return oneLine(receipt.summary)
+}
+
 function taskLine(info) {
   if (!info) return ""
   var line = oneLine(info.line)
@@ -115,6 +158,20 @@ function requestCancel(name) {
   return { cmd: "task_cancel", name: task }
 }
 
+function requestReceipts() {
+  return { cmd: "receipts" }
+}
+
+function receiptTurn(turn) {
+  return s(turn).trim()
+}
+
+function requestReceipt(turn) {
+  var id = receiptTurn(turn)
+  if (id === "") return null
+  return { cmd: "receipt", turn: id }
+}
+
 function requestConfigSet(key, value) {
   var name = s(key).trim()
   if (name === "") return null
@@ -136,12 +193,20 @@ if (typeof module !== "undefined" && module.exports) {
     parseSpawn: parseSpawn,
     taskStatus: taskStatus,
     badgeState: badgeState,
+    receiptBadgeState: receiptBadgeState,
+    receiptStatusLabel: receiptStatusLabel,
+    proofBadgeState: proofBadgeState,
+    proofLabel: proofLabel,
+    receiptDetail: receiptDetail,
     taskLine: taskLine,
     orderedTaskNames: orderedTaskNames,
     flattenConfig: flattenConfig,
     filterConfig: filterConfig,
     requestStatus: requestStatus,
     requestConfig: requestConfig,
+    requestReceipts: requestReceipts,
+    receiptTurn: receiptTurn,
+    requestReceipt: requestReceipt,
     requestAgent: requestAgent,
     requestCancel: requestCancel,
     requestConfigSet: requestConfigSet,

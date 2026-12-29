@@ -27,6 +27,13 @@ Item {
   property string configSaved: ""
   property bool submitting: false
   property bool configLoaded: false
+  property var receipts: []
+  property var receipt: null
+  property string selectedReceipt: ""
+  property string receiptsError: ""
+  property string receiptError: ""
+  property bool receiptsLoaded: false
+  property bool receiptLoading: false
 
   readonly property var taskNames: Model.orderedTaskNames(tasks)
   readonly property var selectedTaskInfo: selectedTask.length > 0 ? tasks[selectedTask] || null : null
@@ -126,6 +133,61 @@ Item {
       root.configLoaded = true
       root.config = Model.flattenConfig(reply.config)
       root.configUpdated()
+    })
+  }
+
+  function loadReceipts(callback) {
+    root.receiptsError = ""
+    return request(Model.requestReceipts(), function (reply, failed) {
+      root.receiptsLoaded = true
+      if (failed) {
+        root.receipts = []
+        root.receiptsError = "Core is unreachable. Start wispd and try again."
+        if (callback) callback(false)
+        return
+      }
+      if (!reply.ok) {
+        root.receipts = []
+        root.receiptsError = String(reply.error || "Receipts read failed.")
+        if (callback) callback(false)
+        return
+      }
+      root.receipts = Array.isArray(reply.receipts) ? reply.receipts : []
+      if (callback) callback(true)
+    })
+  }
+
+  function openReceipt(turn, callback) {
+    var id = Model.receiptTurn(turn)
+    if (id.length === 0) {
+      root.receiptError = "No turn selected."
+      if (callback) callback(false)
+      return false
+    }
+    root.selectedReceipt = id
+    root.receipt = null
+    root.receiptError = ""
+    root.receiptLoading = true
+    return request(Model.requestReceipt(id), function (reply, failed) {
+      if (root.selectedReceipt !== id) return
+      root.receiptLoading = false
+      if (failed) {
+        root.receiptError = "Core is unreachable. Start wispd and try again."
+        if (callback) callback(false)
+        return
+      }
+      if (!reply.ok) {
+        root.receiptError = String(reply.error || "Receipt read failed.")
+        if (callback) callback(false)
+        return
+      }
+      if (!reply.receipt || typeof reply.receipt !== "object") {
+        root.receiptError = "Core returned no receipt."
+        if (callback) callback(false)
+        return
+      }
+      root.receipt = reply.receipt
+      if (callback) callback(true)
     })
   }
 

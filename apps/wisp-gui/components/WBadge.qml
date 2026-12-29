@@ -10,15 +10,21 @@ Rectangle {
 
   readonly property color tone: state === "done" ? Theme.ok
       : state === "failed" ? Theme.fail
+      : state === "blocked" ? Theme.fail
+      : state === "limit" ? Theme.fail
       : state === "running" ? Theme.info
       : state === "confirm" ? Theme.warn
+      : state === "unproven" ? Theme.warn
       : Theme.inkMuted
 
   function defaultLabel() {
     if (state === "done") return "Done"
     if (state === "failed") return "Failed"
+    if (state === "blocked") return "Blocked"
+    if (state === "limit") return "Limit reached"
     if (state === "running") return "Running"
     if (state === "confirm") return "Needs you"
+    if (state === "unproven") return "Not proven"
     if (state === "cancelled") return "Cancelled"
     return "Not done"
   }

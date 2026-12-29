@@ -542,6 +542,15 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                                                                       
             from wisp import packs
             return packs.captures_response(cmd)
+        if c in ("receipts", "receipt"):
+            from wisp import proof_core
+            try:
+                return proof_core.receipts(cmd, str(_trace.TRACE_FILE))
+            except proof_core.ProofCoreUnavailable:
+                return {"ok": False,
+                        "error": "Receipts need the Rust core binary. Build it with the wispd installer."}
+            except proof_core.ProofCoreError as e:
+                return {"ok": False, "error": str(e)}
         if c == "devlog":
                                                                        
             from wisp import agents, devlog

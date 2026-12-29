@@ -366,6 +366,7 @@ class Proof:
         sid = now[1].snapshot_id
         self._trace("proof", {
             "checks": [c[0] for c in checks],
+            "labels": [self._label(c, past, shown) for c in checks],
             "holds": [f.holds for f in found], "new": [f.new for f in found],
             "passed": not bad, "snapshot_id": sid}, snapshot_id=sid or None)
         if not bad:
