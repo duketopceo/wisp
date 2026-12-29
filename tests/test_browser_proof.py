@@ -254,3 +254,52 @@ class TestStatus(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestDomProof(unittest.TestCase):
+    def setUp(self):
+        from wisp import proof_core
+        if proof_core.core_binary() is None:
+            self.skipTest("wispd proof core binary is not built")
+
+    def test_dom_proof_passes_and_requires_a_snapshot(self):
+        dom = {"ready": True, "url": "https://example.test",
+               "title": "Saved", "text": "Order saved"}
+        got = B.prove_dom(dom, snapshot_id="obs-1", text="Order saved",
+                          url="https://example.test")
+        self.assertTrue(got["passed"], got)
+        self.assertEqual(got["status"], "proven")
+        self.assertEqual(got["snapshot_id"], "obs-1")
+        bad = B.prove_dom(dom, snapshot_id="obs-2", text="Not there")
+        self.assertFalse(bad["passed"])
+        self.assertEqual(bad["status"], "unproven")
+
+    def test_missing_or_unready_dom_cannot_prove_a_browser_task(self):
+        from wisp import proof_core
+        obs = {"id": "obs-1", "source": "browser"}
+        req = {"snapshot_id": "obs-1",
+               "check": {"kind": "browser_dom", "text": "Saved"},
+               "typed": [], "pending": [], "scrolled": False,
+               "require_baseline": False}
+        got = proof_core.verify(req, obs, None)
+        self.assertFalse(got["passed"])
+        self.assertIn("DOM evidence", got["reason"])
+        unready = B.prove_dom({"ready": False, "text": "Saved"},
+                              snapshot_id="obs-2", text="Saved")
+        self.assertFalse(unready["passed"])
+        self.assertIn("not ready", unready["reason"])
+
+    def test_baseline_must_be_bound_and_show_a_change(self):
+        base = {"ready": True, "url": "https://example.test",
+                "title": "Inbox", "text": "Draft"}
+        now = {"ready": True, "url": "https://example.test",
+               "title": "Inbox", "text": "Draft Sent"}
+        stale = B.prove_dom(now, snapshot_id="obs-2", baseline=base,
+                            baseline_snapshot_id="obs-1", text="Draft")
+        self.assertFalse(stale["passed"])
+        self.assertIn("already true", stale["reason"])
+        got = B.prove_dom(now, snapshot_id="obs-2", baseline=base,
+                          baseline_snapshot_id="obs-1", text="Sent")
+        self.assertTrue(got["passed"], got)
+        with self.assertRaises(ValueError):
+            B.prove_dom(now, snapshot_id="obs-2", baseline=base,
+                        text="Sent")

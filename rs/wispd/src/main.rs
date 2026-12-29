@@ -10,6 +10,7 @@ mod memory;
 mod pipeline;
 mod platform;
 mod points;
+mod proof_cli;
 mod recall;
 mod session;
 mod skills;
@@ -159,10 +160,18 @@ fn main() {
                 0
             }
         }
-        "trace" => trace::main(
+        "proof" => proof_cli::main(
             &std::env::args().skip(2).collect::<Vec<_>>()),
+        "trace" => {
+            let args = std::env::args().skip(2).collect::<Vec<_>>();
+            if args.first().map(|s| s.as_str()) == Some("emit") {
+                proof_cli::trace_emit(&args[1..])
+            } else {
+                trace::main(&args)
+            }
+        }
         _ => {
-            eprintln!("usage: wispd [daemon|trigger|status|stop|choice|agent|memory|memory-write|task_status|task_cancel|learn|harness|trace|config [set k v]]");
+            eprintln!("usage: wispd [daemon|trigger|status|stop|choice|agent|memory|memory-write|task_status|task_cancel|learn|harness|proof|trace|config [set k v]]");
             2
         }
     };

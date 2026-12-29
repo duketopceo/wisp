@@ -212,12 +212,18 @@ class AE7(Base):
             with self.subTest(check=check):
                 self.unproven(self.typing(check, ["$ pwd"])[1])
 
-    def test_enter_that_changes_the_screen_releases_the_typed_text(self):
+    def test_enter_that_changes_the_screen_still_rejects_echo_only(self):
         desk = Desk(["$"])
         desk.on["type_text"] = adds("$ pwd")
         desk.on[("key", "enter")] = adds("/tmp/work")
-        out = self.rig(['type "pwd"\npress enter', 'done shows "pwd" "Ran."'],
-                       desk).go("run pwd")
+        out = self.rig(['type "pwd"\npress enter', 'done shows "pwd" "Ran."',
+                        'done shows "pwd" "Ran."'], desk).go("run pwd")
+        self.unproven(out)
+        desk = Desk(["$"])
+        desk.on["type_text"] = adds("$ pwd")
+        desk.on[("key", "enter")] = adds("/tmp/work")
+        out = self.rig(['type "pwd"\npress enter',
+                        'done shows "/tmp/work" "Ran."'], desk).go("run pwd")
         self.acted(out)
 
     def test_enter_that_changes_nothing_releases_nothing(self):
@@ -705,3 +711,50 @@ class Readers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CoreProof(Base):
+    def test_judge_uses_the_core_and_binds_snapshot_ids(self):
+        from wisp import proof_core
+        if proof_core.core_binary() is None:
+            self.skipTest("wispd proof core binary is not built")
+        desk = Desk(["Start"])
+        desk.on["key"] = adds("Saved")
+        rig = self.rig(['press tab\ndone shows "Saved" "Saved."'], desk)
+        with mock.patch.object(proof_core, "verify",
+                               wraps=proof_core.verify) as spy:
+            out = rig.go()
+        self.acted(out)
+        self.assertTrue(spy.called)
+        request, current, baseline = spy.call_args.args
+        self.assertEqual(request["snapshot_id"], current["id"])
+        self.assertTrue(current["id"].startswith("obs-"))
+        self.assertIsNotNone(baseline)
+        self.assertEqual(request["baseline_snapshot_id"], baseline["id"])
+        self.assertNotEqual(current["id"], baseline["id"])
+
+    def test_core_rejects_echo_only_typing_after_a_screen_change(self):
+        from wisp import proof_core
+        if proof_core.core_binary() is None:
+            self.skipTest("wispd proof core binary is not built")
+        desk = Desk(["$"])
+        desk.on["type_text"] = adds("$ pwd")
+        desk.on[("key", "enter")] = adds("/tmp/work")
+        results = []
+        real = proof_core.verify
+
+        def capture(request, current, baseline=None):
+            got = real(request, current, baseline)
+            results.append((request, got))
+            return got
+
+        with mock.patch.object(proof_core, "verify", side_effect=capture):
+            out = self.rig(['type "pwd"\npress enter',
+                            'done shows "pwd" "Ran."',
+                            'done shows "pwd" "Ran."'], desk).go("run pwd")
+        self.unproven(out)
+        verdicts = [got for req, got in results
+                    if req["check"].get("kind") == "shows"
+                    and req["check"].get("text") == "pwd"]
+        self.assertTrue(verdicts)
+        self.assertFalse(verdicts[0]["passed"])
+        self.assertIn("typed by the assistant", verdicts[0]["reason"])
