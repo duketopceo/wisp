@@ -29,28 +29,51 @@ class CatalogTest(unittest.TestCase):
                                       return_value="/usr/bin/seahorse"):
                 catalog = adapters.generic_catalog()
             self.assertNotIn("application", catalog)
-            self.assertNotIn("seahorse", catalog)
+            self.assertNotIn("seahorse-application", catalog)
             with mock.patch.object(desktop, "_resolve_apps",
                                    return_value={"seahorse": "seahorse"}):
                 out = desktop.launch("seahorse", {})
             self.assertTrue(out.startswith("REFUSED ("))
             self.assertIn("seahorse", out)
 
-    def test_catalog_honors_user_deny_config(self):
+    def test_application_alias_is_omitted_but_specific_entry_remains(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            d = pathlib.Path(tmp)
+            (d / "notes.Application.desktop").write_text(
+                "[Desktop Entry]\nType=Application\nName=Notes\n"
+                "Exec=notes\n")
+            with mock.patch.object(adapters, "DESKTOP_DIRS", [d]), \
+                    mock.patch.object(adapters.shutil, "which",
+                                      return_value="/usr/bin/notes"):
+                catalog = adapters.generic_catalog()
+            self.assertIn("notes-application", catalog)
+            self.assertNotIn("application", catalog)
+
+    def test_catalog_honors_effective_safety_config(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             d = pathlib.Path(tmp)
             (d / "notes.desktop").write_text(
                 "[Desktop Entry]\nType=Application\nName=Notes\n"
                 "Exec=notes\n")
+            (d / "org.gnome.seahorse.Application.desktop").write_text(
+                "[Desktop Entry]\nType=Application\nName=Passwords and Keys\n"
+                "Exec=seahorse\n")
             with mock.patch.object(adapters, "DESKTOP_DIRS", [d]), \
                     mock.patch.object(adapters.shutil, "which",
                                       return_value="/usr/bin/notes"):
                 allowed = adapters.generic_catalog()
                 denied = adapters.generic_catalog(
                     {"cua": {"deny": "notes"}})
+                safety_off = adapters.generic_catalog(
+                    {"cua": {"safety": "false"}})
+                builtin_off = adapters.generic_catalog(
+                    {"cua": {"deny_builtin": "false"}})
             self.assertIn("notes", allowed)
             self.assertNotIn("notes", denied)
+            self.assertIn("seahorse-application", safety_off)
+            self.assertIn("seahorse-application", builtin_off)
 
     def test_browseros_shortcut_obeys_app_policy(self):
         from wisp.tools import desktop

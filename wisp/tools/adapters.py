@@ -39,8 +39,8 @@ def _linux_catalog(cfg: dict | None = None) -> dict:
                 continue
             name, cmd = entry
             key = f.stem.lower().replace("org.gnome.", "").replace(".", "-")
-            if any(cua_safety._match(x, "", deny)
-                   for x in (name, cmd, key)):
+            if deny["safety"] and any(cua_safety._match(x, "", deny)
+                                      for x in (name, cmd, key)):
                 continue
             if not shutil.which(cmd.split()[0]):
                 continue
