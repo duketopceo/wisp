@@ -437,7 +437,7 @@ self-hosted.
 
 ## OpenRouter Python SDK and its dependencies
 
-The OpenRouter provider uses `openrouter` 1.3.355 (OpenRouter, official SDK),
+The OpenRouter provider uses `openrouter` 1.3.310 (OpenRouter, official SDK),
 installed at `wispd install` time into `~/.local/share/wisp/venv` from
 `requirements/openrouter.lock`, which pins every version with sha256 hashes.
 None of this code is copied into Wisp. Each package ships its own license
@@ -445,7 +445,7 @@ file, which stays with the installed package.
 
 | Package | Version | License |
 |---|---|---|
-| openrouter | 1.3.355 | Apache-2.0 |
+| openrouter | 1.3.310 | Apache-2.0 |
 | httpx | 0.29.0 | BSD-3-Clause |
 | httpcore | 1.0.9 | BSD-3-Clause |
 | h11 | 0.16.0 | MIT |
