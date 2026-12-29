@@ -2639,8 +2639,7 @@
         "arg": "hi"
       },
       "expect": {
-        "need_surface": true,
-        "allow_unknown": false
+        "result": false
       }
     },
     {
@@ -2694,6 +2693,49 @@
       "expect": {
         "result": false
       }
+    },
+    {
+      "name": "secret_combining_prefix",
+      "action": "secret_hit",
+      "params": {
+        "arg": "́sk_live_51abcDEF1234567890xyz"
+      },
+      "expect": true
+    },
+    {
+      "name": "secret_combining_suffix",
+      "action": "secret_hit",
+      "params": {
+        "arg": "sk_live_51abcDEF1234567890xyź"
+      },
+      "expect": true
+    },
+    {
+      "name": "hard_mcp_group_separator",
+      "action": "hard_stop",
+      "params": {
+        "name": "mcp_call",
+        "arg": "svc\u001csend_message {}",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "send"
+    },
+    {
+      "name": "risky_decomposed_umlaut",
+      "action": "floor_risky",
+      "params": {
+        "arg": "Löschen"
+      },
+      "expect": true
+    },
+    {
+      "name": "risky_fullwidth_send",
+      "action": "floor_risky",
+      "params": {
+        "arg": "Ｓｅｎｄ"
+      },
+      "expect": true
     }
   ]
 }

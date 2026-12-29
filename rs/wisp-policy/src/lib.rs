@@ -90,27 +90,22 @@ const BACK_OUT: &[&str] = &[
     "fechar", "voltar", "nao", "annulla", "chiudi", "indietro",
 ];
 
-/// Fold text the way `policy._fold` does: lowercase, strip accents,
-/// collapse non-alphanumerics, and pad with single spaces.
+use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::UnicodeNormalization;
+
+/// Fold text the way `policy._fold` does: lowercase, NFKD-normalize,
+/// drop combining marks, collapse non-alphanumerics, and pad with spaces.
 pub fn fold(text: &str) -> String {
-    let mut out = String::new();
     let lowered = text.to_lowercase().replace('ß', "ss");
-    for ch in lowered.chars() {
-        let mapped: Option<&str> = match ch {
-            'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' | 'ā' => Some("a"),
-            'é' | 'è' | 'ê' | 'ë' | 'ē' => Some("e"),
-            'í' | 'ì' | 'î' | 'ï' | 'ī' => Some("i"),
-            'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' | 'ō' => Some("o"),
-            'ú' | 'ù' | 'û' | 'ü' | 'ū' => Some("u"),
-            'ñ' => Some("n"),
-            'ç' => Some("c"),
-            'ý' | 'ÿ' => Some("y"),
-            _ if ch.is_ascii_alphanumeric() => None,
-            _ => Some(" "),
-        };
-        match mapped {
-            Some(s) => out.push_str(s),
-            None => out.push(ch),
+    let mut out = String::new();
+    for ch in lowered.nfkd() {
+        if is_combining_mark(ch) {
+            continue;
+        }
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch);
+        } else {
+            out.push(' ');
         }
     }
     let cleaned: Vec<&str> = out.split_whitespace().collect();
@@ -271,6 +266,8 @@ mod tests {
         assert!(floor_risky("eliminar todo"));
         assert!(!floor_risky("Cancel"));
         assert!(!floor_risky("open settings"));
+        assert!(floor_risky("Lo\u{0308}schen"));
+        assert!(floor_risky("Ｓｅｎｄ"));
     }
 
     #[test]

@@ -1151,6 +1151,35 @@ def _preflight_install_tree(src: pathlib.Path, dst: pathlib.Path) -> None:
             _preflight_install_tree(child, dst / child.name)
 
 
+def _source_policy_core(src: pathlib.Path, dry_run: bool = False) -> pathlib.Path | None:
+    candidates = (
+        src / "bin" / "wispd-rs",
+        src / "rs" / "target" / "release" / "wispd",
+        src / "rs" / "target" / "debug" / "wispd",
+    )
+    for path in candidates:
+        if path.is_file() and os.access(path, os.X_OK):
+            return path
+    if dry_run:
+        if (src / "rs" / "Cargo.toml").is_file():
+            return None
+        raise ValueError("Incomplete Wisp source: missing bin/wispd-rs or "
+                         "rs/Cargo.toml; nothing was installed.")
+    if not (src / "rs" / "Cargo.toml").is_file():
+        raise ValueError("Incomplete Wisp source: missing bin/wispd-rs or "
+                         "rs/Cargo.toml; build the policy core first; "
+                         "nothing was installed.")
+    proc = subprocess.run(
+        ["cargo", "build", "--locked", "-p", "wispd"],
+        cwd=src / "rs", capture_output=True, text=True)
+    built = src / "rs" / "target" / "debug" / "wispd"
+    if proc.returncode != 0 or not built.is_file():
+        detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+        raise ValueError("Policy core build failed; nothing was installed"
+                         + (f": {detail[-1]}" if detail else "."))
+    return built
+
+
 def install_files(dry_run: bool = False, cfg: dict | None = None,
                   src: pathlib.Path | None = None,
                   deploy: dict | None = None,
@@ -1171,6 +1200,7 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
               "copy; nothing updated")
         return
                                                                        
+    core = _source_policy_core(src, dry_run=dry_run)
     for rel in ("wispd", "wisp", "assets/desktop/wisp.desktop",
                 "scripts/units/wispd.service"):
         if not (src / rel).exists():
@@ -1241,6 +1271,7 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
         for line in _or_sdk.ensure_venv(config.HOME, src, dry_run=True):
             print(line)
         print(f"would write {opt}/ (wisp, wispd, shells, assets, bin, "
+              "policy core, "
               "runtime scripts, release inventory, docs including "
               "docs/baselines and docs/dev-tasks), "
               f"{config.HOME}/.local/bin/wispd, "
@@ -1258,6 +1289,12 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
         shutil.copy2(src / name, target)
         target.chmod(0o755)
         print(f"installed {target}")
+    if core is not None:
+        core_target = opt / "bin" / "wispd-rs"
+        core_target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(core, core_target)
+        core_target.chmod(0o755)
+        print(f"installed {core_target}")
     for extra in ("scripts/build_harness.py", "CHANGELOG.md"):
         f = src / extra
         if f.exists():

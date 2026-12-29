@@ -473,7 +473,8 @@ class TestPolicyCoreBridge(unittest.TestCase):
         box = DaemonBox()
         self.addCleanup(box.close)
         proc = box.start()
-        self.assertIsNone(proc.poll(), proc.stderr.read())
+        if proc.poll() is not None:
+            self.fail(proc.stderr.read())
         resp = ipc.send({"cmd": "policy", "action": "mode"},
                         sock_file=box.sock)
         self.assertEqual(resp, {"ok": True, "value": "autonomous"})

@@ -54,7 +54,7 @@ const CHORD_REFUSAL: &str =
 fn secret_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"\b(?:sk_live_[A-Za-z0-9]{10,}|rk_live_[A-Za-z0-9]{10,}|whsec_[A-Za-z0-9]{10,})\b")
+        Regex::new(r"(?-u:\b)(?:sk_live_[A-Za-z0-9]{10,}|rk_live_[A-Za-z0-9]{10,}|whsec_[A-Za-z0-9]{10,})(?-u:\b)")
             .expect("secret regex")
     })
 }
@@ -145,14 +145,18 @@ fn global_chord(arg: &str) -> bool {
             .any(|m| matches!(*m, "super" | "meta" | "cmd" | "alt" | "mod4" | "win"))
 }
 
+fn is_split_ws(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
+}
+
 fn split_ws_max(text: &str, max: usize) -> Vec<&str> {
     let mut parts = Vec::new();
-    let mut rest = text.trim_start();
+    let mut rest = text.trim_start_matches(is_split_ws);
     while parts.len() + 1 < max && !rest.is_empty() {
-        match rest.find(char::is_whitespace) {
+        match rest.find(is_split_ws) {
             Some(i) => {
                 parts.push(&rest[..i]);
-                rest = rest[i..].trim_start();
+                rest = rest[i..].trim_start_matches(is_split_ws);
             }
             None => {
                 parts.push(rest);
@@ -787,8 +791,8 @@ fn pre_approved(cmd: &Value, cfg: &Value) -> Value {
     if name == "skill_manage" {
         return json!({"result": SKILL_OPS.contains(&skill_op(arg).as_str())});
     }
-    if TYPING_TOOLS.contains(&name) {
-        return json!({"need_surface": true, "allow_unknown": false});
+    if TYPING_TOOLS.contains(&name) || POINTING_TOOLS.contains(&name) {
+        return json!({"result": false});
     }
     if shell_sandboxed(name, cfg) {
         return json!({"result": true});
