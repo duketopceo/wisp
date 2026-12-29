@@ -437,9 +437,17 @@ class TestPolicyCoreBridge(unittest.TestCase):
 
     def test_request_raises_when_core_is_unreachable(self):
         with mock.patch.object(policy_core.ipc, "send",
-                               side_effect=OSError("connection refused")):
+                               side_effect=OSError("connection refused")), \
+             mock.patch.object(policy_core, "_core_binary",
+                               return_value=None):
             with self.assertRaises(policy_core.PolicyCoreUnavailable):
                 policy_core.request("mode")
+
+    def test_request_uses_local_core_when_daemon_is_absent(self):
+        with mock.patch.object(policy_core.ipc, "send",
+                               side_effect=OSError("connection refused")):
+            self.assertEqual(policy_core.request("mode", cfg={}),
+                             "autonomous")
 
     def test_request_raises_on_policy_error_envelope(self):
         with mock.patch.object(policy_core.ipc, "send",
