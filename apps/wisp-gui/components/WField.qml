@@ -13,6 +13,7 @@ Column {
 
   spacing: Theme.spaceXs
   implicitWidth: 320
+  height: implicitHeight
   implicitHeight: label.visible
       ? label.implicitHeight + spacing + frame.height : frame.height
 
