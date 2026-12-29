@@ -1,0 +1,79 @@
+{
+  "layout_shift": {
+    "max_age_ms": 5000,
+    "first": {
+      "id": "obs-1",
+      "captured_at_ms": 1000,
+      "elements": [
+        {
+          "role": "button",
+          "label": "Save",
+          "window": "editor",
+          "bounds": {"y": 40, "x": 20, "width": 80, "height": 30}
+        }
+      ]
+    },
+    "second": {
+      "id": "obs-2",
+      "captured_at_ms": 2000,
+      "elements": [
+        {
+          "role": "button",
+          "label": "Save",
+          "window": "editor",
+          "bounds": {"y": 400, "x": 220, "width": 80, "height": 30}
+        }
+      ]
+    },
+    "id": {"role": "button", "label": "Save", "window": "editor", "occurrence": 0},
+    "now_ms": 2500,
+    "expected_bounds": {"y": 400, "x": 220, "width": 80, "height": 30}
+  },
+  "label_change": {
+    "max_age_ms": 5000,
+    "first": {
+      "id": "obs-1",
+      "captured_at_ms": 1000,
+      "elements": [
+        {
+          "role": "button",
+          "label": "Save",
+          "window": "editor",
+          "bounds": {"y": 40, "x": 20, "width": 80, "height": 30}
+        }
+      ]
+    },
+    "second": {
+      "id": "obs-2",
+      "captured_at_ms": 2000,
+      "elements": [
+        {
+          "role": "button",
+          "label": "Discard",
+          "window": "editor",
+          "bounds": {"y": 40, "x": 20, "width": 80, "height": 30}
+        }
+      ]
+    },
+    "old_id": {"role": "button", "label": "Save", "window": "editor", "occurrence": 0},
+    "new_id": {"role": "button", "label": "Discard", "window": "editor", "occurrence": 0},
+    "now_ms": 2500
+  },
+  "stale": {
+    "max_age_ms": 5000,
+    "snapshot": {
+      "id": "obs-1",
+      "captured_at_ms": 1000,
+      "elements": [
+        {
+          "role": "button",
+          "label": "Save",
+          "window": "editor",
+          "bounds": {"y": 40, "x": 20, "width": 80, "height": 30}
+        }
+      ]
+    },
+    "id": {"role": "button", "label": "Save", "window": "editor", "occurrence": 0},
+    "now_ms": 7000
+  }
+}
