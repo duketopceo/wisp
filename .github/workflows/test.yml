@@ -57,6 +57,8 @@ jobs:
     env:
       PLUGIN_FREEZE_BASE: ${{ github.event.pull_request.base.sha || 'HEAD~1' }}
       PLUGIN_FREEZE_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+      # A merged PR already passed the label gate; push runs have no labels.
+      PLUGIN_FREEZE_ENFORCE: ${{ github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

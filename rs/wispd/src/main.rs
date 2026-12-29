@@ -13,6 +13,7 @@ mod pipeline;
 mod platform;
 mod points;
 mod proof_cli;
+mod receipts;
 mod recall;
 mod session;
 mod skills;
@@ -167,6 +168,8 @@ fn main() {
             &std::env::args().skip(2).collect::<Vec<_>>()),
         "proof" => proof_cli::main(
             &std::env::args().skip(2).collect::<Vec<_>>()),
+        "receipts" => receipts::main(
+            &std::env::args().skip(2).collect::<Vec<_>>()),
         "nmhost" => browser_host::nmhost(),
         "trace" => {
             let args = std::env::args().skip(2).collect::<Vec<_>>();
@@ -177,7 +180,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: wispd [daemon|trigger|status|stop|choice|agent|memory|memory-write|task_status|task_cancel|learn|harness|engine|proof|nmhost|trace|config [set k v]|policy]");
+            eprintln!("usage: wispd [daemon|trigger|status|stop|choice|agent|memory|memory-write|task_status|task_cancel|learn|harness|engine|proof|nmhost|trace|receipts|config [set k v]|policy]");
             2
         }
     };

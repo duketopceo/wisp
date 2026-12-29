@@ -713,6 +713,27 @@ if __name__ == "__main__":
     unittest.main()
 
 class CoreProof(Base):
+    def test_proof_trace_records_readable_check_labels(self):
+        desk = Desk(["Start"])
+        desk.on["key"] = adds("Saved")
+        rig = self.rig(['press tab\ndone shows "Saved" "Saved."'], desk)
+        emitted = []
+
+        def capture(*args, **kwargs):
+            emitted.append((args, kwargs))
+
+        with mock.patch.object(trace, "emit", side_effect=capture):
+            out = rig.go()
+        self.acted(out)
+        proof_events = [args for args, _ in emitted
+                        if len(args) >= 4 and args[1] == "proof"]
+        self.assertTrue(proof_events)
+        data = proof_events[-1][3]
+        self.assertEqual(data["checks"], ["shows"])
+        self.assertEqual(data["labels"], ['shows "Saved"'])
+        self.assertEqual(data["holds"], [True])
+        self.assertTrue(data["passed"])
+
     def test_judge_uses_the_core_and_binds_snapshot_ids(self):
         from wisp import proof_core
         if proof_core.core_binary() is None:

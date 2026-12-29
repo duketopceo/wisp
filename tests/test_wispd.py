@@ -722,6 +722,25 @@ class TestSuggestionRun(unittest.TestCase):
         self.assertEqual(snap["prompt_id"], "")
         self.assertIsNone(snap["confirm"])
 
+    def test_successive_suggestion_runs_use_distinct_trace_turns(self):
+        from wisp import trace
+        seen = []
+
+        def fake_loop(*a, **kw):
+            seen.append((self.bus.current_turn(), trace.current()))
+            if len(seen) == 2:
+                raise RuntimeError("boom")
+            return "ACTED (1 steps): ok"
+
+        with mock.patch("wisp.act.run_act_loop", side_effect=fake_loop):
+            self._run()
+            self._run()
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(seen[0][0], seen[0][1])
+        self.assertEqual(seen[1][0], seen[1][1])
+        self.assertNotEqual(seen[0][0], seen[1][0])
+        self.assertEqual(self.bus.status, "error")
+
     def test_busy_releases_even_on_error(self):
         self.ctl["busy"].set()                                    
         with mock.patch("wisp.act.run_act_loop",

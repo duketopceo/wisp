@@ -1,5 +1,6 @@
 import QtQuick
 import "../theme"
+import "../lib/model.js" as Model
 
 Rectangle {
   id: root
@@ -10,17 +11,17 @@ Rectangle {
 
   readonly property color tone: state === "done" ? Theme.ok
       : state === "failed" ? Theme.fail
+      : state === "blocked" ? Theme.fail
+      : state === "limit" ? Theme.fail
       : state === "running" ? Theme.info
       : state === "confirm" ? Theme.warn
+      : state === "unproven" ? Theme.warn
       : Theme.inkMuted
 
   function defaultLabel() {
-    if (state === "done") return "Done"
-    if (state === "failed") return "Failed"
-    if (state === "running") return "Running"
-    if (state === "confirm") return "Needs you"
-    if (state === "cancelled") return "Cancelled"
-    return "Not done"
+    var key = Model.badgeLabelKey(state)
+    return root.service !== null && root.service !== undefined
+      ? root.service.ui(key) : key
   }
 
   implicitWidth: dot.width + label.implicitWidth + Theme.spaceSm * 2 + Theme.spaceXs

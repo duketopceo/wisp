@@ -20,11 +20,13 @@ FloatingWindow {
   function wakeCore() {
     core.refreshStatus()
     if (!core.configLoaded) core.loadConfig()
+    if (win.tab === "Receipts") receiptsPage.activate()
   }
 
   function openTab(name) {
     win.tab = name
     if (name === "Settings") settingsPage.activate()
+    if (name === "Receipts") receiptsPage.activate()
   }
 
   Connections {
@@ -55,7 +57,7 @@ FloatingWindow {
     WTabBar {
       id: tabs
       width: parent.width
-      tabs: ["Command", "Run", "Settings"]
+      tabs: ["Command", "Run", "Receipts", "Settings"]
       current: win.tab
       onSelected: function (name) { win.openTab(name) }
     }
@@ -122,6 +124,13 @@ FloatingWindow {
       Run {
         anchors.fill: parent
         visible: win.tab === "Run"
+        service: core
+      }
+
+      Receipts {
+        id: receiptsPage
+        anchors.fill: parent
+        visible: win.tab === "Receipts"
         service: core
       }
 

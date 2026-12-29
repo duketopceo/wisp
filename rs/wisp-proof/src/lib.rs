@@ -11,6 +11,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod receipts;
+pub use receipts::{
+    list_receipts, read_receipt, ReceiptError, ReceiptSummary, ReceiptView, TraceStepView,
+};
+
 pub const DEFAULT_TRACE_MAX_BYTES: u64 = 10 * 1024 * 1024;
 pub const DEFAULT_TRACE_DATA_BYTES: usize = 8192;
 

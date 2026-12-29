@@ -63,6 +63,15 @@ Item {
   property var devData: null
   property bool devLoading: false
   property string devError: ""
+  property var receipts: []
+  property var receipt: null
+  property string selectedReceipt: ""
+  property string receiptsError: ""
+  property string receiptError: ""
+  property bool receiptsLoaded: false
+  property bool receiptLoading: false
+  property int loadReceiptsCalls: 0
+  property var receiptRequests: []
   
   
   readonly property string ratePromptTurn: ratePrompt ? String(ratePrompt.turn || "") : ""
@@ -126,6 +135,11 @@ Item {
   property int loadConfigCalls: 0
   property var configSetCalls: []
   function loadConfig() { root.loadConfigCalls += 1; }
+  function loadReceipts() { root.loadReceiptsCalls += 1; }
+  function openReceipt(turn) {
+    root.receiptRequests = root.receiptRequests.concat([String(turn || "")]);
+    return true;
+  }
   
   
   property var configValues: ({})
@@ -156,6 +170,13 @@ Item {
 
   
   function load(snapshot, mods) {
+    root.receipts = mods && Array.isArray(mods.receipts) ? mods.receipts : [];
+    root.receipt = mods && mods.receipt ? mods.receipt : null;
+    root.selectedReceipt = mods && mods.selectedReceipt ? String(mods.selectedReceipt) : "";
+    root.receiptsError = mods && mods.receiptsError ? String(mods.receiptsError) : "";
+    root.receiptError = mods && mods.receiptError ? String(mods.receiptError) : "";
+    root.receiptsLoaded = mods ? mods.receiptsLoaded !== false : false;
+    root.receiptLoading = mods ? mods.receiptLoading === true : false;
     root.weeklyRecap = mods && mods.weeklyRecap ? mods.weeklyRecap : null;
     
     

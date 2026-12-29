@@ -29,8 +29,9 @@ def _node(script: str) -> None:
 class TestGuiFiles(unittest.TestCase):
     def test_shell_and_pages_exist(self):
         for rel in ("shell.qml", "CoreService.qml", "pages/Command.qml",
-                    "pages/Run.qml", "pages/Settings.qml", "lib/model.js",
-                    "wisp-gui", "wisp-gui.desktop", "wisp-gui.service"):
+                    "pages/Run.qml", "pages/Receipts.qml", "pages/Settings.qml",
+                    "lib/model.js", "wisp-gui", "wisp-gui.desktop",
+                    "wisp-gui.service"):
             self.assertTrue((APP / rel).is_file(), rel)
 
     def test_pages_and_shell_use_only_theme_tokens(self):
@@ -59,10 +60,10 @@ class TestGuiFiles(unittest.TestCase):
 
     def test_shell_wires_tabs_banner_and_theme(self):
         src = (APP / "shell.qml").read_text()
-        for text in ('["Command", "Run", "Settings"]', "CoreService",
+        for text in ('["Command", "Run", "Receipts", "Settings"]', "CoreService",
                      "Theme.canvas", "Theme.mode", "ui.theme",
                      "win.openTab", "settingsPage.activate()",
-                     "win.visible"):
+                     "receiptsPage.activate()", "win.visible"):
             self.assertIn(text, src)
 
     def test_pages_call_the_core_service_contract(self):
@@ -77,6 +78,16 @@ class TestGuiFiles(unittest.TestCase):
         self.assertIn("service.loadConfig", settings)
         self.assertIn("service.setConfig", settings)
         self.assertIn("Model.filterConfig", settings)
+        receipts = (APP / "pages" / "Receipts.qml").read_text()
+        self.assertIn("service.loadReceipts", receipts)
+        self.assertIn("service.openReceipt", receipts)
+        self.assertIn("Model.receiptBadgeState", receipts)
+        self.assertIn("Model.receiptStatusKey", receipts)
+        self.assertIn("root.service.ui", receipts)
+        self.assertIn("Model.receiptDetail", receipts)
+        self.assertIn("ui.receipts.evidence", receipts)
+        self.assertIn('if (status === "failed" || status === "limit") return Theme.fail', receipts)
+        self.assertIn('if (status === "unproven" || status === "blocked") return Theme.warn', receipts)
 
     def test_launcher_is_executable_and_starts_quickshell(self):
         launcher = APP / "wisp-gui"
@@ -181,13 +192,45 @@ assert.deepStrictEqual(m.requestCancel(" task-1 "), {cmd: "task_cancel", name: "
 assert.strictEqual(m.requestCancel(""), null);
 assert.deepStrictEqual(m.requestConfigSet("ui.theme", "light"), {cmd: "config", set: {"ui.theme": "light"}});
 assert.strictEqual(m.requestConfigSet("", "x"), null);
+assert.deepStrictEqual(m.requestReceipts(), {cmd: "receipts"});
+assert.deepStrictEqual(m.requestReceipt(" t42 "), {cmd: "receipt", turn: "t42"});
+assert.strictEqual(m.requestReceipt("   "), null);
+assert.strictEqual(m.requestReceipt(null), null);
+""")
+
+    def test_receipt_badge_and_detail_mapping(self):
+        _node(r"""
+const assert = require("assert");
+const m = require(process.argv[1]);
+assert.strictEqual(m.receiptBadgeState("done"), "done");
+assert.strictEqual(m.receiptBadgeState("failed"), "failed");
+assert.strictEqual(m.receiptBadgeState("blocked"), "blocked");
+assert.strictEqual(m.receiptBadgeState("limit"), "limit");
+assert.strictEqual(m.receiptBadgeState("unproven"), "unproven");
+assert.strictEqual(m.receiptBadgeState("cancelled"), "cancelled");
+assert.strictEqual(m.receiptBadgeState("interrupted"), "cancelled");
+assert.strictEqual(m.receiptBadgeState("other"), "notDone");
+assert.strictEqual(m.badgeLabelKey("done"), "ui.badge.done");
+assert.strictEqual(m.receiptStatusKey("unproven"), "ui.badge.unproven");
+assert.strictEqual(m.receiptStatusKey("limit"), "ui.badge.limit");
+assert.strictEqual(m.proofBadgeState("proven"), "done");
+assert.strictEqual(m.proofBadgeState("unproven"), "unproven");
+assert.strictEqual(m.proofBadgeState("none"), "notDone");
+assert.strictEqual(m.proofKey("proven"), "ui.proof.proven");
+assert.strictEqual(m.proofKey("unproven"), "ui.proof.unproven");
+assert.strictEqual(m.proofKey("none"), "ui.proof.none");
+assert.strictEqual(m.receiptDetail({failing_check: "Window title did not match", evidence_excerpt: "ignored"}), "ui.receipts.detail.failing: Window title did not match");
+assert.strictEqual(m.receiptDetail({evidence_excerpt: "Saved dialog closed"}), "ui.receipts.detail.evidence: Saved dialog closed");
+assert.strictEqual(m.receiptDetail({summary: "Nothing recorded"}), "Nothing recorded");
+assert.strictEqual(m.receiptDetail(null), "");
 """)
 
     def test_requests_match_core_protocol_shapes(self):
         src = (APP / "CoreService.qml").read_text()
         for text in ("Model.requestStatus", "Model.requestConfig",
                      "Model.requestAgent", "Model.requestCancel",
-                     "Model.requestConfigSet", "Model.parseSpawn"):
+                     "Model.requestConfigSet", "Model.requestReceipts",
+                     "Model.requestReceipt", "Model.parseSpawn"):
             self.assertIn(text, src)
 
 

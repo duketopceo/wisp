@@ -182,6 +182,7 @@ Item {
                   }
 
                   WBadge {
+                    service: root.service
                     id: rowBadge
                     anchors.verticalCenter: parent.verticalCenter
                     state: Model.badgeState(row.info)

@@ -1052,6 +1052,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "wisp-ipc"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "wisp-policy"
 version = "0.1.0"
 dependencies = [
@@ -1081,6 +1089,7 @@ dependencies = [
  "toml",
  "ureq",
  "wisp-engine",
+ "wisp-ipc",
  "wisp-policy",
  "wisp-proof",
 ]

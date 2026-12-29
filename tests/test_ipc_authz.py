@@ -87,6 +87,31 @@ class IpcAuthzTest(unittest.TestCase):
                               {"pid": os.getpid(), "uid": os.getuid()})
             self.assertTrue(own["ok"], own)
 
+    def test_receipt_commands_are_read_only_and_dispatched(self):
+        from wisp import proof_core
+        for name in ("receipts", "receipt"):
+            self.assertIn(name, ipc.READ_CMDS)
+            self.assertEqual(ipc.classify_cmd(name), "read")
+        own = {"pid": os.getpid(), "uid": os.getuid()}
+        with mock.patch.object(proof_core, "receipts",
+                               return_value={"ok": True, "receipts": []}) as spy:
+            resp = self.handle({"cmd": "receipts"}, own)
+        self.assertEqual(resp, {"ok": True, "receipts": []})
+        query, path = spy.call_args.args
+        self.assertEqual(query, {"cmd": "receipts"})
+        self.assertTrue(path.endswith("trace.jsonl"))
+        with mock.patch.object(
+                proof_core, "receipts",
+                side_effect=proof_core.ProofCoreUnavailable("missing")):
+            unavailable = self.handle({"cmd": "receipt", "turn": "t1"}, own)
+        self.assertFalse(unavailable["ok"])
+        self.assertIn("Rust core", unavailable["error"])
+        with mock.patch.object(
+                proof_core, "receipts",
+                side_effect=proof_core.ProofCoreError("core timed out")):
+            timed_out = self.handle({"cmd": "receipts"}, own)
+        self.assertEqual(timed_out, {"ok": False, "error": "core timed out"})
+
     def test_devlog_works_with_the_daemons_default_tasks_file(self):
                                                                          
                                                                          
