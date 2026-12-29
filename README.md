@@ -464,6 +464,7 @@ artefact. Details, the size caps and the caption files are in
 ## Development
 
 ```sh
+(cd rs && cargo build --locked -p wispd)       # policy core
 python3 -m unittest discover -s tests          # host-independent
 python3 -m py_compile wispd wisp/*.py wisp/tools/*.py
 python3 scripts/ui/snap.py check               # QML snapshot goldens

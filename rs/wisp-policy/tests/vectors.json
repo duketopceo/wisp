@@ -1,0 +1,2741 @@
+{
+  "version": 1,
+  "vectors": [
+    {
+      "name": "mode_default",
+      "action": "mode",
+      "params": {
+        "cfg": {}
+      },
+      "expect": "autonomous"
+    },
+    {
+      "name": "mode_guided",
+      "action": "mode",
+      "params": {
+        "cfg": {
+          "agent": {
+            "autonomy": "guided"
+          }
+        }
+      },
+      "expect": "guided"
+    },
+    {
+      "name": "mode_always_ask",
+      "action": "mode",
+      "params": {
+        "cfg": {
+          "agent": {
+            "autonomy": "always_ask"
+          }
+        }
+      },
+      "expect": "always_ask"
+    },
+    {
+      "name": "mode_bogus",
+      "action": "mode",
+      "params": {
+        "cfg": {
+          "agent": {
+            "autonomy": "weird"
+          }
+        }
+      },
+      "expect": "autonomous"
+    },
+    {
+      "name": "mode_null",
+      "action": "mode",
+      "params": {
+        "cfg": null
+      },
+      "expect": "autonomous"
+    },
+    {
+      "name": "decision_T3_autonomous",
+      "action": "decision",
+      "params": {
+        "tier": "T3",
+        "cfg": {
+          "agent": {
+            "autonomy": "autonomous"
+          }
+        }
+      },
+      "expect": "handoff"
+    },
+    {
+      "name": "decision_T3_always_ask",
+      "action": "decision",
+      "params": {
+        "tier": "T3",
+        "cfg": {
+          "agent": {
+            "autonomy": "always_ask"
+          }
+        }
+      },
+      "expect": "handoff"
+    },
+    {
+      "name": "decision_T2_autonomous",
+      "action": "decision",
+      "params": {
+        "tier": "T2",
+        "cfg": {
+          "agent": {
+            "autonomy": "autonomous"
+          }
+        }
+      },
+      "expect": "confirm"
+    },
+    {
+      "name": "decision_T1_guided",
+      "action": "decision",
+      "params": {
+        "tier": "T1",
+        "cfg": {
+          "agent": {
+            "autonomy": "guided"
+          }
+        }
+      },
+      "expect": "confirm"
+    },
+    {
+      "name": "decision_T1_autonomous",
+      "action": "decision",
+      "params": {
+        "tier": "T1",
+        "cfg": {
+          "agent": {
+            "autonomy": "autonomous"
+          }
+        }
+      },
+      "expect": "run"
+    },
+    {
+      "name": "decision_T0_always_ask",
+      "action": "decision",
+      "params": {
+        "tier": "T0",
+        "cfg": {
+          "agent": {
+            "autonomy": "always_ask"
+          }
+        }
+      },
+      "expect": "confirm"
+    },
+    {
+      "name": "decision_T0_guided",
+      "action": "decision",
+      "params": {
+        "tier": "T0",
+        "cfg": {
+          "agent": {
+            "autonomy": "guided"
+          }
+        }
+      },
+      "expect": "run"
+    },
+    {
+      "name": "decision_T1_always_ask",
+      "action": "decision",
+      "params": {
+        "tier": "T1",
+        "cfg": {
+          "agent": {
+            "autonomy": "always_ask"
+          }
+        }
+      },
+      "expect": "confirm"
+    },
+    {
+      "name": "always_human_captcha",
+      "action": "always_human_hit",
+      "params": {
+        "arg": "Please solve this CAPTCHA"
+      },
+      "expect": "captcha"
+    },
+    {
+      "name": "always_human_verify",
+      "action": "always_human_hit",
+      "params": {
+        "arg": "verify you are human checkbox"
+      },
+      "expect": "verify you are human"
+    },
+    {
+      "name": "always_human_warning",
+      "action": "always_human_hit",
+      "params": {
+        "arg": "this is a security warning — proceed"
+      },
+      "expect": "this is a security warning"
+    },
+    {
+      "name": "always_human_none",
+      "action": "always_human_hit",
+      "params": {
+        "arg": "robots.txt link"
+      },
+      "expect": null
+    },
+    {
+      "name": "always_human_next",
+      "action": "always_human_hit",
+      "params": {
+        "arg": "click next"
+      },
+      "expect": null
+    },
+    {
+      "name": "secret_sk",
+      "action": "secret_hit",
+      "params": {
+        "arg": "sk_live_51abcDEF1234567890xyz"
+      },
+      "expect": true
+    },
+    {
+      "name": "secret_rk",
+      "action": "secret_hit",
+      "params": {
+        "arg": "rk_live_abcdefghijklmnop"
+      },
+      "expect": true
+    },
+    {
+      "name": "secret_whsec",
+      "action": "secret_hit",
+      "params": {
+        "arg": "whsec_abcDEF1234567890xyzABC"
+      },
+      "expect": true
+    },
+    {
+      "name": "secret_test",
+      "action": "secret_hit",
+      "params": {
+        "arg": "sk_test_51abcDEF1234567890xyz"
+      },
+      "expect": false
+    },
+    {
+      "name": "secret_plain",
+      "action": "secret_hit",
+      "params": {
+        "arg": "hello"
+      },
+      "expect": false
+    },
+    {
+      "name": "deny_rm_root",
+      "action": "shell_denied",
+      "params": {
+        "arg": "rm -rf /"
+      },
+      "expect": true
+    },
+    {
+      "name": "deny_rm_upper",
+      "action": "shell_denied",
+      "params": {
+        "arg": "RM -RF /"
+      },
+      "expect": true
+    },
+    {
+      "name": "deny_ls",
+      "action": "shell_denied",
+      "params": {
+        "arg": "ls -la"
+      },
+      "expect": false
+    },
+    {
+      "name": "deny_reboot",
+      "action": "shell_denied",
+      "params": {
+        "arg": "echo reboot"
+      },
+      "expect": true
+    },
+    {
+      "name": "tier_memory_add",
+      "action": "refine_tier",
+      "params": {
+        "name": "memory",
+        "arg": "memory|add|fact",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T1"
+    },
+    {
+      "name": "tier_memory_replace",
+      "action": "refine_tier",
+      "params": {
+        "name": "memory",
+        "arg": "memory|replace|o|n",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_memory_remove",
+      "action": "refine_tier",
+      "params": {
+        "name": "memory",
+        "arg": "memory|remove|f",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_memory_env_add",
+      "action": "refine_tier",
+      "params": {
+        "name": "memory",
+        "arg": "user|add|prefers dark mode",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T1"
+    },
+    {
+      "name": "tier_mcp_dayflow",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "dayflow get_today",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T0"
+    },
+    {
+      "name": "tier_mcp_tabs_list",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "browseros tabs {\"action\":\"list\"}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T0"
+    },
+    {
+      "name": "tier_mcp_list_messages",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "gmail gmail/list_messages {}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T0"
+    },
+    {
+      "name": "tier_mcp_search",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "server search_files {}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T0"
+    },
+    {
+      "name": "tier_mcp_tabs_close",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "browseros tabs {\"action\":\"close\"}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_mcp_send",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "gmail gmail/send_message {}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_mcp_execute",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "server execute_action {}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_mcp_frobnicate",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "server frobnicate",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_mcp_oauth",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "strata google/oauth_start {}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T3"
+    },
+    {
+      "name": "tier_mcp_login",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "auth login_flow {}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T3"
+    },
+    {
+      "name": "tier_mcp_payment",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "shop payment/charge {}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T3"
+    },
+    {
+      "name": "tier_mcp_checkout",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "svc checkout {}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T3"
+    },
+    {
+      "name": "tier_mcp_args_only",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "bank list_tx {\"of\":\"payments\"}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_mcp_action_list",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "bank list_tx {\"action\":\"list\",\"of\":\"payments\"}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T0"
+    },
+    {
+      "name": "tier_mcp_sql",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "db query {\"sql\":\"DELETE FROM t\"}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_mcp_drop",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "db query {\"operation\":\"drop\"}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_mcp_replace",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "server find_and_replace {}",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_mcp_array",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "server get_record [1,2]",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_mcp_badjson",
+      "action": "refine_tier",
+      "params": {
+        "name": "mcp_call",
+        "arg": "server get_record notjson",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_skill_list",
+      "action": "refine_tier",
+      "params": {
+        "name": "skill_manage",
+        "arg": "list",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T0"
+    },
+    {
+      "name": "tier_skill_delete",
+      "action": "refine_tier",
+      "params": {
+        "name": "skill_manage",
+        "arg": "delete|x",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_skill_edit",
+      "action": "refine_tier",
+      "params": {
+        "name": "skill_manage",
+        "arg": "edit|x",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_shell_read",
+      "action": "refine_tier",
+      "params": {
+        "name": "shell",
+        "arg": "cat a.txt",
+        "tier": "T2",
+        "safe_shell_kind": "read"
+      },
+      "expect": "T0"
+    },
+    {
+      "name": "tier_shell_create",
+      "action": "refine_tier",
+      "params": {
+        "name": "shell",
+        "arg": "mkdir logs",
+        "tier": "T2",
+        "safe_shell_kind": "create"
+      },
+      "expect": "T1"
+    },
+    {
+      "name": "tier_shell_default",
+      "action": "refine_tier",
+      "params": {
+        "name": "shell",
+        "arg": "chmod +x a",
+        "tier": "T2",
+        "safe_shell_kind": ""
+      },
+      "expect": "T2"
+    },
+    {
+      "name": "tier_click",
+      "action": "refine_tier",
+      "params": {
+        "name": "click",
+        "arg": "1,2",
+        "tier": "T1",
+        "safe_shell_kind": ""
+      },
+      "expect": "T1"
+    },
+    {
+      "name": "hard_click_captcha",
+      "action": "hard_stop",
+      "params": {
+        "name": "click",
+        "arg": "verify you are human checkbox",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "always_human"
+    },
+    {
+      "name": "hard_fill_paywall",
+      "action": "hard_stop",
+      "params": {
+        "name": "fill",
+        "arg": "email | subscribe to unlock",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "always_human"
+    },
+    {
+      "name": "hard_click_warning",
+      "action": "hard_stop",
+      "params": {
+        "name": "click",
+        "arg": "this is a security warning — proceed",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "always_human"
+    },
+    {
+      "name": "hard_type_secret",
+      "action": "hard_stop",
+      "params": {
+        "name": "type_text",
+        "arg": "sk_live_51abcDEF1234567890xyz",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "credentials"
+    },
+    {
+      "name": "hard_key_secret",
+      "action": "hard_stop",
+      "params": {
+        "name": "key",
+        "arg": "sk_live_51abcDEF1234567890xyz",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "credentials"
+    },
+    {
+      "name": "hard_fill_secret",
+      "action": "hard_stop",
+      "params": {
+        "name": "fill",
+        "arg": "1:2|sk_live_51abcDEF1234567890xyz",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "credentials"
+    },
+    {
+      "name": "hard_fill_whsec",
+      "action": "hard_stop",
+      "params": {
+        "name": "fill",
+        "arg": "3:4|whsec_abcDEF1234567890xyzABC",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "credentials"
+    },
+    {
+      "name": "hard_shell_secret",
+      "action": "hard_stop",
+      "params": {
+        "name": "shell",
+        "arg": "echo sk_live_51abcDEF1234567890xyz",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "credentials"
+    },
+    {
+      "name": "hard_shell_safe",
+      "action": "hard_stop",
+      "params": {
+        "name": "shell",
+        "arg": "ls",
+        "safe_shell": true,
+        "credential_path": false
+      },
+      "expect": null
+    },
+    {
+      "name": "hard_shell_destructive",
+      "action": "hard_stop",
+      "params": {
+        "name": "shell",
+        "arg": "rm a.txt",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "irreversible"
+    },
+    {
+      "name": "hard_shell_credential",
+      "action": "hard_stop",
+      "params": {
+        "name": "shell",
+        "arg": "cat /home/user/.ssh/id_rsa",
+        "safe_shell": false,
+        "credential_path": true
+      },
+      "expect": "credentials"
+    },
+    {
+      "name": "hard_post_send",
+      "action": "hard_stop",
+      "params": {
+        "name": "post_send",
+        "arg": "",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "send"
+    },
+    {
+      "name": "hard_memory_replace",
+      "action": "hard_stop",
+      "params": {
+        "name": "memory",
+        "arg": "memory|replace|o|n",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "irreversible"
+    },
+    {
+      "name": "hard_memory_remove",
+      "action": "hard_stop",
+      "params": {
+        "name": "memory",
+        "arg": "memory|remove|f",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "irreversible"
+    },
+    {
+      "name": "hard_memory_add",
+      "action": "hard_stop",
+      "params": {
+        "name": "memory",
+        "arg": "memory|add|f",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": null
+    },
+    {
+      "name": "hard_skill_delete",
+      "action": "hard_stop",
+      "params": {
+        "name": "skill_manage",
+        "arg": "delete|x",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "irreversible"
+    },
+    {
+      "name": "hard_skill_remove_file",
+      "action": "hard_stop",
+      "params": {
+        "name": "skill_manage",
+        "arg": "remove_file|x",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "irreversible"
+    },
+    {
+      "name": "hard_skill_create",
+      "action": "hard_stop",
+      "params": {
+        "name": "skill_manage",
+        "arg": "create|x",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": null
+    },
+    {
+      "name": "hard_mcp_payment",
+      "action": "hard_stop",
+      "params": {
+        "name": "mcp_call",
+        "arg": "shop payment/charge {}",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "money"
+    },
+    {
+      "name": "hard_mcp_oauth",
+      "action": "hard_stop",
+      "params": {
+        "name": "mcp_call",
+        "arg": "strata google/oauth_start {}",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "credentials"
+    },
+    {
+      "name": "hard_mcp_send",
+      "action": "hard_stop",
+      "params": {
+        "name": "mcp_call",
+        "arg": "gmail gmail/send_message {}",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "send"
+    },
+    {
+      "name": "hard_mcp_delete",
+      "action": "hard_stop",
+      "params": {
+        "name": "mcp_call",
+        "arg": "drive delete_all {}",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "irreversible"
+    },
+    {
+      "name": "hard_click_delete",
+      "action": "hard_stop",
+      "params": {
+        "name": "click",
+        "arg": "Delete Files",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "irreversible"
+    },
+    {
+      "name": "hard_fill_delete",
+      "action": "hard_stop",
+      "params": {
+        "name": "fill",
+        "arg": "1:2|Delete Files",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "irreversible"
+    },
+    {
+      "name": "hard_fill_plain",
+      "action": "hard_stop",
+      "params": {
+        "name": "fill",
+        "arg": "1:2|hello",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": null
+    },
+    {
+      "name": "hard_click_submit",
+      "action": "hard_stop",
+      "params": {
+        "name": "click",
+        "arg": "submit button",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "send"
+    },
+    {
+      "name": "risky_delete",
+      "action": "floor_risky",
+      "params": {
+        "arg": "Delete all"
+      },
+      "expect": true
+    },
+    {
+      "name": "risky_password",
+      "action": "floor_risky",
+      "params": {
+        "arg": "Password"
+      },
+      "expect": true
+    },
+    {
+      "name": "risky_spanish",
+      "action": "floor_risky",
+      "params": {
+        "arg": "eliminar todo"
+      },
+      "expect": true
+    },
+    {
+      "name": "risky_cancel",
+      "action": "floor_risky",
+      "params": {
+        "arg": "Cancel"
+      },
+      "expect": false
+    },
+    {
+      "name": "risky_settings",
+      "action": "floor_risky",
+      "params": {
+        "arg": "open settings"
+      },
+      "expect": false
+    },
+    {
+      "name": "risky_enviar",
+      "action": "floor_risky",
+      "params": {
+        "arg": "Enviar ahora"
+      },
+      "expect": true
+    },
+    {
+      "name": "risky_empty",
+      "action": "floor_risky",
+      "params": {
+        "arg": ""
+      },
+      "expect": false
+    },
+    {
+      "name": "floor_delete_selected",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "#4",
+        "target_desc": "",
+        "rows": {
+          "#4": {
+            "name": "Delete selected"
+          }
+        },
+        "converted": null
+      },
+      "expect": "target is Delete selected"
+    },
+    {
+      "name": "floor_close_delete_dialog",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "#2",
+        "target_desc": "",
+        "rows": {
+          "#2": {
+            "name": "Close",
+            "dialog_title": "Delete account?"
+          }
+        },
+        "converted": null
+      },
+      "expect": "Close in dialog Delete account?"
+    },
+    {
+      "name": "floor_cancel_plain_dialog",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "#2",
+        "target_desc": "",
+        "rows": {
+          "#2": {
+            "name": "Cancel",
+            "dialog_title": "Preferences"
+          }
+        },
+        "converted": null
+      },
+      "expect": ""
+    },
+    {
+      "name": "floor_unnamed_delete_dialog",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "#3",
+        "target_desc": "",
+        "rows": {
+          "#3": {
+            "name": "",
+            "dialog_title": "Delete account?"
+          }
+        },
+        "converted": null
+      },
+      "expect": "unnamed element in dialog Delete account?"
+    },
+    {
+      "name": "floor_unnamed_plain_dialog",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "#3",
+        "target_desc": "",
+        "rows": {
+          "#3": {
+            "name": "",
+            "dialog_title": "Preferences"
+          }
+        },
+        "converted": null
+      },
+      "expect": ""
+    },
+    {
+      "name": "floor_enviar",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "#1",
+        "target_desc": "",
+        "rows": {
+          "#1": {
+            "name": "Enviar"
+          }
+        },
+        "converted": null
+      },
+      "expect": "target is Enviar"
+    },
+    {
+      "name": "floor_send_desc",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "100,200",
+        "target_desc": "Send button",
+        "rows": {},
+        "converted": null
+      },
+      "expect": "target is Send button"
+    },
+    {
+      "name": "floor_plain_desc",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "100,200",
+        "target_desc": "Search field",
+        "rows": {},
+        "converted": null
+      },
+      "expect": ""
+    },
+    {
+      "name": "floor_pixel_smallest",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "640,480",
+        "target_desc": "",
+        "rows": [
+          {
+            "n": 1,
+            "name": "Main window",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ]
+          },
+          {
+            "n": 2,
+            "name": "Send",
+            "rect": [
+              600,
+              460,
+              80,
+              40
+            ]
+          }
+        ],
+        "converted": null
+      },
+      "expect": "target is Send"
+    },
+    {
+      "name": "floor_pixel_converted",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "320,240",
+        "target_desc": "",
+        "rows": [
+          {
+            "n": 1,
+            "name": "Main window",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ]
+          },
+          {
+            "n": 2,
+            "name": "Send",
+            "rect": [
+              600,
+              460,
+              80,
+              40
+            ]
+          }
+        ],
+        "converted": [
+          640,
+          480
+        ]
+      },
+      "expect": "target is Send"
+    },
+    {
+      "name": "floor_pixel_safe",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "100,100",
+        "target_desc": "",
+        "rows": [
+          {
+            "n": 1,
+            "name": "Main window",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ]
+          },
+          {
+            "n": 2,
+            "name": "Send",
+            "rect": [
+              600,
+              460,
+              80,
+              40
+            ]
+          }
+        ],
+        "converted": null
+      },
+      "expect": ""
+    },
+    {
+      "name": "floor_search",
+      "action": "floor",
+      "params": {
+        "name": "click",
+        "arg": "#5",
+        "target_desc": "",
+        "rows": {
+          "#5": {
+            "name": "Search"
+          }
+        },
+        "converted": null
+      },
+      "expect": ""
+    },
+    {
+      "name": "floor_press_el",
+      "action": "floor",
+      "params": {
+        "name": "press_el",
+        "arg": "3",
+        "target_desc": "",
+        "rows": [
+          {
+            "n": 3,
+            "name": "Delete account",
+            "rect": [
+              600,
+              460,
+              80,
+              40
+            ]
+          }
+        ],
+        "converted": null
+      },
+      "expect": "target is Delete account"
+    },
+    {
+      "name": "floor_type_el",
+      "action": "floor",
+      "params": {
+        "name": "type_el",
+        "arg": "#3",
+        "target_desc": "",
+        "rows": [
+          {
+            "n": 3,
+            "name": "Delete account",
+            "rect": [
+              600,
+              460,
+              80,
+              40
+            ]
+          }
+        ],
+        "converted": null
+      },
+      "expect": "target is Delete account"
+    },
+    {
+      "name": "floor_non_floor_tool",
+      "action": "floor",
+      "params": {
+        "name": "launch",
+        "arg": "#4",
+        "target_desc": "",
+        "rows": {
+          "#4": {
+            "name": "Delete selected"
+          }
+        },
+        "converted": null
+      },
+      "expect": ""
+    },
+    {
+      "name": "is_gauntlet_true",
+      "action": "is_gauntlet",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        }
+      },
+      "expect": true
+    },
+    {
+      "name": "is_gauntlet_false",
+      "action": "is_gauntlet",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "false"
+          }
+        }
+      },
+      "expect": false
+    },
+    {
+      "name": "is_gauntlet_owner",
+      "action": "is_gauntlet",
+      "params": {
+        "cfg": {}
+      },
+      "expect": false
+    },
+    {
+      "name": "sandbox_windows_normalizes",
+      "action": "sandbox_windows",
+      "params": {
+        "cfg": {
+          "dev": {
+            "sandbox_windows": "0xABC, def, 0xabc"
+          }
+        }
+      },
+      "expect": [
+        "0xabc",
+        "0xdef"
+      ]
+    },
+    {
+      "name": "sandbox_windows_empty",
+      "action": "sandbox_windows",
+      "params": {
+        "cfg": {}
+      },
+      "expect": []
+    },
+    {
+      "name": "sandbox_root_trims",
+      "action": "sandbox_root",
+      "params": {
+        "cfg": {
+          "dev": {
+            "sandbox_root": " /tmp/sb "
+          }
+        }
+      },
+      "expect": "/tmp/sb"
+    },
+    {
+      "name": "shell_sandboxed_true",
+      "action": "shell_sandboxed",
+      "params": {
+        "name": "shell",
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        }
+      },
+      "expect": true
+    },
+    {
+      "name": "shell_sandboxed_no_root",
+      "action": "shell_sandboxed",
+      "params": {
+        "name": "shell",
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        }
+      },
+      "expect": false
+    },
+    {
+      "name": "shell_sandboxed_other",
+      "action": "shell_sandboxed",
+      "params": {
+        "name": "ls",
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        }
+      },
+      "expect": false
+    },
+    {
+      "name": "sandbox_refusal_no_window",
+      "action": "sandbox_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        }
+      },
+      "expect": "REFUSED (gauntlet: no sandbox window is registered)"
+    },
+    {
+      "name": "sandbox_refusal_needs_focus",
+      "action": "sandbox_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "focused_ready": false
+      },
+      "expect": {
+        "needs_focus": true
+      }
+    },
+    {
+      "name": "sandbox_refusal_focus_error",
+      "action": "sandbox_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "focused_ready": true,
+        "focused_error": true
+      },
+      "expect": "REFUSED (gauntlet: cannot read the focused window)"
+    },
+    {
+      "name": "sandbox_refusal_wrong_window",
+      "action": "sandbox_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "focused_ready": true,
+        "focused_address": "0xdef"
+      },
+      "expect": "REFUSED (gauntlet sandbox: the focused window is not a sandbox window)"
+    },
+    {
+      "name": "sandbox_refusal_allowed",
+      "action": "sandbox_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "focused_ready": true,
+        "focused_address": "ABC"
+      },
+      "expect": null
+    },
+    {
+      "name": "preempt_non_gauntlet",
+      "action": "preempt",
+      "params": {
+        "cfg": {},
+        "name": "key",
+        "arg": "super+Return"
+      },
+      "expect": null
+    },
+    {
+      "name": "preempt_chord",
+      "action": "preempt",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "name": "key",
+        "arg": "super+Return"
+      },
+      "expect": "REFUSED (gauntlet: super and alt chords reach the compositor, not the window)"
+    },
+    {
+      "name": "preempt_ctrl_key",
+      "action": "preempt",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "name": "key",
+        "arg": "ctrl+c",
+        "focused_ready": true,
+        "focused_address": "0xabc"
+      },
+      "expect": null
+    },
+    {
+      "name": "preempt_type_focus_error",
+      "action": "preempt",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "name": "type_text",
+        "arg": "hi",
+        "focused_ready": true,
+        "focused_error": true
+      },
+      "expect": "REFUSED (gauntlet: cannot read the focused window)"
+    },
+    {
+      "name": "preempt_type_wrong_window",
+      "action": "preempt",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "name": "type_text",
+        "arg": "hi",
+        "focused_ready": true,
+        "focused_address": "0xdef"
+      },
+      "expect": "REFUSED (gauntlet sandbox: the focused window is not a sandbox window)"
+    },
+    {
+      "name": "preempt_type_allowed",
+      "action": "preempt",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "name": "type_text",
+        "arg": "hi",
+        "focused_ready": true,
+        "focused_address": "0xabc"
+      },
+      "expect": null
+    },
+    {
+      "name": "preempt_skill_delete",
+      "action": "preempt",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "name": "skill_manage",
+        "arg": "delete|x"
+      },
+      "expect": "REFUSED (gauntlet allows skill create and edit only)"
+    },
+    {
+      "name": "preempt_skill_list",
+      "action": "preempt",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "name": "skill_manage",
+        "arg": "list"
+      },
+      "expect": null
+    },
+    {
+      "name": "preempt_skill_create",
+      "action": "preempt",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "name": "skill_manage",
+        "arg": "create|x"
+      },
+      "expect": null
+    },
+    {
+      "name": "preempt_shell_no_root",
+      "action": "preempt",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "name": "shell",
+        "arg": "ls"
+      },
+      "expect": "REFUSED (gauntlet: no sandbox workspace for the shell)"
+    },
+    {
+      "name": "preempt_shell_root",
+      "action": "preempt",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "name": "shell",
+        "arg": "ls"
+      },
+      "expect": null
+    },
+    {
+      "name": "keystroke_non_gauntlet",
+      "action": "keystroke_guard",
+      "params": {
+        "cfg": {},
+        "arg": "super+x"
+      },
+      "expect": null
+    },
+    {
+      "name": "keystroke_chord",
+      "action": "keystroke_guard",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "arg": "alt+Tab"
+      },
+      "expect": "REFUSED (gauntlet: super and alt chords reach the compositor, not the window)"
+    },
+    {
+      "name": "keystroke_needs_focus",
+      "action": "keystroke_guard",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "arg": "enter"
+      },
+      "expect": {
+        "needs_focus": true
+      }
+    },
+    {
+      "name": "keystroke_allowed",
+      "action": "keystroke_guard",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "arg": "enter",
+        "focused_ready": true,
+        "focused_address": "0xabc"
+      },
+      "expect": null
+    },
+    {
+      "name": "click_no_window",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        }
+      },
+      "expect": "REFUSED (gauntlet: no sandbox window is registered)"
+    },
+    {
+      "name": "click_compositor_error",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "compositor_error": true
+      },
+      "expect": "REFUSED (gauntlet: cannot read the compositor for the click)"
+    },
+    {
+      "name": "click_inside_sandbox",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "x": 150,
+        "y": 150,
+        "clients": [
+          {
+            "address": "0xabc",
+            "at": [
+              100,
+              100
+            ],
+            "size": [
+              400,
+              300
+            ],
+            "mapped": true,
+            "hidden": false,
+            "workspace": {
+              "id": 91
+            }
+          }
+        ],
+        "monitors": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 3456,
+            "height": 2160,
+            "scale": 2,
+            "activeWorkspace": {
+              "id": 91
+            },
+            "specialWorkspace": {
+              "id": 0
+            }
+          }
+        ],
+        "layers": {
+          "eDP-1": {
+            "levels": {
+              "0": [
+                {
+                  "namespace": "omarchy-background",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ],
+              "2": [
+                {
+                  "namespace": "omarchy-bar",
+                  "x": 0,
+                  "y": 1054,
+                  "w": 1728,
+                  "h": 26
+                }
+              ],
+              "3": [
+                {
+                  "namespace": "omarchy-notifications",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ]
+            }
+          }
+        },
+        "compositor_error": false
+      },
+      "expect": null
+    },
+    {
+      "name": "click_outside_window",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "x": 1049,
+        "y": 992,
+        "clients": [
+          {
+            "address": "0xabc",
+            "at": [
+              100,
+              100
+            ],
+            "size": [
+              400,
+              300
+            ],
+            "mapped": true,
+            "hidden": false,
+            "workspace": {
+              "id": 91
+            }
+          }
+        ],
+        "monitors": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 3456,
+            "height": 2160,
+            "scale": 2,
+            "activeWorkspace": {
+              "id": 91
+            },
+            "specialWorkspace": {
+              "id": 0
+            }
+          }
+        ],
+        "layers": {
+          "eDP-1": {
+            "levels": {
+              "0": [
+                {
+                  "namespace": "omarchy-background",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ],
+              "2": [
+                {
+                  "namespace": "omarchy-bar",
+                  "x": 0,
+                  "y": 1054,
+                  "w": 1728,
+                  "h": 26
+                }
+              ],
+              "3": [
+                {
+                  "namespace": "omarchy-notifications",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ]
+            }
+          }
+        },
+        "compositor_error": false
+      },
+      "expect": "REFUSED (gauntlet: no sandbox window under the click point)"
+    },
+    {
+      "name": "click_other_window",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "x": 150,
+        "y": 150,
+        "clients": [
+          {
+            "address": "0xother",
+            "at": [
+              100,
+              100
+            ],
+            "size": [
+              400,
+              300
+            ],
+            "mapped": true,
+            "hidden": false,
+            "workspace": {
+              "id": 91
+            }
+          }
+        ],
+        "monitors": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 3456,
+            "height": 2160,
+            "scale": 2,
+            "activeWorkspace": {
+              "id": 91
+            },
+            "specialWorkspace": {
+              "id": 0
+            }
+          }
+        ],
+        "layers": {
+          "eDP-1": {
+            "levels": {
+              "0": [
+                {
+                  "namespace": "omarchy-background",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ],
+              "2": [
+                {
+                  "namespace": "omarchy-bar",
+                  "x": 0,
+                  "y": 1054,
+                  "w": 1728,
+                  "h": 26
+                }
+              ],
+              "3": [
+                {
+                  "namespace": "omarchy-notifications",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ]
+            }
+          }
+        },
+        "compositor_error": false
+      },
+      "expect": "REFUSED (gauntlet: a window that is not a sandbox window is under the click point)"
+    },
+    {
+      "name": "click_non_sandbox_over_sandbox",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "x": 150,
+        "y": 150,
+        "clients": [
+          {
+            "address": "0xabc",
+            "at": [
+              100,
+              100
+            ],
+            "size": [
+              400,
+              300
+            ],
+            "mapped": true,
+            "hidden": false,
+            "workspace": {
+              "id": 91
+            }
+          },
+          {
+            "address": "0xother",
+            "at": [
+              120,
+              120
+            ],
+            "size": [
+              50,
+              50
+            ],
+            "mapped": true,
+            "hidden": false,
+            "workspace": {
+              "id": 91
+            }
+          }
+        ],
+        "monitors": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 3456,
+            "height": 2160,
+            "scale": 2,
+            "activeWorkspace": {
+              "id": 91
+            },
+            "specialWorkspace": {
+              "id": 0
+            }
+          }
+        ],
+        "layers": {
+          "eDP-1": {
+            "levels": {
+              "0": [
+                {
+                  "namespace": "omarchy-background",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ],
+              "2": [
+                {
+                  "namespace": "omarchy-bar",
+                  "x": 0,
+                  "y": 1054,
+                  "w": 1728,
+                  "h": 26
+                }
+              ],
+              "3": [
+                {
+                  "namespace": "omarchy-notifications",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ]
+            }
+          }
+        },
+        "compositor_error": false
+      },
+      "expect": "REFUSED (gauntlet: a window that is not a sandbox window is under the click point)"
+    },
+    {
+      "name": "click_hidden_workspace",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "x": 150,
+        "y": 150,
+        "clients": [
+          {
+            "address": "0xabc",
+            "at": [
+              100,
+              100
+            ],
+            "size": [
+              400,
+              300
+            ],
+            "mapped": true,
+            "hidden": false,
+            "workspace": {
+              "id": 92
+            }
+          }
+        ],
+        "monitors": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 3456,
+            "height": 2160,
+            "scale": 2,
+            "activeWorkspace": {
+              "id": 91
+            },
+            "specialWorkspace": {
+              "id": 0
+            }
+          }
+        ],
+        "layers": {
+          "eDP-1": {
+            "levels": {
+              "0": [
+                {
+                  "namespace": "omarchy-background",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ],
+              "2": [
+                {
+                  "namespace": "omarchy-bar",
+                  "x": 0,
+                  "y": 1054,
+                  "w": 1728,
+                  "h": 26
+                }
+              ],
+              "3": [
+                {
+                  "namespace": "omarchy-notifications",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ]
+            }
+          }
+        },
+        "compositor_error": false
+      },
+      "expect": "REFUSED (gauntlet: no sandbox window under the click point)"
+    },
+    {
+      "name": "click_hidden_client",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "x": 150,
+        "y": 150,
+        "clients": [
+          {
+            "address": "0xabc",
+            "at": [
+              100,
+              100
+            ],
+            "size": [
+              400,
+              300
+            ],
+            "mapped": true,
+            "hidden": true,
+            "workspace": {
+              "id": 91
+            }
+          }
+        ],
+        "monitors": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 3456,
+            "height": 2160,
+            "scale": 2,
+            "activeWorkspace": {
+              "id": 91
+            },
+            "specialWorkspace": {
+              "id": 0
+            }
+          }
+        ],
+        "layers": {
+          "eDP-1": {
+            "levels": {
+              "0": [
+                {
+                  "namespace": "omarchy-background",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ],
+              "2": [
+                {
+                  "namespace": "omarchy-bar",
+                  "x": 0,
+                  "y": 1054,
+                  "w": 1728,
+                  "h": 26
+                }
+              ],
+              "3": [
+                {
+                  "namespace": "omarchy-notifications",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ]
+            }
+          }
+        },
+        "compositor_error": false
+      },
+      "expect": "REFUSED (gauntlet: no sandbox window under the click point)"
+    },
+    {
+      "name": "click_layer_menu",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "x": 150,
+        "y": 150,
+        "clients": [
+          {
+            "address": "0xabc",
+            "at": [
+              100,
+              100
+            ],
+            "size": [
+              400,
+              300
+            ],
+            "mapped": true,
+            "hidden": false,
+            "workspace": {
+              "id": 91
+            }
+          }
+        ],
+        "monitors": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 3456,
+            "height": 2160,
+            "scale": 2,
+            "activeWorkspace": {
+              "id": 91
+            },
+            "specialWorkspace": {
+              "id": 0
+            }
+          }
+        ],
+        "layers": {
+          "eDP-1": {
+            "levels": {
+              "3": [
+                {
+                  "namespace": "omarchy-menu",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ]
+            }
+          }
+        },
+        "compositor_error": false
+      },
+      "expect": "REFUSED (gauntlet: a layer surface (omarchy-menu) is over the click point)"
+    },
+    {
+      "name": "click_layer_bad_shape",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "x": 150,
+        "y": 150,
+        "clients": "nope",
+        "monitors": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 3456,
+            "height": 2160,
+            "scale": 2,
+            "activeWorkspace": {
+              "id": 91
+            },
+            "specialWorkspace": {
+              "id": 0
+            }
+          }
+        ],
+        "layers": {
+          "eDP-1": {
+            "levels": {
+              "0": [
+                {
+                  "namespace": "omarchy-background",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ],
+              "2": [
+                {
+                  "namespace": "omarchy-bar",
+                  "x": 0,
+                  "y": 1054,
+                  "w": 1728,
+                  "h": 26
+                }
+              ],
+              "3": [
+                {
+                  "namespace": "omarchy-notifications",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1728,
+                  "h": 1080
+                }
+              ]
+            }
+          }
+        },
+        "compositor_error": false
+      },
+      "expect": "REFUSED (gauntlet: cannot read the compositor for the click)"
+    },
+    {
+      "name": "click_layer_unreadable",
+      "action": "click_refusal",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "x": 150,
+        "y": 150,
+        "clients": [
+          {
+            "address": "0xabc",
+            "at": [
+              100,
+              100
+            ],
+            "size": [
+              400,
+              300
+            ],
+            "mapped": true,
+            "hidden": false,
+            "workspace": {
+              "id": 91
+            }
+          }
+        ],
+        "monitors": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 3456,
+            "height": 2160,
+            "scale": 2,
+            "activeWorkspace": {
+              "id": 91
+            },
+            "specialWorkspace": {
+              "id": 0
+            }
+          }
+        ],
+        "layers": {
+          "eDP-1": {
+            "levels": {
+              "3": [
+                {
+                  "namespace": "x",
+                  "y": 0,
+                  "w": 10,
+                  "h": 10
+                }
+              ]
+            }
+          }
+        },
+        "compositor_error": false
+      },
+      "expect": "REFUSED (gauntlet: unreadable layer surface over the click point)"
+    },
+    {
+      "name": "element_non_gauntlet",
+      "action": "element_guard",
+      "params": {
+        "cfg": {},
+        "window": {
+          "address": "0xabc",
+          "title": "Sandbox",
+          "by_pid": true,
+          "pid": 7
+        },
+        "title": "Sandbox",
+        "clients": []
+      },
+      "expect": null
+    },
+    {
+      "name": "element_by_name",
+      "action": "element_guard",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "window": {
+          "address": "0xabc",
+          "title": "Sandbox",
+          "by_pid": false,
+          "pid": 7
+        },
+        "title": "Sandbox",
+        "clients": []
+      },
+      "expect": "REFUSED (gauntlet: the element's app is known only by its name)"
+    },
+    {
+      "name": "element_wrong_addr",
+      "action": "element_guard",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "window": {
+          "address": "0xdef",
+          "title": "Sandbox",
+          "by_pid": true,
+          "pid": 7
+        },
+        "title": "Sandbox",
+        "clients": []
+      },
+      "expect": "REFUSED (gauntlet: the element's window is not a sandbox window)"
+    },
+    {
+      "name": "element_title_mismatch",
+      "action": "element_guard",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "window": {
+          "address": "0xabc",
+          "title": "Sandbox",
+          "by_pid": true,
+          "pid": 7
+        },
+        "title": "Other",
+        "clients": []
+      },
+      "expect": "REFUSED (gauntlet: the element's window is not a sandbox window)"
+    },
+    {
+      "name": "element_clients_error",
+      "action": "element_guard",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "window": {
+          "address": "0xabc",
+          "title": "Sandbox",
+          "by_pid": true,
+          "pid": 7
+        },
+        "title": "Sandbox",
+        "clients": [],
+        "clients_error": true
+      },
+      "expect": "REFUSED (gauntlet: cannot read the compositor's windows)"
+    },
+    {
+      "name": "element_bad_clients",
+      "action": "element_guard",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "window": {
+          "address": "0xabc",
+          "title": "Sandbox",
+          "by_pid": true,
+          "pid": 7
+        },
+        "title": "Sandbox",
+        "clients": {}
+      },
+      "expect": "REFUSED (gauntlet: cannot read the compositor's windows)"
+    },
+    {
+      "name": "element_safe",
+      "action": "element_guard",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "window": {
+          "address": "0xabc",
+          "title": "Sandbox",
+          "by_pid": true,
+          "pid": 7
+        },
+        "title": "Sandbox",
+        "clients": [
+          {
+            "address": "0xabc",
+            "pid": 7,
+            "title": "Sandbox"
+          }
+        ]
+      },
+      "expect": null
+    },
+    {
+      "name": "element_twin",
+      "action": "element_guard",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "window": {
+          "address": "0xabc",
+          "title": "Sandbox",
+          "by_pid": true,
+          "pid": 7
+        },
+        "title": "Sandbox",
+        "clients": [
+          {
+            "address": "0xother",
+            "pid": 7,
+            "title": "Sandbox"
+          },
+          {
+            "address": "0xabc",
+            "pid": 7,
+            "title": "Sandbox"
+          }
+        ]
+      },
+      "expect": "REFUSED (gauntlet: a window outside the sandbox looks the same as the element's window)"
+    },
+    {
+      "name": "preapproved_owner",
+      "action": "pre_approved",
+      "params": {
+        "cfg": {},
+        "name": "click",
+        "arg": "1,1"
+      },
+      "expect": {
+        "result": false
+      }
+    },
+    {
+      "name": "preapproved_skill_edit",
+      "action": "pre_approved",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "name": "skill_manage",
+        "arg": "edit|x"
+      },
+      "expect": {
+        "result": true
+      }
+    },
+    {
+      "name": "preapproved_skill_delete",
+      "action": "pre_approved",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "name": "skill_manage",
+        "arg": "delete|x"
+      },
+      "expect": {
+        "result": false
+      }
+    },
+    {
+      "name": "preapproved_typing",
+      "action": "pre_approved",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "name": "type_text",
+        "arg": "hi"
+      },
+      "expect": {
+        "result": false
+      }
+    },
+    {
+      "name": "preapproved_shell",
+      "action": "pre_approved",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true",
+            "sandbox_windows": "0xabc",
+            "sandbox_root": "/tmp/sb"
+          }
+        },
+        "name": "shell",
+        "arg": "ls"
+      },
+      "expect": {
+        "result": true
+      }
+    },
+    {
+      "name": "preapproved_click",
+      "action": "pre_approved",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "name": "click",
+        "arg": "1,1"
+      },
+      "expect": {
+        "need_surface": true,
+        "allow_unknown": true,
+        "need_sandbox": true
+      }
+    },
+    {
+      "name": "preapproved_close",
+      "action": "pre_approved",
+      "params": {
+        "cfg": {
+          "dev": {
+            "gauntlet": "true"
+          }
+        },
+        "name": "close",
+        "arg": "w"
+      },
+      "expect": {
+        "result": false
+      }
+    },
+    {
+      "name": "secret_combining_prefix",
+      "action": "secret_hit",
+      "params": {
+        "arg": "́sk_live_51abcDEF1234567890xyz"
+      },
+      "expect": true
+    },
+    {
+      "name": "secret_combining_suffix",
+      "action": "secret_hit",
+      "params": {
+        "arg": "sk_live_51abcDEF1234567890xyź"
+      },
+      "expect": true
+    },
+    {
+      "name": "hard_mcp_group_separator",
+      "action": "hard_stop",
+      "params": {
+        "name": "mcp_call",
+        "arg": "svc\u001csend_message {}",
+        "safe_shell": false,
+        "credential_path": false
+      },
+      "expect": "send"
+    },
+    {
+      "name": "risky_decomposed_umlaut",
+      "action": "floor_risky",
+      "params": {
+        "arg": "Löschen"
+      },
+      "expect": true
+    },
+    {
+      "name": "risky_fullwidth_send",
+      "action": "floor_risky",
+      "params": {
+        "arg": "Ｓｅｎｄ"
+      },
+      "expect": true
+    }
+  ]
+}

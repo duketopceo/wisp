@@ -30,6 +30,9 @@ def make_repo(root: pathlib.Path) -> pathlib.Path:
     (repo / "wisp").mkdir(parents=True)
     git(repo, "init", "-q")
     (repo / "wispd").write_text("#!/bin/sh\n# v1\n")
+    (repo / "bin").mkdir()
+    (repo / "bin" / "wispd-rs").write_text("#!/bin/sh\n# core\n")
+    (repo / "bin" / "wispd-rs").chmod(0o755)
     (repo / "wisp" / "marker.py").write_text("VERSION = 'v1'\n")
     (repo / "assets" / "desktop").mkdir(parents=True)
     shutil.copy2(cli_env.ROOT / "assets" / "desktop" / "wisp.desktop",

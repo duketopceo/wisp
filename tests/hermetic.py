@@ -3,8 +3,10 @@ import os
 import pwd
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
+import time
 
 _MARK = "WISP_TEST_HERMETIC_ROOT"
 
@@ -79,7 +81,42 @@ def install() -> str:
         os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
 
     os.environ[_MARK] = tmp
+    _start_policy_core(rt)
     return tmp
+
+
+def _start_policy_core(rt: str) -> None:
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    candidates = (
+        os.path.join(root, "rs", "target", "debug", "wispd"),
+        os.path.join(root, "rs", "target", "release", "wispd"),
+    )
+    binary = next((p for p in candidates if os.path.isfile(p)
+                   and os.access(p, os.X_OK)), None)
+    if binary is None:
+        return
+    env = os.environ.copy()
+    if sys.platform == "darwin":
+        env["TMPDIR"] = rt
+    proc = subprocess.Popen([binary, "daemon"], env=env,
+                            stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+
+    def stop() -> None:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    atexit.register(stop)
+    sock = os.path.join(rt, "wisp", "wispd.sock")
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline and proc.poll() is None:
+        if os.path.exists(sock):
+            return
+        time.sleep(0.05)
 
 
 install()

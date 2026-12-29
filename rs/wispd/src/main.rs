@@ -37,6 +37,7 @@ fn main() {
         }
         "status" => client(&json!({"cmd": "status"}), false),
         "stop" => client(&json!({"cmd": "stop"}), false),
+        "policy" => policy_cli(),
         "choice" => {
             let pick = std::env::args().nth(2).unwrap_or_default();
             client(&json!({"cmd": "choice", "pick": pick}), false)
@@ -179,7 +180,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: wispd [daemon|trigger|status|stop|choice|agent|memory|memory-write|task_status|task_cancel|learn|harness|engine|proof|nmhost|trace|receipts|config [set k v]]");
+            eprintln!("usage: wispd [daemon|trigger|status|stop|choice|agent|memory|memory-write|task_status|task_cancel|learn|harness|engine|proof|nmhost|trace|receipts|config [set k v]|policy]");
             2
         }
     };
@@ -458,8 +459,36 @@ fn dispatch(cmd: Value, st_h: &Arc<state::State>,
                 running_h.store(false, Ordering::SeqCst);
                 json!({"ok": true})
             }
+            "policy" => wisp_policy::api::handle(&cmd),
             c => json!({"ok": false, "error": format!("unknown cmd '{c}'")}),
         }
+}
+
+fn policy_cli() -> i32 {
+    use std::io::{BufRead, Write};
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => return 2,
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let resp = match serde_json::from_str::<Value>(&line) {
+            Ok(v) => wisp_policy::api::handle(&v),
+            Err(e) => json!({"ok": false, "error": format!("malformed json: {e}")}),
+        };
+        if writeln!(out, "{}", serde_json::to_string(&resp).unwrap_or_default()).is_err() {
+            return 2;
+        }
+        if out.flush().is_err() {
+            return 2;
+        }
+    }
+    0
 }
 
 

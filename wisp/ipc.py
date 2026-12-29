@@ -16,6 +16,7 @@ READ_CMDS = frozenset({
     "status", "task_status", "context", "subscribe", "captures",
     "suggestions", "task_output", "task_artifacts", "devlog", "dev_runs",
     "receipts", "receipt",
+    "policy",
 })
 MUTATING_CMDS = frozenset({
     "agent", "task_cancel", "choice", "confirm_pause", "config", "memory",

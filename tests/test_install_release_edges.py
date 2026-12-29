@@ -44,6 +44,7 @@ class InstallReleaseEdges(unittest.TestCase):
             path = self.source / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
+        (self.source / "bin" / "wispd-rs").chmod(0o755)
 
     def install(self, home, dry_run=False):
         with mock.patch.object(config, "HOME", home),\
@@ -109,6 +110,15 @@ class InstallReleaseEdges(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Install path conflict"):
                     self.install(home)
                 self.assertEqual(self.snapshot(home), before)
+
+    def test_missing_policy_core_is_rejected_before_writes(self):
+        (self.source / "bin" / "wispd-rs").unlink()
+        home = self.work / "no-core-home"
+        home.mkdir()
+        before = self.snapshot(home)
+        with self.assertRaisesRegex(ValueError, "missing bin/wispd-rs"):
+            self.install(home)
+        self.assertEqual(self.snapshot(home), before)
 
     def test_dry_run_reports_conflicts_without_mutation(self):
         home = self.work / "preview-home"

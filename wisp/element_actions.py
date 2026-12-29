@@ -13,7 +13,7 @@ PREFERRED = ("click", "press", "activate", "toggle", "jump", "open")
 MOVE_TOL = 8
 
 _TABLE = contextvars.ContextVar("wisp_element_table", default=None)
-_REF = re.compile(r"\s*#?(\d+)\s*(.*)\Z", re.S)
+_REF = re.compile(r"\s*#?([0-9]+)\s*(.*)\Z", re.S)
 
 
 @contextlib.contextmanager

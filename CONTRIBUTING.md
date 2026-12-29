@@ -23,9 +23,10 @@ network, no API keys, no live model calls.
 
 ```sh
 python -m py_compile wispd wisp/*.py wisp/tools/*.py tests/*.py
+(cd rs && cargo build --locked -p wispd)       # policy core before Python tests
 python -m unittest discover -s tests -v          # unit suite (Python 3.11 and 3.13)
 (cd browser-extension && npm ci && npm run typecheck && npm test && npm run build)
-(cd rs/wispd && cargo build --locked && cargo test)
+(cd rs && cargo test --locked)
 python3 scripts/plugin_mirror.py --out build/mirror --version v0.0.0 --lint
 ```
 

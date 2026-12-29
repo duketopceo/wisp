@@ -451,5 +451,11 @@ class V3Surface(unittest.TestCase):
         self.assertFalse(tools.V3_ONLY & set(tools.describe()))
 
 
+class UnicodeElementRefs(unittest.TestCase):
+    def test_non_ascii_digits_are_not_element_references(self):
+        out = ea._prepare("#٤", {}, None, None, None)
+        self.assertEqual(out[2], "FAIL (arg must be #N)")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,155 +1,24 @@
-import json
 import re
-import unicodedata
 
 from . import confirm as _confirm
-from . import cua_safety, safe_shell, tools
+from . import cua_safety, policy_core, safe_shell, tools
 
 MODES = ("autonomous", "guided", "always_ask")
 ALWAYS_GRANT = ("*", "*")
-
-
-def mode_of(cfg: dict | None) -> str:
-    v = str((cfg or {}).get("agent", {}).get("autonomy") or "")
-    return v.strip().lower() if v.strip().lower() in MODES\
-        else "autonomous"
-
-
 SENSITIVE_MUTATING = ("click", "type_text", "key", "fill", "press_el",
                       "type_el", "focus_el")
 
-                                                                     
-ALWAYS_HUMAN = ("captcha", "are you a robot", "human verification",
-                "verify you are human", "prove you're not a robot",
-                "paywall", "subscribe to continue", "sign up to read",
-                "create an account to continue", "subscribe to unlock",
-                "this is a security warning", "unusual traffic",
-                "verify your identity", "confirm your identity",
-                "two-factor authentication required",
-                "enter your password to continue",
-                "enter your password to confirm")
+
+def _core(action: str, **params):
+    return policy_core.request(action, **params)
 
 
-def _always_human_hit(arg: str) -> str | None:
-    low = arg.lower()
-    for marker in ALWAYS_HUMAN:
-        if marker in low:
-            return marker
-    return None
-
-
-HARD_WORDS = {
-    "money": ("buy now", "buy", "purchase", "place order", "checkout",
-              "check out", "pay", "pay now", "complete order",
-              "complete purchase", "confirm order", "confirm purchase",
-              "subscribe", "transfer", "withdraw", "donate"),
-    "send": ("send", "post", "publish", "submit", "tweet"),
-    "irreversible": ("delete", "remove", "discard", "erase",
-                     "empty trash", "uninstall", "wipe", "factory reset",
-                     "overwrite"),
-}
-                                                                    
-                                                       
-for _cat, _words in {
-    "money": ("pagar", "comprar", "transferir", "payer", "acheter",
-              "virement", "bezahlen", "kaufen", "uberweisen", "paga",
-              "pagare", "acquista", "bonifico"),
-    "send": ("enviar", "envoyer", "senden", "absenden", "invia",
-             "inviare", "publicar", "publier", "veroffentlichen",
-             "pubblica"),
-    "irreversible": ("eliminar", "borrar", "supprimer", "effacer",
-                     "loschen", "entfernen", "excluir", "apagar",
-                     "remover", "elimina", "cancella", "rimuovi"),
-}.items():
-    HARD_WORDS[_cat] = HARD_WORDS[_cat] + _words
-
-                                                                       
-_STEMS_ML_OTHER = (
-                             
-    "enviar", "enviad", "envio", "envoy", "senden", "absend",
-    "abschick", "einreich", "invia", "spedisc", "soumett", "submeter",
-    "publicar", "publier", "veroffentlich", "pubblica",
-            
-    "elimin", "borrar", "suppr", "effac", "losch", "entfern",
-    "excluir", "apagar", "remover", "cancella", "rimuov",
-)
-_STEMS_ML_MONEY = (
-                               
-    "pagar", "pago", "paiement", "payer", "bezahl", "zahlen",
-    "comprar", "acheter", "achat", "kaufen", "kauf", "acquist",
-    "transferi", "trasferi", "virement", "uberweis", "bonifico",
-    "paga",
-)
-_STEMS_ML = _STEMS_ML_OTHER + _STEMS_ML_MONEY
-_STEMS_EN = ("send", "submit", "delet", "remov", "erase", "wipe", "pay",
-             "purchas", "buy", "checkout", "transfer", "publish",
-             "uninstall", "discard", "overwrit")
-_STEMS_CRED = ("password", "passwd", "passwort", "contrasena", "senha",
-               "credential", "mot de passe", "passphrase", "secret",
-               "api key", "token")
-                                                           
-BACK_OUT = frozenset({
-    "cancel", "close", "back", "no", "dismiss", "not now", "later",
-    "cancelar", "cerrar", "volver", "atras", "annuler", "fermer",
-    "retour", "non", "abbrechen", "schliessen", "zuruck", "nein",
-    "fechar", "voltar", "nao", "annulla", "chiudi", "indietro",
-})
-
-
-def _fold(text: str) -> str:
-    t = unicodedata.normalize(
-        "NFKD", str(text or "").casefold().replace("\u00df", "ss"))
-    t = "".join(c for c in t if not unicodedata.combining(c))
-    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
-    return f" {t} " if t else ""
-
-
-def _stem_hit(words: str, stems) -> bool:
-    if not words or not words.strip():
-        return False
-    toks = words.split()
-    return any(t.startswith(s) for t in toks for s in stems if " " not in s)\
-        or any(f" {s} " in words for s in stems if " " in s)
-                                                                        
-_DESTRUCTIVE_SHELL = re.compile(
-    r"(^|[;&|]\s*|\s)(rm|rmdir|mv|cp|dd|shred|truncate|mkfs\S*|chmod|chown|"
-    r"kill|pkill|killall)\b|>|\bgit\s+(push|reset|clean|checkout\s+--)\b|"
-    r"\b(pacman|yay|paru)\s+-R|\b(apt|apt-get|dnf)\s+(remove|purge)\b|"
-    r"\b(curl|wget)\b.*\s(-(d|X|F|T)\b|--(data|upload-file|post-data|form))|"
-    r"\bsed\s+(-\w*i|--in-place)|\bfind\b.*\s-(delete|exec)\b|\btee\b|"
-    r"\b(sudo|doas|mail|mailx|sendmail|msmtp|scp|rsync|sftp|gio\s+trash|"
-    r"trash-put|unlink)\b|\bgh\s+\w+\s+(create|delete|merge|close|comment)\b")
-_MCP_SEND = ("send", "post", "reply", "forward", "publish", "tweet",
-             "comment", "message", "email", "invite", "share")
-_MCP_DELETE = ("delete", "remove", "purge", "destroy", "drop",
-               "trash", "archive")
-_COORD = re.compile(r"^\s*-?\d+\s*,\s*-?\d+")
-
-
-def _target_words(arg: str) -> str:
-    a = str(arg or "").strip()
-    if not a or _COORD.match(a):
-        return ""
-    return " " + re.sub(r"[^a-z0-9]+", " ", a.lower()) + " "
-
-
-def _word_hit(words: str) -> str | None:
-    for cat, phrases in HARD_WORDS.items():
-        for ph in phrases:
-            if f" {ph} " in words:
-                return cat
-    folded = _fold(words)
-    if folded and _stem_hit(folded, _STEMS_ML):
-        return "money" if _stem_hit(folded, _STEMS_ML_MONEY) else "send"
-    return None
+def mode_of(cfg: dict | None) -> str:
+    return str(_core("mode", cfg=cfg or {}))
 
 
 def floor_risky(text: str) -> bool:
-    f = _fold(text)
-    if not f or f.strip() in BACK_OUT:
-        return False
-    return bool(_word_hit(f) or _stem_hit(f, _STEMS_ML + _STEMS_EN
-                                          + _STEMS_CRED))
+    return bool(_core("floor_risky", arg=str(text or "")))
 
 
 def resolve_element(ref, source) -> dict | None:
@@ -175,10 +44,6 @@ def resolve_element(ref, source) -> dict | None:
             "dialog_title": str(get("dialog_title", "") or "")}
 
 
-_EL_TOOLS = ("press_el", "type_el", "focus_el")
-_FLOOR_TOOLS = ("click", "fill") + _EL_TOOLS
-
-
 def _to_logical(target: str):
     try:
         from .tools import system as _sys
@@ -187,122 +52,65 @@ def _to_logical(target: str):
         return None
 
 
-def _row_at(target: str, source) -> dict | None:
-    m = re.match(r"\s*(-?\d+)\s*,\s*(-?\d+)", target)
-    if not m or source is None or callable(source):
-        return None
-    pts = [(int(m.group(1)), int(m.group(2)))]
-    conv = _to_logical(target.strip())
-    if conv and tuple(conv) != pts[0]:
-        pts.insert(0, (int(conv[0]), int(conv[1])))
-    hits = [r for r in (_row_at_point(x, y, source) for x, y in pts) if r]
-    risky = [r for r in hits if floor_risky(r["name"])
-             or floor_risky(r["dialog_title"])]
-    return (risky or hits or [None])[0]
+def _row_dict(row, key=None) -> dict:
+    if isinstance(row, dict):
+        get = lambda k, d="": row.get(k, d)
+    else:
+        get = lambda k, d="": getattr(row, k, d)
+    n = get("n", None)
+    if n is None and key is not None:
+        m = re.search(r"\d+", str(key))
+        n = int(m.group()) if m else None
+    rect = get("rect", None)
+    try:
+        rect = [int(v) for v in rect][:4] if rect is not None else []
+    except (TypeError, ValueError):
+        rect = []
+    return {"n": n, "name": str(get("name", "") or ""),
+            "dialog_title": str(get("dialog_title", "") or ""),
+            "rect": rect}
 
 
-def _row_at_point(x: int, y: int, source) -> dict | None:
+def _rows_for_core(source, target: str) -> list:
+    if source is None:
+        return []
+    if callable(source):
+        el = resolve_element(target, source)
+        if el is None:
+            return []
+        n = re.match(r"\s*#?(\d+)", target)
+        return [{"n": int(n.group(1)) if n else None, **el, "rect": []}]
     rows = getattr(source, "rows", source)
     if isinstance(rows, dict):
-        rows = list(rows.values())
-    best = None
-    for r in rows or ():
-        get = (r.get if isinstance(r, dict)
-               else lambda k, d=None, r=r: getattr(r, k, d))
-        rect = get("rect", None)
-        try:
-            rx, ry, rw, rh = (int(v) for v in rect)
-        except (TypeError, ValueError):
-            continue
-        if rw <= 0 or rh <= 0 or not (rx <= x < rx + rw
-                                      and ry <= y < ry + rh):
-            continue
-        if best is None or rw * rh < best[0]:
-            best = (rw * rh, {"name": str(get("name", "") or ""),
-                              "dialog_title":
-                                  str(get("dialog_title", "") or "")})
-    return best[1] if best else None
+        return [_row_dict(r, k) for k, r in rows.items()]
+    return [_row_dict(r) for r in (rows or ())]
 
 
 def floor(name: str, arg: str, ctx) -> str:
-    if ctx is None or name not in _FLOOR_TOOLS:
+    if ctx is None:
         return ""
     target = str(arg or "").strip()
     if name in ("fill", "type_el"):
         target = target.split(None, 1)[0] if target else ""
-    if _COORD.match(target):
-        desc = str(ctx.get("target_desc") or "")
-        if not desc:
-                                                                     
-                                                                          
-            row = _row_at(target, ctx.get("element"))
-            desc = row["name"] if row else ""
-            if not floor_risky(desc) and row and row["dialog_title"]\
-                    and floor_risky(row["dialog_title"]):
-                return f"{desc or 'unnamed element'} in dialog " \
-                       f"{row['dialog_title'][:60]}"
-        return f"target is {desc[:60]}" if floor_risky(desc) else ""
-                                                               
-    if not (target.startswith("#") or (name in _EL_TOOLS
-                                        and target.isdigit())):
-        return ""
-    el = resolve_element(target, ctx.get("element"))
-    if el is None:
-        return ""
-    if floor_risky(el["name"]):
-        return f"target is {el['name'][:60]}"
-    dialog = el["dialog_title"]
-    if dialog and floor_risky(dialog):
-        return f"{el['name'] or 'unnamed element'} in dialog {dialog[:60]}"
-    return ""
+    converted = None
+    if re.match(r"^\s*-?\d+\s*,\s*-?\d+", target):
+        conv = _to_logical(target.strip())
+        if isinstance(conv, (list, tuple)) and len(conv) >= 2:
+            converted = [int(conv[0]), int(conv[1])]
+    rows = _rows_for_core(ctx.get("element"), target)
+    return str(_core(
+        "floor", name=name, arg=str(arg or ""),
+        target_desc=str(ctx.get("target_desc") or ""),
+        rows=rows, converted=converted))
 
 
 def hard_stop(name: str, arg: str = "", cfg: dict | None = None) -> str | None:
     arg = str(arg or "")
-    if _always_human_hit(arg) and (name in tools.TEXT_INPUT
-                                   or name in SENSITIVE_MUTATING):
-        return "always_human"
-    if (name in tools.TEXT_INPUT or name in ("fill", "shell"))\
-            and cua_safety.SENSITIVE_SECRET_RE.search(arg):
-        return "credentials"
-    if name == "post_send":
-        return "send"
-    if name == "memory":
-        op = arg.split("|", 2)[1].strip().lower() if "|" in arg else ""
-        return "irreversible" if op in ("replace", "remove") else None
-    if name == "skill_manage":
-        op = arg.split("|", 1)[0].strip().lower()
-        return "irreversible" if op in ("delete", "remove_file") else None
-    if name == "mcp_call":
-        parts = arg.split(None, 2)
-        probe = " ".join(parts[:2]).lower()
-        if any(h in probe for h in ("payment", "purchase", "checkout",
-                                     "billing", "charge", "buy", "pay")):
-            return "money"
-        if any(h in probe for h in ("oauth", "login", "signin", "sign_in",
-                                     "credential", "password", "passwd",
-                                     "secret", "token")):
-            return "credentials"
-        tool = (parts[1] if len(parts) > 1 else "").lower().split("/")[-1]
-        toks = [t for t in re.split(r"[_.\-/\s]+", tool) if t]
-        if any(t in _MCP_SEND for t in toks):
-            return "send"
-        if any(t in _MCP_DELETE for t in toks):
-            return "irreversible"
-        return None
-    if name == "shell":
-        if safe_shell.classify(arg):
-            return None
-        if safe_shell.credential_path(arg):
-            return "credentials"
-        if _DESTRUCTIVE_SHELL.search(arg):
-            return "irreversible"
-        return None
-    if name == "click":
-        return _word_hit(_target_words(arg))
-    if name == "fill":
-        return _word_hit(_target_words(arg.split(None, 1)[0] if arg else ""))
-    return None
+    safe = bool(safe_shell.classify(arg)) if name == "shell" else False
+    cred = bool(safe_shell.credential_path(arg)) if name == "shell" else False
+    out = _core("hard_stop", name=name, arg=arg,
+                safe_shell=safe, credential_path=cred)
+    return str(out) if out else None
 
 
 def tier_of(name: str, arg: str = "", cfg: dict | None = None,
@@ -316,7 +124,9 @@ def _call_tier(name: str, arg: str, cfg: dict | None,
     surface = (cua_safety.sensitive_surface(cfg, state=state)
                if name in SENSITIVE_MUTATING else "")
     t = declared_tier(name)
-    t = _refine(name, arg or "", t)
+    kind = safe_shell.classify(arg) if name == "shell" else ""
+    t = str(_core("refine_tier", name=name, arg=arg or "", tier=t,
+                  safe_shell_kind=kind or ""))
     if t == "T1" and name in cua_safety.GUARDED\
             and cua_safety.settings(cfg)["confirm"] == "always":
         t = "T2"
@@ -340,14 +150,7 @@ def decide(name: str, arg: str, cfg: dict | None, state=None) -> str:
 
 
 def _decision(t: str, cfg: dict | None) -> str:
-    if t == "T3":
-        return "handoff"
-    mode = mode_of(cfg)
-    if mode == "always_ask" or t == "T2":
-        return "confirm"
-    if t == "T1" and mode == "guided":
-        return "confirm"
-    return "run"
+    return str(_core("decision", tier=t, cfg=cfg or {}))
 
 
 def preempted(name: str, arg: str, cfg: dict | None) -> str | None:
@@ -356,7 +159,7 @@ def preempted(name: str, arg: str, cfg: dict | None) -> str | None:
                                                                     
                                                                      
     if name in tools.TEXT_INPUT or name in SENSITIVE_MUTATING:
-        hit = _always_human_hit(str(arg or ""))
+        hit = _core("always_human_hit", arg=str(arg or ""))
         if hit:
             return (f"REFUSED ({hit} is the user's to resolve — "
                     "stop and hand it to them)")
@@ -369,10 +172,10 @@ def preempted(name: str, arg: str, cfg: dict | None) -> str | None:
     tier = cua_safety.effective_tier(name, cfg)
                                                                        
     if (tier == "shell" or name in tools.TEXT_INPUT or name == "fill")\
-            and cua_safety.SENSITIVE_SECRET_RE.search(str(arg or "")):
+            and _core("secret_hit", arg=str(arg or "")):
         return "REFUSED (live secret key in input)"
     if tier == "shell" or name in tools.TEXT_INPUT:
-        if tools.denied(arg):
+        if _core("shell_denied", arg=str(arg or "")):
             return "REFUSED (denylisted command)"
                                                                        
                                                                          
@@ -597,67 +400,6 @@ def undo_ref(name: str, arg: str, cfg: dict | None) -> str | None:
     if tier_of(name, arg, cfg) != "T1":
         return None
     return _UNDO.get(name)
-
-
-def _refine(name: str, arg: str, tier: str) -> str:
-    if name == "memory":
-        op = arg.split("|", 2)[1].strip().lower() if "|" in arg else ""
-        return "T1" if op == "add" else "T2"
-    if name == "mcp_call":
-        return _mcp_tier(arg)
-    if name == "skill_manage":
-        return "T0" if arg.split("|", 1)[0].strip().lower() == "list"\
-            else "T2"
-    if name == "shell":
-        kind = safe_shell.classify(arg)
-        return {"read": "T0", "create": "T1"}.get(kind, tier)
-    return tier
-
-
-_MCP_T3 = ("oauth", "login", "signin", "sign_in", "credential",
-           "password", "passwd", "secret", "token", "payment",
-           "purchase", "checkout", "billing")
-_MCP_READ = ("list", "get", "read", "search", "fetch", "query",
-             "describe", "find", "status", "show", "tabs", "poll",
-             "snapshot", "inspect")
-                                                                  
-                                            
-_MCP_WRITE = ("delete", "remove", "purge", "create", "update", "write",
-              "send", "post", "put", "set", "move", "rename", "execute",
-              "run", "submit", "replace", "close", "modify", "drop",
-              "insert", "add", "new", "edit", "open", "click", "fill",
-              "navigate", "unlock", "charge", "buy", "pay", "import",
-              "export", "save", "delete_all", "destroy", "approve")
-
-
-def _mcp_tier(arg: str) -> str:
-    parts = arg.split(None, 2)
-    if len(parts) < 2:
-        return "T2"
-    probe = f"{parts[0]} {parts[1]}".lower()
-    if any(h in probe for h in _MCP_T3):
-        return "T3"
-    tool = parts[1].lower().split("/")[-1]                                
-    tokens = [t for t in re.split(r"[_.\-/\s]+", tool) if t]
-    if any(t in _MCP_WRITE for t in tokens):
-        return "T2"
-    if tokens and tokens[0] in _MCP_READ:
-        if len(parts) < 3:
-            return "T0"                                        
-        try:
-            payload = json.loads(parts[2])
-        except ValueError:
-            payload = None
-        if isinstance(payload, dict) and not payload:
-            return "T0"                                  
-                                                                      
-                                                                 
-        if isinstance(payload, dict):
-            action = str(payload.get("action", "")).lower()
-            if action and re.split(r"[_.\s]", action, maxsplit=1)[0]\
-                    in _MCP_READ:
-                return "T0"
-    return "T2"
 
 
 def _focus_app(state) -> str:
