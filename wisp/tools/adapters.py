@@ -26,6 +26,8 @@ def generic_catalog() -> dict:
 
 def _linux_catalog() -> dict:
     apps = {}
+    from .. import cua_safety
+    deny = cua_safety.settings({})
     for d in DESKTOP_DIRS:
         if not d.is_dir():
             continue
@@ -36,6 +38,10 @@ def _linux_catalog() -> dict:
             if not entry:
                 continue
             name, cmd = entry
+            key = f.stem.lower().replace("org.gnome.", "").replace(".", "-")
+            if any(cua_safety._match(x, "", deny)
+                   for x in (name, cmd, key)):
+                continue
             if not shutil.which(cmd.split()[0]):
                 continue
             entry_v = {"launch": cmd, "cues": f"the {name} application"}
@@ -43,7 +49,7 @@ def _linux_catalog() -> dict:
                                                                        
                                                              
             short = f.stem.lower().rsplit(".", 1)[-1]
-            if short and short != name:
+            if short and short != name and short != "application":
                 apps.setdefault(short, entry_v)
                                                      
     for b in ("ghostty", "kitty", "alacritty", "chromium", "firefox",

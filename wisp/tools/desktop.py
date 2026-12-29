@@ -140,6 +140,11 @@ def launch(app: str, cfg: dict, harness: dict | None = None) -> str:
         _exec_detached("browseros")
         return "LAUNCHED browser -> browseros"
     binname = binname or _lookup(apps, app)
+    from .. import cua_safety
+    for candidate in (raw_app, app, binname):
+        why = cua_safety.app_blocked(candidate, cfg)
+        if why:
+            return f"REFUSED ({why})"
     if not binname:
                                                                     
                                                                   
