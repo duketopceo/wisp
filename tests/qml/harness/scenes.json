@@ -6405,5 +6405,128 @@
     "_state": "idle"
    }
   }
+ },
+ "WBadge": {
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/components/WBadge.qml",
+  "variants": {
+   "done": {
+    "state": "done"
+   },
+   "failed": {
+    "state": "failed"
+   },
+   "notDone": {
+    "state": "notDone"
+   },
+   "running": {
+    "state": "running"
+   },
+   "confirm": {
+    "state": "confirm"
+   }
+  }
+ },
+ "WButton": {
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/components/WButton.qml",
+  "variants": {
+   "danger": {
+    "kind": "danger",
+    "text": "Stop"
+   },
+   "disabled": {
+    "enabled": false,
+    "kind": "primary",
+    "text": "Run task"
+   },
+   "primary": {
+    "kind": "primary",
+    "text": "Run task"
+   },
+   "quiet": {
+    "kind": "quiet",
+    "text": "Details"
+   },
+   "secondary": {
+    "kind": "secondary",
+    "text": "Cancel"
+   }
+  }
+ },
+ "WCard": {
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/components/WCard.qml",
+  "variants": {
+   "plain": {
+    "title": "Current task"
+   },
+   "titled": {
+    "subtitle": "Every done result names its proof.",
+    "title": "Receipts"
+   }
+  }
+ },
+ "WField": {
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/components/WField.qml",
+  "variants": {
+   "empty": {
+    "label": "Task",
+    "placeholder": "Open the Downloads folder"
+   },
+   "filled": {
+    "label": "Task",
+    "text": "Rename draft.txt to final.txt"
+   }
+  },
+  "width": 320
+ },
+ "WTabBar": {
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/components/WTabBar.qml",
+  "variants": {
+   "command": {
+    "current": "Command",
+    "tabs": [
+     "Command",
+     "Run",
+     "Receipts",
+     "Settings"
+    ]
+   },
+   "receipts": {
+    "current": "Receipts",
+    "tabs": [
+     "Command",
+     "Run",
+     "Receipts",
+     "Settings"
+    ]
+   },
+   "run": {
+    "current": "Run",
+    "tabs": [
+     "Command",
+     "Run",
+     "Receipts",
+     "Settings"
+    ]
+   },
+   "settings": {
+    "current": "Settings",
+    "tabs": [
+     "Command",
+     "Run",
+     "Receipts",
+     "Settings"
+    ]
+   }
+  }
  }
 }
