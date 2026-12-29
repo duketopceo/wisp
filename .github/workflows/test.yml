@@ -150,9 +150,9 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: rs/wispd
+          workspaces: rs
       - name: Rust build + tests
-        working-directory: rs/wispd
+        working-directory: rs
         run: |
-          cargo build --locked
-          cargo test
+          cargo build --locked --workspace
+          cargo test --locked --workspace

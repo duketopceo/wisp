@@ -19,3 +19,4 @@ uv.lock
 
 # macOS release artifacts
 *.dmg
+rs/target/
