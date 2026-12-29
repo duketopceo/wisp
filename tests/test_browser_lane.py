@@ -167,6 +167,35 @@ class Gating(LaneCase):
         self.assertEqual(browser.port_of({"browser": {"port": "80"}}), 47315)
 
 
+class SnapshotEvidence(LaneCase):
+    def test_snapshot_records_dom_and_changes_clear_it(self):
+        ext = self.paired()
+        out = self.run_tool("snapshot")
+        self.assertTrue(out.startswith("OK"), out)
+        dom = self.lane.latest_dom
+        self.assertEqual(dom["ready"], True)
+        self.assertEqual(dom["text"], "Sign in")
+        self.assertEqual(dom["title"], "Sign in")
+        self.run_tool("click 1:2")
+        self.assertIsNone(self.lane.latest_dom)
+        self.run_tool("snapshot")
+        self.assertIsNotNone(self.lane.latest_dom)
+        self.lane.begin_turn("t2")
+        self.assertIsNone(self.lane.latest_dom)
+        self.assertEqual(len(self.batch_cmds(ext)), 3)
+
+    def test_a_failed_batch_clears_earlier_dom(self):
+        ext = self.paired()
+        self.assertTrue(self.run_tool("snapshot").startswith("OK"))
+        self.assertIsNotNone(self.lane.latest_dom)
+        ext.answer = lambda cmd: {
+            "ok": False,
+            "results": [{"ok": False, "error": "tab closed"}]}
+        out = self.run_tool("snapshot")
+        self.assertTrue(out.startswith("FAIL"), out)
+        self.assertIsNone(self.lane.latest_dom)
+
+
 class Pairing(LaneCase):
     def test_wrong_origin_or_host_is_refused(self):
         code = self.lane.new_code()
