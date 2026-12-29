@@ -1,42 +1,138 @@
 #!/usr/bin/env python3
 """Refuse a release unless the recorded evaluation gate passed.
 
-The report is an input to this gate, never the gate itself: the task file is
-hashed here and every threshold is recomputed from per-run counts.
+The report is an input to this gate, never the gate itself: the battery and
+per-case run records are hashed and re-read here, and every threshold is
+recomputed from those records.
 """
 import argparse
 import hashlib
 import json
 import pathlib
+import re
 import sys
 
 MIN_CASES = 30
 MIN_RATE = 0.60
+PIN = re.compile(r"^openrouter:provider=[^;]+;allow_fallbacks=false$")
 
 
 def task_hash(path: pathlib.Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _inside(root: pathlib.Path, rel: object, label: str,
+            errors: list[str]) -> pathlib.Path | None:
+    if not isinstance(rel, str) or not rel:
+        errors.append(f"{label}.path is required")
+        return None
+    path = (root / rel).resolve()
+    try:
+        path.relative_to(root.resolve())
+    except ValueError:
+        errors.append(f"{label}.path must stay inside the repository")
+        return None
+    if not path.is_file():
+        errors.append(f"{label} not found: {rel}")
+        return None
+    return path
+
+
+def _battery_ids(path: pathlib.Path, errors: list[str]) -> set[str] | None:
+    ids: list[str] = []
+    for line_no, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        try:
+            case = json.loads(line)
+        except ValueError:
+            errors.append(f"task set line {line_no} is not valid JSON")
+            continue
+        if not isinstance(case, dict):
+            errors.append(f"task set line {line_no} must be an object")
+            continue
+        cid = case.get("id")
+        if not isinstance(cid, str) or not cid.strip():
+            errors.append(f"task set line {line_no} needs a case id")
+            continue
+        if case.get("held_out") is not True:
+            errors.append(f"task set case {cid!r} is not held out")
+        if not isinstance(case.get("goal"), str) or not case["goal"].strip():
+            errors.append(f"task set case {cid!r} needs a goal")
+        if not isinstance(case.get("check"), dict) or not case["check"]:
+            errors.append(f"task set case {cid!r} needs a check")
+        ids.append(cid)
+    if len(set(ids)) != len(ids):
+        errors.append("task set contains duplicate case ids")
+    if len(set(ids)) < MIN_CASES:
+        errors.append(
+            f"task set has {len(set(ids))} distinct cases; at least {MIN_CASES} required")
+    return set(ids)
+
+
+def _read_rows(root: pathlib.Path, arm: dict, name: str,
+               battery: set[str] | None, errors: list[str]) -> tuple[int, int, int] | None:
+    rows_ref = arm.get("rows")
+    if not isinstance(rows_ref, dict):
+        errors.append(f"{name} run rows are required")
+        return None
+    path = _inside(root, rows_ref.get("path"), f"{name}.rows", errors)
+    if path is None:
+        return None
+    if rows_ref.get("sha256") != task_hash(path):
+        errors.append(f"{name}.rows.sha256 does not match the run records")
+        return None
+    ids: list[str] = []
+    passed = 0
+    false_done = 0
+    for line_no, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            errors.append(f"{name} run line {line_no} is not valid JSON")
+            continue
+        if not isinstance(row, dict):
+            errors.append(f"{name} run line {line_no} must be an object")
+            continue
+        cid = row.get("case")
+        if not isinstance(cid, str) or not cid.strip():
+            errors.append(f"{name} run line {line_no} needs a case id")
+            continue
+        ids.append(cid)
+        if not isinstance(row.get("passed"), bool):
+            errors.append(f"{name} run case {cid!r} needs a boolean passed value")
+        elif row["passed"]:
+            passed += 1
+        if name == "wisp":
+            if row.get("rep", 1) != 1:
+                errors.append(f"wisp run case {cid!r} is not the first try")
+            if not isinstance(row.get("false_done"), bool):
+                errors.append(f"wisp run case {cid!r} needs a boolean false_done value")
+            elif row["false_done"]:
+                false_done += 1
+    if len(set(ids)) != len(ids):
+        errors.append(f"{name} run records contain duplicate case ids")
+    if battery is not None and set(ids) != battery:
+        errors.append(f"{name} run records do not match the frozen task set")
+    return passed, len(ids), false_done
+
+
 def decide(record: dict, root: pathlib.Path) -> list[str]:
-    errors = []
+    errors: list[str] = []
     if not isinstance(record, dict):
         return ["report must be a JSON object"]
     tasks = record.get("task_set") or {}
-    rel = tasks.get("path")
-    if not isinstance(rel, str) or not rel:
-        errors.append("task_set.path is required")
-    else:
-        path = (root / rel).resolve()
-        try:
-            path.relative_to(root.resolve())
-        except ValueError:
-            errors.append("task_set.path must stay inside the repository")
+    battery = None
+    path = _inside(root, tasks.get("path"), "task_set", errors)
+    if path is not None:
+        if tasks.get("sha256") != task_hash(path):
+            errors.append("task_set.sha256 does not match the frozen file")
         else:
-            if not path.is_file():
-                errors.append(f"task set not found: {rel}")
-            elif tasks.get("sha256") != task_hash(path):
-                errors.append("task_set.sha256 does not match the frozen file")
+            battery = _battery_ids(path, errors)
     provider = record.get("provider")
     model = record.get("model")
     if not isinstance(provider, str) or not provider.strip():
@@ -46,9 +142,9 @@ def decide(record: dict, root: pathlib.Path) -> list[str]:
     if not isinstance(record.get("date"), str) or not record["date"].strip():
         errors.append("date is required")
     pin = record.get("provider_pin")
-    if not isinstance(pin, str) or not pin.strip() \
-            or pin.strip().lower().startswith(("unpinned", "none", "unknown")):
-        errors.append("provider_pin is required; model slug alone is not pinned routing")
+    if not isinstance(pin, str) or not PIN.fullmatch(pin.strip()):
+        errors.append(
+            "provider_pin needs openrouter:provider=<host>;allow_fallbacks=false")
     if record.get("owner_labelled") is not True:
         errors.append("task set must be owner-labelled")
     arms = {}
@@ -62,6 +158,14 @@ def decide(record: dict, root: pathlib.Path) -> list[str]:
                for x in (passed, run)):
             errors.append(f"{name} needs integer counts")
             continue
+        derived = _read_rows(root, arm, name, battery, errors)
+        if derived is not None:
+            r_passed, r_run, r_false = derived
+            if (passed, run) != (r_passed, r_run):
+                errors.append(
+                    f"{name} counts do not match its run records")
+            if name == "wisp" and arm.get("false_done") != r_false:
+                errors.append("wisp false_done does not match its run records")
         if run < MIN_CASES:
             errors.append(f"{name} ran {run} cases; at least {MIN_CASES} required")
         if not 0 <= passed <= run:

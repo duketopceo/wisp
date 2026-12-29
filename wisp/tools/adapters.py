@@ -20,14 +20,14 @@ def dayflow_harness() -> dict | None:
     return config.load_harness()
 
 
-def generic_catalog() -> dict:
-    return _linux_catalog()
+def generic_catalog(cfg: dict | None = None) -> dict:
+    return _linux_catalog(cfg)
 
 
-def _linux_catalog() -> dict:
+def _linux_catalog(cfg: dict | None = None) -> dict:
     apps = {}
     from .. import cua_safety
-    deny = cua_safety.settings({})
+    deny = cua_safety.settings(cfg)
     for d in DESKTOP_DIRS:
         if not d.is_dir():
             continue
@@ -77,11 +77,11 @@ def _parse_desktop(f: pathlib.Path) -> tuple | None:
         return None
 
 
-def best_catalog() -> dict:
+def best_catalog(cfg: dict | None = None) -> dict:
     h = dayflow_harness()
     if h and h.get("apps"):
         return h["apps"]
-    return generic_catalog()
+    return generic_catalog(cfg)
 
 
 def context() -> str:

@@ -9,6 +9,9 @@ fallback = ""
 
 [brain.openrouter]
 key_env = "OPENROUTER_API_KEY"
+# Pin upstream routing for the release gate. The model slug alone is not a pin.
+provider_order = "Google AI Studio"
+allow_fallbacks = "false"
 
 [ground]
 providers = "control,a11y,vlm"

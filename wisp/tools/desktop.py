@@ -17,7 +17,7 @@ def _resolve_apps(cfg: dict, harness: dict | None) -> dict:
         apps.update({n: a["launch"] for n, a in harness.get("apps", {}).items()
                      if a.get("launch")})
     from . import adapters
-    for n, a in adapters.generic_catalog().items():
+    for n, a in adapters.generic_catalog(cfg).items():
         if a.get("launch"):
             apps.setdefault(n, a["launch"])
     return apps
@@ -128,23 +128,31 @@ def launch(app: str, cfg: dict, harness: dict | None = None) -> str:
         raw_app = _LEADING_VERB.sub("", raw_app).strip()
         binname = _lookup(apps, raw_app)
     app = raw_app if binname else (_clean_target(app) or app)
-                                                                      
-                                                                   
+    from .. import cua_safety
+
+    def refused(*names) -> str | None:
+        for candidate in names:
+            why = cua_safety.app_blocked(candidate, cfg)
+            if why:
+                return f"REFUSED ({why})"
+        return None
+
+    block = refused(raw_app, app, binname)
+    if block:
+        return block
     if app in ("browser", "browser_new_tab")\
             and cfg.get("agent", {}).get("browseros_first",
                                          "true") == "true"\
             and shutil.which("browseros") and _browseros_live():
+        block = refused("browseros")
+        if block:
+            return block
         down = _wm_down()
         if down:
             return down
         _exec_detached("browseros")
         return "LAUNCHED browser -> browseros"
     binname = binname or _lookup(apps, app)
-    from .. import cua_safety
-    for candidate in (raw_app, app, binname):
-        why = cua_safety.app_blocked(candidate, cfg)
-        if why:
-            return f"REFUSED ({why})"
     if not binname:
                                                                     
                                                                   
@@ -158,6 +166,9 @@ def launch(app: str, cfg: dict, harness: dict | None = None) -> str:
         url = web_urls.get(role_word)
         if role:
             binname = _lookup(apps, role)
+            block = refused(role, binname)
+            if block:
+                return block
                                                                    
                                                                        
             if binname and url and (role in _BROWSERS
@@ -179,6 +190,9 @@ def launch(app: str, cfg: dict, harness: dict | None = None) -> str:
             if down:
                 return down
             via = _web_browser(apps, cfg)
+            block = refused(via)
+            if block:
+                return block
             switched = _try_switch_open_tab(tab_query, url=url,
                                             browser=via or "")
             if switched:
@@ -206,6 +220,9 @@ def launch(app: str, cfg: dict, harness: dict | None = None) -> str:
                                                                         
                                                                       
                 via = _web_browser(apps, cfg)
+                block = refused(via)
+                if block:
+                    return block
                 if via:
                     if not _exec_detached(f"{via} {shlex.quote(url)}"):
                         return f"SKIP (could not open {url} in {via})"
@@ -215,6 +232,9 @@ def launch(app: str, cfg: dict, harness: dict | None = None) -> str:
                 return f"OPENED {url} -> default browser"
             return f"SKIP (unknown app {app!r})"
     binary = binname.split()[0]
+    block = refused(app, binname, binary)
+    if block:
+        return block
                                                                   
     from .. import platform
     win = _find_window(app)
