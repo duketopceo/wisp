@@ -147,7 +147,9 @@ def mine(cfg: dict, state=None, log=None) -> list:
                         "evidence": top.get("evidence", "")},
             choices=["suggestion:automate", "suggestion:not now",
                      "suggestion:never"],
-            result=f"suggestion: {top.get('title', '')}")
+            # Suggestions live in Activity. The result field is an answer
+            # bubble, so keeping them out of it stops shell reloads replaying.
+            result="")
         try:
                                                                         
                                                
