@@ -137,6 +137,9 @@ class TestSuggest(unittest.TestCase):
         self.assertEqual(len(out), 1)
         st.transition.assert_called()
         self.assertEqual(st.transition.call_args[0][0], "suggestion")
+        card = st.transition.call_args.kwargs
+        self.assertEqual(card["result"], "")
+        self.assertEqual(card["suggestion"]["title"], "morning check")
         self.assertIn("morning check", self.sug.read_text())
 
     def test_dedup_and_never_suppress(self):
