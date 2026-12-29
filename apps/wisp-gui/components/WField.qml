@@ -12,8 +12,12 @@ Column {
   signal accepted()
 
   spacing: Theme.spaceXs
+  implicitWidth: 320
+  implicitHeight: label.visible
+      ? label.implicitHeight + spacing + frame.height : frame.height
 
   Text {
+    id: label
     visible: root.label.length > 0
     text: root.label
     color: Theme.inkMuted

@@ -45,6 +45,7 @@ Window {
 
   function renderCase(c) {
     for (var k in stage.children) stage.children[k].destroy();
+    Theme.mode = c.theme;
     svc.tokens = c.tokens;
     svc.themeMode = c.theme;
     
