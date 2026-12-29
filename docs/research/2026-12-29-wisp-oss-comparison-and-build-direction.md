@@ -15,8 +15,9 @@ Observable state on `master` at `3b2cc876`:
 - Bakeoff has not run. Its verdict gates the default engine (`wisp/config.py`
   still defaults to `v2`). The bakeoff note says "Status: not run yet"
   (`docs/research/2026-12-skydive-control-bakeoff.md`).
-- The v1.0.0 gate is unmet: the owner-label eval sits far below the 60% bar, and
-  latest stable is still `v0.9.0`.
+- The v1.0.0 gate is unmet: the owner-label eval sits far below the 60% bar.
+  GitHub's latest stable release is `v0.9.0`; `v1.0.0-rc.5` is the newest
+  prerelease.
 - Wisp is AGPL-3.0 from this release cycle onward (README License section). Any
   third-party MIT/Apache code must stay compatible and attributed in
   `THIRD_PARTY_NOTICES.md`.
@@ -25,7 +26,8 @@ What Wisp has that none of the open-source wave ships as a complete package:
 
 - A native Omarchy/Hyprland shell presence (`shell-plugin/`, Quickshell/QML bar
   widget, panel, composer, shader assets) rather than an Electron window.
-- A local daemon (`wispd`, Python) with a frozen Rust parity core (`rs/wispd`).
+- A local daemon (`wispd`, Python) with a Rust parity slice (`rs/wispd`) that
+  mirrors the Python daemon's core logic.
 - A browser extension with e2e tests, a macOS shell app, and a scene/golden
   snapshot harness for QML UI changes (`tests/qml/harness/scenes.json`).
 - A live-owner gauntlet: repeated runs on real cases, verdict script
@@ -57,7 +59,7 @@ Recommendation: do not rewrite the daemon in Rust now.
 
 - The unsolved risk is behavior quality (eval 26% against a 60% gate), not speed.
   A rewrite spends months without touching that number.
-- `rs/wispd` already holds the frozen parity slice. Keep growing it only where the
+- `rs/wispd` already holds a parity slice. Keep growing it only where the
   Python daemon is measurably wrong or too slow.
 - Revisit after the bakeoff and the v1.0 gate. If the eval gap closes and the hot
   path still shows latency or flake, move the policy gate and the action planner to
@@ -87,8 +89,9 @@ deterministic-first rules in `AGENTS.md` §8.
 Take these ideas, as design inputs:
 
 1. Runtime authority over completion. Wisp's shell-report and read-window proofs
-   are the local version. The gap is any path where a model's "done" is accepted
-   without a deterministic check.
+   read the result from the terminal or window itself, not from the model's
+   claim. The gap is any path where a model's "done" is accepted without such
+   a check.
 2. Observation-bound GUI actions: bind each action to the frame or snapshot the
    model actually saw, and refuse on mismatch. Wisp's elementtable frame_seq is
    this idea; the read-window work (PR #506) needs it finished.
