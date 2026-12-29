@@ -94,7 +94,8 @@ The nested window opens on live workspace 3 or 4 from its first frame. It
 never gets focus, and the cursor and the visible workspace do not change.
 
 - `start` picks the one that is not on screen, and the emptier one if both
-  are free. If both are on screen it refuses to start.
+  are free. It skips one that holds a fullscreen window, because a new
+  window would end that. If neither is left it refuses to start.
 - It asks the live compositor to run a one-line shell command with the
   launch rules `workspace = "N silent"`, `no_initial_focus` and
   `suppress_event`. That command only writes its `HL_EXEC_RULE_TOKEN` to
@@ -103,12 +104,15 @@ never gets focus, and the cursor and the visible workspace do not change.
 - Hyprland drops such a rule once it is used, or after one minute (checked
   against the 0.57.2 source). No lasting rule is added.
 - Without a token nothing is opened. If the window still lands elsewhere
-  or has focus, `start` fails and closes it.
+  or has focus, or its workspace came on screen meanwhile, `start` fails
+  and closes it.
 
 The canary compares the live cursor just before and just after its click.
 It first waits for the mouse to rest. If the cursor moved anyway, it
 clicks another spot in the same window, up to three times, instead of
-restarting the session. A leaked click would move the cursor every time.
+restarting the session, and prints each retry. A click that leaks every
+time moves the cursor each time and still fails. A leak that happens only
+once looks the same as the owner's mouse, so read the printed retries.
 
 ## The live-session leak (found live, fixed)
 

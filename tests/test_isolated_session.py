@@ -73,6 +73,8 @@ class FakeSystem(IS.Deps):
         self.user_moves = 0
         self.token_rule = None
         self.shown = [3]
+        self.shown_after_launch = None
+        self.fullscreen = ()
         self.windows = {3: 1, 4: 0}
         self.stray_after_start = None                                      
         self.a11y_on = False
@@ -177,11 +179,14 @@ class FakeSystem(IS.Deps):
         live = self._is_live(env)
         if args[:2] == ["-j", "monitors"] and live:
             return json.dumps([{"activeWorkspace": {"id": n}}
-                               for n in self.shown]).encode()
+                               for n in (self.spawned
+                                         and self.shown_after_launch
+                                         or self.shown)]).encode()
         if args[:2] == ["-j", "workspaces"]:
             return json.dumps(
                 [{"name": "special:notes", "type": "special", "windows": 1}]
-                + [{"id": k, "windows": v}
+                + [{"id": k, "windows": v,
+                    "hasfullscreen": k in self.fullscreen}
                    for k, v in self.windows.items()]).encode()
         if args[:2] == ["-j", "activewindow"]:
             return json.dumps({"address": "0xnest" if self.nested_focused
@@ -392,6 +397,23 @@ class TestStart(Base):
         self.assertIn("all on screen", self.say())
         self.assertEqual(self.sysm.spawned, [])
 
+    def test_a_workspace_with_a_fullscreen_window_is_left_alone(self):
+        self.sysm.shown, self.sysm.windows = [1], {3: 1, 4: 3}
+        self.sysm.fullscreen = (3,)
+        self.assertEqual(self.session().start(), 0, self.say())
+        self.assertEqual(self.nest()["workspace"]["id"], 4)
+
+    def test_nothing_opens_when_no_quiet_workspace_is_left(self):
+        self.sysm.fullscreen = (4,)
+        self.assertEqual(self.session().start(), 1)
+        self.assertEqual(self.sysm.spawned, [])
+
+    def test_a_switch_to_the_workspace_during_launch_stops_it(self):
+        self.sysm.shown_after_launch = [4]
+        self.assertEqual(self.session().start(), 1)
+        self.assertIn("came on screen", self.say())
+        self.assertFalse(self.sysm.alive[777])
+
     def test_nothing_opens_without_a_launch_token(self):
         self.sysm.token_fails = True
         self.assertEqual(self.session().start(), 1)
@@ -531,10 +553,15 @@ class TestCanary(Base):
         ok, detail = s.canary()
         self.assertTrue(ok, detail)
         seen = self.sysm.wl.requests[before:]
-        spots = [seen[i - 1] for i, (_o, r, a) in enumerate(seen)
-                 if r == "button" and a[2] == 1]
-        self.assertEqual(self.sysm._presses(), 3)
+        spots, at = [], None
+        for _o, name, args in seen:
+            if name == "motion_absolute":
+                at = args[1:3]
+            elif name == "button" and args[2] == 1:
+                spots.append(at)
         self.assertEqual(len(spots), 3)
+        self.assertEqual(len(set(spots)), 3)
+        self.assertIn("on click 2 of 3", self.say())
 
     def test_fails_when_a_new_client_appears_on_the_live_session(self):
         s = self.session()

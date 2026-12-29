@@ -462,19 +462,28 @@ class Session:
         except ValueError:
             raise SessionError(f"cannot read the live {what}") from None
 
-    def quiet_workspace(self) -> int:
+    def _shown_workspaces(self) -> set:
         try:
-            shown = {m["activeWorkspace"]["id"]
-                     for m in self._live_json("monitors")}
-            count = {w.get("id"): w.get("windows", 0)
-                     for w in self._live_json("workspaces")}
+            return {m["activeWorkspace"]["id"]
+                    for m in self._live_json("monitors")}
         except (KeyError, TypeError):
+            raise SessionError("cannot read the live monitors") from None
+
+    def quiet_workspace(self) -> int:
+        shown = self._shown_workspaces()
+        try:
+            live = self._live_json("workspaces")
+            count = {w.get("id"): w.get("windows", 0) for w in live}
+            # A new window would end the owner's fullscreen there.
+            full = {w.get("id") for w in live if w.get("hasfullscreen")}
+        except (AttributeError, TypeError):
             raise SessionError("cannot read the live workspaces") from None
-        free = [w for w in QUIET_WORKSPACES if w not in shown]
+        free = [w for w in QUIET_WORKSPACES if w not in shown | full]
         if not free:
             raise SessionError(
-                "workspaces %s are all on screen; the test window would "
-                "be in the way" % " and ".join(map(str, QUIET_WORKSPACES)))
+                "workspaces %s are all on screen or hold a fullscreen "
+                "window; the test window would be in the way"
+                % " and ".join(map(str, QUIET_WORKSPACES)))
         return min(free, key=lambda w: count.get(w, 0))
 
     def live_leaks(self, baseline=None) -> list:
@@ -696,6 +705,9 @@ class Session:
         if ws.get("id") != want:
             raise SessionError("the nested window is not on workspace "
                                f"{want} (on {ws.get('name')!r})")
+        if want in self._shown_workspaces():
+            raise SessionError(f"workspace {want} came on screen during the "
+                               "launch")
         active = self._live_json("activewindow")
         if isinstance(active, dict) and active.get("address") == addr:
             raise SessionError("the nested window took the live focus")
@@ -971,6 +983,8 @@ class Session:
                 cur1 = self.live_cursor()
                 if title != want or cur1 == cur0:
                     break
+                self.out(f"canary: the live cursor moved {cur0} -> {cur1} "
+                         f"on click {turn + 1} of {CANARY_TRIES}")
             leaks = self.live_leaks(base)
         except Exception as e:                                        
             return False, f"{type(e).__name__}: {e}"[:200]
