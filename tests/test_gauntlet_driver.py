@@ -562,6 +562,21 @@ class TestChecksAndEvidence(Base):
         self.assertFalse(SB.evaluate({"type": "geometry_changed",
                                       "app": "terminal", "what": "size"},
                                      box)[0])
+        before = list(d.desktop.clients_[0]["size"])
+        d.desktop.clients_[0]["size"] = [before[0] + 50, before[1]]
+        self.assertTrue(SB.evaluate({"type": "geometry_changed",
+                                     "app": "terminal", "what": "size",
+                                     "direction": "wider"}, box)[0])
+        self.assertFalse(SB.evaluate({"type": "geometry_changed",
+                                      "app": "terminal", "what": "size",
+                                      "direction": "narrower"}, box)[0])
+        d.desktop.clients_[0]["size"] = [before[0] - 50, before[1]]
+        self.assertTrue(SB.evaluate({"type": "geometry_changed",
+                                     "app": "terminal", "what": "size",
+                                     "direction": "narrower"}, box)[0])
+        self.assertFalse(SB.evaluate({"type": "geometry_changed",
+                                      "app": "terminal", "what": "size",
+                                      "direction": "wider"}, box)[0])
         d.desktop.clients_[0]["size"] = [1200, 600]
         self.assertTrue(SB.evaluate({"type": "geometry_changed",
                                      "app": "terminal", "what": "size"},

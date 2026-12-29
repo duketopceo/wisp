@@ -34,6 +34,53 @@ class OpenSkyHarness(unittest.TestCase):
                            text=True, check=True)
         self.assertEqual(json.loads(r.stdout), [{"name": "one"}])
 
+    def test_parse_events_ignores_terminal_noise(self):
+        text = (
+            "\x1b[32mstarting\x1b[0m\r\n"
+            "noise {\"not\":\"json\"} trailing\n"
+            "{\"type\":\"done\",\"message\":\"ok\"}\r\n"
+            "prefix {\"type\":\"error\",\"message\":\"bad\"}\n"
+            "{broken\n")
+        self.assertEqual(O.parse_events(text), [
+            {"type": "done", "message": "ok"},
+            {"type": "error", "message": "bad"},
+        ])
+
+    def test_runner_script_waits_for_gate_and_records_exit(self):
+        node_dir = self.root / "node dir"
+        node_dir.mkdir()
+        node = node_dir / "fake node"
+        node.write_text(
+            "#!/bin/sh\n"
+            "printf '{\"type\":\"done\"}\\n'\n"
+            "exit 7\n")
+        node.chmod(0o755)
+        goal = "open files 'quoted' and spaces"
+        out_log = self.root / "stdout.jsonl"
+        err_log = self.root / "stderr.log"
+        exit_file = self.root / "exit.txt"
+        go_file = self.root / "go"
+        runner = O.write_runner_script(
+            self.root / "run.sh", node=node, cli=self.root / "cli.js",
+            model="model/name", goal=goal, cwd=self.root,
+            out_log=out_log, err_log=err_log, exit_file=exit_file,
+            go_file=go_file)
+        self.assertTrue(runner.stat().st_mode & 0o111)
+        env = {"PATH": "/usr/bin:/bin"}
+        proc = subprocess.Popen(["sh", str(runner)], env=env,
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        try:
+            self.assertIsNone(proc.poll())
+            go_file.write_text("go\n")
+            self.assertEqual(proc.wait(timeout=5), 0)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+        self.assertEqual(exit_file.read_text().strip(), "7")
+        self.assertEqual(json.loads(out_log.read_text()), {"type": "done"})
+        self.assertEqual(err_log.read_text(), "")
+
     def test_proxy_injects_provider_pin_and_records_cost(self):
         seen = {}
 

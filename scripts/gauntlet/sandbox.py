@@ -623,9 +623,26 @@ def evaluate(check: dict, box: Sandbox):
         if kind == "geometry_changed":
             win = box.windows[check["app"]]
             key = "size" if check.get("what") == "size" else "at"
+            before = win.start_geometry.get(key)
             now = box.geometry(win)[key]
-            return (bool(now) and now != win.start_geometry.get(key),
-                    {"before": win.start_geometry.get(key), "now": now})
+            ok = bool(now) and now != before
+            direction = check.get("direction")
+            if ok and direction:
+                if (key == "size" and isinstance(before, (list, tuple))
+                        and isinstance(now, (list, tuple))
+                        and before and now):
+                    if direction == "narrower":
+                        ok = now[0] < before[0]
+                    elif direction == "wider":
+                        ok = now[0] > before[0]
+                    else:
+                        ok = False
+                else:
+                    ok = False
+            detail = {"before": before, "now": now}
+            if direction:
+                detail["direction"] = direction
+            return ok, detail
         if kind == "window_monitor":
             win = box.windows[check["app"]]
             now = box.client(win).get("monitor")

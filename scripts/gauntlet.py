@@ -82,6 +82,11 @@ def validate_case(c) -> list:
     chk = c.get("check")
     if not isinstance(chk, dict) or chk.get("type") not in CHECK_TYPES:
         errs.append(f"check.type must be one of {CHECK_TYPES}")
+    elif chk.get("type") == "geometry_changed" and "direction" in chk:
+        if (chk.get("what") != "size"
+                or chk["direction"] not in ("wider", "narrower")):
+            errs.append("geometry_changed direction needs what=size and "
+                        "wider or narrower")
     for k in ("setup",):
         if k in c and not isinstance(c[k], dict):
             errs.append(f"{k} must be an object")

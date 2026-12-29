@@ -4,20 +4,21 @@
 The CLI source is not modified. OpenRouter routing is pinned through a local
 credentials-forwarding proxy because the CLI has no provider preference flags.
 A hyprctl view shim exposes the primary output only; otherwise OpenSky refuses
-to start on a desktop with more than one active output.
+to start on a desktop with more than one active output. Approval is answered in
+a real terminal window in the isolated session, then the active target window
+is restored, matching a local user answering OpenSky's prompt.
 """
 import argparse
-import ctypes
 import json
 import os
 import pathlib
-import pty
 import re
-import select
 import shutil
+import shlex
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -214,96 +215,12 @@ def write_hyprctl_shim(root, real_hyprctl):
     return shim_dir
 
 
-def _run_cli(node, cli, goal, env, cwd, timeout_s, live_path=None):
-    live = pathlib.Path(live_path) if live_path else None
-    if live:
-        live.write_bytes(b"")
-    argv = [node, str(cli), "--provider", "custom", "--model",
-            env["OPENSKY_EVAL_MODEL"], "--json", goal]
-    pid, fd = pty.fork()
-    if pid == 0:
-        try:
-            os.chdir(cwd)
-            os.execvpe(argv[0], argv, env)
-        finally:
-            os._exit(127)
-    started = time.monotonic()
-    raw = []
-    text_tail = ""
-    scanned = 0
-    approvals = 0
-    exit_code = None
-    eof = False
-    killed = False
-    drain_deadline = None
-    while not eof:
-        now = time.monotonic()
-        if exit_code is None and now - started > timeout_s:
-            try:
-                os.killpg(pid, signal.SIGTERM)
-                time.sleep(0.5)
-                os.killpg(pid, signal.SIGKILL)
-            except OSError:
-                pass
-            killed = True
-            exit_code = 124
-            drain_deadline = time.monotonic() + 1.0
-        if exit_code is not None and drain_deadline is None:
-            drain_deadline = time.monotonic() + 0.5
-        if drain_deadline is not None and time.monotonic() >= drain_deadline:
-            break
-        ready, _, _ = select.select([fd], [], [], 0.1)
-        if ready:
-            try:
-                data = os.read(fd, 65536)
-            except OSError:
-                data = b""
-            if not data:
-                eof = True
-            else:
-                raw.append(data)
-                if live:
-                    with open(live, "ab") as f:
-                        f.write(data)
-                text_tail += data.decode("utf-8", "replace")
-                plain = ANSI.sub("", text_tail)
-                while True:
-                    m = APPROVAL.search(plain, scanned)
-                    if not m:
-                        break
-                    scanned = m.end()
-                    try:
-                        os.write(fd, (m.group(1) + "\n").encode())
-                        approvals += 1
-                    except OSError:
-                        pass
-                if len(text_tail) > 200000:
-                    text_tail = text_tail[-100000:]
-                    scanned = max(0, scanned - 100000)
-        if exit_code is None:
-            done, status = os.waitpid(pid, os.WNOHANG)
-            if done == pid:
-                exit_code = os.waitstatus_to_exitcode(status)
-    try:
-        os.close(fd)
-    except OSError:
-        pass
-    if killed:
-        try:
-            os.killpg(pid, signal.SIGKILL)
-        except OSError:
-            pass
-    if exit_code is None or killed:
-        try:
-            _, status = os.waitpid(pid, 0)
-            if not killed:
-                exit_code = os.waitstatus_to_exitcode(status)
-        except ChildProcessError:
-            if exit_code is None:
-                exit_code = -1
-    text = ANSI.sub("", b"".join(raw).decode("utf-8", "replace"))
+APPROVAL_WS = 3
+
+
+def parse_events(text):
     events = []
-    for line in text.replace("\r", "").splitlines():
+    for line in ANSI.sub("", text).replace("\r", "").splitlines():
         idx = line.find('{"type":')
         if idx < 0:
             continue
@@ -311,30 +228,185 @@ def _run_cli(node, cli, goal, env, cwd, timeout_s, live_path=None):
             events.append(json.loads(line[idx:]))
         except ValueError:
             pass
-    return {
-        "exit_code": exit_code,
-        "timed_out": killed,
-        "approvals": approvals,
-        "events": events,
-        "output": text[-30000:],
-        "duration_s": round(time.monotonic() - started, 2),
-    }
+    return events
 
 
-def run_cli(node, cli, goal, env, cwd, timeout_s, live_path=None):
-    # OpenSky treats a same-desktop approval as a possible terminal target.
-    # This runner answers from the calling SSH terminal, so present the child
-    # with the SSH parent role the CLI checks under /proc. Restore the name
-    # after the run so the harness process does not stay renamed.
-    libc = ctypes.CDLL(None)
-    old_name = ctypes.create_string_buffer(16)
-    can_restore = libc.prctl(16, old_name, 0, 0, 0) == 0
-    libc.prctl(15, ctypes.c_char_p(b"sshd-session"), 0, 0, 0)
+def write_runner_script(path, *, node, cli, model, goal, cwd, out_log,
+                        err_log, exit_file, go_file):
+    path = pathlib.Path(path)
+    path.write_text(
+        "#!/bin/sh\n"
+        f"cd {shlex.quote(str(cwd))}\n"
+        f"while [ ! -e {shlex.quote(str(go_file))} ]; do sleep 0.05; done\n"
+        f"{shlex.quote(str(node))} {shlex.quote(str(cli))} "
+        "--provider custom --model " + shlex.quote(str(model))
+        + " --json " + shlex.quote(str(goal))
+        + f" > {shlex.quote(str(out_log))} 2> {shlex.quote(str(err_log))}\n"
+        "rc=$?\n"
+        f"printf '%s\\n' \"$rc\" > {shlex.quote(str(exit_file))}\n",
+        encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def _hyprctl(*args):
+    return subprocess.run(["hyprctl", *args], capture_output=True, text=True,
+                          timeout=10)
+
+
+def hypr_clients_safe():
     try:
-        return _run_cli(node, cli, goal, env, cwd, timeout_s, live_path)
+        p = _hyprctl("-j", "clients")
+        data = json.loads(p.stdout or "[]")
+        return data if isinstance(data, list) else []
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+
+
+def active_address():
+    try:
+        p = _hyprctl("-j", "activewindow")
+        data = json.loads(p.stdout or "{}")
+        return str(data.get("address") or "") if isinstance(data, dict) else ""
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ""
+
+
+def focus_window(address):
+    expr = ('hl.dispatch(hl.dsp.focus({window = "address:%s"}))' % address)
+    p = _hyprctl("eval", expr)
+    if p.returncode != 0 or p.stdout.strip() != "ok":
+        raise RuntimeError("could not focus a window for OpenSky approval")
+
+
+def move_window(address, workspace):
+    expr = ("hl.dispatch(hl.dsp.window.move({workspace = %d, "
+            'window = "address:%s"}))' % (int(workspace), address))
+    p = _hyprctl("eval", expr)
+    if p.returncode != 0 or p.stdout.strip() != "ok":
+        raise RuntimeError("could not move the OpenSky terminal window")
+
+
+def _tmux(sock, *args):
+    return subprocess.run(["tmux", "-S", str(sock), *args],
+                          capture_output=True, text=True, timeout=10)
+
+
+def _stop_process(proc):
+    if proc is None:
+        return
+    try:
+        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=3)
+    except subprocess.SubprocessError:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def run_cli_visible(foot, node, cli, model, goal, env, cwd, terminal_dir,
+                    evidence_log, timeout_s, workspace=APPROVAL_WS,
+                    fallback_target=""):
+    terminal_dir = pathlib.Path(terminal_dir)
+    terminal_dir.mkdir(parents=True, exist_ok=True)
+    sock_dir = pathlib.Path(tempfile.mkdtemp(prefix="wisp-opensky-"))
+    sock = sock_dir / "s"
+    out_log = terminal_dir / "stdout.jsonl"
+    err_log = terminal_dir / "stderr.log"
+    exit_file = terminal_dir / "exit.txt"
+    go_file = terminal_dir / "go"
+    runner = write_runner_script(
+        terminal_dir / "run.sh", node=node, cli=cli, model=model, goal=goal,
+        cwd=cwd, out_log=out_log, err_log=err_log, exit_file=exit_file,
+        go_file=go_file)
+    before = {c.get("address") for c in hypr_clients_safe()}
+    started = time.monotonic()
+    foot_log = open(terminal_dir / "foot.log", "wb")
+    proc = subprocess.Popen(
+        [foot, "-e", "tmux", "-S", str(sock), "new-session", "-s", "opensky",
+         "sh", str(runner)],
+        env=env, cwd=str(cwd), stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL, stderr=foot_log,
+        start_new_session=True)
+    foot_addr = ""
+    approvals = 0
+    killed = False
+    try:
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and not foot_addr:
+            mine = sandbox.descendants(proc.pid)
+            new_clients = [c for c in hypr_clients_safe()
+                           if c.get("address") not in before]
+            preferred = [c for c in new_clients if c.get("pid") in mine]
+            chosen = preferred or new_clients
+            if chosen:
+                foot_addr = str(chosen[0].get("address") or "")
+                break
+            time.sleep(0.1)
+        if not foot_addr:
+            raise RuntimeError(
+                "no visible approval terminal window appeared; clients="
+                + json.dumps([{"address": c.get("address"),
+                               "pid": c.get("pid"),
+                               "class": c.get("class")}
+                              for c in hypr_clients_safe()])
+                + f" foot_pid={proc.pid} descendants={sorted(mine)}")
+        move_window(foot_addr, workspace)
+        fallback_target = fallback_target or active_address()
+        if fallback_target:
+            focus_window(fallback_target)
+        go_file.write_text("go\n", encoding="utf-8")
+        seen_codes = set()
+        while not exit_file.exists():
+            if time.monotonic() - started > timeout_s:
+                killed = True
+                break
+            cap = _tmux(sock, "capture-pane", "-p", "-J", "-t", "opensky")
+            text = cap.stdout if cap.returncode == 0 else ""
+            for m in APPROVAL.finditer(text):
+                code = m.group(1)
+                if code in seen_codes:
+                    continue
+                seen_codes.add(code)
+                approvals += 1
+                target = active_address() or fallback_target
+                focus_window(foot_addr)
+                time.sleep(0.12)
+                _tmux(sock, "send-keys", "-t", "opensky", code, "Enter")
+                time.sleep(0.12)
+                if target:
+                    focus_window(target)
+                time.sleep(0.35)
+            time.sleep(0.05)
+        if killed:
+            _tmux(sock, "kill-server")
+            _stop_process(proc)
+        exit_code = (int(exit_file.read_text().strip())
+                     if exit_file.exists() else (124 if killed else -1))
+        time.sleep(0.25)
+        out_text = (out_log.read_text(encoding="utf-8", errors="replace")
+                    if out_log.exists() else "")
+        err_text = (err_log.read_text(encoding="utf-8", errors="replace")
+                    if err_log.exists() else "")
+        combined = out_text + "\n---STDERR---\n" + err_text
+        pathlib.Path(evidence_log).write_text(combined, encoding="utf-8")
+        return {
+            "exit_code": exit_code,
+            "timed_out": killed,
+            "approvals": approvals,
+            "events": parse_events(out_text),
+            "output": combined,
+            "duration_s": round(time.monotonic() - started, 2),
+        }
     finally:
-        if can_restore:
-            libc.prctl(15, old_name, 0, 0, 0)
+        _tmux(sock, "kill-server")
+        _stop_process(proc)
+        foot_log.close()
+        shutil.rmtree(sock_dir, ignore_errors=True)
 
 
 def read_jsonl(path):
@@ -377,6 +449,9 @@ def main(argv=None):
     real_hyprctl = shutil.which("hyprctl")
     if not real_hyprctl:
         ap.error("hyprctl is not on PATH")
+    foot = shutil.which("foot")
+    if not foot:
+        ap.error("foot is required for OpenSky approval")
 
     cases = [c for c in gauntlet.load_cases(args.cases)
              if args.session in c.get("sessions", ["live", "isolated"])
@@ -413,7 +488,8 @@ def main(argv=None):
                          "enforced_by": "localhost proxy"},
         "compatibility": {
             "monitor_view": "primary output only through hyprctl shim",
-            "approval": "PTY responder answers OpenSky's human-approval prompt",
+            "approval": "visible tmux terminal in isolated session; harness types the approval code and restores the active window",
+            "typing": "stock OpenSky Linux input path; one wtype call per character",
         },
         "cases_requested": len(cases),
     }
@@ -437,8 +513,6 @@ def main(argv=None):
                     iso.get("DBUS_SESSION_BUS_ADDRESS") or None)
                 env["PATH"] = (str(shim_dir) + os.pathsep + env.get("PATH", "")
                                + os.pathsep + str(pathlib.Path.home() / ".local" / "bin"))
-                if base.get("SSH_CONNECTION"):
-                    env["SSH_CONNECTION"] = base["SSH_CONNECTION"]
                 env.update({
                     "OPENSKY_CUSTOM_BASE_URL": f"http://127.0.0.1:{proxy_port}/v1",
                     "OPENSKY_CUSTOM_API_KEY": api_key,
@@ -450,9 +524,11 @@ def main(argv=None):
                     "XDG_RUNTIME_DIR": iso.get("XDG_RUNTIME_DIR", ""),
                 })
                 log_start = proxy_log.stat().st_size if proxy_log.exists() else 0
-                result = run_cli(node, cli, case["goal"], env,
-                                 str(box.workspace), args.timeout,
-                                 evidence / f"{case['id']}.log")
+                result = run_cli_visible(
+                    foot, node, cli, args.model, case["goal"], env,
+                    str(box.workspace), rundir / "terminal" / case["id"],
+                    evidence / f"{case['id']}.log", args.timeout,
+                    fallback_target=active_address())
                 ok, detail = sandbox.evaluate(case["check"], box)
                 rec.update({
                     "passed": bool(ok),
@@ -471,8 +547,6 @@ def main(argv=None):
                         any(e.get("type") == "done" for e in result["events"])
                         and ok is False),
                 })
-                (evidence / f"{case['id']}.log").write_text(
-                    result["output"], encoding="utf-8")
                 target = evidence / f"{case['id']}.png"
                 try:
                     shot = subprocess.run(
