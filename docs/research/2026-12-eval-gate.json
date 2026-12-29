@@ -1,18 +1,45 @@
 {
   "date": "2026-12-29",
   "provider": "openrouter",
-  "provider_pin": "unpinned: OpenRouter routing did not fix an upstream host",
+  "provider_pin": "openrouter:provider=Google AI Studio;allow_fallbacks=false",
   "model": "google/gemini-3.5-flash-lite",
   "owner_labelled": false,
   "task_set": {
     "path": "docs/dev-tasks/eval-gate.jsonl",
-    "sha256": "30f6930a6a922ccc6b00b10a94ec14b482003036da7158e564acd99c5b690d9b"
+    "sha256": "b57d2ac15f258d280ae002d7c74cda8664acf9e3c8f6878c4d37fc3c2f7785d2"
   },
-  "wisp": {"first_try_passed": 0, "cases_run": 0, "false_done": 0},
-  "opensky": {"first_try_passed": 0, "cases_run": 0},
+  "wisp": {
+    "first_try_passed": 27,
+    "cases_run": 30,
+    "false_done": 0,
+    "run_id": "gauntlet-20261229-095334",
+    "revision": "a38e6e1ffd7f0a5a9aa07eba15fea0040a24e060",
+    "usd": 0.1749,
+    "rows": {
+      "path": "docs/research/2026-12-eval-gate-wisp-rows.jsonl",
+      "sha256": "c7f0674bef73e6031e5c4550712d2c0368fe3d9efe3f7b395602396eb53f893e"
+    }
+  },
+  "opensky": {
+    "first_try_passed": 2,
+    "cases_run": 30,
+    "run_id": "opensky-20261229-094903",
+    "version": "v0.9.20",
+    "model_calls": 50,
+    "usd": 0.0433488,
+    "proxy_mismatches": 0,
+    "rows": {
+      "path": "docs/research/2026-12-eval-gate-opensky-rows.jsonl",
+      "sha256": "2da8b580f5be015ae818036bb7dc83950b76a33722693004971c38b5a4757615"
+    }
+  },
   "notes": [
-    "Battery is author-derived from gauntlet cases, not labelled by the owner.",
-    "OpenSky baseline has not run in an isolated session.",
-    "Current-master 30-case Wisp gate run has not run; menu-launcher-close is live-only and must not run unattended."
+    "Battery has 30 isolated-compatible cases derived from existing gauntlet tasks; two live-only menu cases were replaced. Author-derived, not owner-reviewed.",
+    "Wisp ran in an isolated Omarchy session on omarchy-max at revision a38e6e1f; run.json records that commit. Model routing was pinned by profile to Google AI Studio with fallbacks disabled.",
+    "Wisp failed terminal-move-file, files-open-deep-folder, and windows-move-other-monitor; all were admitted failures with false_done false.",
+    "The Wisp report's click contract says 20 of 20 checked clicks would be refused in live use (2 with an empty element table). Isolated task success may not transfer to live use.",
+    "OpenSky ran v0.9.20 on the same isolated desktop. A localhost proxy injected provider order Google AI Studio with allow_fallbacks false; proxy log reported zero mismatches. A hyprctl view shim exposed one output and a PTY responder answered approval prompts.",
+    "OpenSky false_done 1 was windows-move-other-monitor (geometry stayed on monitor 1 while the run claimed success).",
+    "Performance thresholds are met, but the gate refuses because owner_labelled is false. No release was cut."
   ]
 }
