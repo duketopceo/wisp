@@ -81,6 +81,27 @@ class TestEngineSession(unittest.TestCase):
         self.s.reject("stale pending cleared")
         self.s.finish("failed", "done")
 
+    def test_browser_command_and_dom_proof(self):
+        from wisp import browser_proof
+        self.observe("w1", ["desktop page"])
+        self.s.begin_turn()
+        decision = self.s.command("browser", {"arg": "snapshot"},
+                                  "browser snapshot")
+        self.assertEqual(decision["decision"], "act")
+        self.s.guard(True)
+        self.s.acted(True, True, "OK (browser, 1 steps)")
+        dom = browser_proof.dom_observation("d1", {
+            "ready": True, "url": "https://example.test",
+            "title": "Saved", "text": "Saved the form"})
+        self.s.observe(dom)
+        proof = self.s.proof([{"kind": "browser_dom", "text": "Saved"}])
+        self.assertTrue(proof["passed"], proof)
+        bad = self.s.proof([{"kind": "browser_dom", "text": "Missing"}])
+        self.assertFalse(bad["passed"])
+        self.assertIn("does not show", bad["reason"])
+        receipt = self.s.finish("completed", "saved")
+        self.assertEqual(receipt["status"], "completed")
+
     def test_missing_binary_is_unavailable(self):
         with self.assertRaises(engine_core.EngineCoreUnavailable):
             engine_core.Session("x", binary=pathlib.Path("/nonexistent/wispd"))

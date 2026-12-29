@@ -155,6 +155,47 @@ describe('NativeLink', () => {
     });
   });
 
+  it('fails immediately with the host message on a protocol mismatch', () => {
+    const { link, ports, timers, states } = setup();
+    link.start();
+    ports[0]!.say({
+      t: 'error',
+      code: 'protocol_mismatch',
+      message: 'browser protocol v1 is not supported; host supports v2',
+    });
+    expect(link.current).toEqual({
+      kind: 'unavailable',
+      code: 'protocol_mismatch',
+      message: 'browser protocol v1 is not supported; host supports v2',
+    });
+    expect(timers.pending).toHaveLength(0);
+    expect(states.at(-1)).toEqual(link.current);
+    expect(ports[0]!.closed).toBe(true);
+    expect(ports).toHaveLength(1);
+  });
+
+  it('refuses a hello_ok with an unsupported protocol version', () => {
+    const { link, ports, timers } = setup();
+    link.start();
+    ports[0]!.say({ t: 'hello_ok', v: PROTOCOL + 1 });
+    expect(link.current).toEqual({
+      kind: 'unavailable',
+      code: 'protocol_mismatch',
+      message: `host protocol v${PROTOCOL + 1} is not supported; extension supports v${PROTOCOL}`,
+    });
+    expect(timers.pending).toHaveLength(0);
+    expect(ports[0]!.closed).toBe(true);
+  });
+
+  it('still retries when the host is merely unavailable', () => {
+    const { link, ports, timers } = setup();
+    link.start();
+    ports[0]!.say({ t: 'error', code: 'wisp_unavailable', message: 'Wisp is off.' });
+    ports[0]!.drop();
+    expect(link.current.kind).toBe('connecting');
+    expect(timers.pending).toHaveLength(1);
+  });
+
   it('starts the back-off over after a good connection', () => {
     const { link, ports, timers } = setup();
     link.start();

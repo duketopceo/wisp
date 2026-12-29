@@ -80,6 +80,7 @@ class Lane:
         self.epoch = 0                                                
         self.sensitive: set = set()                                    
         self.refs: set = set()
+        self.latest_dom: dict | None = None
 
                                                                          
     def start(self) -> int:
@@ -282,6 +283,7 @@ class Lane:
             prev, self.turn = self.turn, turn
             self.epoch = 0
             self.refs, self.sensitive = set(), set()
+            self.latest_dom = None
         was_stopped = self.stopped.is_set()
         self.stopped.clear()
         if prev and not was_stopped:
@@ -323,6 +325,16 @@ class Lane:
             self.refs = {e.get("ref") for e in els}
             self.sensitive = {e.get("ref") for e in els
                               if e.get("sensitive")}
+            self.latest_dom = {
+                "ready": True,
+                "url": str(snap.get("url") or ""),
+                "title": str(snap.get("title") or ""),
+                "text": str(snap.get("text") or ""),
+            }
+
+    def forget_snapshot(self) -> None:
+        with self._lock:
+            self.latest_dom = None
 
 
 _LANE: Lane | None = None
@@ -341,6 +353,22 @@ def get_lane(cfg: dict | None = None) -> Lane:
             from .. import errlog
             errlog.record("tool_failed", e)
         return _LANE
+
+
+def latest_dom() -> dict | None:
+    with _LANE_LOCK:
+        lane = _LANE
+    if lane is None:
+        return None
+    with lane._lock:
+        return dict(lane.latest_dom) if lane.latest_dom else None
+
+
+def forget_dom() -> None:
+    with _LANE_LOCK:
+        lane = _LANE
+    if lane is not None:
+        lane.forget_snapshot()
 
 
 _REF = re.compile(r"^(\d+):(\d+)$")
@@ -499,15 +527,19 @@ def run(arg: str, cfg: dict | None = None, *, lane: Lane | None = None,
     res = lane.call({"op": "batch", "task": turn, "steps": steps,
                      "resume": resume})
     if res.get("error") == "stopped":
+        lane.forget_snapshot()
         return MSG_STOPPED
     if res.get("error") == "timeout":
+        lane.forget_snapshot()
         return ("FAIL (the browser did not answer in time; is the "
                 "extension still paired?)")
     out = []
     shots = 0
+    batch_ok = bool(res.get("ok"))
     for s, r in zip(steps, res.get("results") or []):
         op = s.get("do")
         if not r.get("ok"):
+            batch_ok = False
             out.append(f"{op}: FAILED {r.get('error', '')}")
             continue
         if op == "snapshot":
@@ -529,6 +561,10 @@ def run(arg: str, cfg: dict | None = None, *, lane: Lane | None = None,
                        + (f" ({why_val})" if why_val else ""))
         else:
             out.append(f"{op}: ok")
+        if op in ("open", "click", "fill", "scroll", "wait_for"):
+            lane.forget_snapshot()
+    if not batch_ok:
+        lane.forget_snapshot()
     if not res.get("ok"):
         msg = res.get("error", "a step failed")
         return f"FAIL (browser: {msg})\n" + "\n".join(out)

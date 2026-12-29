@@ -2,6 +2,7 @@
 
 mod agents;
 mod brain;
+mod browser_host;
 mod config;
 mod engine_cli;
 mod harness;
@@ -168,6 +169,7 @@ fn main() {
             &std::env::args().skip(2).collect::<Vec<_>>()),
         "receipts" => receipts::main(
             &std::env::args().skip(2).collect::<Vec<_>>()),
+        "nmhost" => browser_host::nmhost(),
         "trace" => {
             let args = std::env::args().skip(2).collect::<Vec<_>>();
             if args.first().map(|s| s.as_str()) == Some("emit") {
@@ -177,7 +179,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: wispd [daemon|trigger|status|stop|choice|agent|memory|memory-write|task_status|task_cancel|learn|harness|engine|proof|trace|receipts|config [set k v]]");
+            eprintln!("usage: wispd [daemon|trigger|status|stop|choice|agent|memory|memory-write|task_status|task_cancel|learn|harness|engine|proof|nmhost|trace|receipts|config [set k v]]");
             2
         }
     };
