@@ -117,19 +117,6 @@ class HotPath(unittest.TestCase):
         self.assertEqual(act._limit(cfg, "act_max_errors", 2), 2)
         self.assertEqual(act._limit({}, "act_max_parse_misses", 1), 1)
 
-    def test_error_budget_is_configurable(self):
-        calls = [{"id": "c", "type": "function",
-                  "function": {"name": "bogus",
-                               "arguments": '{"arg": ""}'}}]
-        msg = {"role": "assistant", "content": None, "tool_calls": calls}
-        for limit, expect_steps in (("0", 1), ("4", 5)):
-            cfg = {"agent": {}, "agents": {"act_max_errors": limit}}
-            with mock.patch.object(act, "_post", return_value=msg),\
-                    mock.patch.object(act, "_record_traj"):
-                out = act.run_act_loop("x", cfg)
-            self.assertTrue(out.startswith("ABORTED (repeated failures)"))
-            self.assertEqual(out.count("bogus"), min(3, expect_steps))
-
 
 class Layout(unittest.TestCase):
     def test_stage_names_still_import_from_pipeline(self):

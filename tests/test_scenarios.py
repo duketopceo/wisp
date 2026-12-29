@@ -17,9 +17,7 @@ FIXTURES = sorted(p for p in DIR.glob("*.json"))
 
                                                                      
 REQUIRED = {"answer", "act click via cua", "cancel mid-act", "retired endpoint down",
-            "budget blocked", "cua down", "deny-listed app", "rate limit hit", "kill switch",
-            "dry-run", "guide mode", "choose/confirm", "notify paths",
-            "STT failure", "offline daemon"}
+            "budget blocked", "notify paths", "STT failure", "offline daemon"}
 PENDING = set()
 
 

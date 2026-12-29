@@ -55,7 +55,7 @@ _CATEGORY = {
     "browser.lane": "connectors", "browser.port": "connectors",
     "ui.theme": "advanced", "growth.weekly_recap": "advanced",
     "agents.writer_queue_max": "advanced",
-    "act.engine": "advanced", "act.first_token_s": "advanced",
+    "act.first_token_s": "advanced",
     "act.max_tokens": "advanced", "act.settle_s": "advanced",
     "decider.model": "advanced", "decider.timeout_s": "advanced",
     "decider.enabled": "advanced", "decider.risk_check": "advanced",
@@ -291,10 +291,6 @@ FIELDS = (
     _f("agents.act_max_usd", "usd", "0",
        "Per-run cap on model spend in USD added during the run "
        "(0 disables)"),
-    _f("act.engine", "choice", config.DEFAULT_ENGINE,
-       "Which act loop runs desktop tasks: v2 (tool calls) or v3 (one "
-       "command per line, waits for the screen to change)",
-       choices=("v2", "v3")),
     _f("act.early_done", "bool", "false",
        "Let the decider end a v3 act task early when it is confident the "
        "screen shows the task done. The usual done checks still run first"),

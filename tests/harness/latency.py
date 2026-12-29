@@ -13,7 +13,7 @@ from harness import runner
                                                                         
 SUITE = [
     ("ask", {}),
-    ("act_click_cua", {}),
+    ("act_click_cua_dsl", {}),
     ("cancel_mid_act", {}),
     ("answer_points_timed", {}),                                              
     ("brain_down", {"offline": True}),

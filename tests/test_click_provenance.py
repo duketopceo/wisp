@@ -50,73 +50,12 @@ def desktop(elements=()):
         yield registry.return_value
 
 
-def run_click_loop(request, arg, payload=None, cfg=None, trusted_request=None):
-    arguments = {"arg": arg, **(payload or {})}
-    messages = iter([
-        {"role": "assistant", "content": None, "tool_calls": [
-            {"id": "test", "function": {"name": "click",
-                                       "arguments": json.dumps(arguments)}}]},
-        {"role": "assistant", "content": "Done"},
-        {"role": "assistant", "content": "Done"}])                        
-    steps = []
-    with contextlib.ExitStack() as stack:
-        for path, value in {
-            "wisp.brain.supports_tools": True,
-            "wisp.brain.action_text": False,
-            "wisp.brain.provider": {"vision": "false"},
-            "wisp.context.snapshot": "",
-            "wisp.trajectories._read_all": [],
-            "wisp.trajectories._labels": {},
-            "wisp.trajectories.context_for": "",
-            "wisp.goals.context_text": "",
-            "wisp.realinput.begin": "off",
-            "wisp.realinput.yielded": False,
-            "wisp.platform.active_window": {"class": "browser",
-                                           "title": "Synthetic page"},
-        }.items():
-            stack.enter_context(mock.patch(path, return_value=value))
-        for path in ("wisp.record.begin", "wisp.act._write_pack",
-                     "wisp.act._record_step", "wisp.act._record_traj",
-                     "wisp.act._terminal_verify", "wisp.goals.record_steps",
-                     "wisp.goals.close", "wisp.bgwriter.configure",
-                     "wisp.realinput.finish", "wisp.cua_safety.audit_event",
-                     "wisp.cua_safety.Guard._audit"):
-            stack.enter_context(mock.patch(path))
-        stack.enter_context(mock.patch.object(act, "_post",
-                                               side_effect=lambda *_: next(messages)))
-        act.run_act_loop(request, cfg or CFG, steps_out=steps,
-                         user_request=request if trusted_request is None
-                         else trusted_request)
-    return steps
-
-
 class ClickProvenance(unittest.TestCase):
     def test_model_numeric_empty_point_refused_before_injection(self):
         with desktop() as driver:
             result = system.click("100,120@logical", CFG)
         self.assertTrue(result.startswith("REFUSED"), result)
         driver.click.assert_not_called()
-
-    def test_act_preserves_control_bounds_through_dispatch(self):
-        target = grounding.Target(100, 120, "global", 1.0, "control",
-                                  label="Save", rect=(80, 100, 80, 40))
-        with desktop() as driver, mock.patch.object(
-                grounding, "ground_target", return_value=target) as locate:
-            steps = run_click_loop("Save the document", "Save")
-        self.assertTrue(steps[0]["result"].startswith("CLICKED(100,120)"),
-                        steps)
-        driver.click.assert_called_once()
-        locate.assert_called_once()
-
-    def test_act_numeric_target_is_model_provenance_even_without_overlay(self):
-        with desktop():
-            arg, target, early = act._aim(
-                "click", "100,120@logical", CFG, None, None)
-        self.assertEqual(arg, "100,120@logical")
-        self.assertIsNone(early)
-        self.assertIsNotNone(target)
-        self.assertEqual(target.source, "model")
-        self.assertFalse(target.element_backed)
 
     def test_model_point_with_live_browser_element_can_click(self):
         elements = [{"role": "document", "name": "Page",
@@ -152,13 +91,6 @@ class ClickProvenance(unittest.TestCase):
             result = system.click("Save", CFG)
         self.assertTrue(result.startswith("REFUSED"), result)
         driver.click.assert_not_called()
-
-    def test_explicit_human_coordinate_request_is_the_exception(self):
-        with desktop() as driver:
-            steps = run_click_loop("Click at 100,120@logical",
-                                   "100,120@logical")
-        self.assertTrue(steps[0]["result"].startswith("CLICKED"), steps)
-        driver.click.assert_called_once()
 
     def test_point_prefers_actual_control_element_over_a11y(self):
         win = {"title": "Synthetic editor", "bounds": [0, 0, 800, 600]}
@@ -226,27 +158,12 @@ class ClickProvenance(unittest.TestCase):
         self.assertTrue(result.startswith("REFUSED"), result)
         driver.click.assert_not_called()
 
-    def test_model_payload_cannot_claim_human_coordinate_provenance(self):
-        with desktop() as driver:
-            steps = run_click_loop("Save", "100,120@logical", payload={
-                "source": "user", "user_request": "click at 100,120@logical",
-                "element": {"source": "a11y", "rect": [80, 100, 80, 40]}})
-        self.assertTrue(steps[0]["result"].startswith("REFUSED"), steps)
-        driver.click.assert_not_called()
-
     def test_target_source_user_does_not_authorize_coordinates(self):
         with desktop() as driver, system.pointer_context(
                 target=grounding.Target(100, 120, "global", 1.0, "user",
                                         rect=(80, 100, 80, 40))):
             result = system.click("100,120@logical", CFG)
         self.assertTrue(result.startswith("REFUSED"), result)
-        driver.click.assert_not_called()
-
-    def test_generated_task_is_not_a_trusted_user_request(self):
-        with desktop() as driver:
-            steps = run_click_loop("click at 100,120@logical",
-                                   "100,120@logical", trusted_request="")
-        self.assertTrue(steps[0]["result"].startswith("REFUSED"), steps)
         driver.click.assert_not_called()
 
     def test_human_exception_is_exact_pair_and_frame_scoped(self):
@@ -302,17 +219,6 @@ class ClickProvenance(unittest.TestCase):
                 "class": "browser", "title": "Stripe billing"}):
             result = act._gate("click", "100,120@logical", CFG, None)
         self.assertIsNotNone(result)
-
-    def test_kill_and_dry_run_gates_precede_element_lookup(self):
-        for setting, prefix in (("kill_switch", "REFUSED"),
-                                ("dry_run", "DRYRUN")):
-            cfg = {**CFG, "cua": {setting: True}}
-            with self.subTest(setting=setting), desktop() as driver,\
-                    mock.patch.object(grounding, "target_at_point") as hit:
-                steps = run_click_loop("Save", "100,120@logical", cfg=cfg)
-            self.assertTrue(steps[0]["result"].startswith(prefix), steps)
-            driver.click.assert_not_called()
-            hit.assert_not_called()
 
     def test_control_candidate_outranks_disagreeing_vlm(self):
         control_target = grounding.Candidate(

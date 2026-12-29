@@ -272,19 +272,6 @@ class DecisionWriterTurnTest(unittest.TestCase):
         self.assertTrue(rows[0].get("turn"), rows)
         self.assertTrue(rows[0]["result"].startswith("CANCELLED"))
 
-    def test_unanswered_choice_decision_line_carries_turn(self):
-        from harness import runner
-        fx = runner.load_fixture("choose")
-        fx["chooser"] = {"pick": None}
-        result = runner.run_turn(fx, collect_files=True)
-        self.assertEqual(result.exit_code, 0, result.stderr)
-        self.assertEqual(result.launch_calls, [])
-        decision_text = next(v for k, v in result.files.items()
-                             if k.endswith("/decisions.jsonl"))
-        decisions = [json.loads(line) for line in decision_text.splitlines()]
-        self.assertEqual(len(decisions), 1)
-        self.assertTrue(decisions[0].get("turn"))
-
     def test_error_line_carries_turn(self):
         rows = self._run(RuntimeError("boom"))
         self.assertEqual(len(rows), 1, rows)

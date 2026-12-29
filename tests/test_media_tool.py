@@ -107,10 +107,6 @@ class TestRegistered(unittest.TestCase):
     def test_background_delivery(self):
         self.assertEqual(delivery.planned("media", {}), "background")
 
-    def test_act_prompt_points_at_media(self):
-        from wisp import act
-        self.assertIn("media tool", act.SYSTEM)
-
 
 if __name__ == "__main__":
     unittest.main()
