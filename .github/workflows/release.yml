@@ -226,7 +226,7 @@ jobs:
             dist/wisp-linux-x86_64.tar.gz dist/wisp-linux-aarch64.tar.gz \
             dist/wisp-linux-x86_64.tar.gz.sigstore.json \
             dist/wisp-linux-aarch64.tar.gz.sigstore.json \
-            "dist/wisp-plugin-$RELEASE_TAG.tar.gz" \
+            "dist/wisp-plugin-$RELEASE_TAG.tar.gz"
           (cd dist && sha256sum --check SHA256SUMS)
       - name: Create verified draft release, upload everything, then publish
         shell: bash

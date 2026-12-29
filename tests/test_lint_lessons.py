@@ -67,5 +67,31 @@ class WorkflowEnvExprTest(unittest.TestCase):
         self.assertEqual(self.mod.invalid_job_ids(doc), [])
 
 
+class WorkflowShellTest(unittest.TestCase):
+    def setUp(self):
+        self.mod = load("check_workflow_shell",
+                        ROOT / "scripts" / "check-workflow-shell.py")
+
+    def test_flags_continuation_into_a_subshell(self):
+        script = "python build.py \\\n  --out dist \\\n(cd dist && sha256sum --check sums)\n"
+        self.assertIn("syntax error", self.mod.syntax_error(script))
+
+    def test_accepts_valid_command_continuation(self):
+        script = "python build.py \\\n  --out dist\n(cd dist && sha256sum --check sums)\n"
+        self.assertIsNone(self.mod.syntax_error(script))
+
+    def test_enumerates_every_run_step(self):
+        doc = {"jobs": {"j": {"steps": [
+            {"run": "echo one"},
+            {"name": "named", "run": "echo two"},
+            {"uses": "actions/checkout@v7"},
+            "not a mapping",
+        ]}}}
+        steps = list(self.mod.run_scripts(doc))
+        self.assertEqual(
+            [(job, index, name) for job, index, name, _ in steps],
+            [("j", 0, ""), ("j", 1, "named")])
+
+
 if __name__ == "__main__":
     unittest.main()
