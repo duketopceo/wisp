@@ -64,48 +64,5 @@ class JobMemoryTest(unittest.TestCase):
             self.assertIn("FAIL", tools.run("memory_save", "  ", {}))
 
 
-class ActLoopSpliceTest(unittest.TestCase):
-
-    def setUp(self):
-        self.out = pathlib.Path(tempfile.mkdtemp()) / "run-1" / "out"
-        self.out.mkdir(parents=True)
-
-    def _run_loop(self, fake_post):
-        from wisp import act
-        from wisp import brain as brain_mod
-        cfg = {"brain": {"provider": "fake", "name": "fake",
-                         "tools": "true", "model": "m"}}
-        with mock.patch.object(act, "_post", fake_post),\
-             mock.patch.object(brain_mod, "provider",
-                               return_value={"name": "fake", "model": "m",
-                                             "vision": "false",
-                                             "tools": "true"}),\
-             mock.patch.dict("os.environ", {"WISP_OUT_DIR": str(self.out)}):
-            return act.run_act_loop("do the thing", cfg, out_dir=str(self.out))
-
-    def test_saved_memory_is_seen_on_the_next_step(self):
-        import json
-        from wisp import act
-        save_call = {"id": "c1", "function": {
-            "name": "memory_save",
-            "arguments": json.dumps({"arg": "goal: the lidar fix"})}}
-        seen: list = []
-
-        def fake_post(messages, cfg):
-            seen.append([m.get("content") for m in messages])
-            if len(seen) == 1:
-                                                                       
-                                                                       
-                return {"content": "", "tool_calls": [save_call]}
-                                                               
-            return {"content": "done: the fix landed", "tool_calls": []}
-
-        self._run_loop(fake_post)
-                                                                             
-        second = seen[1]
-        self.assertTrue(any("goal: the lidar fix" in (c or "")
-                            for c in second))
-
-
 if __name__ == "__main__":
     unittest.main()

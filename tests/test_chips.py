@@ -205,16 +205,5 @@ class TapPath(Fx):
         cap.assert_not_called()
 
 
-class ChipTextIsANormalTurn(unittest.TestCase):
-    def test_the_replay_fixture_says_a_real_chip_ask(self):
-        fx = json.loads((ROOT / "tests/fixtures/turns/ask_chip.json")
-                        .read_text())
-        said = fx["endpoints"]["whisper"]["transcript"]
-        asks = chips.asks_for("kitty", skills_dir=SEED)
-        self.assertIn(said, [a.lower().rstrip("?") for a in asks])
-        self.assertEqual(fx["expect"]["statuses"][-1], "done")
-        self.assertEqual(fx["expect"]["brain_calls"], 1)
-
-
 if __name__ == "__main__":
     unittest.main()

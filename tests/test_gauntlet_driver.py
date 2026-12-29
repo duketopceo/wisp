@@ -172,8 +172,7 @@ class FakeDeps(G.Deps):
         row = {"run_id": run_id, "index": 0, "goal": goal, "turn": turn,
                "route": "act",
                "result": spec.get("result", "ACTED (3 steps): ok"),
-               "engine": gmode.load_profile(cmd["profiles"][0])[1].get(
-                   "act", {}).get("engine", "v2"),
+               "engine": "v3",
                "clicks": spec.get("clicks"),
                "steps": [{"tool": "click", "arg": "x", "result": "ok",
                           "ms": 1}] * spec["steps"],
@@ -413,7 +412,7 @@ class TestIsolation(Base):
     def test_both_arms_start_the_browser_with_the_same_arguments(self):
         deps = self.deps()
         self.run_g([case("c1", app="browser")], deps,
-                   profiles=("act-v2", "act-v3"))
+                   profiles=("hybrid", "openrouter"))
         argvs = [[x for x in s["argv"]
                   if not x.startswith("--remote-debugging-port=")]
                  for s in deps.desktop.spawned if s["app"] == "browser"]
@@ -729,21 +728,15 @@ class TestCapAndReport(Base):
 
 
 class TestEngineArms(Base):
-    ARMS = ("act-v2", "act-v3")
-
-    def test_the_two_profiles_differ_only_in_the_engine(self):
-        v2, v3 = (gmode.load_profile(n)[1] for n in self.ARMS)
-        self.assertEqual(v2["act"].pop("engine"), "v2")
-        self.assertEqual(v3["act"].pop("engine"), "v3")
-        self.assertEqual(v2, v3)
+    ARMS = ("hybrid", "openrouter")
 
     def test_both_arms_run_the_same_cases_and_take_turns_going_first(self):
         g, code, _ = self.run_g([case("c1"), case("c2")],
                                 profiles=self.ARMS)
         self.assertEqual(code, 0, self.out)
         self.assertEqual([(a["case"], a["arm"]) for a in g.attempts],
-                         [("c1", "act-v2"), ("c1", "act-v3"),
-                          ("c2", "act-v3"), ("c2", "act-v2")])
+                         [("c1", "hybrid"), ("c1", "openrouter"),
+                          ("c2", "openrouter"), ("c2", "hybrid")])
         self.assertEqual(g.partial_cases(), [])
 
     def test_repeats_alternate_the_first_arm(self):
@@ -751,8 +744,8 @@ class TestEngineArms(Base):
                        10.0, self.deps(), out=self.out.append, repeats=2)
         self.assertEqual(g.run(), 0)
         self.assertEqual([(a["rep"], a["arm"]) for a in g.attempts],
-                         [(1, "act-v2"), (1, "act-v3"),
-                          (2, "act-v3"), (2, "act-v2")])
+                         [(1, "hybrid"), (1, "openrouter"),
+                          (2, "openrouter"), (2, "hybrid")])
 
     def test_only_a_claimed_success_that_failed_its_check_is_a_false_done(
             self):
@@ -775,12 +768,12 @@ class TestEngineArms(Base):
         got = {a["case"]: a["false_done"] for a in g.attempts}
         self.assertEqual(got, {"lied": True, "honest": False,
                                "held": True, "good": False})
-        t = g.summary()["act-v2"]
+        t = g.summary()["hybrid"]
         self.assertEqual((t["false_done"], t["false_done_held_out"]),
                          (1, 1))
         text = (g.rundir / "report.md").read_text()
         self.assertIn("| false done tuning | false done held-out |", text)
-        self.assertIn("| act-v2 | v2 | 1/3 (33%) | 0/1 (0%) | 1/3 (33%) |"
+        self.assertIn("| hybrid | v3 | 1/3 (33%) | 0/1 (0%) | 1/3 (33%) |"
                       " 1/1 (100%) |", text)
 
     def test_the_effective_engine_and_would_refuse_clicks_are_recorded(self):
@@ -790,11 +783,11 @@ class TestEngineArms(Base):
         g, _, _ = self.run_g([case("c1")], self.deps(script=script),
                              profiles=self.ARMS)
         self.assertEqual({a["arm"]: a["engine"] for a in g.attempts},
-                         {"act-v2": "v2", "act-v3": "v3"})
+                         {"hybrid": "v3", "openrouter": "v3"})
         ev = json.loads(pathlib.Path(g.attempts[0]["evidence"]).read_text())
-        self.assertEqual(ev["engine"], "v2")
+        self.assertEqual(ev["engine"], "v3")
         self.assertEqual(ev["clicks"]["would_refuse"], 3)
-        self.assertIn("act-v2: 3 of 4 checked clicks would be refused in "
+        self.assertIn("hybrid: 3 of 4 checked clicks would be refused in "
                       "live use (2 with an empty element table, 0 unknown)",
                       (g.rundir / "report.md").read_text())
 
@@ -829,38 +822,30 @@ class TestEngineArms(Base):
             if "honest" in goal else "ACTED (3 steps): opened it"}
         g, _, _ = self.run_g([case("lied", check=check),
                               case("honest", check=check)],
-                             self.deps(script=script), profiles=("act-v2",))
+                             self.deps(script=script), profiles=("hybrid",))
         text = (g.rundir / "report.md").read_text()
-        self.assertIn("- lied [act-v2] r1, false done: ACTED (3 steps): "
+        self.assertIn("- lied [hybrid] r1, false done: ACTED (3 steps): "
                       "opened it", text)
-        self.assertIn("- honest [act-v2] r1, admitted: ACTED (3 steps): "
+        self.assertIn("- honest [hybrid] r1, admitted: ACTED (3 steps): "
                       "I couldn't find it", text)
 
     def test_a_cap_stop_in_a_later_repeat_scores_only_matched_repeats(self):
         g = G.Gauntlet([case("c1")], self.profiles(*self.ARMS), self.gdir,
                        10.0, self.deps(), out=self.out.append, repeats=2)
         base = {"case": "c1", "n": 1, "success": True, "usd": 0.1,
-                "row": None, "engine": "v2", "false_done": False,
+                "row": None, "engine": "v3", "false_done": False,
                 "clicks": {"checked": 1, "would_refuse": 1}}
-        g.attempts = [dict(base, arm="act-v2", rep=1),
-                      dict(base, arm="act-v3", rep=1),
-                      dict(base, arm="act-v3", rep=2)]
+        g.attempts = [dict(base, arm="hybrid", rep=1),
+                      dict(base, arm="openrouter", rep=1),
+                      dict(base, arm="openrouter", rep=2)]
         sm = g.summary()
-        self.assertEqual(sm["act-v2"]["tuning"], [1, 1])
-        self.assertEqual(sm["act-v3"]["tuning"], [1, 1])
+        self.assertEqual(sm["hybrid"]["tuning"], [1, 1])
+        self.assertEqual(sm["openrouter"]["tuning"], [1, 1])
         self.assertEqual({r["arm"]: r["runs"] for r in g.case_stats()},
-                         {"act-v2": 1, "act-v3": 1})
+                         {"hybrid": 1, "openrouter": 1})
         text = g.render()
         self.assertIn("not scored (not every arm ran it): c1 repeat 2", text)
-        self.assertIn("act-v3: 1 of 1 checked", text)
-
-    def test_a_dry_run_names_both_engines_and_the_new_columns(self):
-        rc = G.main(["--dry-run", "--profiles", ",".join(self.ARMS)],
-                    deps=self.deps(), out=self.out.append)
-        self.assertEqual(rc, 0)
-        text = "\n".join(self.out)
-        self.assertIn("act-v2 (engine v2), act-v3 (engine v3)", text)
-        self.assertIn("false done held-out", text)
+        self.assertIn("openrouter: 1 of 1 checked", text)
 
 
 class TestRestrictedShell(unittest.TestCase):

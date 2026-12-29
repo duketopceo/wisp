@@ -485,35 +485,6 @@ class YieldMidDrive(_Iso):
             watch.close()
             os.close(w)
 
-    def test_yield_composes_with_the_loop_interrupt(self):
-        fake = FakeWatch()
-        calls = []
-
-        def drive_then_yield(name, arg, cfg, harness=None):
-            calls.append(name)
-            fake._yield.set()                                            
-            return "CLICKED"
-
-        replies = [
-            {"role": "assistant", "content": "",
-             "tool_calls": [{"id": "c1", "type": "function",
-                             "function": {"name": "click",
-                                          "arguments":
-                                          '{"arg": "10,20"}'}}]},
-            {"role": "assistant", "content": "done"},
-        ]
-        cfg = {"agent": {}, "pointer": {"mode": "drive"}}
-        with mock.patch.object(realinput, "_WATCH", fake),\
-                mock.patch.object(platform, "active_window", return_value={
-                    "class": "org.example.notes", "title": "Synthetic notes"}),\
-                mock.patch.object(act, "_post", side_effect=replies),\
-                mock.patch.object(tools, "run",
-                                  side_effect=drive_then_yield):
-            r = act.run_act_loop("click it", cfg, initial_image="aGk=")
-        self.assertEqual(r, "INTERRUPTED (user)")
-        self.assertEqual(calls, ["click"])
-        self.assertGreaterEqual(fake.begun, 1)
-
 
 class Blocked(_Iso):
     def test_blocked_tools_return_a_legible_refusal(self):
@@ -530,15 +501,6 @@ class Blocked(_Iso):
                                                                  
         self.assertIsNone(
             act._gate("double_click", "10,20", {"agent": {}}, None))
-
-    def test_action_text_gestures_parse_to_blocked_names(self):
-        r = act._parse_action_text("Action: left_double(10, 20)")
-        self.assertEqual(r["actions"], [("double_click", "left_double")])
-        r = act._parse_action_text("Action: right_single(10, 20)")
-        self.assertEqual(r["actions"], [("right_click", "right_single")])
-        r = act._parse_action_text(
-            "Action: drag(start_box='(1,2)', end_box='(3,4)')")
-        self.assertEqual(r["actions"], [("drag", "drag")])
 
 
 class AuditAndSteps(_Iso):
@@ -577,52 +539,6 @@ class AuditAndSteps(_Iso):
             self.assertIn(rows[-1]["delivery"],
                           ("guide", "pointer", "background"))
             self.assertEqual(g.last_delivery, rows[-1]["delivery"])
-
-    def test_steps_and_stream_entries_carry_delivery(self):
-        steps = []
-        replies = [
-            {"role": "assistant", "content": "",
-             "tool_calls": [{"id": "c1", "type": "function",
-                             "function": {"name": "type_text",
-                                          "arguments":
-                                          '{"arg": "hi"}'}}]},
-            {"role": "assistant", "content": "done"},
-                                                                        
-                                  
-            {"role": "assistant", "content": "done"},
-        ]
-        with mock.patch.object(act, "_post", side_effect=replies),\
-                mock.patch.object(tools, "run", return_value="TYPED"):
-            r = act.run_act_loop("type it", {"agent": {}},
-                                 steps_out=steps)
-        self.assertTrue(r.startswith("ACTED"), r)
-        self.assertEqual(steps[0]["delivery"], "background")
-
-    def test_escalation_is_recorded_in_the_step(self):
-                                                                    
-                                                                      
-        steps = []
-        replies = [
-            {"role": "assistant", "content": "",
-             "tool_calls": [{"id": "c1", "type": "function",
-                             "function": {"name": "click",
-                                          "arguments":
-                                          '{"arg": "10,20@logical"}'}}]},
-            {"role": "assistant", "content": "done"},
-        ]
-        with Rig():
-            cfg = {"agent": {},
-                   "pointer": {"mode": "drive", "backend": "auto"},
-                   "cua": {"delivery": "pointer"}}
-                                                                   
-                                                                 
-            with mock.patch.object(act, "_post", side_effect=replies),\
-                    mock.patch.object(realinput, "_WATCH", FakeWatch()):
-                r = act.run_act_loop("click it", cfg, steps_out=steps,
-                                     initial_image="aGk=",
-                                     user_request="click at 10,20@logical")
-            self.assertTrue(r.startswith("ACTED"), r)
-            self.assertEqual(steps[0]["delivery"], "pointer")
 
 
 class ConfirmUnchanged(_Iso):

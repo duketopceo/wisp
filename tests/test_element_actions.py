@@ -279,7 +279,7 @@ class Safety(unittest.TestCase):
 
     def test_schemas_offer_the_tools(self):
         names = {t["function"]["name"]
-                 for t in tools.tool_schemas({"act": {"engine": "v3"}})}
+                 for t in tools.tool_schemas({})}
         self.assertTrue(set(self.NEW) <= names)
 
     def test_always_human_trips_each_tool(self):
@@ -443,15 +443,11 @@ class Norm1000(unittest.TestCase):
         self.assertEqual(grounding._NORM1000_MODELS[0], "gemini")
 
 
-class V2Surface(unittest.TestCase):
-    def test_element_tools_stay_out_of_v2(self):
-        from wisp import config, tools
-        names = lambda cfg: {t["function"]["name"]
-                             for t in tools.tool_schemas(cfg)}
-        self.assertFalse(tools.V3_ONLY & names({"act": {"engine": "v2"}}))
-        with mock.patch.object(config, "DEFAULT_ENGINE", "v2"):
-            self.assertFalse(tools.V3_ONLY & names(None))
-        self.assertTrue(tools.V3_ONLY <= names({"act": {"engine": "v3"}}))
+class V3Surface(unittest.TestCase):
+    def test_element_tools_are_always_offered(self):
+        from wisp import tools
+        names = {t["function"]["name"] for t in tools.tool_schemas({})}
+        self.assertTrue(tools.V3_ONLY <= names)
         self.assertFalse(tools.V3_ONLY & set(tools.describe()))
 
 

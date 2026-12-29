@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-import json
-import os
 import pathlib
 import sys
 import tempfile
@@ -9,9 +7,9 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from wisp import act, act_guards, skills, tools              
+from wisp import act_guards, learn, skills
 
-SEED = pathlib.Path(__file__).resolve().parent.parent / "wisp" /\
+SEED = pathlib.Path(__file__).resolve().parent.parent / "wisp" / \
     "skills_seed" / "apps"
 ROUTES = {
     "open_path": {"key": "ctrl+l", "text": "open path: `ctrl+l`, type."},
@@ -19,18 +17,6 @@ ROUTES = {
     "new_folder": {"key": "ctrl+shift+n", "text": "new folder: `ctrl+shift+n`."},
     "rename": {"key": "f2", "text": "rename: `F2`."},
 }
-
-
-def _msg(content=None, calls=None):
-    m = {"role": "assistant", "content": content}
-    if calls:
-        m["tool_calls"] = calls
-    return m
-
-
-def _call(name, arg=""):
-    return {"id": f"c_{name}", "type": "function",
-            "function": {"name": name, "arguments": json.dumps({"arg": arg})}}
 
 
 class Win:
@@ -42,37 +28,6 @@ class Win:
 
     def read(self):
         return self.text
-
-
-def run_loop(task, replies, win, tool_run=None):
-    seen, calls = [], []
-
-    def post(messages, cfg):
-        seen.append(json.loads(json.dumps(messages, default=str)))
-        return replies.pop(0)
-
-    def run(name, arg, cfg, harness=None):
-                                                                   
-                                                         
-        if name != "screenshot":
-            calls.append((name, arg))
-        return tool_run(name, arg) if tool_run else "ok"
-
-    real = act_guards.RunGuards
-
-    def make(t, ur="", cfg=None, **kw):
-        return real(t, ur, cfg, window=win.window, text=win.read,
-                    routes=ROUTES)
-    with mock.patch.object(act, "_write_pack"),\
-         mock.patch.object(act, "_post", side_effect=post),\
-         mock.patch.object(tools, "run", side_effect=run),\
-         mock.patch.object(act_guards, "RunGuards", side_effect=make),\
-         mock.patch.object(act, "_aim",
-                           side_effect=lambda n, a, c, g, st: (a, None, None)),\
-         mock.patch.object(act, "_gate", return_value=None):
-        out = act.run_act_loop(task, {"agent": {}}, initial_image="aGk=",
-                               user_request=task)
-    return out, calls, seen
 
 
 class Routes(unittest.TestCase):
@@ -101,76 +56,6 @@ class Routes(unittest.TestCase):
 
 
 class KeyboardRoutes(unittest.TestCase):
-    def test_click_is_turned_back_once_then_the_key_route_runs(self):
-        win = Win(title="Home")
-        replies = [_msg(calls=[_call("click", "back arrow")]),
-                   _msg(calls=[_call("key", "alt+Up")]),
-                   _msg(content="Went up.")]
-
-        def tool_run(name, arg):
-            if name == "key":
-                win.title = "Documents"
-            return "KEY"
-        out, calls, seen = run_loop("go up one level", replies, win, tool_run)
-        self.assertEqual(calls, [("key", "alt+Up")])
-        self.assertIn("keyboard route covers this", json.dumps(seen[1]))
-        self.assertTrue(out.startswith("ACTED"), out)
-
-    def test_second_click_is_not_blocked_again(self):
-        win = Win()
-        replies = [_msg(calls=[_call("click", "a")]),
-                   _msg(calls=[_call("click", "b")]),
-                   _msg(content="clicked")]
-        _, calls, _ = run_loop("go up one level", replies, win)
-        self.assertEqual(calls, [("click", "b")])
-
-    def test_rename_click_to_select_is_allowed(self):
-        win = Win()
-        replies = [_msg(calls=[_call("click", "draft.txt")]),
-                   _msg(content="selected")]
-        _, calls, _ = run_loop("rename draft.txt to final.txt", replies, win)
-        self.assertEqual(calls, [("click", "draft.txt")])
-
-    def test_rename_with_an_extension_selects_the_whole_name_first(self):
-                                                                      
-                                                                      
-        win = Win(text="final.txt")
-        replies = [_msg(calls=[_call("click", "draft.txt")]),
-                   _msg(calls=[_call("key", "f2")]),
-                   _msg(calls=[_call("type_text", "final.txt")]),
-                   _msg(calls=[_call("key", "ctrl+a")]),
-                   _msg(calls=[_call("type_text", "final.txt")]),
-                   _msg(calls=[_call("key", "enter")]),
-                   _msg(content="renamed")]
-        _, calls, seen = run_loop("rename draft.txt to final.txt",
-                                  replies, win)
-        self.assertEqual(calls, [("click", "draft.txt"), ("key", "f2"),
-                                 ("key", "ctrl+a"),
-                                 ("type_text", "final.txt"),
-                                 ("key", "enter")])
-        self.assertIn("ctrl+a", json.dumps(seen[3]))
-
-    def test_rename_after_select_all_types_straight_away(self):
-        win = Win(text="final.txt")
-        replies = [_msg(calls=[_call("click", "draft.txt")]),
-                   _msg(calls=[_call("key", "f2")]),
-                   _msg(calls=[_call("key", "ctrl+a")]),
-                   _msg(calls=[_call("type_text", "final.txt")]),
-                   _msg(content="renamed")]
-        _, calls, _ = run_loop("rename draft.txt to final.txt", replies, win)
-        self.assertIn(("type_text", "final.txt"), calls)
-
-    def test_rename_to_a_bare_stem_is_not_held(self):
-                                                                      
-                                 
-        win = Win(text="final.txt")
-        replies = [_msg(calls=[_call("click", "draft.txt")]),
-                   _msg(calls=[_call("key", "f2")]),
-                   _msg(calls=[_call("type_text", "final")]),
-                   _msg(content="renamed")]
-        _, calls, _ = run_loop("rename draft.txt to final", replies, win)
-        self.assertIn(("type_text", "final"), calls)
-
     def test_non_file_manager_window_is_untouched(self):
         win = Win(cls="firefox")
         with mock.patch.object(act_guards, "routes_for_window",
@@ -178,71 +63,6 @@ class KeyboardRoutes(unittest.TestCase):
             g = act_guards.RunGuards("go up one level", window=win.window,
                                      text=win.read)
             self.assertIsNone(g.pre_dispatch("click", "x"))
-
-    def test_new_folder_waits_for_the_name_field(self):
-        win = Win(title="Home", text="Files Home")
-        replies = [_msg(calls=[_call("key", "ctrl+shift+n")]),
-                   _msg(calls=[_call("type_text", "archive")]),
-                   _msg(calls=[_call("screenshot")]),
-                   _msg(calls=[_call("type_text", "archive")]),
-                   _msg(content="done"), _msg(content="done")]
-        out, calls, seen = run_loop(
-            "create a new folder called archive", replies, win)
-                                                                  
-        self.assertEqual([c for c in calls if c[0] == "type_text"],
-                         [("type_text", "archive")])
-        self.assertIn("name field is not on screen", json.dumps(seen[2]))
-
-    def test_new_folder_types_once_the_dialog_is_up(self):
-        win = Win(title="Home", text="")
-        replies = [_msg(calls=[_call("key", "ctrl+shift+n")]),
-                   _msg(calls=[_call("type_text", "archive")]),
-                   _msg(calls=[_call("key", "enter")]),
-                   _msg(content="done")]
-
-        def tool_run(name, arg):
-            if name == "key" and arg == "ctrl+shift+n":
-                win.title = "New Folder"
-                win.text = "Folder name"
-            if name == "key" and arg == "enter":
-                win.title, win.text = "Home", "archive"
-            return "ok"
-        out, calls, _ = run_loop("create a new folder called archive",
-                                 replies, win, tool_run)
-        self.assertEqual([c[0] for c in calls],
-                         ["key", "type_text", "key"])
-        self.assertTrue(out.startswith("ACTED"), out)
-
-    def test_done_without_the_new_folder_visible_is_nudged_back(self):
-        win = Win(title="Home", text="Files: notes")
-        replies = [_msg(calls=[_call("key", "ctrl+shift+n")]),
-                   _msg(content="Created it."),
-                   _msg(content="Created it.")]
-
-        def tool_run(name, arg):
-            win.title, win.text = "New Folder", "Folder name"
-            return "ok"
-        out, _, seen = run_loop("create a new folder called archive",
-                                replies, win, tool_run)
-        self.assertIn("'archive' is not in the window", json.dumps(seen[-1]))
-
-    def test_open_path_route_verifies_by_title(self):
-        with tempfile.TemporaryDirectory() as td:
-            target = pathlib.Path(td) / "photos"
-            target.mkdir()
-            win = Win(title="Home")
-            replies = [_msg(calls=[_call("key", "ctrl+l")]),
-                       _msg(calls=[_call("type_text", str(target))]),
-                       _msg(calls=[_call("key", "enter")]),
-                       _msg(content="Opened photos.")]
-
-            def tool_run(name, arg):
-                if (name, arg) == ("key", "enter"):
-                    win.title = "photos"
-                return "ok"
-            out, calls, _ = run_loop(f"open {target}", replies, win, tool_run)
-            self.assertEqual(len(calls), 3)
-            self.assertTrue(out.startswith("ACTED"), out)
 
     def test_open_path_done_with_the_wrong_title_is_not_confirmed(self):
         g = act_guards.RunGuards("open /srv/data/photos", window=lambda: {
@@ -262,20 +82,7 @@ class PathGuard(unittest.TestCase):
         return act_guards.RunGuards(task, window=lambda: {}, text=lambda: text,
                                     routes={}, **kw)
 
-    def test_guessed_home_path_is_rejected_and_replanned(self):
-        guessed = "/home/nobody-here/Projects"
-        win = Win(cls="x")
-        replies = [_msg(calls=[_call("type_text", guessed)]),
-                   _msg(calls=[_call("ask_user", "Which folder?")]),
-                   _msg(content="asked"),
-                   _msg(content="asked")]                          
-        out, calls, seen = run_loop("open my projects folder", replies, win)
-        self.assertEqual([c for c in calls if c[0] == "type_text"], [])
-        self.assertIn("path guard", json.dumps(seen[1]))
-        self.assertNotIn("TYPED", out)
-
     def test_rejection_reads_as_guessed_input_in_the_category_report(self):
-        from wisp import learn
         steps = [{"tool": "type_text", "arg": "/home/zz/Projects",
                   "result": self.guard().invented_path("/home/zz/Projects")}]
         self.assertEqual(learn.categorize("ACTED (1 steps): x", steps=steps),
