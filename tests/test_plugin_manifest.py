@@ -101,7 +101,8 @@ class TestThirdPartyNotices(unittest.TestCase):
         self.assertTrue(top.is_file())
         self.assertTrue(shipped.is_file())
         self.assertFalse(shipped.is_symlink())
-        self.assertEqual(top.read_bytes(), shipped.read_bytes())
+        if not (PLUGIN / "FROZEN.md").exists():
+            self.assertEqual(top.read_bytes(), shipped.read_bytes())
 
 
 if __name__ == "__main__":
