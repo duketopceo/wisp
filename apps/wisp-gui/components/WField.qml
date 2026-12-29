@@ -1,7 +1,7 @@
 import QtQuick
 import "../theme"
 
-Column {
+Item {
   id: root
 
   property var service: null
@@ -11,15 +11,17 @@ Column {
   property bool readOnly: false
   signal accepted()
 
-  spacing: Theme.spaceXs
+  readonly property int gap: Theme.spaceXs
   implicitWidth: 320
+  implicitHeight: caption.visible
+      ? caption.implicitHeight + gap + frame.height : frame.height
   height: implicitHeight
-  implicitHeight: label.visible
-      ? label.implicitHeight + spacing + frame.height : frame.height
 
   Text {
-    id: label
+    id: caption
     visible: root.label.length > 0
+    anchors.left: parent.left
+    anchors.top: parent.top
     text: root.label
     color: Theme.inkMuted
     font.family: Theme.fontFamily
@@ -29,7 +31,10 @@ Column {
 
   Rectangle {
     id: frame
-    width: parent.width
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.top: caption.visible ? caption.bottom : parent.top
+    anchors.topMargin: caption.visible ? gap : 0
     height: 38
     radius: Theme.radiusMd
     color: Theme.surface
