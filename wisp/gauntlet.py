@@ -207,7 +207,7 @@ def _global_chord(arg: str) -> bool:
 RSH = pathlib.Path(__file__).resolve().parent.parent\
     / "scripts" / "gauntlet" / "rsh"
 RSH_SAFE_ENV = ("PATH", "LANG", "LC_ALL", "TERM")
-CLICK_TOOLS = ("click",) + POINTING_ELEMENT_TOOLS
+CLICK_TOOLS = ("click",)
 
 
 def sandbox_root(cfg: dict) -> str:
@@ -259,8 +259,11 @@ def pre_approved(name: str, arg: str, cfg: dict, state=None) -> bool:
         return False
     if name == "skill_manage":
         return _skill_op(arg) in SKILL_OPS
-    if name in TYPING_TOOLS:
-        return not cua_safety.sensitive_surface(cfg, state=state)
+    # Typing and element tools go through the full gate: the sandbox check in
+    # preempt keeps them inside a sandbox window, and always-confirm, a prior
+    # hard decline, and the target floor still apply. See PR #506 review.
+    if name in TYPING_TOOLS + POINTING_ELEMENT_TOOLS:
+        return False
     if shell_sandboxed(name, cfg):
         return True                                                       
     if name in CLICK_TOOLS:
