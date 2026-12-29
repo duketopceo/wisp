@@ -282,6 +282,7 @@ pub fn needs_fresh_view(command: &Command) -> bool {
     if matches!(
         command.verb.as_str(),
         "wait" | "say" | "done" | "inspect" | "point" | "circle" | "arrow"
+            | "browser"
     ) {
         return false;
     }
@@ -329,6 +330,7 @@ fn screen_safe(verb: &str) -> bool {
     matches!(
         verb,
         "wait" | "say" | "done" | "inspect" | "point" | "circle" | "arrow"
+            | "browser"
     )
 }
 
@@ -457,6 +459,15 @@ impl Engine {
         }
         self.seen_ids.insert(observation.id.clone());
         self.observations += 1;
+        if observation.source == wisp_proof::SnapshotSource::Browser {
+            if self
+                .baseline
+                .as_ref()
+                .is_some_and(|base| base.source != wisp_proof::SnapshotSource::Browser)
+            {
+                self.baseline = None;
+            }
+        }
         self.current = Some(observation);
         self.stale = false;
         self.events.push(EngineEvent::Observed {

@@ -152,6 +152,109 @@ def fresh_table_each_turn(test, rig):
     return rig
 
 
+class FakeBrowserEngine:
+    def __init__(self):
+        self.observations = []
+        self.proofs = []
+        self.commands = []
+
+    def observe(self, obs):
+        self.observations.append(obs)
+        return []
+
+    def begin_turn(self):
+        return []
+
+    def command(self, verb, args=None, raw=""):
+        self.commands.append((verb, args, raw))
+        return {"decision": "act"}
+
+    def guard(self, allowed, reason="", stop=False):
+        return []
+
+    def acted(self, changed, ok=True, result=""):
+        return []
+
+    def reject(self, reason=""):
+        return []
+
+    def proof(self, checks):
+        self.proofs.append(checks)
+        current = self.observations[-1] if self.observations else {}
+        dom = current.get("dom") or {}
+        ok = current.get("source") == "browser" and dom.get("ready") is True
+        if ok:
+            for check in checks:
+                if check.get("kind") == "browser_dom":
+                    ok = str(check.get("text", "")).lower() in str(
+                        dom.get("text", "")).lower()
+        return {"passed": ok, "status": "proven" if ok else "unproven",
+                "reason": "" if ok else "browser proof requires DOM evidence",
+                "snapshot_id": current.get("id", "")}
+
+    def finish(self, outcome, summary=""):
+        return {"status": outcome, "summary": summary}
+
+    def close(self):
+        pass
+
+
+class BrowserTurns(unittest.TestCase):
+    CFG = {"agent": {}, "browser": {"lane": "extension"},
+           "cua": {"audit": "false"}}
+
+    def go(self, rig, engine, dom):
+        from wisp import engine_core
+        from wisp import act
+        with mock.patch.object(engine_core, "open_session",
+                               return_value=engine), \
+             mock.patch.object(act, "_gate", return_value=None), \
+             mock.patch.object(tools.browser, "latest_dom",
+                               side_effect=lambda: dom.get("value")), \
+             mock.patch.object(tools.browser, "forget_dom"):
+            return rig.go('browser snapshot')
+
+    def test_browser_task_completes_on_dom_proof(self):
+        dom = {"value": {"ready": True, "url": "https://x.test",
+                         "title": "Saved", "text": "Saved the form"}}
+        rig = Rig(self, ["browser snapshot\n",
+                         'done shows "Saved" "saved the form"'],
+                  cfg=self.CFG, results={"browser": "OK (browser, 1 steps)"})
+        eng = FakeBrowserEngine()
+        r = self.go(rig, eng, dom)
+        self.assertTrue(r.startswith("ACTED (1 steps)"), r)
+        self.assertEqual([c[0] for c in rig.calls], ["browser"])
+        self.assertEqual(eng.proofs,
+                         [[{"kind": "browser_dom", "text": "Saved"}]])
+        self.assertEqual(eng.observations[-1]["source"], "browser")
+
+    def test_browser_done_without_dom_proof_is_refused(self):
+        dom = {"value": None}
+        rig = Rig(self, ["browser snapshot\n"] + [
+            'done shows "Saved" "saved"' for _ in range(7)],
+                  cfg=self.CFG, results={"browser": "OK (browser, 1 steps)"})
+        eng = FakeBrowserEngine()
+        r = self.go(rig, eng, dom)
+        self.assertTrue(r.startswith(("UNPROVEN", "ABORTED")), r)
+        self.assertTrue(eng.proofs)
+        self.assertTrue(all(p[0]["kind"] == "browser_dom"
+                            for p in eng.proofs))
+        self.assertIn("browser proof", rig.fed_back(2))
+
+    def test_browser_status_does_not_switch_to_dom_proof(self):
+        rig = Rig(self, ["browser status\n"] + [
+            'done shows "Finished" "paired"' for _ in range(7)],
+                  cfg=self.CFG,
+                  results={"browser": "OK (the browser lane is paired)"})
+        eng = FakeBrowserEngine()
+        r = self.go(rig, eng, {"value": None})
+        self.assertTrue(r.startswith("UNPROVEN"), r)
+        self.assertNotIn("browser proof", r)
+        self.assertTrue(eng.proofs)
+        self.assertTrue(all(c["kind"] == "shows"
+                            for p in eng.proofs for c in p))
+
+
 class Turns(unittest.TestCase):
     def test_commands_run_through_the_gate_and_done_ends_acted(self):
         rig = Rig(self, ['open "discord"\ndone shows "Finished" "opened it"'], react=True)
@@ -473,7 +576,8 @@ class StaleCoordinates(unittest.TestCase):
 class ScreenChanging(unittest.TestCase):
     def test_every_verb_is_classified_from_the_command_kinds(self):
         from wisp import commands
-        quiet = {"wait", "say", "done", "inspect", "point", "circle", "arrow"}
+        quiet = {"wait", "say", "done", "inspect", "point", "circle",
+                 "arrow", "browser"}
         parsed = set(commands.VERBS) | {"type_el", "press_el", "focus_el"}
         for verb in parsed:
             self.assertEqual(commands.can_change_screen(verb),

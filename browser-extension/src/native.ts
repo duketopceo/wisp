@@ -27,6 +27,8 @@ export interface LinkHandlers {
 
 export const BACKOFF_MS = [500, 1000, 2000, 4000, 8000];
 
+const PERMANENT_ERRORS = new Set(['protocol_mismatch', 'bad_hello']);
+
 
 export function explain(lastError: string | undefined): { code: string; message: string } {
   const m = lastError ?? '';
@@ -127,14 +129,38 @@ export class NativeLink {
     const msg: FromHost | null = parseFromHost(raw);
     if (!msg) return;
     if (msg.t === 'hello_ok') {
+      if (msg.v !== PROTOCOL) {
+        this.failPermanent(port, {
+          code: 'protocol_mismatch',
+          message: `host protocol v${msg.v} is not supported; extension supports v${PROTOCOL}`,
+        });
+        return;
+      }
       this.attempts = 0;
       this.failure = null;
       this.set({ kind: 'connected' });
     } else if (msg.t === 'error') {
-      this.failure = { code: msg.code, message: msg.message };
+      const failure = { code: msg.code, message: msg.message };
+      this.failure = failure;
+      if (PERMANENT_ERRORS.has(msg.code)) this.failPermanent(port, failure);
     } else if (msg.t === 'cmd') {
       this.handlers.onCommand(msg.cmd);
     }
+  }
+
+  private failPermanent(port: Port, failure: { code: string; message: string }): void {
+    if (port !== this.port) return;
+    // Reconnecting cannot fix a protocol mismatch. Surface it once and wait
+    // for the user to reconnect after updating one side.
+    this.wanted = false;
+    this.port = null;
+    this.cancelTimer();
+    try {
+      port.disconnect();
+    } catch {
+      // Port already closed by the browser; the error is still reported.
+    }
+    this.set({ kind: 'unavailable', code: failure.code, message: failure.message });
   }
 
   private onDisconnect(port: Port): void {

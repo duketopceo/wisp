@@ -1566,6 +1566,10 @@ def _agent_mcp() -> int:
 
 
 def _nmhost() -> int:
+    from wisp import engine_core
+    core = engine_core.core_binary()
+    if core:
+        os.execv(str(core), [str(core), "nmhost"])
     from wisp.tools import browser_nm
     return browser_nm.main(sys.argv[2:])
 
