@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+import json
 import os
 import pathlib
+import socket
 import sys
 import unittest
 from unittest import mock
@@ -9,12 +11,12 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-import shorttmp              
-import test_gauntlet_driver as tgd              
-import test_gauntlet_mode as tgm              
-from wisp import cua_safety, devrun, gauntlet, ipc, policy              
-from wisp.tools import system              
-from wisp import tools              
+import shorttmp
+import test_gauntlet_driver as tgd
+import test_gauntlet_mode as tgm
+from wisp import cua_safety, devrun, gauntlet, ipc, policy, policy_core
+from wisp.tools import system
+from wisp import tools
 
 
 class PolicyBase(tgm.GauntletBase):
@@ -50,7 +52,7 @@ class TestShellThroughRsh(PolicyBase):
         self.assertIn("refused", out)
 
     def test_grep_reads_inside_the_sandbox_only(self):
-                                                                  
+
         out = tools.run("shell", "grep needle a.txt", self.scfg)
         self.assertTrue(out.startswith("SHELL rc="), out)
         self.assertIn("\tgrep needle a.txt", self.log.read_text())
@@ -62,8 +64,8 @@ class TestShellThroughRsh(PolicyBase):
         self.assertIn("not allowed", out)
 
     def test_mkdir_and_touch_work_inside_the_sandbox_only(self):
-                                                                         
-                                                         
+
+
         out = tools.run("shell", "mkdir logs", self.scfg)
         self.assertTrue(out.startswith("SHELL rc=0"), out)
         self.assertTrue((self.sb / "logs").is_dir())
@@ -116,13 +118,13 @@ class TestShellThroughRsh(PolicyBase):
         owner = {"agent": {"allow_shell": "false"}}
         self.assertEqual(policy.gate("shell", "xdg-open x", owner, None),
                          "SKIPPED (shell disabled — set allow_shell=true)")
-                                                                        
+
         self.assertIsNone(policy.gate("shell", "ls", owner, None))
         plain = devrun.run_config(self.cfg, "r1")
         self.assertIn("shell", plain["dev"]["deny_tools"])
         self.assertEqual(plain["dev"].get("sandbox_root"), None)
         self.assertFalse(gauntlet.shell_sandboxed("shell", owner))
-                                                                    
+
         fake = {"dev": {"sandbox_root": str(self.sb)},
                 "agent": {"allow_shell": "false"}}
         self.assertFalse(gauntlet.shell_sandboxed("shell", fake))
@@ -316,7 +318,7 @@ class TestClickGuard(PolicyBase):
         clk.assert_not_called()
 
     def test_wisp_overlay_over_the_point_does_not_refuse(self):
-                                                                       
+
         layers = {"eDP-1": {"levels": dict(LAYERS["eDP-1"]["levels"], **{
             "3": LAYERS["eDP-1"]["levels"]["3"] + [
                 {"namespace": "wisp-points", "x": 0, "y": 0,
@@ -356,7 +358,7 @@ class TestClickGuard(PolicyBase):
         self.assertEqual(emit.call_args.args[3]["tool"], "click")
 
     def test_the_menu_case_gets_no_allowance(self):
-                                                                        
+
         self.compositor()
         cfg = devrun.run_config(self.cfg, "r1", grant=grant_none(self.dir))
         for x, y in ((1049, 992), (920, 500)):
@@ -405,6 +407,71 @@ class TestClickConfirm(PolicyBase):
         self.assertFalse(gauntlet.pre_approved(
             "click", "1,1", devrun.run_config(self.cfg, "r1"), None))
         self.assertFalse(gauntlet.pre_approved("shell", "ls", {}, None))
+
+
+class TestPolicyCoreBridge(unittest.TestCase):
+    vectors_path = ROOT / "rs" / "wisp-policy" / "tests" / "vectors.json"
+
+    def _vectors(self):
+        return json.loads(self.vectors_path.read_text(encoding="utf-8"))["vectors"]
+
+    def test_vectors_match_through_the_running_daemon(self):
+        vectors = self._vectors()
+        self.assertGreaterEqual(len(vectors), 150)
+        for vector in vectors:
+            with self.subTest(name=vector["name"]):
+                got = policy_core.request(vector["action"], **vector["params"])
+                self.assertEqual(got, vector["expect"])
+
+    def test_local_execute_matches_safety_vectors(self):
+        wanted = {"mode_default", "tier_mcp_oauth", "floor_close_delete_dialog",
+                  "click_layer_menu", "element_twin", "preapproved_click"}
+        for vector in self._vectors():
+            if vector["name"] not in wanted:
+                continue
+            with self.subTest(name=vector["name"]):
+                resp = policy_core.local_execute(
+                    {"action": vector["action"], **vector["params"]})
+                self.assertIs(resp.get("ok"), True, resp)
+                self.assertEqual(resp.get("value"), vector["expect"])
+
+    def test_request_raises_when_core_is_unreachable(self):
+        with mock.patch.object(policy_core.ipc, "send",
+                               side_effect=OSError("connection refused")):
+            with self.assertRaises(policy_core.PolicyCoreUnavailable):
+                policy_core.request("mode")
+
+    def test_request_raises_on_policy_error_envelope(self):
+        with mock.patch.object(policy_core.ipc, "send",
+                               return_value={"ok": False, "error": "boom"}):
+            with self.assertRaisesRegex(policy_core.PolicyCoreError, "boom"):
+                policy_core.request("mode")
+
+    def test_request_raises_on_missing_value(self):
+        with mock.patch.object(policy_core.ipc, "send",
+                               return_value={"ok": True}):
+            with self.assertRaises(policy_core.PolicyCoreError):
+                policy_core.request("mode")
+
+    def test_local_execute_fails_closed_without_binary(self):
+        with mock.patch.object(policy_core, "_core_binary", return_value=None):
+            resp = policy_core.local_execute({"action": "mode"})
+        self.assertIs(resp.get("ok"), False)
+
+    @unittest.skipUnless(hasattr(socket, "SO_PEERCRED"),
+                         "python daemon needs unix peer credentials")
+    def test_python_daemon_routes_policy_requests_through_core(self):
+        from daemonbox import DaemonBox
+        box = DaemonBox()
+        self.addCleanup(box.close)
+        proc = box.start()
+        self.assertIsNone(proc.poll(), proc.stderr.read())
+        resp = ipc.send({"cmd": "policy", "action": "mode"},
+                        sock_file=box.sock)
+        self.assertEqual(resp, {"ok": True, "value": "autonomous"})
+        resp = ipc.send({"cmd": "policy", "action": "floor_risky",
+                         "arg": "Delete all"}, sock_file=box.sock)
+        self.assertEqual(resp, {"ok": True, "value": True})
 
 
 class TestDriver(tgd.Base):

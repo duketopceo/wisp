@@ -572,6 +572,9 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             speech.stop()
             ctl["stop"].set()
             return {"ok": True}
+        if c == "policy":
+            from wisp import policy_core
+            return policy_core.local_execute(cmd)
         return {"ok": False, "error": f"unknown cmd {c!r}"}
     return handle
 

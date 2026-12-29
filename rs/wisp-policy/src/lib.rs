@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod api;
+
 pub const ALWAYS_HUMAN: &[&str] = &[
     "captcha",
     "are you a robot",

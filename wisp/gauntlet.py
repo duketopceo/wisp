@@ -5,27 +5,26 @@ import re
 import subprocess
 import sys
 
-from . import cua_safety, points
+from . import cua_safety, points, policy_core
 
 PROFILE_DIR = (pathlib.Path(__file__).resolve().parent.parent
                / "docs" / "dev-tasks" / "profiles")
                                                      
 _RESERVED_SECTIONS = ("dev", "traj")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
-TYPING_TOOLS = ("type_text", "key", "type_el")
-POINTING_ELEMENT_TOOLS = ("press_el", "focus_el")
-SKILL_OPS = ("create", "edit")
-                                                  
-EXTRA_TOOLS = frozenset(TYPING_TOOLS + POINTING_ELEMENT_TOOLS
-                        + ("skill_manage",))
+EXTRA_TOOLS = frozenset(("type_text", "key", "type_el", "press_el",
+                         "focus_el", "skill_manage"))
 DEFAULT_CAP_USD = 10.0
                                                                       
 DEFAULT_TASK_STOP_USD = 0.25
 
 
+def _pc(action: str, cfg=None, **params):
+    return policy_core.request(action, cfg=cfg or {}, **params)
+
+
 def is_gauntlet(cfg) -> bool:
-    return str(((cfg or {}).get("dev") or {}).get("gauntlet", "")
-               ).lower() == "true"
+    return bool(_pc("is_gauntlet", cfg))
 
 
 def claims_success(row: dict) -> bool:
@@ -165,8 +164,7 @@ def _norm_addr(a) -> str:
 
 
 def sandbox_windows(cfg: dict) -> frozenset:
-    raw = str(((cfg or {}).get("dev") or {}).get("sandbox_windows") or "")
-    return frozenset(_norm_addr(a) for a in raw.split(",") if a.strip())
+    return frozenset(str(a) for a in _pc("sandbox_windows", cfg))
 
 
 def focused_address() -> str:
@@ -175,48 +173,37 @@ def focused_address() -> str:
     return _norm_addr(w.get("address")) if isinstance(w, dict) else ""
 
 
+def _with_focus(action: str, cfg: dict, **params):
+    base = {"cfg": cfg or {}, "focused_ready": False}
+    out = policy_core.request(action, **base, **params)
+    if isinstance(out, dict) and out.get("needs_focus"):
+        try:
+            addr, err = focused_address(), False
+        except Exception:
+            addr, err = "", True
+        out = policy_core.request(
+            action, **{**base, "focused_ready": True,
+                       "focused_address": addr, "focused_error": err},
+            **params)
+    return out
+
+
 def sandbox_refusal(cfg: dict) -> str | None:
-    allowed = sandbox_windows(cfg)
-    if not allowed:
-        return "REFUSED (gauntlet: no sandbox window is registered)"
-    try:
-        addr = focused_address()
-    except Exception:
-        return "REFUSED (gauntlet: cannot read the focused window)"
-    if not addr or addr not in allowed:
-        return ("REFUSED (gauntlet sandbox: the focused window is not "
-                "a sandbox window)")
-    return None
-
-
-def _skill_op(arg: str) -> str:
-    return str(arg or "").split("|", 1)[0].strip().lower()
-
-
-_CHORD_REFUSAL = ("REFUSED (gauntlet: super and alt chords reach the "
-                  "compositor, not the window)")
-
-
-def _global_chord(arg: str) -> bool:
-    parts = str(arg or "").lower().replace(" ", "").split("+")
-    return len(parts) > 1 and any(
-        m in ("super", "meta", "cmd", "alt", "mod4", "win")
-        for m in parts[:-1])
+    out = _with_focus("sandbox_refusal", cfg)
+    return str(out) if out else None
 
 
 RSH = pathlib.Path(__file__).resolve().parent.parent\
     / "scripts" / "gauntlet" / "rsh"
 RSH_SAFE_ENV = ("PATH", "LANG", "LC_ALL", "TERM")
-CLICK_TOOLS = ("click",) + POINTING_ELEMENT_TOOLS
 
 
 def sandbox_root(cfg: dict) -> str:
-    return str(((cfg or {}).get("dev") or {}).get("sandbox_root") or ""
-               ).strip()
+    return str(_pc("sandbox_root", cfg))
 
 
 def shell_sandboxed(name: str, cfg: dict) -> bool:
-    return name == "shell" and is_gauntlet(cfg) and bool(sandbox_root(cfg))
+    return bool(_pc("shell_sandboxed", cfg, name=name))
 
 
 def rsh_run(cmd: str, cfg: dict) -> str:
@@ -241,60 +228,24 @@ def rsh_run(cmd: str, cfg: dict) -> str:
 
 
 def preempt(name: str, arg: str, cfg: dict) -> str | None:
-    if not is_gauntlet(cfg):
-        return None
-    if name == "key" and _global_chord(arg):
-        return _CHORD_REFUSAL
-    if name in TYPING_TOOLS + POINTING_ELEMENT_TOOLS:
-        return sandbox_refusal(cfg)
-    if name == "skill_manage" and _skill_op(arg) not in SKILL_OPS + ("list",):
-        return "REFUSED (gauntlet allows skill create and edit only)"
-    if name == "shell" and not sandbox_root(cfg):
-        return "REFUSED (gauntlet: no sandbox workspace for the shell)"
-    return None
+    out = _with_focus("preempt", cfg, name=name, arg=str(arg or ""))
+    return str(out) if out else None
 
 
 def pre_approved(name: str, arg: str, cfg: dict, state=None) -> bool:
-    if not is_gauntlet(cfg):
+    d = _pc("pre_approved", cfg, name=name, arg=str(arg or ""))
+    if not isinstance(d, dict):
         return False
-    if name == "skill_manage":
-        return _skill_op(arg) in SKILL_OPS
-    # Typing and element tools go through the full gate: the sandbox check in
-    # preempt keeps them inside a sandbox window, and always-confirm, a prior
-    # hard decline, and the target floor still apply. See PR #506 review.
-    if name in TYPING_TOOLS + POINTING_ELEMENT_TOOLS:
+    if d.get("result") is True:
+        return True
+    if not d.get("need_surface"):
         return False
-    if shell_sandboxed(name, cfg):
-        return True                                                       
-    if name in CLICK_TOOLS:
-                                                                      
-                                                                     
-        if sandbox_refusal(cfg) is not None:
-            return False
-        return cua_safety.sensitive_surface(cfg, state=state) in ("", "unknown")
-    return False
-
-
-_PASSIVE_LAYERS = frozenset(("omarchy-background", "omarchy-notifications",
-                             "wisp-points"))
-
-
-def _in_rect(x, y, at, size) -> bool:
-    try:
-        return (at[0] <= x < at[0] + size[0]
-                and at[1] <= y < at[1] + size[1])
-    except (TypeError, IndexError):
+    if d.get("need_sandbox") and sandbox_refusal(cfg) is not None:
         return False
-
-
-def _visible_ws(mons) -> set:
-    ids = set()
-    for m in mons:
-        for k in ("activeWorkspace", "specialWorkspace"):
-            w = m.get(k)
-            if isinstance(w, dict) and w.get("id") not in (None, 0):
-                ids.add(w["id"])
-    return ids
+    surface = cua_safety.sensitive_surface(cfg, state=state)
+    if d.get("allow_unknown"):
+        return surface in ("", "unknown")
+    return surface == ""
 
 
 def click_refusal(cfg: dict, x, y) -> str | None:
@@ -311,47 +262,12 @@ def click_refusal(cfg: dict, x, y) -> str | None:
                 and isinstance(layers, dict)):
             raise ValueError("shape")
     except Exception:
-        return "REFUSED (gauntlet: cannot read the compositor for the click)"
-    vis = _visible_ws(mons)
-    under = []
-    for c in clients:
-        if not isinstance(c, dict) or not c.get("mapped")\
-                or c.get("hidden"):
-            continue
-        ws = (c.get("workspace") or {}).get("id")
-        if ws not in vis:
-            continue
-        if _in_rect(x, y, c.get("at"), c.get("size")):
-            under.append(_norm_addr(c.get("address")))
-    if not under:
-        return ("REFUSED (gauntlet: no sandbox window under the click "
-                "point)")
-    if any(a not in allowed for a in under):
-        return ("REFUSED (gauntlet: a window that is not a sandbox "
-                "window is under the click point)")
-    offs = [(0, 0)] + [(m.get("x", 0), m.get("y", 0)) for m in mons
-                       if isinstance(m, dict)]
-    for per_mon in layers.values():
-        levels = per_mon.get("levels") if isinstance(per_mon, dict) else None
-        for lvl, items in (levels or {}).items():
-            if str(lvl) in ("0", "1"):                                        
-                continue
-            for l in items or []:
-                if not isinstance(l, dict)\
-                        or l.get("namespace") in _PASSIVE_LAYERS:
-                    continue
-                for ox, oy in offs:
-                    try:
-                        at = (l["x"] + ox, l["y"] + oy)
-                        size = (l["w"], l["h"])
-                    except (KeyError, TypeError):
-                        return ("REFUSED (gauntlet: unreadable layer "
-                                "surface over the click point)")
-                    if _in_rect(x, y, at, size):
-                        ns = str(l.get("namespace") or "?")[:40]
-                        return ("REFUSED (gauntlet: a layer surface "
-                                f"({ns}) is over the click point)")
-    return None
+        out = _pc("click_refusal", cfg, x=0, y=0, clients=[],
+                  monitors=[], layers={}, compositor_error=True)
+        return str(out) if out else None
+    out = _pc("click_refusal", cfg, x=x, y=y, clients=clients,
+              monitors=mons, layers=layers, compositor_error=False)
+    return str(out) if out else None
 
 
 def click_guard(cfg: dict, x, y) -> str | None:
@@ -366,10 +282,8 @@ def click_guard(cfg: dict, x, y) -> str | None:
 
 
 def keystroke_guard(cfg: dict, arg: str = "") -> str | None:
-    if not is_gauntlet(cfg):
-        return None
-    out = (_CHORD_REFUSAL if _global_chord(arg) else None)\
-        or sandbox_refusal(cfg)
+    out = _with_focus("keystroke_guard", cfg, arg=str(arg or ""))
+    out = str(out) if out else None
     if out and (cfg.get("dev") or {}).get("run_id"):
         from . import trace
         trace.emit(trace.current(), "gate_stop", "policy",
@@ -385,26 +299,22 @@ def element_guard(cfg: dict, window: dict, title: str) -> str | None:
     out = keystroke_guard(cfg)
     if out:
         return out
-    if window.get("by_pid") is not True:
-        return ("REFUSED (gauntlet: the element's app is known only by its "
-                "name)")
-    allowed = sandbox_windows(cfg)
-    if _norm_addr(window.get("address")) not in allowed\
-            or not title or title != window.get("title"):
-        return ("REFUSED (gauntlet: the element's window is not a sandbox "
-                "window)")
+    win = window or {}
+    pre = _pc("element_guard", cfg, window=win, title=str(title or ""),
+              clients=[], clients_error=False)
+    if pre:
+        return str(pre)
     from . import hypr
     try:
-        twins = [c for c in hypr.query("clients")
-                 if c.get("pid") == window.get("pid")
-                 and c.get("title") == title
-                 and _norm_addr(c.get("address")) not in allowed]
+        clients = hypr.query("clients")
+        if not isinstance(clients, list):
+            raise ValueError("shape")
+        err = False
     except Exception:
-        return "REFUSED (gauntlet: cannot read the compositor's windows)"
-    if twins:
-        return ("REFUSED (gauntlet: a window outside the sandbox looks the "
-                "same as the element's window)")
-    return None
+        clients, err = [], True
+    out = _pc("element_guard", cfg, window=win, title=str(title or ""),
+              clients=clients, clients_error=err)
+    return str(out) if out else None
 
 
 TEACH_FIXTURES = (pathlib.Path(__file__).resolve().parent.parent
