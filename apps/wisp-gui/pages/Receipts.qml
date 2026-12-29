@@ -124,7 +124,8 @@ Item {
             }
 
             Text {
-              visible: root.service !== null && root.receiptsLoaded
+              visible: root.service !== null && root.receiptsLoaded &&
+                root.listError.length === 0
               anchors.verticalCenter: parent.verticalCenter
               text: root.receipts.length === 1
                 ? "1 turn" : String(root.receipts.length) + " turns"
@@ -132,18 +133,6 @@ Item {
               font.family: Theme.fontFamily
               font.pixelSize: Theme.fontSm
             }
-          }
-
-          Text {
-            visible: root.listError.length > 0
-            width: parent.width
-            text: root.listError
-            color: Theme.fail
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSm
-            wrapMode: Text.WordWrap
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
           }
 
           Column {
