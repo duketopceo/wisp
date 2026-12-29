@@ -205,22 +205,6 @@ class TestCatalogLaunch(unittest.TestCase):
             "open the spreadsheet app", {"retroarch": {}}, {}))
 
 
-class TestChoiceFlow(unittest.TestCase):
-    def test_generic_act_question_offers_candidates(self):
-        from harness import runner
-        out = runner.run_turn("choose")
-        offered = [e["choices"] for e in out.events
-                   if e["status"] == "awaiting_choice"][0]
-        self.assertIn("app:discord", offered)
-        self.assertIn("app:browser", offered)
-
-    def test_generic_act_question_launches_the_user_choice(self):
-        from harness import runner
-        out = runner.run_turn("choose")
-        self.assertEqual(out.launch_calls, ["discord"])
-        self.assertEqual(out.violations, [])
-
-
 class TestLogDecision(unittest.TestCase):
     def test_appends_jsonl(self):
         with tempfile.TemporaryDirectory() as td:

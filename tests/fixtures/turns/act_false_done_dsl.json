@@ -1,45 +1,41 @@
 {
-  "audio": "act.wav",
-  "config": {
-    "act": {
-      "engine": "v3"
-    }
+ "audio": "act.wav",
+ "config": {},
+ "description": "DSL form of act_false_done on act engine v3: launch(foot) only refocuses a running terminal, the done claim is nudged once, and the repeat ends UNPROVEN with could-not-confirm, not the ACTED of the v2 fixture.",
+ "endpoints": {
+  "whisper": {
+   "transcript": "wisp agent open up my stripe tablet"
   },
-  "description": "DSL form of act_false_done on act engine v3: launch(foot) only refocuses a running terminal, the done claim is nudged once, and the repeat ends UNPROVEN with could-not-confirm, not the ACTED of the v2 fixture.",
-  "endpoints": {
-    "whisper": {
-      "transcript": "wisp agent open up my stripe tablet"
+  "brain": {
+   "responses": [
+    {
+     "content": "open \"foot\""
     },
-    "brain": {
-      "responses": [
-        {
-          "content": "open \"foot\""
-        },
-        {
-          "content": "done \"The Stripe tablet has been opened.\""
-        },
-        {
-          "content": "done \"The Stripe tablet has been opened.\""
-        }
-      ]
+    {
+     "content": "done \"The Stripe tablet has been opened.\""
+    },
+    {
+     "content": "done \"The Stripe tablet has been opened.\""
     }
-  },
-  "expect": {
-    "tool_calls": [
-      "launch"
-    ],
-    "launch_calls": [
-      "foot"
-    ],
-    "steps_contain": [
-      "FOCUSED foot -> foot (already running)"
-    ],
-    "result_prefix": "UNPROVEN (1 steps): I could not confirm that worked",
-    "brain_calls": 3
-  },
-  "launch_results": {
-    "foot": "FOCUSED foot -> foot (already running)"
-  },
-  "name": "act_false_done_dsl",
-  "scenario": "act done claim contradicted by its own step (dsl)"
+   ]
+  }
+ },
+ "expect": {
+  "tool_calls": [
+   "launch"
+  ],
+  "launch_calls": [
+   "foot"
+  ],
+  "steps_contain": [
+   "FOCUSED foot -> foot (already running)"
+  ],
+  "result_prefix": "UNPROVEN (1 steps): I could not confirm that worked",
+  "brain_calls": 3
+ },
+ "launch_results": {
+  "foot": "FOCUSED foot -> foot (already running)"
+ },
+ "name": "act_false_done_dsl",
+ "scenario": "act done claim contradicted by its own step (dsl)"
 }

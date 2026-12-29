@@ -320,68 +320,6 @@ class BrainStreamCancelTest(unittest.TestCase):
         self.assertEqual(out["content"], "Hi there.")
 
 
-class ActCancelTest(unittest.TestCase):
-    CFG = {"agent": {"allow_shell": "true", "screenshots": "false"},
-           "brain": {"default": "openai_compat:m"},
-           "brain.openai_compat": {"base_url": "http://127.0.0.1:9/v1",
-                                   "tools": "true", "vision": "false"}}
-
-    def _call(self, name, arg=""):
-        return {"id": f"c_{name}", "type": "function",
-                "function": {"name": name,
-                             "arguments": json.dumps({"arg": arg})}}
-
-    def test_cancel_between_steps_runs_no_further_steps(self):
-        tok = cancel.CancelToken()
-        ran = []
-
-        def fake_run(name, arg, cfg, harness=None):
-            ran.append(name)
-            tok.cancel()                                                
-            return "OK"
-        msgs = iter([{"role": "assistant", "content": None,
-                      "tool_calls": [self._call("recall", "a"),
-                                     self._call("recall", "b")]},
-                     {"role": "assistant", "content": "done"}])
-        with mock.patch.object(act, "_post",
-                               side_effect=lambda m, c: next(msgs)),\
-                mock.patch.object(tools, "run", fake_run),\
-                mock.patch.object(act, "_gate", return_value=None),\
-                cancel.bind(tok):
-            out = act.run_act_loop("do two things", self.CFG)
-        self.assertEqual(ran, ["recall"])
-        self.assertTrue(out.startswith("INTERRUPTED"), out)
-
-    def test_cancel_during_a_model_call_returns_promptly(self):
-        tok = cancel.CancelToken()
-
-        def slow_post(messages, cfg):
-            tok.wait(5)
-            raise cancel.Cancelled()
-        _after(0.1, tok.cancel)
-        t = time.monotonic()
-        with mock.patch.object(act, "_post", slow_post),\
-                cancel.bind(tok):
-            out = act.run_act_loop("x", self.CFG)
-        self.assertLess(time.monotonic() - t, 0.4)
-        self.assertTrue(out.startswith("INTERRUPTED"), out)
-
-    def test_cancel_kills_the_running_shell_step(self):
-        tok = cancel.CancelToken()
-        _after(0.15, tok.cancel)
-        msgs = iter([{"role": "assistant", "content": None,
-                      "tool_calls": [self._call("shell", "sleep 30")]},
-                     {"role": "assistant", "content": "done"}])
-        t = time.monotonic()
-        with mock.patch.object(act, "_post",
-                               side_effect=lambda m, c: next(msgs)),\
-                mock.patch.object(act, "_gate", return_value=None),\
-                cancel.bind(tok):
-            out = act.run_act_loop("sleepy", self.CFG)
-        self.assertLess(time.monotonic() - t, 0.5)
-        self.assertTrue(out.startswith("INTERRUPTED"), out)
-
-
 class PromptIdTest(unittest.TestCase):
     OPTS = ["app:discord", "app:browser", "action:launch"]
 

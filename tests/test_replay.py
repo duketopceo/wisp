@@ -24,7 +24,7 @@ FIXTURES = ROOT / "tests" / "fixtures" / "turns"
 
 class CuaTurnTest(unittest.TestCase):
     def test_click_goes_through_cua_and_is_recorded(self):
-        res = runner.run_turn(FIXTURES / "act_click_cua.json")
+        res = runner.run_turn(FIXTURES / "act_click_cua_dsl.json")
         self.assertEqual(res.exit_code, 0, res.stderr)
         self.assertEqual(runner.check_expectations(res), [])
         self.assertEqual(res.violations, [])
@@ -35,40 +35,9 @@ class CuaTurnTest(unittest.TestCase):
                           "stop_recording"])
         click = next(c for c in calls if c["tool"] == "click")
         self.assertEqual(sum(c["tool"] == "click" for c in calls), 1)
+                                                                        
         self.assertEqual((click["args"]["x"], click["args"]["y"]),
-                         (10, 20))
-
-    def test_element_free_model_point_stays_refused(self):
-        fx = hh.load("act_click_cua")
-                                                                      
-                                                                      
-        fx["fakes"]["cua"] = {}
-        res = runner.run_turn(fx)
-        self.assertFalse(any(c["tool"] == "click"
-                             for c in res.fake_calls["cua"]))
-        self.assertIn("REFUSED (no element", "\n".join(res.final["steps"]))
-        self.assertEqual(res.violations, [])
-
-    def test_cua_stale_click_fails_without_retry(self):
-        res = runner.run_turn(FIXTURES / "act_click_cua_down.json")
-        self.assertEqual(res.exit_code, 0, res.stderr)
-        self.assertEqual(runner.check_expectations(res), [])
-        self.assertEqual(res.fake_calls["cua"], [])
-
-    def test_refusal_is_scriptable(self):
-        fx = hh.load("act_click_cua")
-        fx["fakes"]["cua"]["tools"]["click"] = {
-            "ok": False, "error": "E_CUA_REFUSED"}
-        fx["expect"]["result_prefix"] = "ACTED"
-        res = runner.run_turn(fx)
-        self.assertEqual(res.exit_code, 0, res.stderr)
-        self.assertEqual([c["tool"] for c in res.fake_calls["cua"]],
-                         ["start_session", "start_recording",
-                          "list_windows", "list_windows", "get_window_state", "click",
-                          "stop_recording"])
-                                                        
-        self.assertIn("SKIP (click failed via cua)",
-                      json.dumps(res.chat_calls()[1]["body"]))
+                         (5, 10))
 
 
 class HostInputTest(unittest.TestCase):
@@ -111,7 +80,7 @@ class HostInputTest(unittest.TestCase):
         self.assertEqual(len(violations), 2, violations)
 
     def test_drive_fixture_turn_reads_no_host_input(self):
-        fx = hh.load("act_click_cua")
+        fx = hh.load("act_click_cua_dsl")
         self.assertIn(fx["config"]["pointer"]["mode"], ("drive", "auto"))
         res = runner.run_turn(fx)
         self.assertEqual(res.violations, [])
@@ -121,7 +90,7 @@ class HostInputTest(unittest.TestCase):
 
 class NotifyTurnTest(unittest.TestCase):
     def test_real_notify_path_hits_fake_send(self):
-        res = runner.run_turn(FIXTURES / "act_click_cua.json")
+        res = runner.run_turn(FIXTURES / "act_click_cua_dsl.json")
         n = res.fake_calls["notify"]
         self.assertTrue(n, "pipeline.notify should reach notify-send")
         self.assertEqual(n[-1]["title"], "Wisp")
@@ -135,7 +104,7 @@ class NotifyTurnTest(unittest.TestCase):
 
 class HyprTurnTest(unittest.TestCase):
     def test_hypr_requests_recorded_and_active_window_real(self):
-        fx = hh.load("act_click_cua")
+        fx = hh.load("act_click_cua_dsl")
         fx["fakes"]["hypr"] = {"replies": {"j/activewindow": {
             "class": "firefox", "title": "t", "address": "0x1",
             "workspace": {"id": 1, "name": "1"}}}}
@@ -173,7 +142,7 @@ class StrictPathTest(unittest.TestCase):
             runner.run_turn(fx)
 
     def test_declared_fakes_never_leave_tempdir(self):
-        res = runner.run_turn(FIXTURES / "act_click_cua.json")
+        res = runner.run_turn(FIXTURES / "act_click_cua_dsl.json")
         self.assertEqual(res.violations, [])
         self.assertTrue(res.tempdir)
         self.assertFalse(os.path.exists(res.tempdir))

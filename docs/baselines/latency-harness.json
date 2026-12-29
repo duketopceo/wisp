@@ -4,7 +4,7 @@
   "runs_per_fixture": 5,
   "fixtures": [
     "ask",
-    "act_click_cua",
+    "act_click_cua_dsl",
     "cancel_mid_act",
     "answer_points_timed",
     "brain_down",

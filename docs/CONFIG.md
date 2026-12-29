@@ -279,19 +279,15 @@ counts as up. Results appear as `health` in state.json and a
 the units behind down endpoints; `--run` executes it. `wispd doctor`
 and `wispd models` show current health.
 
-## [act] - act loop engine (U4)
+## [act] - act loop engine
 
-Older installs have `engine = "v2"` written into `config.toml` by the first
-run. The daemon comments that untouched line out once at start (so does the first
-saved setting; reading the config never edits it), then writes
-`.engine-unseeded` next to the config and never touches the key again. If you
-typed the same line over the old template yourself, Wisp cannot tell it from
-the seeded one: set `engine = "v2"` again and it stays. A line with any other
-spelling, comment or neighbour is left alone, as is a read-only config.
+Wisp has one desktop act loop, v3: one command per line, waits for a changed
+screen, and refuses `done` when nothing changed. The old engine selector and its
+`v2` tool-call loop were removed. Any `engine` key left in an existing config is
+ignored.
 
 | Key | Meaning |
 |---|---|
-| `engine` | Unset follows the built-in default, currently `v2` (`DEFAULT_ENGINE` in `wisp/config.py`). `v2` (tool calls) or `v3` (one command per line, waits for a changed screen, refuses `done` when nothing changed, ends as STALLED (stuck) after the same commands run three times with no change, or after three actions in a row that change nothing in the focused window, its title, focus or the window list). A marked agent peer cannot set it |
 | `first_token_s` | v3: seconds to the model's first token (1 to 60, default 8) |
 | `max_tokens` | v3: most tokens in one reply (50 to 4000, default 400) |
 | `settle_s` | v3: seconds to wait for a changed screen after a click, element press, Enter or `open` (default 1.5). A screen that cannot be read counts as unknown, never as unchanged. Other actions (typing, keys, scrolling) wait at most 0.4 s, and return as soon as a change is seen |
@@ -409,7 +405,6 @@ valid-JSON rate; `--dry-run` uses a fake model. Target: p50 at or below
 | `act_max_parse_misses` | unparseable model steps tolerated before the act loop stops (0 to 10) (default 1) |
 | `act_max_seconds` | wall-clock bound for one act run; the abort publishes a `failed` action entry with reason `budget` (0 disables, default 600) |
 | `act_max_usd` | per-run cap on model spend added during the run (0 disables, default 0) |
-| `act_preview_min` | steps that change something in one model reply before Wisp shows the whole plan as one card and runs it on yes (0 disables, default 3). While a plan runs, each step first checks the focused window is still the one the plan was made for and stops with a spoken reason if not |
 | `routine_wait_s` | seconds a scheduled routine waits for a network connection (for example right after the machine wakes) before giving up; a run missed while offline never counts toward the three-failure pause (0 skips the wait, default 120) |
 | `writer_queue_max` | background writer queue for trajectory and recall writes; oldest dropped and counted when full (default 256) |
 | `acp_models` | comma list of OpenRouter models for background OpenCode agents, cheapest/fastest first (default `openrouter/particle-ai/particle-1,openrouter/deepseek/deepseek-v4-flash,openrouter/deepseek/deepseek-v4.1-flash,openrouter/google/gemini-3.5-flash-lite`). `particle-ai/particle-1` is Particle AI's post-trained DeepSeek V4.1 Flash agentic model. A session runs on the first one the agent runtime offers; if none is offered the task fails instead of falling back to another model. No reasoning effort is requested |
