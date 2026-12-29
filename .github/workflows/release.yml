@@ -85,12 +85,12 @@ jobs:
           python -m unittest discover -s tests
 
       - name: Build and test wispd-rs with the checked-in lockfile
-        working-directory: rs/wispd
+        working-directory: rs
         env:
           RUST_TARGET: ${{ matrix.target }}
         run: |
-          cargo build --locked --release --target "$RUST_TARGET"
-          cargo test --locked --target "$RUST_TARGET"
+          cargo build --locked --release --target "$RUST_TARGET" -p wispd
+          cargo test --locked --target "$RUST_TARGET" --workspace
 
       - name: Build complete deterministic runtime payload
         env:
@@ -98,7 +98,7 @@ jobs:
           BUNDLE_TARGET: ${{ matrix.name }}
         run: |
           python scripts/release/build.py bundle --source . \
-            --binary "rs/wispd/target/$RUST_TARGET/release/wispd" \
+            --binary "rs/target/$RUST_TARGET/release/wispd" \
             --target "$BUNDLE_TARGET" --version "$RELEASE_TAG" \
             --commit "$SOURCE_COMMIT" --epoch "$SOURCE_DATE_EPOCH" --out dist
 
