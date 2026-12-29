@@ -83,7 +83,7 @@ export function Hero() {
             <LinkButton href="#install">Install on Omarchy<ArrowUpRightIcon /></LinkButton>
             <LinkButton href={REPO} variant="outline"><Github className="size-4" />Source on GitHub</LinkButton>
           </div>
-          <p className="text-muted-foreground text-sm">Omarchy / Hyprland is the full-app target. macOS and Windows support is experimental.</p>
+          <p className="text-muted-foreground text-sm">Omarchy / Hyprland is the full-app target. Windows probe seams are experimental.</p>
         </div>
         <div className="order-first mx-auto w-full max-w-[360px] md:order-none">
           <div id="hero-mark" data-mark="still" aria-hidden="true" className="relative h-56 sm:h-72 md:h-[360px]">
@@ -196,7 +196,7 @@ export function Install() {
     <Section id="install" aria-labelledby="install-title" className="relative overflow-hidden">
       <div className="max-w-container relative mx-auto flex flex-col gap-8">
         <div id="install-title"><SectionHeading eyebrow="Install" title="Give your desktop a little Wisp.">
-          <p>Omarchy / Hyprland is the full-app target. macOS and Windows support is experimental.</p>
+          <p>Omarchy / Hyprland is the full-app target. Windows probe seams are experimental.</p>
         </SectionHeading></div>
         <div className="glass-4 flex flex-col gap-3 rounded-xl p-3 sm:flex-row sm:items-center">
           <code id="install-code" className="min-w-0 flex-1 overflow-x-auto px-3 py-2 text-sm whitespace-nowrap">{INSTALL}</code>

@@ -2,7 +2,7 @@
 
 ## Supported release targets
 
-The full-app assets are **Linux x86_64** and **Linux aarch64**, built and Rust-tested on native Ubuntu 24.04 runners; the Omarchy shell plugin is a separate asset. There are no native macOS or Windows app packages in this workflow. The Python launcher remains `wispd`; `bin/wispd-rs` is an additional Rust core, not a replacement for the Python application's installer or voice pipeline. ([release workflow](https://github.com/duketopceo/wisp/blob/master/.github/workflows/release.yml), [launcher](https://github.com/duketopceo/wisp/blob/master/wispd))
+The full-app assets are **Linux x86_64** and **Linux aarch64**, built and Rust-tested on native Ubuntu 24.04 runners; the Omarchy shell plugin is a separate asset. This workflow ships Linux assets only. The Python launcher remains `wispd`; `bin/wispd-rs` is an additional Rust core, not a replacement for the Python application's installer or voice pipeline. ([release workflow](https://github.com/duketopceo/wisp/blob/master/.github/workflows/release.yml), [launcher](https://github.com/duketopceo/wisp/blob/master/wispd))
 
 ## Release assets and inventory
 

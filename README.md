@@ -19,9 +19,8 @@ are opt-in (`[local] enabled`); see [Local models](#local-models).
 **Status:** Latest stable GitHub release **v0.9.0**; current prerelease line
 **v1.0.0-rc.4** (`CHANGELOG.md`). **v1.0.0** is a verification milestone, not
 a feature freeze — see [`ROADMAP.md`](ROADMAP.md) (label gate, clean-box
-`doctor`/`onboard`). **Linux** is the full app. **[macOS](docs/MACOS.md)** and
-**[Windows](docs/WINDOWS.md)** are **experimental** (arm64 `.dmg` release job on
-macOS; Windows probe seams only).
+`doctor`/`onboard`). **Linux** is the full app. **[Windows](docs/WINDOWS.md)**
+stays **experimental** (probe seams only).
 
 **Documentation map:** [`docs/README.md`](docs/README.md) · **Trust & hosts:**
 [`docs/TRUST.md`](docs/TRUST.md)
@@ -49,13 +48,6 @@ Research note with sources and what Wisp reuses:
 [`docs/research/2026-12-18-skydive-and-opensky.md`](docs/research/2026-12-18-skydive-and-opensky.md).
 Roadmap units for reliable control, early commands, change-triggered capture and mid-action steering:
 [`ROADMAP.md`](ROADMAP.md).
-
-<!-- hero:start -->
-<picture>
-  <source srcset="assets/readme/hero-dmg.svg#gh-dark-mode-only">
-  <img src="assets/readme/hero-dmg-light.svg#gh-light-mode-only" alt="Wisp — the voice companion for your desktop. Apple Silicon .dmg release artifact." style="width:100%;">
-</picture>
-<!-- hero:end -->
 
 ## Support Wisp
 
@@ -112,13 +104,6 @@ python3 wispd install          # files, shell plugin, unit, desktop entry, bind
 systemctl --user enable --now wispd
 wispd onboard                  # guided first run, every step skippable
 ```
-
-On Apple Silicon, download `Wisp-<tag>.dmg` from the
-[releases page](https://github.com/duketopceo/wisp/releases), open it, and
-drag Wisp to Applications. The DMG is unsigned unless the release carries a
-Developer ID identity, so Gatekeeper asks once (right-click, Open). macOS
-support is experimental: `wispd doctor` will tell you which Linux-only
-pieces are missing before you rely on it.
 
 - `wispd install --units` installs only the systemd units for the daemon
   and, if `[local] enabled` is on, the optional local model services (oomd-safe, see `docs/LINUX.md`). Add

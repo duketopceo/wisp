@@ -6,7 +6,7 @@
 
 ## Goal capsule
 
-- **Objective:** Ship **stable v1.0** on **Linux (Omarchy/Hyprland)** as a resident voice companion (answer, point, teach, dictate, background agents, guarded computer use). Skydive-style control that finishes tasks is the main goal. Then grow retention features without regressing the v1 gate. Deliver **experimental** **macOS** (Apple Silicon `.dmg`) and **Windows** (probe seams) artifacts without claiming full desktop parity.
+- **Objective:** Ship **stable v1.0** on **Linux (Omarchy/Hyprland)** as a resident voice companion (answer, point, teach, dictate, background agents, guarded computer use). Skydive-style control that finishes tasks is the main goal. Then grow retention features without regressing the v1 gate. Deliver experimental **Windows** probe seams without claiming full desktop parity.
 - **Means:** Evidence-driven gates (`wispd eval`, clean-box `doctor`/`onboard`, owner-labelled turns), child CE plans in `docs/plans/` for unit detail, separate PRs with tests planned up front.
 - **Stop conditions:** Re-plan if `wispd eval` after 50 labels names a different weakest turn kind than act; stop proxy/billing work if `docs/TRUST.md` cannot list every proxy host before code; do not tag `v1.0.0` until the verification contract below passes.
 - **Execution profile:** Linux-first; `rs/` frozen; no decision model on routing; OpenRouter is the default hosted engine (BYOK); local models opt-in via `[local] enabled`.
@@ -33,7 +33,6 @@ The Linux voice companion for any window and any user. Hold a key or double-tap 
 |---|---|---|---|
 | **Linux** · Omarchy / Hyprland | **Full app** | `wispd`, Quickshell plugin, settings window, systemd user unit, release archives | [`docs/LINUX.md`](docs/LINUX.md), [`docs/INSTALL.md`](docs/INSTALL.md) |
 | **Linux** · other desktops | Stretch | wlroots, then GNOME/KDE, then X11 — after v1 | [`docs/research/2026-10-31-multi-os-prep.md`](docs/research/2026-10-31-multi-os-prep.md) |
-| **macOS** · Apple Silicon | **Experimental** | arm64 `.dmg` from `mac-dmg` release job; adapters in `wisp/platform.py` | [`docs/MACOS.md`](docs/MACOS.md) |
 | **Windows** | **Experimental** | Loopback IPC + command probes only; no installer or companion ship target for v1 | [`docs/WINDOWS.md`](docs/WINDOWS.md) |
 
 ## Area sequence (post-companion)
@@ -248,17 +247,8 @@ These units start after Phase 1b. Execute in area order (table above). Each phas
 
 | Item | Status | Notes |
 |---|---|---|
-| Unit 2.1 — macOS arm64 DMG (release artifact) | In progress | New work waits for Phase 1b; job fixed in #447/#449; signing credentials and live Mac checks are owner gates |
 | Unit 2.2 — Windows probes → product | Deferred | No v1 release claim; `docs/WINDOWS.md` stays experimental |
 | Unit 2.3 — Multi-OS parity | Parked | Revisit full ports after Linux v1 gate |
-
-### Unit 2.1 — macOS arm64 DMG (release artifact)
-
-- **Goal:** Signed/notarized `.dmg` on every release that runs `mac-dmg`.
-- **Plan:** `docs/plans/2026-11-23-0014-feat-wisp-macos-arm64-dmg-plan.md`.
-- **Status:** Job fixed in #447/#449; **owner gates:** signing credentials, live Mac permission checks.
-- **Verification:** `tests/test_macos_dmg.py`, `tests/test_macos_workflow.py`; real Mac install receipt.
-- **Not claimed:** Feature parity with Linux; native hotkey/companion integration.
 
 ### Unit 2.2 — Windows probes → product (deferred)
 
@@ -313,7 +303,7 @@ Full narrative history: `docs/plans/` and prior ROADMAP revisions in git history
 
 - Local-first defaults or silent promotion of local models.
 - Model training/distillation in the installable app (removed stack stays gone).
-- Supported **full** Windows desktop port for v1; macOS `.dmg` is an artifact, not parity.
+- Supported **full** Windows desktop port for v1.
 - A routing decision model (Jev/pplx) in front of act.
 - Publishing third-party prompt text (e.g. HeyClicky) into the repo.
 
