@@ -597,13 +597,24 @@ fn proven_lines(
     pending: &[String],
     needle: &str,
 ) -> (Vec<String>, bool) {
-    let _ = needle;
+    // Strip only echoes that alone could satisfy the check. A prefix typed by
+    // the assistant can be part of a longer result line ("Ada added").
+    let typed: Vec<String> = typed
+        .iter()
+        .filter(|phrase| flat(phrase).contains(needle))
+        .cloned()
+        .collect();
+    let pending: Vec<String> = pending
+        .iter()
+        .filter(|phrase| flat(phrase).contains(needle))
+        .cloned()
+        .collect();
     if obs.fixed.is_empty() && obs.terminal.is_empty() && obs.fields.is_empty() {
-        return strip_echoes(&obs.lines, typed, pending);
+        return strip_echoes(&obs.lines, &typed, &pending);
     }
-    let (fixed, mut removed) = strip_echoes(&obs.fixed, &[], pending);
-    let (mut term, r1) = strip_echoes(&obs.terminal, typed, pending);
-    let (mut fields, r2) = strip_echoes(&obs.fields, typed, pending);
+    let (fixed, mut removed) = strip_echoes(&obs.fixed, &[], &pending);
+    let (mut term, r1) = strip_echoes(&obs.terminal, &typed, &pending);
+    let (mut fields, r2) = strip_echoes(&obs.fields, &typed, &pending);
     removed |= r1 || r2;
     let mut out = fixed;
     out.append(&mut term);

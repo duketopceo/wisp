@@ -3,6 +3,7 @@
 mod agents;
 mod brain;
 mod config;
+mod engine_cli;
 mod harness;
 mod ipc;
 mod learn;
@@ -160,6 +161,8 @@ fn main() {
                 0
             }
         }
+        "engine" => engine_cli::main(
+            &std::env::args().skip(2).collect::<Vec<_>>()),
         "proof" => proof_cli::main(
             &std::env::args().skip(2).collect::<Vec<_>>()),
         "trace" => {
@@ -171,7 +174,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: wispd [daemon|trigger|status|stop|choice|agent|memory|memory-write|task_status|task_cancel|learn|harness|proof|trace|config [set k v]]");
+            eprintln!("usage: wispd [daemon|trigger|status|stop|choice|agent|memory|memory-write|task_status|task_cancel|learn|harness|engine|proof|trace|config [set k v]]");
             2
         }
     };

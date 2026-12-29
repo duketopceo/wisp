@@ -35,6 +35,23 @@ fn echo_only_typing_fails_shows_proof() {
 }
 
 #[test]
+fn typed_prefix_in_longer_output_still_proves_shows() {
+    let base = Observation::window("obs-1", ["Todo"]);
+    let now = Observation::window("obs-2", ["Todo", "Ada suggestion", "Ada added"]);
+    let mut request = req(
+        "obs-2",
+        Some("obs-1"),
+        Check::Shows {
+            text: "Ada added".into(),
+        },
+    );
+    request.typed = vec!["Ada".into()];
+    request.pending = vec!["Ada".into()];
+    let result = verify(&request, &now, Some(&base));
+    assert!(result.passed, "{}", result.reason);
+}
+
+#[test]
 fn echo_wrapped_over_lines_is_still_echo() {
     let base = Observation::window("obs-1", ["Start"]);
     let now = Observation::window("obs-2", ["Saved", "the", "file"]);
@@ -68,7 +85,7 @@ fn browser_proof_requires_real_dom_evidence() {
         "obs-1",
         DomEvidence {
             ready: true,
-            url: "https://example.test/inbox".into(),
+            url: "https://example.com/inbox".into(),
             title: "Example".into(),
             text: "Old page".into(),
         },
@@ -104,7 +121,7 @@ fn browser_proof_requires_real_dom_evidence() {
         "obs-3",
         DomEvidence {
             ready: true,
-            url: "https://example.test/inbox".into(),
+            url: "https://example.com/inbox".into(),
             title: "Example".into(),
             text: "Inbox 2 messages".into(),
         },
@@ -114,7 +131,7 @@ fn browser_proof_requires_real_dom_evidence() {
         Some("obs-1"),
         Check::BrowserDom {
             text: Some("Inbox".into()),
-            url: Some("https://example.test/inbox".into()),
+            url: Some("https://example.com/inbox".into()),
             title: None,
         },
     );
