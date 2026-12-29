@@ -85,7 +85,7 @@ fn browser_proof_requires_real_dom_evidence() {
         "obs-1",
         DomEvidence {
             ready: true,
-            url: "https://example.test/inbox".into(),
+            url: "https://example.com/inbox".into(),
             title: "Example".into(),
             text: "Old page".into(),
         },
@@ -121,7 +121,7 @@ fn browser_proof_requires_real_dom_evidence() {
         "obs-3",
         DomEvidence {
             ready: true,
-            url: "https://example.test/inbox".into(),
+            url: "https://example.com/inbox".into(),
             title: "Example".into(),
             text: "Inbox 2 messages".into(),
         },
@@ -131,7 +131,7 @@ fn browser_proof_requires_real_dom_evidence() {
         Some("obs-1"),
         Check::BrowserDom {
             text: Some("Inbox".into()),
-            url: Some("https://example.test/inbox".into()),
+            url: Some("https://example.com/inbox".into()),
             title: None,
         },
     );
