@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-29",
+  "provider": "openrouter",
+  "provider_pin": "unpinned: OpenRouter routing did not fix an upstream host",
+  "model": "google/gemini-3.5-flash-lite",
+  "owner_labelled": false,
+  "task_set": {
+    "path": "docs/dev-tasks/eval-gate.jsonl",
+    "sha256": "30f6930a6a922ccc6b00b10a94ec14b482003036da7158e564acd99c5b690d9b"
+  },
+  "wisp": {"first_try_passed": 0, "cases_run": 0, "false_done": 0},
+  "opensky": {"first_try_passed": 0, "cases_run": 0},
+  "notes": [
+    "Battery is author-derived from gauntlet cases, not labelled by the owner.",
+    "OpenSky baseline has not run in an isolated session.",
+    "Current-master 30-case Wisp gate run has not run; menu-launcher-close is live-only and must not run unattended."
+  ]
+}

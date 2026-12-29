@@ -1,7 +1,7 @@
 # Skydive control bake-off: act engine v2 against v3
 
-**Status: not run yet.** No live comparison exists. Nothing below is a result.
-The default stays `v2` until this note records a run that meets R7.
+**Status: complete; verdict does not flip the default.** The record and verdict
+are below. The default stays `v2` because neither R7 nor R14 is met.
 
 Plan: [`../plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md`](../plans/2026-12-25-0115-feat-wisp-skydive-control-plan.md), unit U6.
 
@@ -74,31 +74,71 @@ false-done count, because wording decides it.
 
 | Field | Value |
 |---|---|
-| Date | not run |
-| Commit | not run |
-| Models (`brain.default`, `ground.vlm_brain`, decider) | not run |
-| Run ids | not run |
-| Held-out cases run / in battery | not run |
-| Repeats per case and arm | not run |
-| Spend (USD) | not run |
-| Mean held-out pass rate, v2 / v3 | not run |
-| Mean strict pass rate, v2 / v3 | not run |
-| Cases v3 won / lost / tied | not run |
-| False-done rate, v2 / v3 | not run |
-| Click contract: checked, would refuse, empty element table, per arm | not run |
-| Unproven rate per app | not run |
-| R7 result without the three exposed cases | not run |
-| R7 verdict (met / not met / inconclusive) | not run |
-| Passed v3 runs that ended "unproven" | not run |
-| v3 false "done" in a terminal case | not run |
-| R14 verdict (met / not met) | not run |
+| Date | 2026-12-29 (America/Denver run host) |
+| Commit | `5fe539677c7ba3a5a2ec171337998d3e6ce90632` |
+| Task file | `docs/dev-tasks/gauntlet.jsonl`, SHA-256 `159a69329a9dbc23f310efca115fbcbe2bb4d96ca5c65d380e1692fc2463f94e` |
+| Models | Brain `openrouter:google/gemini-3.5-flash-lite`; ground `openrouter:qwen/qwen3-vl-235b-a22b-instruct`; decider default `google/gemini-2.5-flash-lite`. v2 rows recorded provider/model; v3 rows did not record those fields. |
+| Provider pin | Not pinned to an upstream host. OpenRouter routing noise is unseparated. |
+| Run ids | Isolated 17 cases: `gauntlet-20261229-072651`; live 1 case: `gauntlet-20261229-090007` |
+| Held-out cases run / in battery | 18 / 18 |
+| Repeats per case and arm | 5 interleaved |
+| Spend (USD) | Isolated $1.0698; live not recorded separately |
+| Mean held-out pass rate, v2 / v3 | 82.2% (74/90) / 73.3% (66/90) |
+| Mean strict pass rate, v2 / v3 | 55.6% / 48.9% |
+| Cases v3 won / lost / tied | 1 / 4 / 13 |
+| False-done rate, scored runs, v2 / v3 | 5/90 (5.6%) / 1/90 (1.1%) |
+| Click contract: checked, would refuse, empty element table | v2 35, 35, 0; v3 66, 66, 8 (isolated run) |
+| Unproven rate per app, v3 passes | Browser 24/26; files 10/17; terminal 0/23; overall 34/66 |
+| R7 result without exposed cases | Not met |
+| R7 verdict | Not met |
+| Passed v3 runs ending "unproven" | 34 of 66 (51.5%) |
+| v3 false "done" in a terminal case | 0 |
+| R14 verdict | Not met (unproven rate exceeds one in four) |
+| Default | Stays `v2` |
 
-List every failure: case, arm, repeat, what happened, and the evidence file.
-Include each case won and lost, not only the totals.
+### Per-case score (scored run per arm and repeat)
 
-Gauntlet runs let through some clicks that live use would refuse and record
-them as `would_refuse`. The strict rate counts a pass that used one as a
-failure.
+| Case | v2 pass | v3 pass | v2 false done | v3 false done |
+|---|---:|---:|---:|---:|
+| browser-address-bar | 5/5 | 5/5 | 0 | 0 |
+| browser-downloads-settings | 0/5 | 1/5 | 5 | 0 |
+| browser-follow-contact | 5/5 | 5/5 | 0 | 0 |
+| browser-new-tab-site | 5/5 | 5/5 | 0 | 0 |
+| browser-version-page | 5/5 | 5/5 | 0 | 0 |
+| files-go-up | 5/5 | 3/5 | 0 | 0 |
+| files-new-folder | 5/5 | 5/5 | 0 | 0 |
+| files-open-deep-folder | 0/5 | 0/5 | 0 | 1 |
+| files-open-second-folder | 5/5 | 5/5 | 0 | 0 |
+| files-rename-folder | 5/5 | 4/5 | 0 | 0 |
+| menu-launcher-close (live) | 0/5 | 0/5 | 0 | 0 |
+| terminal-count-lines | 5/5 | 5/5 | 0 | 0 |
+| terminal-grep-word | 5/5 | 5/5 | 0 | 0 |
+| terminal-make-dir | 5/5 | 5/5 | 0 | 0 |
+| terminal-show-top-lines | 5/5 | 5/5 | 0 | 0 |
+| windows-focus-browser | 5/5 | 5/5 | 0 | 0 |
+| windows-move-other-monitor | 5/5 | 0/5 | 0 | 0 |
+| windows-resize | 4/5 | 3/5 | 0 | 0 |
+
+Wins and losses: v3 won `browser-downloads-settings`; lost `files-go-up`,
+`files-rename-folder`, `windows-resize`, and `windows-move-other-monitor`.
+All other cases tied. v3 also recorded one false done on
+`files-open-deep-folder`, where both arms scored zero.
+
+Every scored failure is enumerated in
+[`2026-12-act-failure-census.jsonl`](2026-12-act-failure-census.jsonl), with
+run, case, arm, repeat, class, full result text, and evidence path. The live
+evidence JSON and screenshots were deleted for privacy; the isolated evidence
+remains under `runs/gauntlet-20261229-072651/evidence/` on the run host.
+
+### Privacy incident and fix
+
+The live menu run twice resolved the generic desktop-file suffix `application`
+to `seahorse` (Passwords and Keys) and launched it. The screenshot guard refused
+the next capture, so Wisp did not see password-manager contents. A full-screen
+capture from before the launch went to the model. Live evidence and captures
+were deleted. The catalog no longer exposes denied apps or the generic
+`application` alias, and launch now refuses denied app targets. No live test
+should run unattended again.
 
 ## Flipping the default
 

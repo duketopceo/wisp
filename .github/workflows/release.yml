@@ -25,7 +25,22 @@ env:
   LC_ALL: C.UTF-8
 
 jobs:
+  eval-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11.17"
+      - name: Require a passing evaluation gate before any release artifact
+        run: python3 scripts/release/eval_gate.py docs/research/2026-12-eval-gate.json
+
   build:
+    needs: eval-gate
     timeout-minutes: 30
     permissions:
       contents: read
@@ -142,6 +157,7 @@ jobs:
           if-no-files-found: error
 
   plugin:
+    needs: eval-gate
     # the Omarchy marketplace mirror: the plugin alone, version = the tag
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -176,7 +192,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [build, plugin]
+    needs: [eval-gate, build, plugin]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
