@@ -128,7 +128,7 @@ jobs:
           PATH: /usr/lib/qt6/bin:/usr/local/sbin:/usr/local/bin:/usr/bin
         run: |
           python -m unittest -v test_ci_tools test_qml_lib test_components \
-            test_gui_theme test_manage test_wisp_service test_assets_baked
+            test_gui_theme test_gui_app test_manage test_wisp_service test_assets_baked
         working-directory: tests
 
   plugin:
