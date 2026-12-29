@@ -39,6 +39,17 @@ class PluginFreezeTest(unittest.TestCase):
         self.assertEqual(
             self.mod.violating(["shell-plugin/FROZEN.md"], [], True), [])
 
+    def test_non_pr_run_can_skip_enforcement(self):
+        self.assertEqual(
+            self.mod.violating(
+                ["shell-plugin/Panel.qml"], [], True, enforce=False), [])
+
+    def test_cli_can_skip_enforcement(self):
+        self.assertEqual(
+            self.mod.main([
+                "--enforce", "false", "--paths", "shell-plugin/Panel.qml"]),
+            0)
+
     def test_marker_activates_freeze(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
