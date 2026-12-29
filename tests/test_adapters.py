@@ -86,6 +86,46 @@ class CatalogTest(unittest.TestCase):
         self.assertTrue(out.startswith("REFUSED ("))
         run.assert_not_called()
 
+    def test_browseros_shortcut_is_not_blocked_by_unused_chromium_deny(self):
+        from wisp.tools import desktop
+        cfg = {"cua": {"deny": "chromium"}}
+        with mock.patch.object(desktop, "_resolve_apps",
+                               return_value={"browser": "chromium"}), \
+                mock.patch.object(desktop.shutil, "which",
+                                  return_value="/bin/browseros"), \
+                mock.patch.object(desktop, "_browseros_live", return_value=True), \
+                mock.patch.object(desktop, "_wm_down", return_value=None), \
+                mock.patch.object(desktop, "_exec_detached") as run:
+            out = desktop.launch("browser", cfg)
+        self.assertEqual(out, "LAUNCHED browser -> browseros")
+        run.assert_called_once_with("browseros")
+
+    def test_browseros_shortcut_denies_browseros_itself(self):
+        from wisp.tools import desktop
+        cfg = {"cua": {"deny": "browseros"}}
+        with mock.patch.object(desktop, "_resolve_apps",
+                               return_value={"browser": "chromium"}), \
+                mock.patch.object(desktop.shutil, "which",
+                                  return_value="/bin/browseros"), \
+                mock.patch.object(desktop, "_browseros_live", return_value=True), \
+                mock.patch.object(desktop, "_exec_detached") as run:
+            out = desktop.launch("browser", cfg)
+        self.assertTrue(out.startswith("REFUSED ("))
+        run.assert_not_called()
+
+    def test_denied_chromium_still_blocks_when_browseros_is_not_used(self):
+        from wisp.tools import desktop
+        cfg = {"cua": {"deny": "chromium"}}
+        with mock.patch.object(desktop, "_resolve_apps",
+                               return_value={"browser": "chromium"}), \
+                mock.patch.object(desktop.shutil, "which",
+                                  return_value="/usr/bin/chromium"), \
+                mock.patch.object(desktop, "_browseros_live", return_value=False), \
+                mock.patch.object(desktop, "_exec_detached") as run:
+            out = desktop.launch("browser", cfg)
+        self.assertTrue(out.startswith("REFUSED ("))
+        run.assert_not_called()
+
     def test_resolved_service_role_obeys_app_policy(self):
         from wisp import inventory
         from wisp.tools import desktop

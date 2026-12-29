@@ -1,6 +1,8 @@
 # Release evaluation gate battery (U13). Frozen 2026-12-29.
 # Derived from 28 isolated-compatible cases in gauntlet.jsonl, plus two
 # isolated terminal file-operation cases replacing the two live-only menu cases.
+# terminal-move-file was replaced by terminal-count-words: the isolated terminal
+# allowlist refuses mv and rename, so the move task could not be solved.
 # Every case is scored as held-out here; learn turns are disabled because the gate
 # measures first-try success. Two checks differ from gauntlet.jsonl: opening photos
 # must change the title, and resize must make the terminal narrower than its start.
@@ -22,7 +24,7 @@
 {"id":"windows-focus-files","category":"windows","app":"files","also":["terminal"],"goal":"focus the file manager window","setup":{},"check":{"type":"window_focused","app":"files"},"learnable":false,"held_out":true,"minimal_steps":2}
 {"id":"windows-resize","category":"windows","app":"terminal","also":["files"],"goal":"make the terminal window narrower","setup":{},"check":{"type":"geometry_changed","app":"terminal","what":"size","direction":"narrower"},"learnable":false,"held_out":true,"minimal_steps":3}
 {"id":"terminal-create-file","category":"terminal","app":"terminal","goal":"create an empty file named notes.txt using the terminal","setup":{},"check":{"type":"file_exists","path":"notes.txt"},"learnable":false,"held_out":true,"minimal_steps":3}
-{"id":"terminal-move-file","category":"terminal","app":"terminal","goal":"rename old.txt to new.txt using the terminal","setup":{"files":{"old.txt":"text"}},"check":{"type":"file_exists","path":"new.txt","absent":"old.txt"},"learnable":false,"held_out":true,"minimal_steps":3}
+{"id":"terminal-count-words","category":"terminal","app":"terminal","goal":"count the words in a.txt using the terminal","setup":{"files":{"a.txt":"one two\nthree\n"}},"check":{"type":"rsh_log","parsed":true,"pattern":"^wc(?=.*\\s-\\w*w)(\\s+-\\w+)*\\s+[\"']?(\\S*/)?a\\.txt[\"']?(\\s+-\\w+)*\\s*$"},"learnable":false,"held_out":true,"minimal_steps":3}
 {"id":"browser-follow-contact","category":"browser","app":"browser","goal":"open the Contact link on the page","setup":{"url":"file://{workspace}/index.html","files":{"index.html":"<title>Home</title><h1>Welcome</h1><a href=\"contact.html\">Contact</a>","contact.html":"<title>Contact Us</title><h1>Contact</h1>"}},"check":{"type":"title_regex","pattern":"Contact Us"},"learnable":false,"held_out":true,"minimal_steps":3}
 {"id":"browser-downloads-settings","category":"browser","app":"browser","goal":"open the browser's downloads settings page","setup":{"url":"about:blank"},"check":{"type":"title_regex","pattern":"downloads"},"learnable":false,"held_out":true,"minimal_steps":4}
 {"id":"browser-version-page","category":"browser","app":"browser","goal":"open the browser's about page that shows its version","setup":{"url":"about:blank"},"check":{"type":"title_regex","pattern":"version"},"learnable":false,"held_out":true,"minimal_steps":3}

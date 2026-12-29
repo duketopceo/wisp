@@ -9,10 +9,12 @@ a real terminal window in the isolated session, then the active target window
 is restored, matching a local user answering OpenSky's prompt.
 """
 import argparse
+import hmac
 import json
 import os
 import pathlib
 import re
+import secrets
 import shutil
 import shlex
 import signal
@@ -86,6 +88,15 @@ class ProxyHandler(BaseHTTPRequestHandler):
             "error": None,
         }
         try:
+            auth = self.headers.get("Authorization") or ""
+            expected = "Bearer " + self.server.client_token
+            if not hmac.compare_digest(auth, expected):
+                entry.update(status=401, error="proxy unauthorized")
+                self.send_response(401)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"error":"unauthorized"}')
+                return
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n))
             entry["model"] = body.get("model")
@@ -98,13 +109,8 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 usage = {}
             usage["include"] = True
             body["usage"] = usage
-            key = ""
-            auth = self.headers.get("Authorization") or ""
-            if auth.startswith("Bearer "):
-                key = auth[7:]
-            key = key or self.server.api_key
             headers = {
-                "Authorization": "Bearer " + key,
+                "Authorization": "Bearer " + self.server.api_key,
                 "Content-Type": "application/json",
                 "Accept": "text/event-stream",
                 "User-Agent": "wisp-eval-opensky-baseline",
@@ -175,11 +181,12 @@ class ProxyHandler(BaseHTTPRequestHandler):
             self._record(entry)
 
 
-def start_proxy(log_path, upstream, api_key):
+def start_proxy(log_path, upstream, api_key, client_token=None):
     server = ThreadingHTTPServer(("127.0.0.1", 0), ProxyHandler)
     server.log_path = str(log_path)
     server.upstream = upstream
     server.api_key = api_key
+    server.client_token = client_token or secrets.token_urlsafe(32)
     server.expected_provider = EXPECTED_PROVIDER
     server.log_lock = threading.Lock()
     server.mismatches = 0
@@ -229,6 +236,19 @@ def parse_events(text):
         except ValueError:
             pass
     return events
+
+
+def claims_success(events) -> bool:
+    done = [e for e in events if e.get("type") == "done"]
+    if not done:
+        return False
+    text = str(done[-1].get("text") or "")
+    return gauntlet.gmode.claims_success(
+        {"outcome": "success", "result": text})
+
+
+def false_done(events, ok) -> bool:
+    return ok is False and claims_success(events)
 
 
 def write_runner_script(path, *, node, cli, model, goal, cwd, out_log,
@@ -436,6 +456,15 @@ def main(argv=None):
     ap.add_argument("--timeout", type=float, default=720.0)
     ap.add_argument("--node", help="node binary; bypass mise shims")
     args = ap.parse_args(argv)
+    def absolute(value):
+        return pathlib.Path(os.path.abspath(os.path.expanduser(str(value))))
+
+    args.cases = absolute(args.cases)
+    args.opensky_src = absolute(args.opensky_src)
+    args.dir = absolute(args.dir)
+    args.isolated_env = absolute(args.isolated_env)
+    if args.node:
+        args.node = str(absolute(args.node))
 
     api_key = os.environ.get(args.api_key_env) or ""
     if not api_key:
@@ -460,6 +489,10 @@ def main(argv=None):
         ap.error("no matching cases")
     iso = isolated.load_env_file(args.isolated_env)
     base = dict(os.environ)
+    try:
+        isolated.check_target(iso, base)
+    except isolated.SessionError as e:
+        ap.error(f"session: {e}")
     run_id = "opensky-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     rundir = args.dir / "runs" / run_id
     rundir.mkdir(parents=True, exist_ok=False)
@@ -502,12 +535,14 @@ def main(argv=None):
                 fatal = True
                 break
             box.prepare(case.get("setup"))
-            rec = {"case": case["id"], "passed": False, "detail": None}
+            rec = {"case": case["id"], "passed": False, "detail": None,
+                   "n": 1, "rep": 1,
+                   "case_sha256": gauntlet.case_digest(case)}
             app_windows = []
             try:
                 for app in gauntlet.case_apps(case):
                     app_windows.append(box.start(app, case.get("setup")))
-                time.sleep(0.8)
+                box.capture_baseline()
                 env = sandbox.scrubbed_env(
                     box.home("opensky"), base_env,
                     iso.get("DBUS_SESSION_BUS_ADDRESS") or None)
@@ -515,7 +550,7 @@ def main(argv=None):
                                + os.pathsep + str(pathlib.Path.home() / ".local" / "bin"))
                 env.update({
                     "OPENSKY_CUSTOM_BASE_URL": f"http://127.0.0.1:{proxy_port}/v1",
-                    "OPENSKY_CUSTOM_API_KEY": api_key,
+                    "OPENSKY_CUSTOM_API_KEY": server.client_token,
                     "OPENSKY_EVAL_MODEL": args.model,
                     "XDG_SESSION_TYPE": "wayland",
                     "HYPRLAND_INSTANCE_SIGNATURE":
@@ -543,9 +578,7 @@ def main(argv=None):
                     "error": next((e.get("message")
                                    for e in result["events"]
                                    if e.get("type") == "error"), None),
-                        "false_done": bool(
-                        any(e.get("type") == "done" for e in result["events"])
-                        and ok is False),
+                    "false_done": false_done(result["events"], ok),
                 })
                 target = evidence / f"{case['id']}.png"
                 try:

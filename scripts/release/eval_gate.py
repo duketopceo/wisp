@@ -14,7 +14,13 @@ import sys
 
 MIN_CASES = 30
 MIN_RATE = 0.60
-PIN = re.compile(r"^openrouter:provider=[^;]+;allow_fallbacks=false$")
+PIN = re.compile(r"^openrouter:provider=([^;]+);allow_fallbacks=false$")
+
+
+def case_digest(case: dict) -> str:
+    data = json.dumps(case, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
 
 
 def task_hash(path: pathlib.Path) -> str:
@@ -38,8 +44,10 @@ def _inside(root: pathlib.Path, rel: object, label: str,
     return path
 
 
-def _battery_ids(path: pathlib.Path, errors: list[str]) -> set[str] | None:
+def _battery_ids(path: pathlib.Path,
+                 errors: list[str]) -> dict[str, str] | None:
     ids: list[str] = []
+    digests: dict[str, str] = {}
     for line_no, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -63,16 +71,18 @@ def _battery_ids(path: pathlib.Path, errors: list[str]) -> set[str] | None:
         if not isinstance(case.get("check"), dict) or not case["check"]:
             errors.append(f"task set case {cid!r} needs a check")
         ids.append(cid)
+        digests[cid] = case_digest(case)
     if len(set(ids)) != len(ids):
         errors.append("task set contains duplicate case ids")
     if len(set(ids)) < MIN_CASES:
         errors.append(
             f"task set has {len(set(ids))} distinct cases; at least {MIN_CASES} required")
-    return set(ids)
+    return digests
 
 
 def _read_rows(root: pathlib.Path, arm: dict, name: str,
-               battery: set[str] | None, errors: list[str]) -> tuple[int, int, int] | None:
+               battery: dict[str, str] | None, expected_provider: str | None,
+               errors: list[str]) -> tuple[int, int, int] | None:
     rows_ref = arm.get("rows")
     if not isinstance(rows_ref, dict):
         errors.append(f"{name} run rows are required")
@@ -103,20 +113,45 @@ def _read_rows(root: pathlib.Path, arm: dict, name: str,
             errors.append(f"{name} run line {line_no} needs a case id")
             continue
         ids.append(cid)
+        if battery is not None and row.get("case_sha256") != battery.get(cid):
+            errors.append(
+                f"{name} run case {cid!r} case_sha256 does not match the task set")
+        for key in ("n", "rep"):
+            value = row.get(key)
+            if not isinstance(value, int) or isinstance(value, bool) or value != 1:
+                errors.append(
+                    f"{name} run case {cid!r} is not first try ({key} must be 1)")
+        if "providers" in row:
+            providers = row.get("providers")
+            if not isinstance(providers, list) or any(
+                    not isinstance(provider, str) or not provider.strip()
+                    for provider in providers):
+                errors.append(
+                    f"{name} run case {cid!r} providers must be a string list")
+            elif expected_provider is not None and any(
+                    provider != expected_provider for provider in providers):
+                errors.append(
+                    f"{name} run case {cid!r} used a provider other than "
+                    f"the pinned {expected_provider!r}")
+        elif name == "opensky":
+            errors.append(f"{name} run case {cid!r} needs providers metadata")
+        if name == "opensky" and isinstance(row.get("model_calls"), int) \
+                and not isinstance(row.get("model_calls"), bool) \
+                and row["model_calls"] > 0 and not row.get("providers"):
+            errors.append(
+                f"{name} run case {cid!r} has model calls but no provider metadata")
         if not isinstance(row.get("passed"), bool):
             errors.append(f"{name} run case {cid!r} needs a boolean passed value")
         elif row["passed"]:
             passed += 1
         if name == "wisp":
-            if row.get("rep", 1) != 1:
-                errors.append(f"wisp run case {cid!r} is not the first try")
             if not isinstance(row.get("false_done"), bool):
                 errors.append(f"wisp run case {cid!r} needs a boolean false_done value")
             elif row["false_done"]:
                 false_done += 1
     if len(set(ids)) != len(ids):
         errors.append(f"{name} run records contain duplicate case ids")
-    if battery is not None and set(ids) != battery:
+    if battery is not None and set(ids) != set(battery):
         errors.append(f"{name} run records do not match the frozen task set")
     return passed, len(ids), false_done
 
@@ -142,7 +177,9 @@ def decide(record: dict, root: pathlib.Path) -> list[str]:
     if not isinstance(record.get("date"), str) or not record["date"].strip():
         errors.append("date is required")
     pin = record.get("provider_pin")
-    if not isinstance(pin, str) or not PIN.fullmatch(pin.strip()):
+    match = PIN.fullmatch(pin.strip()) if isinstance(pin, str) else None
+    expected_provider = match.group(1).strip() if match else None
+    if not expected_provider:
         errors.append(
             "provider_pin needs openrouter:provider=<host>;allow_fallbacks=false")
     if record.get("owner_labelled") is not True:
@@ -158,7 +195,7 @@ def decide(record: dict, root: pathlib.Path) -> list[str]:
                for x in (passed, run)):
             errors.append(f"{name} needs integer counts")
             continue
-        derived = _read_rows(root, arm, name, battery, errors)
+        derived = _read_rows(root, arm, name, battery, expected_provider, errors)
         if derived is not None:
             r_passed, r_run, r_false = derived
             if (passed, run) != (r_passed, r_run):

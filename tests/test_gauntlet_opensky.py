@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -110,7 +111,7 @@ class OpenSkyHarness(unittest.TestCase):
         log = self.root / "proxy.jsonl"
         port = upstream.server_address[1]
         proxy = O.start_proxy(log, f"http://127.0.0.1:{port}/v1/chat/completions",
-                              "proxy-key")
+                              "proxy-key", client_token="client-key")
         try:
             req = urllib.request.Request(
                 f"http://127.0.0.1:{proxy.server_address[1]}/v1/chat/completions",
@@ -128,12 +129,59 @@ class OpenSkyHarness(unittest.TestCase):
         self.assertEqual(seen["provider"],
                          {"order": ["Google AI Studio"],
                           "allow_fallbacks": False})
-        self.assertEqual(seen["authorization"], "Bearer client-key")
+        self.assertEqual(seen["authorization"], "Bearer proxy-key")
         entry = json.loads(log.read_text())
         self.assertEqual(entry["provider"], "Google AI Studio")
         self.assertEqual(entry["cost_usd"], 0.001)
         self.assertFalse(entry["mismatch"])
         self.assertEqual(proxy.mismatches, 0)
+
+    def test_proxy_rejects_missing_or_wrong_client_token(self):
+        calls = []
+
+        class Upstream(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+
+            def do_POST(self):
+                calls.append(True)
+                self.send_response(200)
+                self.end_headers()
+
+        upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+        threading.Thread(target=upstream.serve_forever, daemon=True).start()
+        log = self.root / "proxy.jsonl"
+        port = upstream.server_address[1]
+        proxy = O.start_proxy(log, f"http://127.0.0.1:{port}/v1/chat/completions",
+                              "owner-key", client_token="run-token")
+        try:
+            for headers in ({}, {"Authorization": "Bearer owner-key"},
+                            {"Authorization": "Bearer wrong"}):
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{proxy.server_address[1]}/v1/chat/completions",
+                    data=b"{}", headers=headers, method="POST")
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(req, timeout=10)
+                self.assertEqual(caught.exception.code, 401)
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            upstream.shutdown()
+            upstream.server_close()
+        self.assertEqual(calls, [])
+        rows = [json.loads(x) for x in log.read_text().splitlines() if x]
+        self.assertEqual([r["status"] for r in rows], [401, 401, 401])
+        self.assertEqual(proxy.mismatches, 0)
+
+    def test_false_done_ignores_explicit_failure_admission(self):
+        admitted = [{"type": "done",
+                     "text": "The terminal shell refused the `mv` command."}]
+        self.assertTrue(O.claims_success(
+            [{"type": "done", "text": "I have created the folder."}]))
+        self.assertFalse(O.claims_success(admitted))
+        self.assertFalse(O.false_done(admitted, False))
+        self.assertTrue(O.false_done(
+            [{"type": "done", "text": "I have moved the window."}], False))
 
     def test_proxy_records_non_streaming_json_response(self):
         class Upstream(BaseHTTPRequestHandler):
@@ -162,7 +210,7 @@ class OpenSkyHarness(unittest.TestCase):
         port = upstream.server_address[1]
         proxy = O.start_proxy(log,
                               f"http://127.0.0.1:{port}/v1/chat/completions",
-                              "proxy-key")
+                              "proxy-key", client_token="client-key")
         try:
             req = urllib.request.Request(
                 f"http://127.0.0.1:{proxy.server_address[1]}/v1/chat/completions",

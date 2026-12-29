@@ -137,7 +137,7 @@ def launch(app: str, cfg: dict, harness: dict | None = None) -> str:
                 return f"REFUSED ({why})"
         return None
 
-    block = refused(raw_app, app, binname)
+    block = refused(raw_app, app)
     if block:
         return block
     if app in ("browser", "browser_new_tab")\

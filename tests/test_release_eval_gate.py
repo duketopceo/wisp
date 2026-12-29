@@ -20,13 +20,16 @@ class Gate(unittest.TestCase):
         self.root = pathlib.Path(self.tmp.name)
         self.tasks = self.root / "tasks.jsonl"
         cases = []
+        self.cases = []
         for number in range(30):
-            cases.append(json.dumps({
+            case = {
                 "id": f"case-{number:02d}",
                 "goal": f"do thing {number}",
                 "check": {"type": "flag"},
                 "held_out": True,
-            }))
+            }
+            self.cases.append(case)
+            cases.append(json.dumps(case))
         self.tasks.write_text("# comment\n" + "\n".join(cases) + "\n")
         self.write_rows("wisp", 18)
         self.write_rows("opensky", 10)
@@ -56,12 +59,20 @@ class Gate(unittest.TestCase):
 
     def write_rows(self, name, passed, false_done=0, count=30, start=0):
         path = self.root / f"{name}-rows.jsonl"
-        rows = [json.dumps({
-            "case": f"case-{number:02d}",
+        rows = []
+        for number in range(start, start + count):
+            case = (self.cases[number] if number < len(self.cases) else {
+                "id": f"case-{number:02d}", "goal": f"do thing {number}",
+                "check": {"type": "flag"}, "held_out": True})
+            rows.append(json.dumps({
+            "case": case["id"],
+            "n": 1, "rep": 1,
+            "case_sha256": G.case_digest(case),
             "passed": number - start < passed,
             "false_done": number - start < false_done,
-            **({"rep": 1} if name == "wisp" else {}),
-        }) for number in range(start, start + count)]
+            **({"providers": ["test-upstream"], "model_calls": 1}
+               if name == "opensky" else {}),
+            }))
         path.write_text("\n".join(rows) + "\n")
 
     def errors(self, **changes):
@@ -156,6 +167,56 @@ class Gate(unittest.TestCase):
         errs = self.errors(wisp={"rows": {"path": "../wisp-rows.jsonl",
                                           "sha256": "0" * 64}})
         self.assertTrue(any("inside the repository" in e for e in errs), errs)
+
+    def test_first_try_requires_n_and_rep_for_both_arms(self):
+        path = self.root / "opensky-rows.jsonl"
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        del rows[0]["n"]
+        rows[1]["rep"] = 2
+        rows[2]["n"] = 2
+        path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+        errs = self.errors(opensky={"rows": self.rows_ref("opensky")})
+        self.assertEqual(sum("not first try" in e for e in errs), 3, errs)
+
+    def test_row_case_digest_must_match_battery(self):
+        path = self.root / "wisp-rows.jsonl"
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        rows[0]["case_sha256"] = "0" * 64
+        del rows[1]["case_sha256"]
+        path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+        errs = self.errors(wisp={"rows": self.rows_ref("wisp")})
+        self.assertEqual(sum("case_sha256" in e for e in errs), 2, errs)
+
+    def test_opensky_providers_must_match_pin(self):
+        path = self.root / "opensky-rows.jsonl"
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        rows[0]["providers"] = ["Google AI Studio"]
+        rows[1]["providers"] = []
+        rows[2]["providers"] = ["test-upstream", "other"]
+        del rows[3]["providers"]
+        rows[4]["providers"] = [1]
+        path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+        errs = self.errors(opensky={"rows": self.rows_ref("opensky")})
+        self.assertTrue(any("other than the pinned" in e for e in errs), errs)
+        self.assertTrue(any("no provider metadata" in e for e in errs), errs)
+        self.assertTrue(any("needs providers metadata" in e for e in errs), errs)
+        self.assertTrue(any("providers must be a string list" in e for e in errs), errs)
+
+    def test_wisp_providers_detect_contradiction_when_present(self):
+        path = self.root / "wisp-rows.jsonl"
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        rows[0]["providers"] = ["other"]
+        path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+        errs = self.errors(wisp={"rows": self.rows_ref("wisp")})
+        self.assertTrue(any("other than the pinned" in e for e in errs), errs)
+
+    def test_case_digest_matches_gauntlet_canonical_form(self):
+        sample = {"id": "x", "goal": "g", "check": {"type": "flag"},
+                  "held_out": True}
+        expected = hashlib.sha256(
+            b'{"check":{"type":"flag"},"goal":"g","held_out":true,"id":"x"}'
+        ).hexdigest()
+        self.assertEqual(G.case_digest(sample), expected)
 
     def test_missing_arms_refuse(self):
         record = json.loads(json.dumps(self.good))

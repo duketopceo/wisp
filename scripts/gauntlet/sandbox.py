@@ -503,6 +503,40 @@ class Sandbox:
         self.windows[app] = win
         return win
 
+    def capture_baseline(self, reads: int = 2, interval: float = 0.1) -> None:
+        """Record geometry after every setup window has settled.
+
+        Later setup windows can retile earlier ones. A baseline read in
+        start() would then credit that setup change to the agent.
+        """
+        if not self.windows:
+            return
+        last: dict = {}
+        stable = 0
+        for _ in range(40):
+            snap = {}
+            for app, win in self.windows.items():
+                c = self.client(win)
+                snap[app] = {
+                    "at": list(c.get("at") or ()),
+                    "size": list(c.get("size") or ()),
+                    "monitor": c.get("monitor"),
+                }
+            if snap == last and any(v["at"] or v["size"]
+                                    for v in snap.values()):
+                stable += 1
+            else:
+                stable = 1
+                last = snap
+            if stable >= reads:
+                break
+            self.sleep(interval)
+        for app, win in self.windows.items():
+            seen = last.get(app) or {"at": [], "size": [], "monitor": None}
+            win.start_geometry = {"at": list(seen["at"]),
+                                  "size": list(seen["size"])}
+            win.start_monitor = seen["monitor"]
+
     def addresses(self) -> list:
         return [w.address for w in self.windows.values()]
 
