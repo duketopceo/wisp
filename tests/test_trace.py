@@ -296,3 +296,36 @@ class LatencyReportTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CoreTraceTest(unittest.TestCase):
+    def setUp(self):
+        from wisp import proof_core
+        if proof_core.core_binary() is None:
+            self.skipTest("wispd proof core binary is not built")
+        self.f = pathlib.Path(tempfile.mkdtemp()) / "trace.jsonl"
+        self._p = mock.patch.object(trace, "TRACE_FILE", self.f)
+        self._p.start()
+        trace.reset_cache()
+        self.addCleanup(self._p.stop)
+        self.addCleanup(trace.reset_cache)
+
+    def test_core_writes_the_trace_without_python_fallback(self):
+        with mock.patch.object(trace, "_write_python",
+                               side_effect=AssertionError("fallback used")):
+            trace.emit("t-core", "proof", "act",
+                       {"passed": True, "message": "caf\u00e9"},
+                       ms=9, snapshot_id="obs-trace")
+        evs = trace.read(self.f)
+        self.assertEqual(len(evs), 1)
+        ev = evs[0]
+        self.assertEqual(ev["turn"], "t-core")
+        self.assertEqual(ev["ms"], 9)
+        self.assertEqual(ev["data"]["message"], "caf\u00e9")
+        self.assertEqual(ev["snapshot_id"], "obs-trace")
+
+    def test_core_preserves_schema_for_plain_events(self):
+        with mock.patch.object(trace, "_write_python",
+                               side_effect=AssertionError("fallback used")):
+            trace.emit("t-core", "step", "tool", {"name": "click"})
+        ev = trace.read(self.f)[0]
+        self.assertEqual(set(ev), SCHEMA_KEYS)

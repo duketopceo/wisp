@@ -16,9 +16,10 @@ TREES = ROOT / "tests" / "fixtures" / "trees"
 
 class Node:
     def __init__(self, name, role, ext=None, states=("showing",), pid=0,
-                 kids=()):
+                 kids=(), text=None):
         self.name, self.role, self.ext = name, role, ext
         self.states, self.pid, self.kids = set(states), pid, list(kids)
+        self.text = text
 
     def get_name(self): return self.name
     def get_role_name(self): return self.role
@@ -36,10 +37,18 @@ class Node:
         return SimpleNamespace(get_extents=lambda ct: SimpleNamespace(
             x=x, y=y, width=w, height=h, coord=ct))
 
+    def get_text_iface(self):
+        if self.text is None:
+            return None
+        return SimpleNamespace(
+            get_character_count=lambda: len(self.text), text=self.text)
+
 
 class FakeAtspi:
     CoordType = SimpleNamespace(WINDOW="window", SCREEN="screen")
-    StateType = SimpleNamespace(ACTIVE="active", SHOWING="showing")
+    StateType = SimpleNamespace(ACTIVE="active", SHOWING="showing",
+                                EDITABLE="editable")
+    Text = SimpleNamespace(get_text=lambda iface, a, b: iface.text[a:b])
 
     def __init__(self, apps):
         self.apps = apps
@@ -69,10 +78,10 @@ def frame(title, kids, active=True):
 
 
 class Atspi(unittest.TestCase):
-    def tree(self, apps, focus=None, clients=()):
+    def tree(self, apps, focus=None, clients=(), **kw):
         win = focus or globals()["focus"]()
         return et.AtspiTree(focused=lambda: win, clients=lambda: list(clients),
-                            atspi=FakeAtspi(apps))
+                            atspi=FakeAtspi(apps), **kw)
 
     def test_window_coords_move_into_the_global_frame(self):
         t = self.tree([app([frame("main", [button("Save", 10, 20)])])])
@@ -113,6 +122,30 @@ class Atspi(unittest.TestCase):
                 Node("NoComp", "push button", None), button("Ok", 5, 5)]
         t = self.tree([app([frame("main", kids)])])
         self.assertEqual([e.label for e in t._elements()], ["Ok"])
+
+    def test_parent_text_never_absorbs_a_hidden_child(self):
+        hidden = Node("Secret", "label", (5, 5, 40, 20), states=(),
+                      text="Secret")
+        visible = Node("Visible", "label", (5, 35, 60, 20), text="Visible")
+        parent = Node("", "panel", (0, 0, 400, 200),
+                      text="Visible Secret", kids=[hidden, visible])
+        t = self.tree([app([frame("main", [parent])])], read_text=True)
+        self.assertEqual(t.state()[0], et.OK)
+        texts = "\n".join(t.texts())
+        self.assertIn("Visible", texts)
+        self.assertNotIn("Secret", texts)
+        self.assertTrue(t.truncated)
+
+    def test_hidden_parent_subtree_is_not_read(self):
+        hidden_parent = Node(
+            "", "panel", (0, 0, 300, 200), states=(),
+            kids=[Node("Secret", "label", (5, 5, 50, 20), text="Secret")])
+        visible = button("Ok", 5, 35)
+        t = self.tree([app([frame("main", [hidden_parent, visible])])],
+                      read_text=True)
+        self.assertEqual([e.label for e in t._elements()], ["Ok"])
+        self.assertNotIn("Secret", "\n".join(t.texts()))
+        self.assertTrue(t.truncated)
 
     def test_missing_gi_is_unavailable_with_the_package_hint(self):
         t = et.AtspiTree(focused=lambda: focus())

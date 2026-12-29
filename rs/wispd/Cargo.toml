@@ -13,3 +13,4 @@ ureq = { version = "3", features = ["json"] }
 base64 = "0.23"
 rusqlite = { version = "0.44", features = ["bundled"] }
 sqlite-vec = "0.1.9"
+wisp-proof = { path = "../wisp-proof" }

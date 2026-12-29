@@ -430,6 +430,10 @@ class AtspiTree(ElementTree):
         deadline = self._clock() + self._budget_s
         ox, oy = self._frame[0], self._frame[1]
         title = frame.get_name() or ""
+        if not _showing(atspi, frame):
+            # A hidden toplevel can keep a full, stale tree. Do not read it.
+            self.truncated = self.truncated or self._reads
+            return
         stack = [(frame, 0, "", False)]
         while stack:
             if len(self._els) >= MAX_NODES or self._clock() > deadline:
@@ -437,6 +441,11 @@ class AtspiTree(ElementTree):
                 return
             node, depth, inside, secret = stack.pop()
             if depth > 0:
+                if not _showing(atspi, node):
+                    # Never descend into a hidden parent. A child that still
+                    # reports SHOWING must not leak its text into the read.
+                    self.truncated = self.truncated or self._reads
+                    continue
                 if self._reads and not secret:
                     secret = _secret(atspi, node)
                 if self._reads:
@@ -475,11 +484,18 @@ class AtspiTree(ElementTree):
             self.truncated = True
 
     def _read_node(self, atspi, node, el, inside: str) -> None:
-        got = self._read_text(atspi, node, inside)
+        hidden = _has_hidden_child(atspi, node)
+        if hidden:
+            # A parent Text node can include characters from hidden children.
+            # Reject the whole parent read instead of absorbing that text.
+            self.truncated = True
+        got = "" if hidden else self._read_text(atspi, node, inside)
         # A picture larger than an icon can show words nobody can read here.
         if el.role in UNREAD_ROLES\
                 or el.role == "image" and max(el.rect[2:]) > ICON_MAX_PX:
             self.truncated = True
+        if hidden:
+            return
         if not el.label or el.label in " ".join(got.split()):
             return
         if el.role in NAMED_ROLES:
@@ -527,7 +543,7 @@ class AtspiTree(ElementTree):
 
     @staticmethod
     def _element(atspi, node, ox, oy, title):
-        if not node.get_state_set().contains(atspi.StateType.SHOWING):
+        if not _showing(atspi, node):
             return None
         comp = node.get_component_iface()
         if comp is None:
@@ -539,6 +555,26 @@ class AtspiTree(ElementTree):
                        role=node.get_role_name() or "",
                        rect=(ox + e.x, oy + e.y, e.width, e.height),
                        window=title)
+
+
+def _showing(atspi, node) -> bool:
+    try:
+        return bool(node.get_state_set().contains(atspi.StateType.SHOWING))
+    except Exception:
+        return False
+
+
+def _has_hidden_child(atspi, node) -> bool:
+    """Whether a direct child is hidden and may leak through this node."""
+    try:
+        n = node.get_child_count()
+        for k in range(n):
+            child = node.get_child_at_index(k)
+            if child is None or not _showing(atspi, child):
+                return True
+        return False
+    except Exception:
+        return True
 
 
 _TYPED_INTO = frozenset({"entry", "password text", "terminal"})

@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from . import config
+from . import config, proof_core
 
 TRACE_FILE = config.DATA_DIR / "trace.jsonl"
 _MAX_MB = 10                                                      
@@ -74,23 +74,52 @@ def _rotate(path) -> None:
 _ACTIVE: dict = {}
 
 
+def _write_core(turn: str, step: str, kind: str, data: dict,
+                ms: int | None, snapshot_id: str | None) -> bool:
+    """Write one trace record from the Rust core. False asks for fallback."""
+    binary = proof_core.core_binary()
+    if binary is None:
+        return False
+    payload = {"turn": turn, "step": step, "kind": kind,
+               "data": _clip(data), "ms": ms}
+    if snapshot_id:
+        payload["snapshot_id"] = snapshot_id
+    try:
+        code, _, _ = proof_core.run_core(
+            binary, ["trace", "emit", "--path", str(TRACE_FILE)],
+            json.dumps(payload, separators=(",", ":")), 5)
+    except (proof_core.ProofCoreError, ValueError):
+        return False
+    return code == 0
+
+
+def _write_python(turn: str, step: str, kind: str, data: dict,
+                  ms: int | None, snapshot_id: str | None) -> None:
+    ev = {"ts": datetime.now(timezone.utc).isoformat(), "turn": turn,
+          "step": step, "kind": kind, "ms": ms, "data": _clip(data)}
+    if snapshot_id:
+        ev["snapshot_id"] = snapshot_id
+    from . import private
+    TRACE_FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _rotate(TRACE_FILE)
+    with private.open_append(TRACE_FILE) as f:
+        f.write(json.dumps(ev, separators=(",", ":")) + "\n")
+
+
 def emit(turn: str, step: str, kind: str,
-         data: dict | None = None, ms: int | None = None) -> None:
+         data: dict | None = None, ms: int | None = None,
+         snapshot_id: str | None = None) -> None:
     if kind == "tool" and step == "tool_call":
         sp = _ACTIVE.get(turn)
         if sp is not None:
             sp.fire("first_step")
     if not _cfg_flag():
         return
-    ev = {"ts": datetime.now(timezone.utc).isoformat(), "turn": turn,
-          "step": step, "kind": kind, "ms": ms,
-          "data": _clip(data or {})}
+    data = data or {}
+    if _write_core(turn, step, kind, data, ms, snapshot_id):
+        return
     try:
-        from . import private
-        TRACE_FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        _rotate(TRACE_FILE)
-        with private.open_append(TRACE_FILE) as f:
-            f.write(json.dumps(ev, separators=(",", ":")) + "\n")
+        _write_python(turn, step, kind, data, ms, snapshot_id)
     except OSError:
         pass
 

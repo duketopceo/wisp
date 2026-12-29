@@ -14,10 +14,11 @@ command in a terminal is proven only by the shell's own report on it.
 from __future__ import annotations
 
 import re
+import secrets
 import time
 from dataclasses import dataclass
 
-from .. import commands, elements, shell_proof, window_text
+from .. import commands, elements, proof_core, shell_proof, window_text
 from . import goal_words
 from .command_forms import command_misfit, stays
 from .history import (DROPPED, History, flat as _flat, history, ran,
@@ -44,6 +45,10 @@ _FIELD_ROLES = frozenset({"entry", "text", "password text", "combo box",
                           "spin button", "terminal"})
 _OWN_WINDOW = re.compile(r"wisp|quickshell", re.I)
 _WORD_EDGE = re.compile(r"[0-9a-z\u00c0-\u024f\u0370-\u04ff]")
+
+
+def _snapshot_id() -> str:
+    return f"obs-{secrets.token_hex(8)}"
 
 
 class Reader:
@@ -145,6 +150,7 @@ class Page:
     term: tuple = ()
     field: bool = False
     fields: tuple = ()
+    snapshot_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -303,10 +309,12 @@ class Proof:
         self._trace("proof_baseline", {"windows": len(self.base)},
                     int((time.monotonic() - t0) * 1000))
 
-    def _trace(self, step: str, data: dict, ms: int = 0) -> None:
+    def _trace(self, step: str, data: dict, ms: int = 0,
+               snapshot_id: str | None = None) -> None:
         try:
             from .. import trace
-            trace.emit(trace.current(), step, "act", data, ms)
+            trace.emit(trace.current(), step, "act", data, ms,
+                       snapshot_id=snapshot_id)
         except Exception:
             pass
 
@@ -314,31 +322,32 @@ class Proof:
         return self.start is not None and wid not in self.start
 
     def _page(self, win: dict) -> Page:
+        sid = _snapshot_id()
         if _OWN_WINDOW.search(str(win.get("app") or "")):
-            return Page()
+            return Page(snapshot_id=sid)
         got = self.reader.text(win)
         if got.source != window_text.ATSPI:
-            return Page()
+            return Page(snapshot_id=sid)
         lines, fixed, term, fields = (
             tuple(x for x in map(_flat, t.split("\n")) if x)
             for t in (got.text, got.fixed, got.terminal, got.fields))
         return Page(True, lines, got.partial, fixed, term, got.field,
-                    fields)
+                    fields, sid)
 
     def _read(self, win: dict) -> tuple:
         page, table = self._page(win), self.reader.elements()
         if self.reader.active().get("id") != win.get("id"):
-            return Page(), None
+            return Page(snapshot_id=_snapshot_id()), None
         return page, table
 
     def _now(self) -> tuple:
         try:
             win = self.reader.active()
             if not win.get("id"):
-                return {}, Page(), None
+                return {}, Page(snapshot_id=_snapshot_id()), None
             return (win, *self._read(win))
         except Exception:
-            return {}, Page(), None
+            return {}, Page(snapshot_id=_snapshot_id()), None
 
     def judge(self, checks, steps, shown) -> Verdict:
         past = history(steps)
@@ -354,10 +363,11 @@ class Proof:
         bad = [(i, f.why) for i, f in enumerate(found) if f.holds is not True]
         if not bad:
             bad = self._doubts(checks, found, past, shown, now)
+        sid = now[1].snapshot_id
         self._trace("proof", {
             "checks": [c[0] for c in checks],
             "holds": [f.holds for f in found], "new": [f.new for f in found],
-            "passed": not bad})
+            "passed": not bad, "snapshot_id": sid}, snapshot_id=sid or None)
         if not bad:
             if past.acted or any(f.new for f in found):
                 return Verdict(PROVEN)
@@ -439,10 +449,89 @@ class Proof:
         if kind == "ran":
             return self._ran(text, past)
         if kind == "shows":
-            return self._shows(_flat(text), past, now)
+            return self._core_check(
+                kind, _flat(text),
+                self._shows(_flat(text), past, now), past, now)
         if kind == "gone":
-            return self._gone(_flat(text), past, now)
+            return self._core_check(
+                kind, _flat(text),
+                self._gone(_flat(text), past, now), past, now)
         return self._element(kind, el, text, past, shown, now)
+
+    def _core_check(self, kind: str, needle: str, found: Found,
+                    past: History, now: tuple) -> Found:
+        """Let the Rust core confirm a supported window proof verdict."""
+        if not needle or found.holds is not True:
+            return found
+        win, page, _ = now
+        if not page.ok or page.partial or page.term or page.fields:
+            return found
+        if kind == "shows":
+            if not _has(page.lines, needle):
+                return found  # A title-only or partial-read proof stays local.
+        elif kind == "gone":
+            if found.new is not True or past.scrolled:
+                return found
+        else:
+            return found
+        sid = page.snapshot_id or _snapshot_id()
+        obs = {
+            "id": sid, "source": "window", "partial": False,
+            "title": str(win.get("title") or ""),
+            "app": str(win.get("app") or ""),
+            "lines": list(page.lines), "fixed": [], "terminal": [],
+            "fields": [], "hidden_child_exposed": False,
+        }
+        snap = None if self._absent(win.get("id"))\
+            else self.base.get(win.get("id"))
+        baseline = None
+        if kind == "shows" and found.new is True and snap is not None\
+                and snap.page.ok and not snap.page.partial:
+            baseline = {
+                "id": snap.page.snapshot_id or _snapshot_id(),
+                "source": "window", "partial": False,
+                "title": snap.title, "app": obs["app"],
+                "lines": list(snap.page.lines), "fixed": [],
+                "terminal": [], "fields": [],
+                "hidden_child_exposed": False,
+            }
+        elif kind == "gone" and snap is not None and snap.page.ok\
+                and not snap.page.partial\
+                and snap.title == (win.get("title") or ""):
+            baseline = {
+                "id": snap.page.snapshot_id or _snapshot_id(),
+                "source": "window", "partial": False,
+                "title": snap.title, "app": obs["app"],
+                "lines": list(snap.page.lines), "fixed": [],
+                "terminal": [], "fields": [],
+                "hidden_child_exposed": False,
+            }
+        elif kind == "gone":
+            return found
+        request = {
+            "snapshot_id": sid,
+            "baseline_snapshot_id": baseline["id"] if baseline else None,
+            "check": {"kind": kind, "text": needle},
+            "typed": list(past.typed), "pending": list(past.pending),
+            "scrolled": bool(past.scrolled),
+            "require_baseline": baseline is not None,
+        }
+        try:
+            result = proof_core.verify(request, obs, baseline)
+        except proof_core.ProofCoreUnavailable:
+            return found
+        except proof_core.ProofCoreError as e:
+            return Found(None, why=f"could not verify in the core: {e}")
+        if result.get("passed") is True:
+            return found
+        why = str(result.get("reason") or "was not proven by the core")
+        if why == "matches only text typed by the assistant":
+            why = "matches text I typed and shows nowhere outside the field"
+        elif why == "was already true at baseline":
+            why = "was already true when the task began"
+        elif why.endswith(" does not hold now"):
+            why = "does not hold now"
+        return Found(False, why=why)
 
     def _ran(self, command, past) -> Found:
         step = past.shell

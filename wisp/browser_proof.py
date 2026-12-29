@@ -7,6 +7,7 @@ import os
 import pathlib
 import shlex
 import stat
+import subprocess
 import tempfile
 from dataclasses import dataclass
 
@@ -179,3 +180,48 @@ def disable(env=None) -> Result:
             "Restart the browser to stop using it.")
     return Result(True, on, True, str(path),
                   f"Removed Wisp's browser flag from {FLAGS_FILE}. {note}")
+
+def dom_observation(snapshot_id: str, dom: dict, *,
+                    partial: bool = False) -> dict:
+    """Build the browser observation shape consumed by wisp-proof."""
+    return {
+        "id": snapshot_id,
+        "source": "browser",
+        "partial": bool(partial),
+        "title": str(dom.get("title") or ""),
+        "app": "",
+        "lines": [],
+        "fixed": [],
+        "terminal": [],
+        "fields": [],
+        "hidden_child_exposed": False,
+        "dom": {
+            "ready": bool(dom.get("ready")),
+            "url": str(dom.get("url") or ""),
+            "title": str(dom.get("title") or ""),
+            "text": str(dom.get("text") or ""),
+        },
+    }
+
+
+def prove_dom(dom: dict, *, snapshot_id: str, baseline: dict | None = None,
+              baseline_snapshot_id: str | None = None,
+              text: str | None = None, url: str | None = None,
+              title: str | None = None) -> dict:
+    """Verify a browser completion claim from DOM evidence only."""
+    from . import proof_core
+    current = dom_observation(snapshot_id, dom)
+    base_obs = None
+    if baseline is not None:
+        if not baseline_snapshot_id:
+            raise ValueError("a baseline DOM proof needs its snapshot id")
+        base_obs = dom_observation(baseline_snapshot_id, baseline)
+    request = {
+        "snapshot_id": snapshot_id,
+        "baseline_snapshot_id": baseline_snapshot_id,
+        "check": {"kind": "browser_dom", "text": text, "url": url,
+                  "title": title},
+        "typed": [], "pending": [], "scrolled": False,
+        "require_baseline": base_obs is not None,
+    }
+    return proof_core.verify(request, current, base_obs)
