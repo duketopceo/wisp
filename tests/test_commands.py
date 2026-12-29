@@ -168,6 +168,32 @@ class Grammar(unittest.TestCase):
         self.assertEqual([c.verb for c in out], ["click"])
 
 
+class BrowserGrammar(unittest.TestCase):
+    def test_snapshot_shorthand_and_json_steps_parse(self):
+        verb, args = commands.parse_line("browser snapshot")
+        self.assertEqual(verb, "browser")
+        self.assertEqual(args, {"arg": "snapshot"})
+        raw = 'browser {"steps":[{"do":"open","url":"https://example.com"},{"do":"snapshot"}]}'
+        verb, args = commands.parse_line(raw)
+        self.assertEqual(verb, "browser")
+        self.assertEqual(args["arg"], raw.split(" ", 1)[1])
+        self.assertFalse(commands.can_change_screen("browser"))
+        self.assertFalse(commands.needs_fresh_view(commands.Command("browser", args, raw)))
+
+    def test_bad_browser_json_is_rejected(self):
+        for raw in ("browser", "browser {nope}", "browser [1]",
+                    'browser {"steps":"x"}', "browser [true]"):
+            p = LineParser()
+            p.feed(raw + "\n")
+            item = p.drain()[0]
+            self.assertIsInstance(item, Rejected, raw)
+
+    def test_browser_prompt_only_added_when_lane_on(self):
+        from wisp.actloop import prompt
+        self.assertNotIn("Browser lane", prompt.system(False))
+        self.assertIn("Browser lane", prompt.system(False, browser=True))
+
+
 class Rejections(unittest.TestCase):
     def test_unknown_verb_one_rejection_later_lines_parse(self):
         out = LineParser().finish("frobnicate 1 2\nclick 3 4\nwait 10")

@@ -1,3 +1,4 @@
+import json
 import queue
 import re
 import threading
@@ -19,10 +20,10 @@ _ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\"}
 
 VERBS = ("click", "double", "drag", "scroll", "type", "press", "hold",
          "release", "focus", "wait", "inspect", "open", "say", "done",
-         "point", "circle", "arrow")
+         "point", "circle", "arrow", "browser")
 
 _SCREEN_SAFE = frozenset({"wait", "say", "done", "inspect", "point",
-                          "circle", "arrow"})
+                          "circle", "arrow", "browser"})
 
 
 @dataclass(frozen=True)
@@ -222,11 +223,31 @@ def _done_args(rest: str) -> dict:
     return {"summary": summary, "checks": tuple(checks)}
 
 
+def _browser_args(rest: str) -> dict:
+    rest = rest.strip()
+    if not rest:
+        raise _Bad("browser needs JSON steps or snapshot")
+    if rest.lower() in ("snapshot", "status", "pair"):
+        return {"arg": rest.lower()}
+    try:
+        value = json.loads(rest)
+    except ValueError as e:
+        raise _Bad(f"browser steps are not valid JSON ({e.msg})") from e
+    if isinstance(value, dict) and "steps" in value:
+        value = value["steps"]
+    if not isinstance(value, list) or not all(
+            isinstance(step, dict) for step in value):
+        raise _Bad('browser steps must be a JSON list like [{"do":"snapshot"}]')
+    return {"arg": rest}
+
+
 def parse_line(line: str):
     verb_word, _, rest = line.partition(" ")
     verb = verb_word.lower()
     if verb not in VERBS:
         raise _Bad(f"unknown verb {verb_word!r}")
+    if verb == "browser":
+        return verb, _browser_args(rest)
     if verb == "done":
         return verb, _done_args(rest)
     toks = _tokens(rest)

@@ -58,6 +58,13 @@ pub fn data_dir() -> PathBuf {
     crate::platform::dirs(&dirs_home()).1
 }
 pub fn runtime_dir() -> PathBuf {
+    // Python config.RUN_DIR honors XDG_RUNTIME_DIR on every Unix platform,
+    // so the native host and the lane server agree on the socket directory.
+    if let Ok(xdg) = std::env::var("XDG_RUNTIME_DIR") {
+        if !xdg.is_empty() {
+            return PathBuf::from(xdg).join("wisp");
+        }
+    }
     crate::platform::dirs(&dirs_home()).2
 }
 pub fn sock_file() -> PathBuf {

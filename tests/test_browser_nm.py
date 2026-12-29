@@ -225,7 +225,10 @@ class Socket(ServerCase):
         c = FakeBrowser(self.path)
         self.addCleanup(c.close)
         c.send({"t": "hello", "v": 99})
-        self.assertEqual(c.recv()["code"], "bad_hello")
+        msg = c.recv()
+        self.assertEqual(msg["code"], "protocol_mismatch")
+        self.assertEqual(msg["message"], "browser protocol v99 is not "
+                         "supported; host supports v1")
         self.assertFalse(self.lane.paired)
 
     def test_anything_before_hello_is_refused(self):
@@ -415,6 +418,39 @@ class Relay(ServerCase):
         msg = browser_nm.read_frame(io.BytesIO(err.getvalue()).read)
         self.assertEqual((msg["t"], msg["code"]), ("error", "wisp_unavailable"))
 
+    def test_relay_refuses_a_wrong_protocol_version(self):
+        err = io.BytesIO()
+        code = browser_nm.relay(
+            io.BytesIO(browser_nm.encode_frame({"t": "hello", "v": 99})),
+            err, self.path)
+        self.assertEqual(code, 0)
+        msg = browser_nm.read_frame(io.BytesIO(err.getvalue()).read)
+        self.assertEqual(msg, {
+            "t": "error", "code": "protocol_mismatch",
+            "message": "browser protocol v99 is not supported; "
+                       "host supports v1"})
+        self.assertFalse(self.lane.paired)
+
+    def test_relay_refuses_a_malformed_first_frame(self):
+        err = io.BytesIO()
+        code = browser_nm.relay(
+            io.BytesIO(browser_nm.encode_frame({"t": "ping"})),
+            err, self.path)
+        self.assertEqual(code, 0)
+        msg = browser_nm.read_frame(io.BytesIO(err.getvalue()).read)
+        self.assertEqual(msg["code"], "bad_hello")
+        self.assertFalse(self.lane.paired)
+
+    def test_server_names_a_protocol_mismatch(self):
+        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(c.close)
+        c.connect(str(self.path))
+        c.sendall(browser_nm.encode_frame({"t": "hello", "v": 99}))
+        msg = browser_nm.read_frame(c.recv)
+        self.assertEqual(msg["code"], "protocol_mismatch")
+        self.assertIn("v99", msg["message"])
+        self.assertIn("v1", msg["message"])
+
     def test_the_real_entrypoint_relays_over_stdio(self):
         env = dict(os.environ, XDG_RUNTIME_DIR=str(self.tmp / "rt"))
         (self.tmp / "rt" / "wisp").mkdir(parents=True)
@@ -479,6 +515,15 @@ class Installer(unittest.TestCase):
         first = self.install()
         again = self.install()
         self.assertEqual(first, again)
+
+    def test_rust_core_launcher_wins_when_available(self):
+        r = browser_nm.install_host(
+            self.home, self.data, "/usr/bin/python3", "/opt/wisp/wispd",
+            self.ids, ["chromium"], rust="/opt/wisp/bin/wispd")
+        launcher = pathlib.Path(r["launcher"])
+        self.assertEqual(launcher.read_text(),
+                         "#!/bin/sh\nexec /opt/wisp/bin/wispd nmhost \"$@\"\n")
+        self.assertEqual(stat.S_IMODE(launcher.stat().st_mode), 0o700)
 
     def test_origins_are_exact_ids_never_wildcards(self):
         other = "a" * 32

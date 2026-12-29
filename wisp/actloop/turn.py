@@ -5,7 +5,7 @@ import secrets
 import threading
 import time
 
-from .. import cancel, commands, policy, send, settle, tools
+from .. import browser_proof, cancel, commands, policy, send, settle, tools
 from .. import state as _state
 from . import progress, proof, prompt, repeat, watch
 
@@ -40,6 +40,7 @@ def _sig_tool(cmd):
         "press_el": lambda: ("press_el", f"#{a['el']}"),
         "type_el": lambda: ("type_el", f"#{a['el']} {a['text']}"),
         "focus_el": lambda: ("focus_el", f"#{a['el']}"),
+        "browser": lambda: ("browser", a.get("arg")),
     }
     fn = table.get(v)
     got = fn() if fn else None
@@ -254,7 +255,9 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     norm = vision and bool(dims or not initial_image)\
         and grounding.model_wants_norm1000(p.get("model"))\
         and not (cfg or {}).get("screen", {}).get("dom_page")
-    system = _lang.with_reply_rule(prompt.system(norm), lang)
+    browser_on = tools.browser.enabled(cfg)
+    tools.browser.forget_dom()
+    system = _lang.with_reply_rule(prompt.system(norm, browser_on), lang)
     if focus:
         system += "\n\n" + focus
     if out_dir:
@@ -329,6 +332,17 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     feedback: list = []
     proving = proof.Proof(task, user_request, reader or proof.Reader(cfg))
     eng = engine
+    browser_seen = False
+
+    def _window_obs():
+        tbl = st["table_text"]
+        return {
+            "id": f"win-{secrets.token_hex(8)}", "source": "window",
+            "partial": not bool(tbl), "title": "", "app": "",
+            "lines": list(tbl.splitlines())[:4000], "fixed": [],
+            "terminal": [], "fields": [],
+            "hidden_child_exposed": False,
+        }
 
     def _eng_call(name, *args):
         nonlocal eng
@@ -403,6 +417,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             getattr(state, "emit_event", None))
 
     def run_command(cmd, reply_text, rest_blocked):
+        nonlocal browser_seen
         gen = send.generation()                                         
         mapped = _sig_tool(cmd)
         if mapped is None:
@@ -478,6 +493,9 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 result = f"ERROR ({e})"
         else:
             result = refused
+        if name == "browser" and result.startswith(
+                ("OK (browser", "FAIL (browser", "FAIL (the browser")):
+            browser_seen = True
         kw = {"status": act._tool_status(result), "reason": result}
         if guard.last_delivery and refused is None:
             kw["delivery"] = guard.last_delivery
@@ -552,6 +570,12 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             _eng_call("acted", changed_flag,
                       not blocked_flag and not result.startswith("ERROR"),
                       str(result)[:200])
+        if name == "browser" and eng is not None:
+            dom = tools.browser.latest_dom()
+            obs = (browser_proof.dom_observation(
+                       f"dom-{secrets.token_hex(8)}", dom)
+                   if dom else _window_obs())
+            _eng_call("observe", obs)
         return step, result, changed
 
     def over(why):
@@ -602,14 +626,10 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             tbl = read_table()
             st["table_text"] = tbl
             if eng is not None:
-                sid = f"obs-{turn}-{secrets.token_hex(6)}"
-                obs = {
-                    "id": sid, "source": "window",
-                    "partial": not bool(tbl), "title": "", "app": "",
-                    "lines": list(tbl.splitlines())[:4000], "fixed": [],
-                    "terminal": [], "fields": [],
-                    "hidden_child_exposed": False,
-                }
+                dom = tools.browser.latest_dom() if browser_seen else None
+                obs = (browser_proof.dom_observation(
+                           f"dom-{secrets.token_hex(8)}", dom)
+                       if dom else _window_obs())
                 _eng_call("observe", obs)
                 if eng is not None:
                     _eng_call("begin_turn")
@@ -650,6 +670,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             changed_any = None                                     
             nochange = []                                                   
             blocked = skipping = finished = outdated = False
+            browser_proven = False
             early_hit = False
             reply = ""
             empty = False
@@ -705,7 +726,32 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                             feedback.append(prompt.DONE_REFUSED.format(
                                 why="a click before it was skipped"))
                             continue
-                        if eng is not None:
+                        if browser_seen:
+                            checks, bad_kind = [], False
+                            for c in (item.args.get("checks") or ()):
+                                if (len(c) == 3 and c[0] == "shows"
+                                        and isinstance(c[2], str)
+                                        and c[2].strip()):
+                                    checks.append({"kind": "browser_dom",
+                                                   "text": c[2]})
+                                else:
+                                    bad_kind = True
+                            if bad_kind or not checks:
+                                feedback.append(prompt.DONE_REFUSED.format(
+                                    why='browser done needs shows "text" '
+                                        'from the page DOM'))
+                                continue
+                            verdict_proof = _eng_call("proof", checks)
+                            if (not isinstance(verdict_proof, dict)
+                                    or not verdict_proof.get("passed")):
+                                why = (verdict_proof.get("reason")
+                                       if isinstance(verdict_proof, dict)
+                                       else "engine DOM proof unavailable")
+                                feedback.append(prompt.DONE_REFUSED.format(
+                                    why=f"browser proof: {why}"))
+                                continue
+                            browser_proven = True
+                        elif eng is not None:
                             checks = []
                             for c in (item.args.get("checks") or ()):
                                 if (len(c) == 3 and c[0] in ("shows", "gone")
@@ -833,7 +879,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
                 verdict = _handle_done(
                     act, _goals, state, task, steps, vision, st, nochange,
                     feedback, messages, attach_shot, route_guards,
-                    start_focus, done_cmd, reply, proving)
+                    start_focus, done_cmd, reply, proving, browser_proven)
                 if verdict is not None:
                     out = verdict
                     want_traj = True
@@ -888,7 +934,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
 
 def _handle_done(act, _goals, state, task, steps, vision, st, nochange,
                  feedback, messages, attach_shot, route_guards, start_focus,
-                 done_cmd, reply, proving):
+                 done_cmd, reply, proving, browser_proven=False):
     if messages and reply.strip():
         messages.append({"role": "assistant", "content": reply.strip()})
     if nochange:
@@ -902,13 +948,16 @@ def _handle_done(act, _goals, state, task, steps, vision, st, nochange,
         if shot.startswith("SHOT "):
             feedback.append(act._VERIFY_DONE_NUDGE)
             return None
-    why = (act._unsupported_done(task, steps, start_focus)
-           or route_guards.unverified_done(steps))
+    why = None if browser_proven else (
+        act._unsupported_done(task, steps, start_focus)
+        or route_guards.unverified_done(steps))
     if why and st["done_nudges"] < act.MAX_DONE_NUDGES:
         st["done_nudges"] += 1
         feedback.append(prompt.DONE_REFUSED.format(why=f"not confirmed, {why}"))
         return None
-    if why or act._last_refused(steps):
+    if browser_proven:
+        verdict = proof.Verdict(proof.PROVEN)
+    elif why or act._last_refused(steps):
         verdict = proof.Verdict(proof.UNPROVEN,
                                 act._attempted_line(steps, why))
     else:

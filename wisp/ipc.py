@@ -31,7 +31,6 @@ SAFETY_CONFIG_KEYS = frozenset({
     "agents.act_max_usd", "pointer.mode",
                                                                      
                                            
-    "act.engine",
                                                                         
                                                
     "act.early_done", "act.replan_watch",

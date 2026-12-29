@@ -152,6 +152,109 @@ def fresh_table_each_turn(test, rig):
     return rig
 
 
+class FakeBrowserEngine:
+    def __init__(self):
+        self.observations = []
+        self.proofs = []
+        self.commands = []
+
+    def observe(self, obs):
+        self.observations.append(obs)
+        return []
+
+    def begin_turn(self):
+        return []
+
+    def command(self, verb, args=None, raw=""):
+        self.commands.append((verb, args, raw))
+        return {"decision": "act"}
+
+    def guard(self, allowed, reason="", stop=False):
+        return []
+
+    def acted(self, changed, ok=True, result=""):
+        return []
+
+    def reject(self, reason=""):
+        return []
+
+    def proof(self, checks):
+        self.proofs.append(checks)
+        current = self.observations[-1] if self.observations else {}
+        dom = current.get("dom") or {}
+        ok = current.get("source") == "browser" and dom.get("ready") is True
+        if ok:
+            for check in checks:
+                if check.get("kind") == "browser_dom":
+                    ok = str(check.get("text", "")).lower() in str(
+                        dom.get("text", "")).lower()
+        return {"passed": ok, "status": "proven" if ok else "unproven",
+                "reason": "" if ok else "browser proof requires DOM evidence",
+                "snapshot_id": current.get("id", "")}
+
+    def finish(self, outcome, summary=""):
+        return {"status": outcome, "summary": summary}
+
+    def close(self):
+        pass
+
+
+class BrowserTurns(unittest.TestCase):
+    CFG = {"agent": {}, "browser": {"lane": "extension"},
+           "cua": {"audit": "false"}}
+
+    def go(self, rig, engine, dom):
+        from wisp import engine_core
+        from wisp import act
+        with mock.patch.object(engine_core, "open_session",
+                               return_value=engine), \
+             mock.patch.object(act, "_gate", return_value=None), \
+             mock.patch.object(tools.browser, "latest_dom",
+                               side_effect=lambda: dom.get("value")), \
+             mock.patch.object(tools.browser, "forget_dom"):
+            return rig.go('browser snapshot')
+
+    def test_browser_task_completes_on_dom_proof(self):
+        dom = {"value": {"ready": True, "url": "https://x.test",
+                         "title": "Saved", "text": "Saved the form"}}
+        rig = Rig(self, ["browser snapshot\n",
+                         'done shows "Saved" "saved the form"'],
+                  cfg=self.CFG, results={"browser": "OK (browser, 1 steps)"})
+        eng = FakeBrowserEngine()
+        r = self.go(rig, eng, dom)
+        self.assertTrue(r.startswith("ACTED (1 steps)"), r)
+        self.assertEqual([c[0] for c in rig.calls], ["browser"])
+        self.assertEqual(eng.proofs,
+                         [[{"kind": "browser_dom", "text": "Saved"}]])
+        self.assertEqual(eng.observations[-1]["source"], "browser")
+
+    def test_browser_done_without_dom_proof_is_refused(self):
+        dom = {"value": None}
+        rig = Rig(self, ["browser snapshot\n"] + [
+            'done shows "Saved" "saved"' for _ in range(7)],
+                  cfg=self.CFG, results={"browser": "OK (browser, 1 steps)"})
+        eng = FakeBrowserEngine()
+        r = self.go(rig, eng, dom)
+        self.assertTrue(r.startswith(("UNPROVEN", "ABORTED")), r)
+        self.assertTrue(eng.proofs)
+        self.assertTrue(all(p[0]["kind"] == "browser_dom"
+                            for p in eng.proofs))
+        self.assertIn("browser proof", rig.fed_back(2))
+
+    def test_browser_status_does_not_switch_to_dom_proof(self):
+        rig = Rig(self, ["browser status\n"] + [
+            'done shows "Finished" "paired"' for _ in range(7)],
+                  cfg=self.CFG,
+                  results={"browser": "OK (the browser lane is paired)"})
+        eng = FakeBrowserEngine()
+        r = self.go(rig, eng, {"value": None})
+        self.assertTrue(r.startswith("UNPROVEN"), r)
+        self.assertNotIn("browser proof", r)
+        self.assertTrue(eng.proofs)
+        self.assertTrue(all(c["kind"] == "shows"
+                            for p in eng.proofs for c in p))
+
+
 class Turns(unittest.TestCase):
     def test_commands_run_through_the_gate_and_done_ends_acted(self):
         rig = Rig(self, ['open "discord"\ndone shows "Finished" "opened it"'], react=True)
@@ -473,7 +576,8 @@ class StaleCoordinates(unittest.TestCase):
 class ScreenChanging(unittest.TestCase):
     def test_every_verb_is_classified_from_the_command_kinds(self):
         from wisp import commands
-        quiet = {"wait", "say", "done", "inspect", "point", "circle", "arrow"}
+        quiet = {"wait", "say", "done", "inspect", "point", "circle",
+                 "arrow", "browser"}
         parsed = set(commands.VERBS) | {"type_el", "press_el", "focus_el"}
         for verb in parsed:
             self.assertEqual(commands.can_change_screen(verb),
@@ -542,165 +646,20 @@ first_token_s = "8"         # v3: seconds to the model's first token
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
-class EngineDefault(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.dir = pathlib.Path(tmp.name)
-        self.cfg = self.dir / "config.toml"
-        for name, value in (("CFG_DIR", self.dir), ("CFG_FILE", self.cfg),
-                            ("DEFAULT_ENGINE", "v3")):
-            p = mock.patch.object(config, name, value)
-            p.start()
-            self.addCleanup(p.stop)
-
-    def engine(self):
-        config.unseed_engine()
-        return act.engine_of(config.load_config())
-
-    def test_reading_the_config_never_writes(self):
-        self.cfg.write_text(SEEDED, encoding="utf-8")
-        self.assertEqual(act.engine_of(config.load_config()), "v2")
-        self.assertEqual(self.cfg.read_text(encoding="utf-8"), SEEDED)
-        self.assertEqual([f.name for f in self.dir.iterdir()],
-                         ["config.toml"])
-
-    def test_the_daemon_moves_the_line_before_it_reads_the_config(self):
-        from wisp.cli import core
-        self.cfg.write_text(SEEDED, encoding="utf-8")
-        seen = []
-
-        class Ctx:
-            host = mock.Mock()
-            cfg = property(lambda _s: config.load_config())
-        Ctx.host.run_daemon.side_effect = lambda cfg: seen.append(
-            act.engine_of(cfg)) or 0
-        self.assertEqual(core.daemon_run(Ctx(), None), 0)
-        self.assertEqual(seen, ["v3"])
-
-    def test_no_engine_key_uses_the_new_default(self):
-        self.cfg.write_text("[act]\nsettle_s = \"1\"\n", encoding="utf-8")
-        self.assertEqual(self.engine(), "v3")
-        for cfg in ({}, {"act": {}}, {"act": {"engine": ""}}):
-            self.assertEqual(act.engine_of(cfg), "v3", cfg)
-        self.assertLessEqual(tools.V3_ONLY, {
-            t["function"]["name"] for t in tools.tool_schemas({})})
-        with mock.patch.object(actloop, "run", return_value="V3") as v3:
-            self.assertEqual(act.run_act_loop("x", {"agent": {}}), "V3")
-        v3.assert_called_once()
-
-    def test_a_new_install_follows_the_default(self):
-        self.assertEqual(self.engine(), "v3")
-        self.assertEqual(self.engine(), "v3")
-        self.assertNotIn("engine", config.load_config()["act"])
-        config.set_config("act", "engine", "v2")
-        self.assertEqual(self.engine(), "v2")
-
-    def test_a_seeded_config_moves_once_and_keeps_every_other_byte(self):
-        for newline in ("\n", "\r\n"):
-            old = SEEDED.replace("\n", newline).encode("utf-8")
-            self.cfg.write_bytes(old)
-            os.chmod(self.cfg, 0o640)
-            for f in self.dir.iterdir():
-                if f != self.cfg:
-                    f.unlink()
-            self.assertEqual(self.engine(), "v3")
-            want = old.replace(b'engine = "v2"', b'# engine = "v2"')
-            self.assertEqual(self.cfg.read_bytes(), want)
-            self.assertEqual(self.cfg.stat().st_mode & 0o777, 0o640)
-            self.cfg.write_bytes(old)
-            self.assertEqual(self.engine(), "v2")
-
-    def test_v2_set_after_the_migration_is_kept(self):
-        self.cfg.write_text(SEEDED, encoding="utf-8")
-        config.unseed_engine()
-        config.set_config("act", "engine", "v2")
-        self.assertEqual(self.engine(), "v2")
-        self.cfg.write_text(SEEDED, encoding="utf-8")
-        self.assertEqual(self.engine(), "v2")
-
-    def test_a_setting_saved_before_the_first_load_is_kept(self):
-        self.cfg.write_text(SEEDED, encoding="utf-8")
-        config.set_config("act", "engine", "v2")
-        self.assertEqual(self.engine(), "v2")
-
-    def test_a_line_the_template_did_not_seed_is_the_users(self):
-        for text in ('[act]\nengine = "v2"\n',
-                     SEEDED.replace('engine = "v2"', "engine = v2"),
-                     SEEDED.replace('engine = "v2"', 'engine = "v2"  # mine'),
-                     SEEDED.replace('"v2"\nfirst', '"v3"\nfirst'),
-                     SEEDED.replace("[act]", "[other]")):
-            for f in self.dir.iterdir():
-                f.unlink()
-            self.cfg.write_text(text, encoding="utf-8")
-            config.unseed_engine()
-            self.assertEqual(self.cfg.read_text(encoding="utf-8"), text)
-
-    def test_a_symlinked_config_stays_a_symlink(self):
-        real = self.dir / "dotfiles.toml"
-        real.write_text(SEEDED, encoding="utf-8")
-        self.cfg.symlink_to(real)
-        self.assertEqual(self.engine(), "v3")
-        self.assertTrue(self.cfg.is_symlink())
-        self.assertIn('# engine = "v2"', real.read_text(encoding="utf-8"))
-
-    def test_a_read_only_config_is_left_alone(self):
-        self.cfg.write_text(SEEDED, encoding="utf-8")
-        os.chmod(self.cfg, 0o400)
-        self.assertEqual(self.engine(), "v2")
-        self.assertEqual(self.cfg.read_text(encoding="utf-8"), SEEDED)
-        os.chmod(self.cfg, 0o600)
-        self.assertEqual(self.engine(), "v3")
-
-    def test_a_failed_write_does_not_crash_and_is_retried(self):
-        self.cfg.write_text(SEEDED, encoding="utf-8")
-        for name in ("replace", "open"):
-            with mock.patch.object(config.os, name,
-                                   side_effect=OSError("read-only")):
-                self.assertEqual(self.engine(), "v2")
-            self.assertEqual([f.name for f in self.dir.iterdir()],
-                             ["config.toml"])
-        self.assertEqual(self.engine(), "v3")
-
-    def test_the_settings_page_shows_the_default(self):
-        spec = importlib.util.spec_from_file_location(
-            "wisp._schema_copy", settings_schema.__file__)
-        copy = importlib.util.module_from_spec(spec)
-        with mock.patch.dict(sys.modules, {spec.name: copy}):
-            spec.loader.exec_module(copy)
-        self.assertEqual(copy.field("act.engine").as_dict()["default"], "v3")
-
-
-
-class ShippedEngineDefault(unittest.TestCase):
-    def test_the_shipped_surfaces_name_the_shipped_default(self):
-        want = config.DEFAULT_ENGINE
-        self.assertEqual(settings_schema.field("act.engine").default, want)
-        docs = (ROOT / "docs" / "CONFIG.md").read_text(encoding="utf-8")
-        self.assertIn(f"built-in default, currently `{want}`", docs)
-        self.assertNotIn("engine", config._default_cfg_dict()["act"])
-
-
 class Engine(unittest.TestCase):
-    def test_v3_dispatches_to_actloop_and_v2_does_not(self):
+    def test_run_act_loop_always_uses_v3(self):
         with mock.patch.object(actloop, "run", return_value="V3") as v3:
-            r = act.run_act_loop("x", {"agent": {}, "act": {"engine": "v3"}})
-        self.assertEqual(r, "V3")
-        v3.assert_called_once()
-        with mock.patch.object(actloop, "run") as v3,\
-             mock.patch.object(act, "_post",
-                               return_value={"role": "assistant",
-                                             "content": "hi"}),\
-             mock.patch.object(config, "DEFAULT_ENGINE", "v2"):
             r = act.run_act_loop("x", {"agent": {}, "act": {"engine": "v2"}},
                                  initial_image="aGk=")
-            r2 = act.run_act_loop("x", {"agent": {}}, initial_image="aGk=")
-        v3.assert_not_called()
-        self.assertTrue(r.startswith("ACTED") and r2.startswith("ACTED"))
+        self.assertEqual(r, "V3")
+        v3.assert_called_once()
 
-    def test_engine_is_a_safety_key(self):
-        self.assertIn("act.engine", ipc.SAFETY_CONFIG_KEYS)
-        self.assertTrue(ipc.is_safety_config_key("act.engine"))
+    def test_engine_selector_is_gone(self):
+        from wisp import settings_schema
+        self.assertNotIn("engine", config._default_cfg_dict()["act"])
+        self.assertIsNone(settings_schema.field("act.engine"))
+        self.assertNotIn("DEFAULT_ENGINE", vars(config))
+        self.assertNotIn("unseed_engine", vars(config))
 
 
 if __name__ == "__main__":

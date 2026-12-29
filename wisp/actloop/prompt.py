@@ -54,6 +54,16 @@ screen, or use press #N.
   text found there.
 - A reply with no command at all is treated as empty."""
 
+_BROWSER = """
+
+Browser lane (the user's own browser, in a tab group beside theirs):
+  browser snapshot
+  browser {"steps":[{"do":"snapshot"},{"do":"click","ref":"3:7"},{"do":"wait_for","text":"..."},{"do":"snapshot"}]}
+Browser commands use the same reply rules. A snapshot lists page text and
+element refs. Refs come from the latest snapshot only. After open, click, fill,
+scroll or wait_for, take another snapshot before finishing. For a browser task,
+finish with done shows "text" "summary": the engine checks page DOM evidence.
+"""
 NO_CHANGE = ("{raw} changed nothing on screen. Try another way; `done` is "
              "refused until the screen reacts.")
 DONE_REFUSED = ("done refused: {why}. Check the screen and continue, or "
@@ -71,8 +81,9 @@ EMPTY_NUDGE = ("Your reply had no commands. Reply with one command per "
                "line, or done with checks.")
 
 
-def system(norm: bool = False) -> str:
-    return SYSTEM_V3.replace(_PIXELS, _NORM1000) if norm else SYSTEM_V3
+def system(norm: bool = False, browser: bool = False) -> str:
+    text = SYSTEM_V3.replace(_PIXELS, _NORM1000) if norm else SYSTEM_V3
+    return text + _BROWSER if browser else text
 
 
 def user_text(task: str, table: str, feedback: list, first: bool) -> str:

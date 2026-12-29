@@ -214,15 +214,9 @@ def meta_of(name: str) -> dict:
     return {}
 
 
-def _v3(cfg) -> bool:
-    from ..act import engine_of
-    return engine_of(cfg) == "v3"
-
-
 V3_ONLY = frozenset({"press_el", "type_el", "focus_el"})
 
-CONDITIONAL = {"browser": browser.enabled,
-               **{n: _v3 for n in V3_ONLY}}
+CONDITIONAL = {"browser": browser.enabled}
 
 
 def _offered(name: str, cfg) -> bool:

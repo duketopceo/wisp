@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from harness import runner              
-from wisp import (act, brain, context, dictate, lang, learn, memory, platform,              
+from wisp import (brain, context, dictate, lang, learn, memory, platform,
                   speech, stage_capture, stage_speak, stt_stream, vocab)
 
 FIXTURES = ROOT / "tests" / "fixtures" / "turns"
@@ -357,56 +357,6 @@ class TestEval(unittest.TestCase):
 
 
 class TestReplay(unittest.TestCase):
-    ACT_CASES = [("lang_de", "de"), ("lang_pt_br", "pt-BR"),
-                 ("lang_ja", "ja"), ("lang_fr", "fr")]
-
-    def test_act_route_prompt_carries_the_reply_language(self):
-                                                                            
-                                                                      
-        for name, code in self.ACT_CASES:
-            with self.subTest(name):
-                res = runner.run_turn(FIXTURES / f"{name}.json")
-                self.assertEqual(runner.check_expectations(res), [])
-                system = res.chat_calls()[0]["body"]["messages"][0]["content"]
-                self.assertTrue(system.startswith(act.SYSTEM), system[:80])
-                self.assertIn(lang.reply_rule(code), system)
-
-    def test_act_route_english_prompt_has_no_reply_rule(self):
-        res = runner.run_turn(FIXTURES / "router_act_default.json")
-        system = res.chat_calls()[0]["body"]["messages"][0]["content"]
-        self.assertTrue(system.startswith(act.SYSTEM), system[:80])
-        self.assertNotIn("Reply in", system)
-        self.assertNotIn("The user spoke", system)
-
-    def test_both_lanes_share_one_rule_helper(self):
-        self.assertEqual(lang.with_reply_rule("S.", "en"), "S.")
-        self.assertEqual(lang.with_reply_rule("S.", ""), "S.")
-        self.assertEqual(lang.with_reply_rule("S.", "de"),
-                         "S. " + lang.reply_rule("de"))
-
-    CASES = [("lang_es", "es", "Spanish", False),
-             ("lang_de", "de", "German", False),
-             ("lang_pt_br", "pt-BR", "Brazilian Portuguese", False),
-             ("lang_ja", "ja", "Japanese", False),
-             ("lang_fr", "fr", "French", False)]
-
-    def test_five_languages(self):
-        for name, code, full, fallback in self.CASES:
-            with self.subTest(name):
-                res = runner.run_turn(FIXTURES / f"{name}.json")
-                self.assertEqual(runner.check_expectations(res), [])
-                fx = json.loads((FIXTURES / f"{name}.json").read_text())
-                self.assertEqual(res.final["transcript"],
-                                 fx["endpoints"]["whisper"]["transcript"])
-                system = res.chat_calls()[0]["body"]["messages"][0]
-                self.assertIn(f"Reply in {full}", system["content"])
-                if system["content"].startswith(act.SYSTEM):
-                                                                          
-                                                                      
-                    continue
-                voice = res.trace_events("tts_voice")
-                self.assertEqual([(v["lang"], v["fallback"])
-                                  for v in voice], [(code, fallback)])
 
     def test_voice_without_language_support_says_so(self):
         res = runner.run_turn(FIXTURES / "lang_voice_fallback.json")

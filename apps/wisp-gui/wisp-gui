@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+dir=$(dirname "$(readlink -f "$0")")
+qs=${WISP_QUICKSHELL:-$(command -v quickshell || command -v qs || true)}
+if [ -z "$qs" ]; then
+  echo "wisp-gui: quickshell is not installed" >&2
+  exit 1
+fi
+exec "$qs" -n -p "$dir" "$@"

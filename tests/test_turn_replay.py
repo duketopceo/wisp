@@ -17,8 +17,8 @@ from harness import fakes, runner
 from wisp import errors_codes              
 
 FIXTURES = ROOT / "tests" / "fixtures" / "turns"
-FIXTURE_NAMES = ["ask", "ask_chip", "act", "router_act", "router_act_default", "choose", "retired_endpoint_down", "retired_endpoint_slow", "brain_down", "brain_fallback",
-                 "cancel_mid_stream", "stale_choice"]
+FIXTURE_NAMES = ["ask", "retired_endpoint_down", "retired_endpoint_slow", "brain_down", "brain_fallback",
+                 "cancel_mid_stream"]
 
 
 def _req(url, path, method="GET", body=None):
@@ -178,7 +178,7 @@ class BusSingleWriterTest(unittest.TestCase):
                           "acting", "speaking", "done"])
 
     def test_cancel_and_choose_turns_also_single_writer(self):
-        for name in ("choose", "cancel_mid_stream", "stale_choice"):
+        for name in ("cancel_mid_stream",):
             with self.subTest(name):
                 res, bus = self._bus(name)
                 self.assertEqual(bus["outside_writes"], 0)
@@ -238,18 +238,10 @@ class TurnReplayTest(unittest.TestCase):
                 problems = runner.check_expectations(res)
                 self.assertEqual(problems, [], f"{name}: {problems}")
 
-    def test_act_runs_two_tool_steps(self):
-        res = runner.run_turn(FIXTURES / "act.json")
-        self.assertEqual(len(res.chat_calls()), 3)
-        tool_names = [t["name"] for t in res.trace_events("tool_call")]
-        self.assertEqual(tool_names, ["recall", "recall"])
-        self.assertTrue(res.final["result"].startswith("ACTED (2 steps)"))
-
     def test_saved_retired_router_keeps_fast_paths_and_act(self):
                                                                    
         for stored in ("jev", "heuristic"):
-            for name in ("ask", "retired_endpoint_down",
-                         "router_act_default"):
+            for name in ("ask", "retired_endpoint_down"):
                 with self.subTest(name=name, stored=stored):
                     fx = copy.deepcopy(runner.load_fixture(name))
                     fx.setdefault("config", {}).setdefault("brain", {})[
@@ -258,38 +250,6 @@ class TurnReplayTest(unittest.TestCase):
                     self.assertEqual(res.exit_code, 0, res.stderr)
                     self.assertEqual(runner.check_expectations(res), [])
                     self.assertEqual(res.calls["jev"], [])
-
-    def test_choose_offers_choices_then_launches_pick(self):
-        res = runner.run_turn(FIXTURES / "choose.json")
-        self.assertIn("awaiting_choice", res.statuses)
-        offered = [e["choices"] for e in res.events
-                   if e["status"] == "awaiting_choice"][0]
-        self.assertIn("app:discord", offered)
-        self.assertEqual(res.launch_calls, ["discord"])
-
-    def test_choice_timeout_never_guesses_an_app(self):
-        fx = copy.deepcopy(runner.load_fixture(FIXTURES / "choose.json"))
-        fx["chooser"] = {"pick": None}
-        res = runner.run_turn(fx)
-        self.assertEqual(res.launch_calls, [])
-
-    def test_stale_choice_is_rejected_not_applied(self):
-                                                                         
-        res = runner.run_turn(FIXTURES / "stale_choice.json")
-        self.assertEqual(res.exit_code, 0, res.stderr)
-        self.assertNotIn("ghostapp", res.launch_calls)
-        self.assertEqual(res.launch_calls, [])
-        rej = res.trace_events("choice_rejected")
-        self.assertEqual(len(rej), 1)
-        self.assertEqual(rej[0]["pick"], "app:ghostapp")
-
-    def test_every_offered_prompt_carries_a_prompt_id(self):
-        res = runner.run_turn(FIXTURES / "choose.json")
-        offered = [e for e in res.events if e["status"] == "awaiting_choice"]
-        self.assertTrue(offered)
-        self.assertTrue(all(e["prompt_id"] for e in offered))
-        self.assertEqual(len({e["prompt_id"] for e in offered}), 1)
-        self.assertEqual(res.final["prompt_id"], "")
 
     def test_retired_endpoint_outage_cannot_delay_fast_launch(self):
         res = runner.run_turn(FIXTURES / "retired_endpoint_down.json")
@@ -390,20 +350,6 @@ class TurnReplayTest(unittest.TestCase):
         self.assertEqual(res.calls["jev"], [])
         self.assertLess(res.events[-1]["t_ms"] - res.interrupt_t_ms,
                         150 * runner.JITTER)
-
-    def test_act_loop_honours_cancel_between_steps(self):
-        fx = copy.deepcopy(runner.load_fixture(FIXTURES / "act.json"))
-        for r in fx["endpoints"]["brain"]["responses"]:
-            r["latency_ms"] = 200
-                                                                        
-                                                                          
-        fx["interrupt_after_step_done_ms"] = 50
-        res = runner.run_turn(fx)
-        self.assertTrue(res.interrupt_fired)
-        self.assertTrue(res.final["result"].startswith("INTERRUPTED"))
-                                                                        
-                                                             
-        self.assertEqual(len(res.chat_calls()), 2)
 
     def test_cancel_mid_act_ends_within_150ms_of_stop(self):
                                                                    

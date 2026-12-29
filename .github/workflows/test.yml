@@ -90,6 +90,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # pinned
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: rs
+      - name: Build the Rust core native host for the e2e
+        working-directory: rs
+        run: cargo build --locked -p wispd
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -128,7 +137,7 @@ jobs:
           PATH: /usr/lib/qt6/bin:/usr/local/sbin:/usr/local/bin:/usr/bin
         run: |
           python -m unittest -v test_ci_tools test_qml_lib test_components \
-            test_gui_theme test_manage test_wisp_service test_assets_baked
+            test_gui_theme test_gui_app test_manage test_wisp_service test_assets_baked
         working-directory: tests
 
   plugin:

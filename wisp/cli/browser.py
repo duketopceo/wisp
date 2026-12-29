@@ -1,7 +1,7 @@
 import pathlib
 import sys
 
-from .. import config
+from .. import config, engine_core
 from ..tools import browser_nm
 from .registry import CliError, GROUPS, command
 
@@ -31,9 +31,11 @@ def install_host(ctx, a):
                                   if a.dev else [])
     wispd = pathlib.Path(ctx.host.__file__).resolve()
     try:
+        core = engine_core.core_binary()
         data = browser_nm.install_host(
             pathlib.Path.home(), config.DATA_DIR, sys.executable,
-            str(wispd), ids, a.browser)
+            str(wispd), ids, a.browser,
+            rust=str(core) if core else None)
     except ValueError as e:
         raise CliError("E_USAGE", f"{e}.", "wispd browser install-host "
                        "--help")

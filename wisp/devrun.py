@@ -467,7 +467,7 @@ def _drift(goal, row, apps) -> dict:
 
 def _one(rcfg, st, ctl, run_id, index, goal, run_listen, judge=None,
          apps=()) -> dict:
-    from . import act, ledger
+    from . import ledger
     started = _now()
     spend0 = ledger.session_totals()["cost"]
     prov0 = ledger.provider_totals()
@@ -477,7 +477,7 @@ def _one(rcfg, st, ctl, run_id, index, goal, run_listen, judge=None,
            "route": route, "result": None, "steps": [], "outcome": None,
            "timing_ms": {}, "started": started, "ended": None,
            "judge": None, "drift": None, "cost": None,
-           "engine": act.engine_of(rcfg)}
+           "engine": "v3"}
     if skip:
         row.update(result=f"SKIP (route {route} is not run in dev mode)",
                    outcome="stopped")

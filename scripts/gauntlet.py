@@ -996,10 +996,7 @@ def main(argv=None, deps=None, out=print) -> int:
         out("cap must be above 0")
         return EXIT_USAGE
     if args.dry_run:
-        from wisp import act
-        out("arms: " + ", ".join(
-            f"{label} (engine {act.engine_of(prof)})"
-            for label, _ref, prof in profiles))
+        out("arms: " + ", ".join(label for label, _ref, _prof in profiles))
         out("score columns: " + ", ".join(SCORE_COLUMNS))
         for c in cases:
             if not only or c["id"] in only:

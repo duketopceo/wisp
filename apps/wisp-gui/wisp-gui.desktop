@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Wisp
+GenericName=Task Desktop
+Comment=Run and follow Wisp tasks from the desktop
+Exec=wisp-gui
+Icon=wisp
+Terminal=false
+Categories=Utility;System;
+Keywords=wisp;tasks;desktop;assistant;
+StartupNotify=true
+StartupWMClass=wisp-gui

@@ -36,6 +36,21 @@ class FrameError(ValueError):
     pass
 
 
+def hello_error(msg: dict) -> tuple[str, str] | None:
+    """Return the terminal handshake error for a browser frame, if any."""
+    bad = ("bad_hello", f"expected hello with v={PROTOCOL}")
+    if msg.get("t") != "hello":
+        return bad
+    version = msg.get("v")
+    if not isinstance(version, int) or isinstance(version, bool):
+        return bad
+    if version != PROTOCOL:
+        return ("protocol_mismatch",
+                f"browser protocol v{version} is not supported; "
+                f"host supports v{PROTOCOL}")
+    return None
+
+
 def encode_frame(obj: dict, limit: int = MAX_TO_BROWSER) -> bytes:
     body = json.dumps(obj, separators=(",", ":"),
                       ensure_ascii=False).encode("utf-8")
@@ -171,10 +186,11 @@ class NativeServer:
                 return
             conn.settimeout(HELLO_TIMEOUT_S)
             hello = read_frame(conn.recv)
-            if hello.get("t") != "hello" or hello.get("v") != PROTOCOL:
+            refusal = hello_error(hello)
+            if refusal:
+                code, message = refusal
                 self._send(conn, wlock, {
-                    "t": "error", "code": "bad_hello",
-                    "message": f"expected hello with v={PROTOCOL}"})
+                    "t": "error", "code": code, "message": message})
                 return
             conn.settimeout(None)
             with self._lock:
@@ -258,6 +274,28 @@ def relay(stdin, stdout, sock_path, *, connect_timeout: float = 5.0) -> int:
              "message": "Wisp is not running, or its browser lane is off."})
         return 0
     s.settimeout(None)
+    try:
+        first = read_frame(stdin.read)
+    except EOFError:
+        _shutdown(s)
+        return 0
+    except FrameError:
+        say({"t": "error", "code": "bad_hello",
+             "message": f"expected hello with v={PROTOCOL}"})
+        _shutdown(s)
+        return 0
+    refusal = hello_error(first)
+    if refusal:
+        say({"t": "error", "code": refusal[0], "message": refusal[1]})
+        _shutdown(s)
+        return 0
+    try:
+        s.sendall(encode_frame(first, MAX_FROM_BROWSER))
+    except (FrameError, OSError):
+        say({"t": "error", "code": "wisp_unavailable",
+             "message": "Wisp is not running, or its browser lane is off."})
+        _shutdown(s)
+        return 0
 
     def up() -> None:                              
         try:
@@ -335,13 +373,22 @@ def plan_install(home: pathlib.Path, data_dir: pathlib.Path,
 
 def install_host(home: pathlib.Path, data_dir: pathlib.Path,
                  python: str, wispd: str, ext_ids: list[str],
-                 browsers: list[str] | None = None) -> dict:
+                 browsers: list[str] | None = None,
+                 rust: str | None = None) -> dict:
+    """Write the host launcher and browser manifests.
+
+    When the Rust core is present, the installed launcher points at it so the
+    browser does not depend on Python staying ready. Otherwise it falls back
+    to the Python entrypoint.
+    """
     launcher, targets, err = plan_install(home, data_dir, ext_ids, browsers)
     if err:
         raise ValueError(err)
+    command = [rust, "nmhost"] if rust else [python, wispd, "nmhost"]
     _write_private(launcher,
-                   "#!/bin/sh\nexec " + shlex.join([python, wispd, "nmhost"])
-                   + ' "$@"\n', 0o700)
+                   "#!/bin/sh\nexec " + shlex.join(command) + ' "$@"\n',
+                   0o700)
+
     written = []
     for browser, path in targets:
         _write_private(path, json.dumps(host_manifest(launcher, ext_ids),
