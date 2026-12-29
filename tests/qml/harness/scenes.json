@@ -1004,10 +1004,10 @@
      "paused": false,
      "remainingS": 0,
      "options": [
-      "send the message to Sam? — yes",
+      "send the message to Sam? \u2014 yes",
       "no"
      ],
-     "allow": "send the message to Sam? — yes",
+     "allow": "send the message to Sam? \u2014 yes",
      "deny": "no",
      "middle": []
     },
@@ -1024,10 +1024,10 @@
      "paused": false,
      "remainingS": 0,
      "options": [
-      "send the message to Sam? — yes",
+      "send the message to Sam? \u2014 yes",
       "no"
      ],
-     "allow": "send the message to Sam? — yes",
+     "allow": "send the message to Sam? \u2014 yes",
      "deny": "no",
      "middle": []
     },
@@ -1044,10 +1044,10 @@
      "paused": true,
      "remainingS": 45,
      "options": [
-      "send the message to Sam? — yes",
+      "send the message to Sam? \u2014 yes",
       "no"
      ],
-     "allow": "send the message to Sam? — yes",
+     "allow": "send the message to Sam? \u2014 yes",
      "deny": "no",
      "middle": []
     },
@@ -6425,6 +6425,18 @@
    },
    "confirm": {
     "state": "confirm"
+   },
+   "cancelled": {
+    "state": "cancelled"
+   },
+   "unproven": {
+    "state": "unproven"
+   },
+   "blocked": {
+    "state": "blocked"
+   },
+   "limit": {
+    "state": "limit"
    }
   }
  },
@@ -6526,6 +6538,236 @@
      "Receipts",
      "Settings"
     ]
+   }
+  }
+ },
+ "Receipts": {
+  "mode": "variant",
+  "pad": 10,
+  "width": 860,
+  "height": 900,
+  "source": "../../../apps/wisp-gui/pages/Receipts.qml",
+  "variants": {
+   "completed": {
+    "_fixture": {
+     "receipts": [
+      {
+       "turn_id": "t-a1b2c3d4",
+       "task": "Save the report and confirm the dialog closed",
+       "status": "done",
+       "summary": "Saved report.pdf and closed the dialog.",
+       "proof_status": "proven",
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "ts": "2026-12-28T18:22:07Z",
+       "step_count": 4
+      }
+     ],
+     "receipt": {
+      "turn_id": "t-a1b2c3d4",
+      "task": "Save the report and confirm the dialog closed",
+      "status": "done",
+      "summary": "Saved report.pdf and closed the dialog.",
+      "proof_status": "proven",
+      "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+      "failing_check": "",
+      "ts": "2026-12-28T18:22:07Z",
+      "step_count": 4,
+      "steps": [
+       {
+        "ts": "2026-12-28T18:22:04Z",
+        "step": "observe",
+        "kind": "act",
+        "detail": "Active window: Write report",
+        "ms": 84,
+        "snapshot_id": "s-100"
+       },
+       {
+        "ts": "2026-12-28T18:22:05Z",
+        "step": "click",
+        "kind": "act",
+        "detail": "Clicked Save button",
+        "ms": 142,
+        "snapshot_id": "s-101"
+       },
+       {
+        "ts": "2026-12-28T18:22:06Z",
+        "step": "proof",
+        "kind": "act",
+        "detail": "Proof passed: Window title matched 'Saved'; dialog is no longer visible.",
+        "ms": 28,
+        "snapshot_id": "s-102"
+       },
+       {
+        "ts": "2026-12-28T18:22:07Z",
+        "step": "engine_receipt",
+        "kind": "engine",
+        "detail": "Receipt recorded: done \u2014 Saved report.pdf and closed the dialog.",
+        "ms": 2,
+        "snapshot_id": "s-102"
+       }
+      ]
+     },
+     "selectedReceipt": "t-a1b2c3d4",
+     "receiptsLoaded": true
+    }
+   },
+   "failed": {
+    "_fixture": {
+     "receipts": [
+      {
+       "turn_id": "t-fail0001",
+       "task": "Rename draft.txt to final.txt",
+       "status": "failed",
+       "summary": "The rename action did not complete.",
+       "proof_status": "unproven",
+       "evidence_excerpt": "",
+       "failing_check": "Window title did not match 'final.txt'",
+       "ts": "2026-12-28T17:10:00Z",
+       "step_count": 3
+      },
+      {
+       "turn_id": "t-a1b2c3d4",
+       "task": "Save the report and confirm the dialog closed",
+       "status": "done",
+       "summary": "Saved report.pdf and closed the dialog.",
+       "proof_status": "proven",
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "ts": "2026-12-28T18:22:07Z",
+       "step_count": 4
+      }
+     ],
+     "receipt": {
+      "turn_id": "t-fail0001",
+      "task": "Rename draft.txt to final.txt",
+      "status": "failed",
+      "summary": "The rename action did not complete.",
+      "proof_status": "unproven",
+      "evidence_excerpt": "",
+      "failing_check": "Window title did not match 'final.txt'",
+      "ts": "2026-12-28T17:10:00Z",
+      "step_count": 3,
+      "steps": [
+       {
+        "ts": "2026-12-28T17:09:56Z",
+        "step": "observe",
+        "kind": "act",
+        "detail": "Active window: Files",
+        "ms": 62
+       },
+       {
+        "ts": "2026-12-28T17:09:58Z",
+        "step": "rename",
+        "kind": "act",
+        "detail": "Renamed draft.txt to final.txt",
+        "ms": 130
+       },
+       {
+        "ts": "2026-12-28T17:10:00Z",
+        "step": "proof",
+        "kind": "act",
+        "detail": "Proof failed: Window title did not match 'final.txt'",
+        "ms": 22
+       }
+      ]
+     },
+     "selectedReceipt": "t-fail0001",
+     "receiptsLoaded": true
+    }
+   },
+   "unproven": {
+    "_fixture": {
+     "receipts": [
+      {
+       "turn_id": "t-unpr0002",
+       "task": "Archive completed downloads",
+       "status": "unproven",
+       "summary": "Receipt was recorded without proof evidence.",
+       "proof_status": "none",
+       "evidence_excerpt": "",
+       "failing_check": "No proof evidence was recorded.",
+       "ts": "2026-12-28T16:40:00Z",
+       "step_count": 2
+      },
+      {
+       "turn_id": "t-a1b2c3d4",
+       "task": "Save the report and confirm the dialog closed",
+       "status": "done",
+       "summary": "Saved report.pdf and closed the dialog.",
+       "proof_status": "proven",
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "ts": "2026-12-28T18:22:07Z",
+       "step_count": 4
+      }
+     ],
+     "receipt": {
+      "turn_id": "t-unpr0002",
+      "task": "Archive completed downloads",
+      "status": "unproven",
+      "summary": "Receipt was recorded without proof evidence.",
+      "proof_status": "none",
+      "evidence_excerpt": "",
+      "failing_check": "No proof evidence was recorded.",
+      "ts": "2026-12-28T16:40:00Z",
+      "step_count": 2,
+      "steps": [
+       {
+        "ts": "2026-12-28T16:39:58Z",
+        "step": "engine_receipt",
+        "kind": "engine",
+        "detail": "Receipt recorded: completed \u2014 Archive move finished.",
+        "ms": 1
+       },
+       {
+        "ts": "2026-12-28T16:40:00Z",
+        "step": "engine_degraded",
+        "kind": "engine",
+        "detail": "Proof skipped: desktop observer unavailable.",
+        "ms": 1
+       }
+      ]
+     },
+     "selectedReceipt": "t-unpr0002",
+     "receiptsLoaded": true
+    }
+   },
+   "missingTurn": {
+    "_fixture": {
+     "receipts": [
+      {
+       "turn_id": "t-a1b2c3d4",
+       "task": "Save the report and confirm the dialog closed",
+       "status": "done",
+       "summary": "Saved report.pdf and closed the dialog.",
+       "proof_status": "proven",
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "ts": "2026-12-28T18:22:07Z",
+       "step_count": 4
+      }
+     ],
+     "receipt": null,
+     "receiptError": "No trace steps were recorded for turn t-missing.",
+     "selectedReceipt": "t-missing",
+     "receiptsLoaded": true
+    }
+   },
+   "missingTrace": {
+    "_fixture": {
+     "receipts": [],
+     "receipt": null,
+     "receiptsError": "Trace file not found.",
+     "receiptsLoaded": true
+    }
+   },
+   "empty": {
+    "_fixture": {
+     "receipts": [],
+     "receipt": null,
+     "receiptsLoaded": true
+    }
    }
   }
  }

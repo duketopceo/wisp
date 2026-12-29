@@ -33,7 +33,10 @@ process.stdout.write(JSON.stringify(vm.runInContext(expr, ctx)));
 
 
 def call(expr: str, **libs) -> object:
-    paths = {k: str(LIB / f"{v}.js") for k, v in libs.items()}
+    paths = {}
+    for k, v in libs.items():
+        p = pathlib.Path(v)
+        paths[k] = str(p if p.is_absolute() else LIB / f"{p}.js")
     p = subprocess.run([NODE, "-e", _DRIVER, json.dumps(paths), expr],
                        capture_output=True, text=True, timeout=30)
     if p.returncode != 0:

@@ -19,6 +19,22 @@ function taskStatus(info) {
   return status === "" ? "notDone" : status
 }
 
+var BADGE_KEYS = {
+  done: "ui.badge.done",
+  failed: "ui.badge.failed",
+  blocked: "ui.badge.blocked",
+  limit: "ui.badge.limit",
+  running: "ui.badge.running",
+  confirm: "ui.badge.confirm",
+  unproven: "ui.badge.unproven",
+  cancelled: "ui.badge.cancelled",
+  notDone: "ui.badge.notDone"
+}
+
+function badgeLabelKey(state) {
+  return BADGE_KEYS[state] || BADGE_KEYS.notDone
+}
+
 function badgeState(info) {
   var status = taskStatus(info)
   if (status === "done" || status === "completed") return "done"
@@ -28,6 +44,43 @@ function badgeState(info) {
   if (status === "failed" || status === "error" || status === "timed_out" ||
       status === "skipped" || status === "refused") return "failed"
   return "notDone"
+}
+
+function receiptBadgeState(status) {
+  var value = s(status).toLowerCase()
+  if (value === "done") return "done"
+  if (value === "failed" || value === "blocked" || value === "limit") return value
+  if (value === "unproven") return "unproven"
+  if (value === "cancelled" || value === "canceled" || value === "interrupted") return "cancelled"
+  return "notDone"
+}
+
+function receiptStatusKey(status) {
+  return badgeLabelKey(receiptBadgeState(status))
+}
+
+function proofBadgeState(status) {
+  var value = s(status).toLowerCase()
+  if (value === "proven") return "done"
+  if (value === "unproven") return "unproven"
+  return "notDone"
+}
+
+function proofKey(status) {
+  var value = s(status).toLowerCase()
+  if (value === "proven") return "ui.proof.proven"
+  if (value === "unproven") return "ui.proof.unproven"
+  return "ui.proof.none"
+}
+
+function receiptDetail(receipt, tr) {
+  if (!receipt) return ""
+  var t = typeof tr === "function" ? tr : function (k) { return k }
+  var failing = oneLine(receipt.failing_check)
+  if (failing !== "") return t("ui.receipts.detail.failing") + ": " + failing
+  var evidence = oneLine(receipt.evidence_excerpt)
+  if (evidence !== "") return t("ui.receipts.detail.evidence") + ": " + evidence
+  return oneLine(receipt.summary)
 }
 
 function taskLine(info) {
@@ -115,6 +168,20 @@ function requestCancel(name) {
   return { cmd: "task_cancel", name: task }
 }
 
+function requestReceipts() {
+  return { cmd: "receipts" }
+}
+
+function receiptTurn(turn) {
+  return s(turn).trim()
+}
+
+function requestReceipt(turn) {
+  var id = receiptTurn(turn)
+  if (id === "") return null
+  return { cmd: "receipt", turn: id }
+}
+
 function requestConfigSet(key, value) {
   var name = s(key).trim()
   if (name === "") return null
@@ -136,12 +203,21 @@ if (typeof module !== "undefined" && module.exports) {
     parseSpawn: parseSpawn,
     taskStatus: taskStatus,
     badgeState: badgeState,
+    badgeLabelKey: badgeLabelKey,
+    receiptBadgeState: receiptBadgeState,
+    receiptStatusKey: receiptStatusKey,
+    proofBadgeState: proofBadgeState,
+    proofKey: proofKey,
+    receiptDetail: receiptDetail,
     taskLine: taskLine,
     orderedTaskNames: orderedTaskNames,
     flattenConfig: flattenConfig,
     filterConfig: filterConfig,
     requestStatus: requestStatus,
     requestConfig: requestConfig,
+    requestReceipts: requestReceipts,
+    receiptTurn: receiptTurn,
+    requestReceipt: requestReceipt,
     requestAgent: requestAgent,
     requestCancel: requestCancel,
     requestConfigSet: requestConfigSet,

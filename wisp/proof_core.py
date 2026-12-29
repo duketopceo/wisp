@@ -78,3 +78,24 @@ def verify(request: dict, current: dict, baseline: dict | None = None,
     if not isinstance(out, dict) or "passed" not in out:
         raise ProofCoreError("proof core returned no verdict")
     return out
+
+
+def receipts(query: dict, trace_path: pathlib.Path | str,
+             timeout: float = 10.0) -> dict:
+    """Run a typed receipt query against the Rust trace reader."""
+    binary = core_binary()
+    if binary is None:
+        raise ProofCoreUnavailable("wispd proof core binary is not built")
+    payload = json.dumps(query, separators=(",", ":"))
+    code, out_text, err_text = run_core(
+        binary, ["receipts", "--path", str(trace_path)], payload, timeout)
+    if code != 0:
+        detail = (err_text or out_text).strip().splitlines()
+        raise ProofCoreError(detail[-1] if detail else "receipt core failed")
+    try:
+        out = json.loads(out_text)
+    except json.JSONDecodeError as e:
+        raise ProofCoreError("receipt core returned invalid JSON") from e
+    if not isinstance(out, dict) or "ok" not in out:
+        raise ProofCoreError("receipt core returned no envelope")
+    return out

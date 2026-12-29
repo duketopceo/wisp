@@ -71,5 +71,34 @@ TestCase {
     compare(Model.requestConfigSet("ui.theme", "light"),
             {cmd: "config", set: {"ui.theme": "light"}})
     compare(Model.requestConfigSet("", "x"), null)
+    compare(Model.requestReceipts(), {cmd: "receipts"})
+    compare(Model.requestReceipt(" t42 "), {cmd: "receipt", turn: "t42"})
+    compare(Model.requestReceipt("   "), null)
+  }
+
+  function test_receipts_never_promote_unproven_to_done() {
+    compare(Model.receiptBadgeState("done"), "done")
+    compare(Model.receiptBadgeState("failed"), "failed")
+    compare(Model.receiptBadgeState("unproven"), "unproven")
+    compare(Model.receiptBadgeState("blocked"), "blocked")
+    compare(Model.receiptBadgeState("limit"), "limit")
+    compare(Model.receiptBadgeState("cancelled"), "cancelled")
+    compare(Model.receiptBadgeState("anything_else"), "notDone")
+    compare(Model.receiptStatusKey("unproven"), "ui.badge.unproven")
+    compare(Model.receiptStatusKey("limit"), "ui.badge.limit")
+    compare(Model.proofBadgeState("proven"), "done")
+    compare(Model.proofBadgeState("unproven"), "unproven")
+    compare(Model.proofBadgeState("none"), "notDone")
+    compare(Model.proofKey("proven"), "ui.proof.proven")
+    compare(Model.proofKey("unproven"), "ui.proof.unproven")
+    compare(Model.proofKey("none"), "ui.proof.none")
+    compare(Model.receiptDetail({failing_check: "Window title did not match",
+                                 evidence_excerpt: "ignored"}),
+            "ui.receipts.detail.failing: Window title did not match")
+    compare(Model.receiptDetail({evidence_excerpt: "Saved dialog closed"}),
+            "ui.receipts.detail.evidence: Saved dialog closed")
+    compare(Model.receiptDetail({summary: "Nothing recorded"}),
+            "Nothing recorded")
+    compare(Model.receiptDetail(null), "")
   }
 }

@@ -8,7 +8,12 @@ sys.path.insert(0, str(ROOT))
 
 from wisp import copy as wcopy              
 
-OUT = ROOT / "shell-plugin" / "lib" / "copy.js"
+def outputs(root: pathlib.Path = ROOT) -> tuple[pathlib.Path, ...]:
+    gui = root / "apps" / "wisp-gui" / "lib" / "copy.js"
+    # While the shell plugin is frozen, only the GUI copy may change.
+    if (root / "shell-plugin" / "FROZEN.md").exists():
+        return (gui,)
+    return (root / "shell-plugin" / "lib" / "copy.js", gui)
 
 _FUNCTIONS = r"""
 function errorMessage(code) { return (ERRORS[code] || ERRORS[UNKNOWN_ERROR])[0] }
@@ -68,15 +73,18 @@ def render() -> str:
 
 def main(argv) -> int:
     text = render()
+    targets = outputs()
+    stale = [out for out in targets
+             if not out.exists() or out.read_text() != text]
     if "--check" in argv:
-        if not OUT.exists() or OUT.read_text() != text:
-            print(f"{OUT.relative_to(ROOT)} is stale; run "
+        for out in stale:
+            print(f"{out.relative_to(ROOT)} is stale; run "
                   "python scripts/assets/gen_copy.py")
-            return 1
-        return 0
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(text)
-    print(OUT.relative_to(ROOT))
+        return 1 if stale else 0
+    for out in targets:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text)
+        print(out.relative_to(ROOT))
     return 0
 
 
