@@ -388,6 +388,7 @@ class Sandbox:
                 return [self.which(exe), "--no-remote", "--profile",
                         str(prof), url]
             return [self.which(exe), f"--user-data-dir={prof}",
+                    self.browser_proof_flag(),
                     "--no-first-run", "--no-default-browser-check",
                     "--disable-sync", "--disable-extensions",
                     "--password-store=basic",
@@ -404,6 +405,11 @@ class Sandbox:
             return [self.which(exe), *TERMINALS[exe], sys.executable,
                     str(RSH)]
         raise SandboxError(f"unknown sandbox app {app!r}")
+
+    def browser_proof_flag(self) -> str:
+        from wisp import browser_proof
+        exe = next((b for b in BROWSERS if self.which(b)), None)
+        return "" if exe in (None, "firefox") else browser_proof.FLAG
 
     def _owner_env(self) -> dict:
         return dict(os.environ if self.base_env is None else self.base_env)

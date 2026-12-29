@@ -8,18 +8,20 @@ see THIRD_PARTY_NOTICES.md. This file is changed: it was rewritten for Wisp's
 window text, element table and command grammar.
 
 Every doubt ends as "not proven". An unreadable or partial read, an unknown
-element state, or text that Wisp typed itself never counts for a check.
+element state, or text that Wisp typed itself never counts for a check. A
+command in a terminal is proven only by the shell's own report on it.
 """
 from __future__ import annotations
 
 import re
 import time
-from collections import Counter
 from dataclasses import dataclass
 
-from .. import commands, elements, window_text
+from .. import commands, elements, shell_proof, window_text
 from . import goal_words
-from .history import DROPPED, History, flat as _flat, history
+from .command_forms import command_misfit, stays
+from .history import (DROPPED, History, flat as _flat, history, ran,
+                      submits_line, submitted_line)
 
 PROOF_CHARS = 300000
 PROOF_LINE = 20000
@@ -33,6 +35,10 @@ ASK_CHECKS = ("done needs a check. Finish with what the screen shows now, for "
 REFUSED = ("done not proven: {why}. Carry on, or finish with a check that "
            "shows what changed.")
 NOTHING_NEEDED = "nothing was needed, it was already that way."
+NEEDS_RAN = ('is not enough for a command: after a line is submitted in a '
+             'terminal only ran "<command>" proves it')
+NO_REPORT = ("has no report from the shell, which needs `wispd proof on "
+             "shell` and one bash waiting at its prompt in that window")
 
 _FIELD_ROLES = frozenset({"entry", "text", "password text", "combo box",
                           "spin button", "terminal"})
@@ -63,16 +69,17 @@ class Reader:
         try:
             win = hypr.query("activewindow") or {}
             return {"id": win.get("address"), "title": win.get("title") or "",
-                    "app": win.get("class") or ""}
+                    "app": win.get("class") or "", "pid": win.get("pid")}
         except (hypr.HyprError, AttributeError):
             return {}
 
     def text(self, win: dict):
         return window_text.collect(
             self.cfg, window={"class": win.get("app"),
-                              "title": win.get("title")},
+                              "title": win.get("title"),
+                              "address": win.get("id")},
             cua=lambda _w: "", which=lambda _name: None,
-            cap=PROOF_CHARS, line_cap=PROOF_LINE)
+            cap=PROOF_CHARS, line_cap=PROOF_LINE, tree_text=True)
 
     def elements(self):
         return elements.read_table(0)
@@ -92,10 +99,33 @@ def _has(lines, needle: str) -> bool:
     return any(rx.search(line) for line in lines)
 
 
+def _echo(typed: str) -> re.Pattern:
+    """Typed text wherever it sits, also wrapped over several lines."""
+    chars = " ".join(typed.split())
+    pre = r"(?<!\w)" if _WORD_EDGE.match(chars[0]) else ""
+    post = r"(?!\w)" if _WORD_EDGE.match(chars[-1]) else ""
+    return re.compile(pre + r"\n?".join(
+        r"\s+" if c == " " else re.escape(c) for c in chars) + post)
+
+
 def _without(lines, typed) -> list:
-    for t in typed:
-        lines = [_bounded(t).sub(" ", line) for line in lines]
-    return lines
+    text = "\n".join(lines)
+    for t in sorted(typed, key=len, reverse=True):
+        text = _echo(t).sub(lambda m: "\n" * m[0].count("\n") or " ", text)
+    return text.split("\n")
+
+
+def _after_cut_echo(lines, typed) -> list:
+    """Drop first lines that end typed text whose start has scrolled away."""
+    whole = ["".join(t.split()) for t in typed]
+    head, cut = "", 0
+    for i, line in enumerate(lines, 1):
+        head += "".join(line.split())
+        if any(t.endswith(head) for t in whole):
+            cut = i
+        elif not any(head in t for t in whole):
+            break
+    return list(lines[cut:])
 
 
 def _overlaps(needle: str, typed: str) -> bool:
@@ -114,6 +144,7 @@ class Page:
     fixed: tuple = ()
     term: tuple = ()
     field: bool = False
+    fields: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -128,6 +159,7 @@ class Found:
     holds: bool | None
     new: bool | None = None
     why: str = ""
+    again: bool = False
 
 
 @dataclass(frozen=True)
@@ -185,6 +217,44 @@ class Proof:
         self._asked = False
         self._last_try = None
         self._refusals = 0
+        self._requests: dict = {}
+        self._strayed = False
+
+    def before_submit(self, tool: str, arg: str, steps) -> dict:
+        """Ask the shell for a report just before a line goes to it.
+
+        Returns what to record on the step. A window is a terminal by its app
+        class or by the terminal text read from it; a failure to tell counts it
+        as one, where only the shell's report proves anything.
+        """
+        if not submits_line(tool, str(arg)):
+            return {}
+        try:
+            win = self.reader.active()
+            snap = self.base.get(win.get("id"))
+            if not (shell_proof.is_terminal(win.get("app"))
+                    or snap is not None and snap.page.term):
+                return {}
+            facts = {"terminal_submit": True}
+            line = submitted_line(tool, str(arg), steps)
+            if self._strayed:
+                return facts
+            # After a folder change, or a line nobody can name, the same file
+            # name can mean another file.
+            self._strayed = not line or not stays(line)
+            shell = line and shell_proof.find(win.get("pid"))
+            req = shell and shell_proof.ask(shell, line)
+            if req:
+                self._requests[req.id] = req
+                facts["shell_request"] = req.id
+            return facts
+        except Exception:
+            return {"terminal_submit": True}
+
+    def close(self) -> None:
+        for req in self._requests.values():
+            shell_proof.close(req)
+        self._requests = {}
 
     def element_facts(self, tool: str, arg: str, table) -> dict:
         """What the element an action named was, without keeping its name."""
@@ -249,10 +319,11 @@ class Proof:
         got = self.reader.text(win)
         if got.source != window_text.ATSPI:
             return Page()
-        lines, fixed, term = (
+        lines, fixed, term, fields = (
             tuple(x for x in map(_flat, t.split("\n")) if x)
-            for t in (got.text, got.fixed, got.terminal))
-        return Page(True, lines, got.partial, fixed, term, got.field)
+            for t in (got.text, got.fixed, got.terminal, got.fields))
+        return Page(True, lines, got.partial, fixed, term, got.field,
+                    fields)
 
     def _read(self, win: dict) -> tuple:
         page, table = self._page(win), self.reader.elements()
@@ -282,7 +353,7 @@ class Proof:
         found = [self._check(c, past, shown, now) for c in checks]
         bad = [(i, f.why) for i, f in enumerate(found) if f.holds is not True]
         if not bad:
-            bad = self._doubts(checks, found, past, shown, now[0])
+            bad = self._doubts(checks, found, past, shown, now)
         self._trace("proof", {
             "checks": [c[0] for c in checks],
             "holds": [f.holds for f in found], "new": [f.new for f in found],
@@ -294,7 +365,9 @@ class Proof:
         self.refusal = "; ".join(dict.fromkeys(
             f"the check {why}" for _, why in bad))
         key = (tuple(checks), len(steps))
-        if key == self._last_try or self._refusals >= MAX_REFUSALS:
+        if any(f.again for f in found):
+            key = None
+        if key is not None and key == self._last_try or self._refusals >= MAX_REFUSALS:
             return self._unproven(self.refusal, past)
         self._last_try = key
         self._refusals += 1
@@ -302,8 +375,12 @@ class Proof:
             f"check {i + 1} ({self._label(checks[i], past, shown)}) {why}"
             for i, why in bad)))
 
-    def _doubts(self, checks, found, past, shown, win) -> list:
+    def _doubts(self, checks, found, past, shown, now) -> list:
         goal = self.goal
+        win = now[0]
+        if (past.terminal or past.entered and now[1].term)\
+                and not any(c[0] == "ran" for c in checks):
+            return [(0, NEEDS_RAN)]
         if all(c[0] == "selected" for c in checks)\
                 and (goal_words.OPENS.search(goal)
                      or goal_words.ACTS.search(goal)):
@@ -359,11 +436,42 @@ class Proof:
         kind, el, text = check
         if kind == "changed":
             return self._changed(past, now)
+        if kind == "ran":
+            return self._ran(text, past)
         if kind == "shows":
             return self._shows(_flat(text), past, now)
         if kind == "gone":
             return self._gone(_flat(text), past, now)
         return self._element(kind, el, text, past, shown, now)
+
+    def _ran(self, command, past) -> Found:
+        step = past.shell
+        if step is None:
+            return Found(None, why="needs a command that I submitted in a "
+                                   "terminal")
+        req = self._requests.get(step.get("shell_request"))
+        if req is None or not ran(step):
+            return Found(None, why=NO_REPORT)
+        if command.strip() != req.line.strip():
+            return Found(None, why="is not the line I typed and submitted")
+        state, answer = shell_proof.read(req)
+        if state == "running":
+            return Found(None, why="is still running; wait, then check again",
+                         again=True)
+        if answer is None:
+            return Found(None, why="got no answer from the shell for that "
+                                   "line")
+        if answer.digest != shell_proof.digest(req.line):
+            return Found(None, why="does not match the line the shell ran")
+        if answer.flag != "-":
+            return Found(None, why="used a function, alias or missing program "
+                                   "that can hide a failure")
+        if any(answer.statuses):
+            return Found(False, why="failed in the shell")
+        why = command_misfit(req.line, self.goal)
+        if why:
+            return Found(None, why=why)
+        return Found(True, True)
 
     def _title(self, needle, win) -> Found | None:
         goal = self.goal
@@ -394,9 +502,8 @@ class Proof:
             return True
         if not (past.pressed and page.field) or page.partial:
             return False
-        editable = (Counter(page.lines) - Counter(page.fixed)).elements()
-        held = [_bounded(t) for t in past.pending]
-        return not any(rx.search(x) for x in editable for rx in held)
+        left = "\n".join((*page.fields, *page.term))
+        return not any(_echo(t).search(left) for t in past.pending)
 
     def _shows(self, needle, past, now) -> Found:
         win, page, _ = now
@@ -412,8 +519,16 @@ class Proof:
         if not page.ok:
             return Found(None, why="needs window text I could not read")
         lines = _without(page.lines, past.pending)
-        if typed:
-            lines = [*page.fixed, *_without(page.term, past.typed)]
+        if page.partial and past.typed:
+            # A clipped or redacted echo no longer matches what was typed.
+            lines = page.fixed
+        elif typed:
+            term = _after_cut_echo(page.term, past.typed)
+            lines = [*page.fixed, *_without(term, past.typed)]
+        elif past.typed:
+            # A check can match the prompt and only part of what was typed.
+            lines = [*page.fixed, *_without(page.term, past.typed),
+                     *_without(page.fields, past.typed)]
         if not _has(lines, needle):
             if typed:
                 return Found(None, why="matches text I typed and shows "

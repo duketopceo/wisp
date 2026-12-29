@@ -140,6 +140,8 @@ pieces are missing before you rely on it.
   markdown file for a bug report: version, health, recent error codes,
   trace counts and a masked config, never what you said or saw. Nothing
   is sent; you open the issue yourself.
+- `wispd proof on shell` lets Wisp confirm terminal commands (see
+  [`docs/CONFIG.md`](docs/CONFIG.md)); `wispd proof off shell` undoes it.
 - `wispd export lesson NAME` (or `skill`, or `helper`) writes one file you
   can share (no keys, home paths, memory or scripts), and `wispd import FILE|URL`
   shows its full text and what it asks for, and imports it only on your

@@ -365,8 +365,10 @@ class Newline(Case):
             d.term.extend(["$ date", "Fri Dec 25", "$"])
             hover(d)
         desk.on["type_text"] = run
-        self.acted(self.ends(desk, r'type "date\n"', 'shows "Fri Dec 25"',
-                             "run date")[1])
+        out = self.ends(desk, r'type "date\n"', 'shows "Fri Dec 25"',
+                        "run date")[1]
+        self.unproven(out)
+        self.assertIn("only ran", out)
 
     def test_text_after_the_last_newline_is_still_pending(self):
         desk = Desk(["$"])
@@ -395,12 +397,13 @@ class Caps(Case):
                                                    "title": "t"},
                                        tree=Tree, cua=lambda _w: "",
                                        which=lambda _n: None, **kw)
-        self.assertTrue(read().partial)
-        self.assertLessEqual(len(read().text), window_text.MAX_CHARS)
+        self.assertTrue(read(tree_text=True).partial)
+        self.assertLessEqual(len(read(tree_text=True).text),
+                             window_text.MAX_CHARS)
         from wisp.actloop import proof
         with mock.patch.object(window_text, "collect",
                                wraps=window_text.collect) as seen,\
-             mock.patch.object(window_text, "_default_tree", Tree),\
+             mock.patch.object(window_text, "_text_tree", Tree),\
              mock.patch.object(window_text, "_sensitive",
                                return_value=False):
             got = proof.Reader({}).text({"app": "editor", "title": "t"})
@@ -436,7 +439,8 @@ class Caps(Case):
 
             def get_text_iface(self):
                 return mock.Mock(get_character_count=lambda: len(self.text),
-                                 get_text=lambda a, b: self.text[a:b])
+                                 get_text=lambda: None,
+                                 read=lambda a, b: self.text[a:b])
 
             def get_child_count(self):
                 return len(self.kids)
@@ -447,12 +451,13 @@ class Caps(Case):
         atspi = mock.Mock()
         atspi.StateType.SHOWING = "showing"
         atspi.StateType.EDITABLE = "editable"
+        atspi.Text.get_text = lambda iface, a, b: iface.read(a, b)
         top = Node("frame", "", kids=[
             Node("label", "Saved"), Node("entry", "typed here"),
             Node("terminal", "$ pwd"),
             Node("document web", "", "editable",
                  kids=[Node("paragraph", "draft words")])])
-        tree = elementtree.AtspiTree(atspi=atspi)
+        tree = elementtree.AtspiTree(atspi=atspi, read_text=True)
         tree._frame = (0, 0, 100, 100)
         tree._walk(atspi, top)
         self.assertEqual(tree._fixed, ["Saved"])
@@ -542,10 +547,10 @@ class SecondPass(Case):
         desk.on["type_text"] = run
         return desk
 
-    def test_a_command_is_proven_by_its_output_only(self):
+    def test_a_submitted_command_is_never_proven_by_its_output(self):
         desk = self.terminal("$ echo hello", "hello", "$")
-        self.acted(self.check(desk, ['type "echo hello\\n"'],
-                              'shows "hello"', "run echo hello"))
+        self.unproven(self.check(desk, ['type "echo hello\\n"'],
+                                 'shows "hello"', "run echo hello"))
         desk = self.terminal("$ echo hello", "$")
         self.unproven(self.check(desk, ['type "echo hello\\n"'],
                                  'shows "hello"', "run echo hello"))
@@ -580,6 +585,17 @@ class SecondPass(Case):
             with self.subTest(name=name):
                 self.acted(self.pressing(name, clears=False))
         self.acted(self.pressing("Help", clears=True))
+
+    def test_a_suggestion_equal_to_the_field_does_not_release_it(self):
+        desk = Desk(["Todo"])
+        desk.rows = [row(1, "push button", "Help")]
+
+        def press(d):
+            d.lines.append("Ada")
+            hover(d)
+        desk.on["type_text"], desk.on["press_el"] = typed("Ada"), press
+        self.unproven(self.check(desk, ['type "Ada"', "press #1"],
+                                 'shows "Ada"', "add Ada to the list"))
 
     def saving(self, actions, **rows):
         desk = Desk(["Todo"])
