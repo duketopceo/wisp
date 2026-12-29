@@ -14,7 +14,7 @@ import urllib.request
 
 from . import cancel, errors_codes, ledger
 
-PINNED = "1.3.310"                                                   
+PINNED = "1.3.355"                                                   
 VENV_REL = pathlib.Path(".local/share/wisp/venv")
 LOCK_REL = pathlib.Path("requirements/openrouter.lock")
                                                                        
