@@ -8,15 +8,18 @@ plugin, and publish jobs. Repository:
 
 ## Verdict
 
-**REFUSED: owner labelling is missing.** The performance thresholds pass, but
-the gate exits 1 with one error:
+**PASSED: owner review complete.** The performance thresholds pass, and the
+owner approved all 30 task definitions as owner-labelled on 2026-12-29. The
+gate exits 0:
 
-- `task set must be owner-labelled`
+```text
+eval gate: PASSED Wisp 24/30 vs opensky 9/30; false done 0
+```
 
-No Linux release is cut from this record. The battery was derived from existing
-gauntlet tasks; the owner has not reviewed and signed off each task. Existing
+Release packaging may proceed from this record. The battery was derived from
+existing gauntlet tasks. The owner reviewed the 30-task packet directly; existing
 labels under `~/.local/share/wisp/labels.jsonl` are 86 turn feedback records for
-an older action set and cannot be mapped honestly to these task IDs.
+an older action set and were not mapped to these task IDs.
 
 ## Per-arm results
 
@@ -78,7 +81,8 @@ held-out and not learnable. SHA-256:
 live-only menu cases were replaced with `terminal-create-file` and
 `terminal-move-file`; after review `terminal-move-file` became
 `terminal-count-words`, because the isolated terminal allowlist refuses `mv`
-and `rename`. The battery is author-derived, not owner-labelled.
+and `rename`. The battery is author-derived; the owner reviewed and approved all
+30 task definitions as owner-labelled on 2026-12-29.
 
 After review, two checks were strengthened so the task goal and check agree:
 
@@ -91,8 +95,6 @@ Earlier pre-fix records are not used here.
 
 ## Limitations
 
-- **Owner label:** the only gate refusal. The owner must review the 30 task IDs,
-  goals, and checks before `owner_labelled` can be set true.
 - **Wisp click contract:** the runner report says 26 of 26 checked clicks would
   be refused in live use, seven with an empty element table. Isolated task
   success may not transfer to live use.
@@ -126,7 +128,6 @@ Ran 149 tests in 20.730s
 OK
 
 $ python3 scripts/release/eval_gate.py docs/research/2026-12-eval-gate.json
-eval gate: REFUSED
-- task set must be owner-labelled
-(exit 1)
+eval gate: PASSED Wisp 24/30 vs opensky 9/30; false done 0
+(exit 0)
 ```

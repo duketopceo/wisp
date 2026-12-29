@@ -3,7 +3,7 @@
   "provider": "openrouter",
   "provider_pin": "openrouter:provider=Google AI Studio;allow_fallbacks=false",
   "model": "google/gemini-3.5-flash-lite",
-  "owner_labelled": false,
+  "owner_labelled": true,
   "task_set": {
     "path": "docs/dev-tasks/eval-gate.jsonl",
     "sha256": "16281728cf0f9f796078961c5f29de9a6682d84b229207d9352e7d742e0233f3"
@@ -34,13 +34,13 @@
     }
   },
   "notes": [
-    "Battery has 30 isolated-compatible cases derived from existing gauntlet tasks. Two live-only menu cases were replaced with terminal-create-file and terminal-move-file; after review terminal-move-file became terminal-count-words because the isolated terminal allowlist refuses mv and rename. Author-derived, not owner-reviewed. After review two checks were strengthened: files-go-up requires title ^photos$ so the initial workspace title cannot pass, and windows-resize requires narrower geometry.",
+    "Battery has 30 isolated-compatible cases derived from existing gauntlet tasks. Two live-only menu cases were replaced with terminal-create-file and terminal-move-file; after review terminal-move-file became terminal-count-words because the isolated terminal allowlist refuses mv and rename. Author-derived and reviewed by the owner on 2026-12-29, who approved all 30 task definitions as owner-labelled. After review two checks were strengthened: files-go-up requires title ^photos$ so the initial workspace title cannot pass, and windows-resize requires narrower geometry.",
     "Wisp ran in an isolated Omarchy session on omarchy-max at revision 384eaadd; run.json records that commit. Model routing was pinned by profile to Google AI Studio with fallbacks disabled.",
     "Wisp failed browser-settings-page, browser-downloads-settings, files-open-deep-folder, files-rename-folder, windows-focus-browser, and windows-move-other-monitor; all were admitted failures with false_done false. Terminal-count-words passed, and the geometry fix also passed windows-resize.",
     "The Wisp report click contract says 26 of 26 checked clicks would be refused in live use (7 with an empty element table, 0 unknown). Isolated task success may not transfer to live use.",
     "OpenSky v0.9.20 ran on the same isolated desktop at harness revision be11622e. A localhost proxy injected provider order Google AI Studio with allow_fallbacks false; its 51 model calls were all Google AI Studio and the proxy log reported zero mismatches. A hyprctl view shim exposed one output, and approval was answered in a visible foot terminal running tmux in the isolated session; the harness typed the approval code and restored the active window. These shims are not present in normal desktop use; moving focus to answer approval may contribute to stock OpenSky target-changed or took-control pauses.",
     "OpenSky passed 9 of 30 cases: all nine terminal tasks. Its one false_done was windows-move-other-monitor, which claimed done while the window stayed on monitor 1. Most browser and file cases paused on target changed or took control; files-open-second-folder could not open the videos folder.",
     "An earlier OpenSky rerun was discarded because stale eval windows on the shared isolated workspace split the tiling. The recorded run followed clearing those stale windows and moving an unrelated isolated-session browser to another workspace; the harness does not auto-clean unrelated windows.",
-    "Performance thresholds are met (Wisp 24/30, zero false done, above OpenSky 9/30), but the gate refuses because owner_labelled is false. No release was cut."
+    "Performance thresholds are met (Wisp 24/30, zero false done, above OpenSky 9/30). The owner approved all 30 task definitions on 2026-12-29; owner_labelled is true and the gate passes for release packaging."
   ]
 }
