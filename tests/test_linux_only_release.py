@@ -13,7 +13,7 @@ class LinuxOnlyReleaseTest(unittest.TestCase):
     def test_release_workflow_has_no_macos_jobs_or_artifacts(self):
         for token in ("mac-dmg", "macos-", "macos", "darwin", ".dmg"):
             self.assertNotIn(token, RELEASE.lower(), token)
-        self.assertIn("needs: [build, plugin]", RELEASE)
+        self.assertIn("needs: [eval-gate, build, plugin]", RELEASE)
         self.assertIn("linux-x86_64", RELEASE)
         self.assertIn("linux-aarch64", RELEASE)
 

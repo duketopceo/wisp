@@ -520,6 +520,24 @@ class TestChecksAndEvidence(Base):
             json.loads(pathlib.Path(a_file["evidence"]).read_text())
             ["detail"]["exists"])
 
+    def test_baseline_refreshes_after_setup_retile_and_noop_does_not_pass(self):
+        d = self.deps()
+        box = d.desktop.sandbox(self.gdir / "sb")
+        box.prepare({})
+        term = box.start("terminal")
+        box.start("files")
+        d.desktop.clients_[0]["size"] = [420, 600]
+        box.capture_baseline()
+        self.assertEqual(term.start_geometry["size"], [420, 600])
+        self.assertFalse(SB.evaluate({
+            "type": "geometry_changed", "app": "terminal",
+            "what": "size", "direction": "narrower"}, box)[0])
+        d.desktop.clients_[0]["size"] = [390, 600]
+        self.assertTrue(SB.evaluate({
+            "type": "geometry_changed", "app": "terminal",
+            "what": "size", "direction": "narrower"}, box)[0])
+        box.close()
+
     def test_the_judge_decides_only_when_there_is_no_check(self):
         g, code, deps = self.run_g(
             [case("c1", check={"type": "judge"})], profiles=("openrouter",))
@@ -562,6 +580,21 @@ class TestChecksAndEvidence(Base):
         self.assertFalse(SB.evaluate({"type": "geometry_changed",
                                       "app": "terminal", "what": "size"},
                                      box)[0])
+        before = list(d.desktop.clients_[0]["size"])
+        d.desktop.clients_[0]["size"] = [before[0] + 50, before[1]]
+        self.assertTrue(SB.evaluate({"type": "geometry_changed",
+                                     "app": "terminal", "what": "size",
+                                     "direction": "wider"}, box)[0])
+        self.assertFalse(SB.evaluate({"type": "geometry_changed",
+                                      "app": "terminal", "what": "size",
+                                      "direction": "narrower"}, box)[0])
+        d.desktop.clients_[0]["size"] = [before[0] - 50, before[1]]
+        self.assertTrue(SB.evaluate({"type": "geometry_changed",
+                                     "app": "terminal", "what": "size",
+                                     "direction": "narrower"}, box)[0])
+        self.assertFalse(SB.evaluate({"type": "geometry_changed",
+                                      "app": "terminal", "what": "size",
+                                      "direction": "wider"}, box)[0])
         d.desktop.clients_[0]["size"] = [1200, 600]
         self.assertTrue(SB.evaluate({"type": "geometry_changed",
                                      "app": "terminal", "what": "size"},

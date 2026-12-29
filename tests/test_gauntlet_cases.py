@@ -177,6 +177,16 @@ class Validation(unittest.TestCase):
             c[key] = bad
             self.assertTrue(G.validate_case(c), key)
 
+    def test_geometry_direction_needs_size_and_a_known_direction(self):
+        c = self.good()
+        c["check"] = {"type": "geometry_changed", "app": "terminal",
+                      "what": "size", "direction": "narrower"}
+        self.assertEqual(G.validate_case(c), [])
+        for bad in ({"direction": "sideways"},
+                    {"direction": "wider", "what": "at"}):
+            self.assertTrue(G.validate_case(
+                {**c, "check": {**c["check"], **bad}}), bad)
+
     def test_a_learnable_case_needs_a_seed_and_a_sandbox_app(self):
         c = self.good()
         c["learnable"] = True

@@ -417,7 +417,7 @@ def _last_refused(steps: list) -> bool:
 
 _ADMITS_RE = re.compile(
     r"\b(can(?:no|')t|could(?: not|n't)|unable to|(?:not|n't) able to"
-    r"|did(?: not|n't)|failed to|not done)\b", re.I)
+    r"|did(?: not|n't)|failed to|not done|refused|denied|not allowed)\b", re.I)
 
 
 def admits_failure(result: str) -> bool:

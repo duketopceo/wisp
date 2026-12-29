@@ -225,6 +225,13 @@ def deny_match(app: str, title: str = "", cfg: dict | None = None,
                        s or settings(cfg)))
 
 
+def app_blocked(app: str, cfg: dict | None = None) -> str:
+    s = settings(cfg)
+    if not s["safety"]:
+        return ""
+    return _match(str(app or "").lower(), "", s)
+
+
 def _live_window(state=None) -> dict:
     try:
         from . import platform

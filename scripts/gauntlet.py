@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import pathlib
@@ -57,6 +58,12 @@ class CaseError(ValueError):
     pass
 
 
+def case_digest(case: dict) -> str:
+    data = json.dumps(case, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
+
+
 def validate_case(c) -> list:
     if not isinstance(c, dict):
         return ["a case is a JSON object"]
@@ -82,6 +89,11 @@ def validate_case(c) -> list:
     chk = c.get("check")
     if not isinstance(chk, dict) or chk.get("type") not in CHECK_TYPES:
         errs.append(f"check.type must be one of {CHECK_TYPES}")
+    elif chk.get("type") == "geometry_changed" and "direction" in chk:
+        if (chk.get("what") != "size"
+                or chk["direction"] not in ("wider", "narrower")):
+            errs.append("geometry_changed direction needs what=size and "
+                        "wider or narrower")
     for k in ("setup",):
         if k in c and not isinstance(c[k], dict):
             errs.append(f"{k} must be an object")
@@ -570,7 +582,7 @@ class Gauntlet:
     def _attempt(self, ci, case, arm, ref, n, goal, rep=1) -> dict:
         tag = f"{case['id']}-{arm}-{n}" + (f"-r{rep}" if rep > 1 else "")
         a = {"case": case["id"], "arm": arm, "n": n, "rep": rep,
-             "goal": goal,
+             "case_sha256": case_digest(case), "goal": goal,
              "row": None, "passed": None, "success": False, "steps": 0,
              "evidence": None, "skill_events": [], "usd": 0.0,
              "engine": None, "false_done": False, "clicks": None}
@@ -580,6 +592,7 @@ class Gauntlet:
         try:
             for app in case_apps(case):
                 wins.append(self.box.start(app, case.get("setup")))
+            self.box.capture_baseline()
             if wins:
                 a["win_class"] = wins[0].cls
             row = self._drive(tag, ref, goal, [w.address for w in wins])
@@ -687,6 +700,7 @@ class Gauntlet:
                       index=(ci * self.repeats + rep - 1) * 3
                       + _ATTEMPT_INDEX[n], arm=arm,
                       profile=arm, case=case["id"], attempt=n,
+                      case_sha256=case_digest(case),
                       goal=row.get("goal") or case["goal"])
         path = self.data / "dev_runs" / f"{self.run_id}.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -952,6 +966,13 @@ def build_parser():
 
 def main(argv=None, deps=None, out=print) -> int:
     args = build_parser().parse_args(argv)
+    def absolute(value):
+        return pathlib.Path(os.path.abspath(os.path.expanduser(str(value))))
+
+    args.dir = absolute(args.dir)
+    args.cases = absolute(args.cases)
+    if args.isolated_env:
+        args.isolated_env = str(absolute(args.isolated_env))
     if args.teach_offline is not None:
         try:
             out(gmode.score_teach_cases(args.teach_offline or None).render())
