@@ -12,7 +12,7 @@ from wisp import copy as wcopy
 ICON_SRC = ROOT / "assets" / "icons" / "src"
 LIB = ROOT / "shell-plugin" / "lib"
 CODE = (".py", ".qml", ".js", ".mjs")
-PROD_DIRS = ("shell-plugin", "shells", "wisp", "wispd", "scripts")
+PROD_DIRS = ("apps/wisp-gui", "shell-plugin", "shells", "wisp", "wispd", "scripts")
                                                                         
                         
 DEFINITIONS = {ROOT / "wisp" / "copy.py", LIB / "copy.js", LIB / "icons.js"}
