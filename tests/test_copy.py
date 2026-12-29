@@ -4,6 +4,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 import jsnode
@@ -168,7 +169,8 @@ class TestJsParity(unittest.TestCase):
              "", "x:y"]
 
     def js(self, expr):
-        return jsnode.call(expr, Copy="copy", Status="status")
+        gui_copy = ROOT / "apps" / "wisp-gui" / "lib" / "copy.js"
+        return jsnode.call(expr, Copy=gui_copy, Status="status")
 
     def test_status(self):
         for s in list(wcopy.STATUS) + ["bogus", ""]:
@@ -219,11 +221,24 @@ class TestJsParity(unittest.TestCase):
 
 class TestGenerated(unittest.TestCase):
     def test_copy_js_is_fresh(self):
-        for js in (ROOT / "shell-plugin" / "lib" / "copy.js",
-                   ROOT / "apps" / "wisp-gui" / "lib" / "copy.js"):
+        for js in gen_copy.outputs():
             self.assertEqual(js.read_text(), gen_copy.render(),
                              f"{js} is stale: run "
                              "python scripts/assets/gen_copy.py")
+
+    def test_outputs_respect_freeze_and_unfreeze(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            self.assertEqual(
+                gen_copy.outputs(root),
+                (root / "shell-plugin" / "lib" / "copy.js",
+                 root / "apps" / "wisp-gui" / "lib" / "copy.js"))
+            marker = root / "shell-plugin" / "FROZEN.md"
+            marker.parent.mkdir(parents=True)
+            marker.write_text("frozen\n")
+            self.assertEqual(
+                gen_copy.outputs(root),
+                (root / "apps" / "wisp-gui" / "lib" / "copy.js",))
 
     def test_gen_copy_check_mode(self):
         p = subprocess.run([sys.executable,
