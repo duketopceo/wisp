@@ -78,6 +78,10 @@ jobs:
           git fetch --no-tags origin master
           git merge-base --is-ancestor HEAD FETCH_HEAD
 
+      - name: Build the Rust core for the unit suite
+        working-directory: rs
+        run: cargo build --locked -p wispd
+
       - name: Full unit suite on the release commit
         # attestation proves where an archive came from, not that it works
         run: |
