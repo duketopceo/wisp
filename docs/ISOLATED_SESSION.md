@@ -106,7 +106,6 @@ never gets focus, and the cursor and the visible workspace do not change.
 - Without a token nothing is opened. If the window still lands elsewhere
   or has focus, or its workspace came on screen meanwhile, `start` fails
   and closes it.
-
 The canary compares the live cursor just before and just after its click.
 It first waits for the mouse to rest. If the cursor moved anyway, it
 clicks another spot in the same window, up to three times, instead of
