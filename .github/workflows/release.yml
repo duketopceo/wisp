@@ -137,66 +137,6 @@ jobs:
             dist/verification-*.json
           if-no-files-found: error
 
-  mac-dmg:
-    # First macOS release artifact (docs/plans 2026-11-23-0014 U4):
-    # arm64 DMG, signed and notarized. Stacked behind `build` (PyInstaller).
-    needs: build
-    runs-on: macos-15  # arm64; macos-14 images are retired
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.ref }}
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          # The exact patch pin (3.11.17) is published for Linux only; macOS
-          # arm64 images carry the 3.11 minor line, so ask for the minor.
-          python-version: "3.11"
-      - name: Assert arm64 runner and tag
-        run: |
-          set -euo pipefail
-          [[ "$(uname -m)" == "arm64" ]]
-          test "$GITHUB_REF" = "refs/tags/$RELEASE_TAG"
-          test "$GITHUB_SHA" = "$(git rev-parse "${RELEASE_TAG}^{commit}")"
-      - name: macOS packaging checks
-        # The full suite runs on the Linux matrix; on macOS only the release
-        # surface is asserted (the app is Linux-first, so many suites need
-        # Hyprland/systemd and legitimately fail here).
-        run: |
-          set -euo pipefail
-          python -m py_compile scripts/release/macos.py
-          python -m unittest -v \
-            tests.test_macos_packaging \
-            tests.test_macos_dmg \
-            tests.test_macos_icon \
-            tests.test_macos_workflow \
-            tests.test_shipping_claims
-      - name: Build the app icon
-        run: |
-          set -euo pipefail
-          OUT=build/wisp.icns scripts/release/icon.sh
-      - name: Package wispd as an arm64 app bundle
-        run: |
-          set -euo pipefail
-          python3 -m pip install --quiet pyinstaller
-          python3 scripts/release/macos.py --build --app build \
-            --icns build/wisp.icns --version "$RELEASE_TAG"
-      - name: Build the DMG
-        # Unsigned unless a Developer ID identity is installed; an unsigned
-        # DMG is real and is never described as notarized.
-        run: |
-          set -euo pipefail
-          command -v create-dmg >/dev/null || brew install create-dmg
-          scripts/release/dmg.sh build
-      - name: Verify the DMG
-        run: scripts/release/dmg.sh verify
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: wisp-macos-arm64
-          path: Wisp-*.dmg
-          if-no-files-found: error
-
   plugin:
     # the Omarchy marketplace mirror: the plugin alone, version = the tag
     runs-on: ubuntu-24.04
@@ -232,7 +172,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [build, plugin, mac-dmg]
+    needs: [build, plugin]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -261,14 +201,12 @@ jobs:
           test -s dist/wisp-linux-x86_64.tar.gz.sigstore.json
           test -s dist/wisp-linux-aarch64.tar.gz.sigstore.json
           test -f "dist/wisp-plugin-$RELEASE_TAG.tar.gz"
-          test -f "dist/Wisp-$RELEASE_TAG.dmg"
           test "$(find dist -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 3
           python scripts/release/build.py checksums --out dist/SHA256SUMS \
             dist/wisp-linux-x86_64.tar.gz dist/wisp-linux-aarch64.tar.gz \
             dist/wisp-linux-x86_64.tar.gz.sigstore.json \
             dist/wisp-linux-aarch64.tar.gz.sigstore.json \
             "dist/wisp-plugin-$RELEASE_TAG.tar.gz" \
-            "dist/Wisp-$RELEASE_TAG.dmg"
           (cd dist && sha256sum --check SHA256SUMS)
       - name: Create verified draft release, upload everything, then publish
         shell: bash
@@ -299,7 +237,7 @@ jobs:
           fi
           gh release create "$RELEASE_TAG" --verify-tag --draft \
             --title "Wisp $RELEASE_TAG" --generate-notes \
-            dist/*.tar.gz dist/*.sigstore.json dist/*.dmg dist/SHA256SUMS
+            dist/*.tar.gz dist/*.sigstore.json dist/SHA256SUMS
           # Confirm the uploaded bytes, not just the local staging directory.
           mkdir downloaded
           gh release download "$RELEASE_TAG" --dir downloaded

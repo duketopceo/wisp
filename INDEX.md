@@ -75,7 +75,6 @@ Daemon unit: `systemctl --user wispd` → `~/.local/opt/wisp/wispd`
 | OS | Doc | Stance |
 |---|---|---|
 | Linux / Hyprland | [`docs/LINUX.md`](docs/LINUX.md) | Full app |
-| macOS arm64 | [`docs/MACOS.md`](docs/MACOS.md) | Experimental + `.dmg` job |
 | Windows | [`docs/WINDOWS.md`](docs/WINDOWS.md) | Experimental probes only |
 
 Design spec: [`DESIGN-v2.md`](DESIGN-v2.md).

@@ -5,15 +5,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PlatformClaims(unittest.TestCase):
-    def test_platform_docs_do_not_claim_an_unverified_full_port(self):
-        for name in ("MACOS.md", "WINDOWS.md"):
-            text = (ROOT / "docs" / name).read_text()
-            with self.subTest(name=name):
-                self.assertIn("experimental", text.lower())
-                self.assertNotIn("supported second platform", text)
-                self.assertNotIn("macos-latest", text)
-                self.assertNotIn("dim/platform.py", text)
-                self.assertNotIn("DimAgent", text)
+    def test_windows_docs_do_not_claim_an_unverified_full_port(self):
+        text = (ROOT / "docs" / "WINDOWS.md").read_text()
+        self.assertIn("experimental", text.lower())
+        self.assertNotIn("supported second platform", text)
+        self.assertNotIn("macos-latest", text)
+        self.assertNotIn("dim/platform.py", text)
+        self.assertNotIn("DimAgent", text)
 
     def test_roadmap_preserves_real_release_gates(self):
         text = (ROOT / "ROADMAP.md").read_text()

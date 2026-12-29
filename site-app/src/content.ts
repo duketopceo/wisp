@@ -72,7 +72,7 @@ export const costs: Costs = (() => {
 
 export const faq = [
   { q: "What does Wisp run on?",
-    a: [`Omarchy / Hyprland is the full-app target. The Linux candidate ${VERSION} is for x86_64 and ARM64. macOS and Windows support is experimental.`] },
+    a: [`Omarchy / Hyprland is the full-app target. The Linux candidate ${VERSION} is for x86_64 and ARM64. Windows probe seams are experimental.`] },
   { q: "What do I need before installing?",
     a: ["Python 3.11.4+, curl and an independently installed GitHub CLI for the bootstrap. Wisp itself needs whisper.cpp with a model, plus a model provider key or a local model server."] },
   { q: "Is the install command safe to run?",
