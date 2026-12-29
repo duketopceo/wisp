@@ -25,7 +25,13 @@ def request(action: str, **params):
     try:
         resp = ipc.send(cmd, sock_file=config.SOCK_FILE, timeout=2.0)
     except Exception as e:
-        raise PolicyCoreUnavailable(f"policy core unreachable: {e}") from e
+        # No daemon in a short-lived CLI or test process. Use the same core
+        # directly rather than failing open or requiring a service.
+        resp = local_execute(cmd)
+        if resp.get("ok") is not True:
+            unavailable = str(resp.get("error") or e)
+            raise PolicyCoreUnavailable(
+                f"policy core unreachable: {unavailable}") from e
     if not isinstance(resp, dict):
         raise PolicyCoreError("policy core returned a non-object response")
     if resp.get("ok") is not True:
