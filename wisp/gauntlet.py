@@ -207,7 +207,7 @@ def _global_chord(arg: str) -> bool:
 RSH = pathlib.Path(__file__).resolve().parent.parent\
     / "scripts" / "gauntlet" / "rsh"
 RSH_SAFE_ENV = ("PATH", "LANG", "LC_ALL", "TERM")
-CLICK_TOOLS = ("click",)
+CLICK_TOOLS = ("click",) + POINTING_ELEMENT_TOOLS
 
 
 def sandbox_root(cfg: dict) -> str:

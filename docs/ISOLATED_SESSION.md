@@ -28,12 +28,10 @@ Both read the env file `start` wrote (default
   parent socket it falls to DRM/libseat and aborts with
   `CBackend::create() failed!`. So the instance runs as a client of the
   live compositor: only the Hyprland process gets `WAYLAND_DISPLAY` set to
-  the ABSOLUTE live socket. Its window (class `aquamarine`) is found by
-  the instance's own pid (never by class) and moved at once, silently, to
-  the live special workspace `special:wispisolated`, which nothing
-  toggles; the owner's active workspace is unchanged (start fails if it
-  changes). `--mode headless` (`AQ_BACKENDS=headless`, no parent socket)
-  exists only for a future aquamarine: it is refused unless
+  the ABSOLUTE live socket. Its window opens on live workspace 3 or 4,
+  without focus (see "Nothing takes attention on the live desktop").
+  `--mode headless` (`AQ_BACKENDS=headless`, no parent socket) exists
+  only for a future aquamarine: it is refused unless
   libaquamarine contains `AQ_BACKENDS`. Neither mode tries DRM on
   purpose; nothing starts from a tty; start refuses when the instance
   signature equals the live one.
@@ -44,7 +42,9 @@ Both read the env file `start` wrote (default
   `HYPRLAND_CMD`, `NOTIFY_SOCKET` and the live bus address are dropped;
   `HYPRLAND_NO_SD_VARS=1`, `HYPRLAND_NO_SD_NOTIFY=1`,
   `HYPRLAND_NO_CRASHREPORTER=1`. Config: `scripts/isolated_session/
-  hyprland.lua` (xwayland off).
+  hyprland.lua` (xwayland off, the owner's keyboard ignored: a Super key
+  held during `start` used to stay held inside, and Enter then arrived as
+  Super+Enter for the whole session).
 - **Private bus:** `dbus-run-session --config-file=<runtime>/dbus.conf`,
   a minimal config with no includes and at most one service directory,
   our own, holding the accessibility bus launcher. Nothing else can be
@@ -82,22 +82,36 @@ that cannot be read before launch, is a failure. A change exits 4, and
 `remote.sh` then stops without a retry, because a retry would take the
 changed value as its new starting point.
 
-## What still moves on the live desktop
+The setting alone shows Chromium's window but no page elements. The
+sandbox browser therefore starts with `--force-renderer-accessibility`,
+on both arms of a benchmark, and `run.json` records it as
+`browser_proof`. A Firefox sandbox browser gets no flag and records
+`null`.
 
-The nested window opens on the live active workspace for a moment before
-`start` moves it away. Focus and the cursor can jump to it. Nothing
-prevents this, on purpose:
+## Nothing takes attention on the live desktop
 
-- A Hyprland window rule can match on class, title and similar, but not
-  on a process id (checked against the 0.57.2 source and the wiki's
-  window rules page).
-- Every nested Hyprland has the same class (`aquamarine`) and title
-  (`aquamarine - WAYLAND-1`), so a rule would also catch a nested
-  session the owner opens.
+The nested window opens on live workspace 3 or 4 from its first frame. It
+never gets focus, and the cursor and the visible workspace do not change.
 
-`start` therefore adds no rule to the live compositor. Start the session
-once per run (`remote.sh` does), when a jump is harmless. The canary
-takes its baseline after hiding and is as strict as before.
+- `start` picks the one that is not on screen, and the emptier one if both
+  are free. It skips one that holds a fullscreen window, because a new
+  window would end that. If neither is left it refuses to start.
+- It asks the live compositor to run a one-line shell command with the
+  launch rules `workspace = "N silent"`, `no_initial_focus` and
+  `suppress_event`. That command only writes its `HL_EXEC_RULE_TOKEN` to
+  the private runtime directory. The nested Hyprland then starts with that
+  token, so the rules apply to its window and to no other.
+- Hyprland drops such a rule once it is used, or after one minute (checked
+  against the 0.57.2 source). No lasting rule is added.
+- Without a token nothing is opened. If the window still lands elsewhere
+  or has focus, or its workspace came on screen meanwhile, `start` fails
+  and closes it.
+The canary compares the live cursor just before and just after its click.
+It first waits for the mouse to rest. If the cursor moved anyway, it
+clicks another spot in the same window, up to three times, instead of
+restarting the session, and prints each retry. A click that leaks every
+time moves the cursor each time and still fails. A leak that happens only
+once looks the same as the owner's mouse, so read the printed retries.
 
 ## The live-session leak (found live, fixed)
 

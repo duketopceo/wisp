@@ -30,9 +30,15 @@ CHECKS are one to three of these, comma separated; all must hold now:
   #N off                    element N was on and is off now
   changed                   the view moved; only for scroll, zoom, expand,
                             panel or back/next tasks
+  ran "command"             in a terminal: this line, which you typed and
+                            submitted, succeeded
 At least one check must have been false when the task began. Text you typed
 proves nothing until it is submitted. selected alone does not show that
 something opened or ran. Example: done shows "Ada", #13 selected "Added."
+After you submit a command in a terminal, only ran proves it. Type the whole
+command as one line, without ; & | or redirects, the plainest form that does
+exactly what was asked, ending a folder you copy, move or list into with /.
+Then for example done ran "mkdir reports" "Made the folder."
 
 Rules:
 - Prefer an element from the table (#N) over a pixel guess when it is listed.

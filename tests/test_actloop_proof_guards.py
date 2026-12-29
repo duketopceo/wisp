@@ -365,8 +365,10 @@ class Newline(Case):
             d.term.extend(["$ date", "Fri Dec 25", "$"])
             hover(d)
         desk.on["type_text"] = run
-        self.acted(self.ends(desk, r'type "date\n"', 'shows "Fri Dec 25"',
-                             "run date")[1])
+        out = self.ends(desk, r'type "date\n"', 'shows "Fri Dec 25"',
+                        "run date")[1]
+        self.unproven(out)
+        self.assertIn("only ran", out)
 
     def test_text_after_the_last_newline_is_still_pending(self):
         desk = Desk(["$"])
@@ -545,10 +547,10 @@ class SecondPass(Case):
         desk.on["type_text"] = run
         return desk
 
-    def test_a_command_is_proven_by_its_output_only(self):
+    def test_a_submitted_command_is_never_proven_by_its_output(self):
         desk = self.terminal("$ echo hello", "hello", "$")
-        self.acted(self.check(desk, ['type "echo hello\\n"'],
-                              'shows "hello"', "run echo hello"))
+        self.unproven(self.check(desk, ['type "echo hello\\n"'],
+                                 'shows "hello"', "run echo hello"))
         desk = self.terminal("$ echo hello", "$")
         self.unproven(self.check(desk, ['type "echo hello\\n"'],
                                  'shows "hello"', "run echo hello"))

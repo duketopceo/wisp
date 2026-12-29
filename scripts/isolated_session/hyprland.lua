@@ -9,3 +9,9 @@
 hl.config({
   xwayland = { enabled = false },
 })
+
+-- The nested session sees the owner's own keyboard as `wl_keyboard`. A Super
+-- key held while it starts stays held in here, and then Enter reaches the
+-- apps as Super+Enter. Wisp sends its keys through a virtual keyboard, so
+-- the owner's keyboard is ignored.
+hl.device({ name = "wl_keyboard", enabled = false })

@@ -125,15 +125,15 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER_SEND_METRICS: "false"
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-          persist-credentials: false
       - name: Install pinned Wrangler from package-lock
         run: npm ci --ignore-scripts --no-audit --no-fund
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -150,6 +150,16 @@ jobs:
             echo "wisp.observer returned HTTP $code"
             exit 1
           fi
-          curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --output "$RUNNER_TEMP/install.py" https://wisp.observer/install.py
+          # The edge can serve the previous /install.py for a few seconds after
+          # deploy; poll until the new copy propagates instead of failing once.
+          for try in $(seq 1 12); do
+            rm -f "$RUNNER_TEMP/install.py"
+            curl --fail --silent --show-error --output "$RUNNER_TEMP/install.py" https://wisp.observer/install.py || true
+            if cmp --silent "$RUNNER_TEMP/install.py" scripts/bootstrap/install.py; then
+              echo "wisp.observer is 200 and /install.py matches scripts/bootstrap/install.py"
+              exit 0
+            fi
+            echo "attempt $try: /install.py has not propagated yet"
+            sleep 5
+          done
           cmp "$RUNNER_TEMP/install.py" scripts/bootstrap/install.py
-          echo "wisp.observer is 200 and /install.py matches scripts/bootstrap/install.py"

@@ -143,6 +143,19 @@ def run_line(line: str, cwd: str, base: str):
     return cwd, r.returncode
 
 
+def shell_report():
+    """This shell's side of shell proof, or None when it cannot be set up."""
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.realpath(__file__))))
+    sys.path.append(repo)
+    try:
+        from wisp import shell_proof
+    except ImportError as e:
+        print(f"rsh: no shell proof ({e})", flush=True)
+        return None
+    return shell_proof.Scripted()
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     base = root()
@@ -153,7 +166,12 @@ def main(argv=None) -> int:
         except subprocess.TimeoutExpired:
             print("rsh: timed out", flush=True)
             return 124
+    proof = shell_report()
+    status, line = None, ""
     while True:
+        if proof:
+            proof.prompt(status, line)
+        status = None
         try:
             line = input(f"{os.path.basename(cwd) or '/'} $ ")
         except (EOFError, KeyboardInterrupt):
@@ -161,10 +179,15 @@ def main(argv=None) -> int:
             return 0
         if line.strip() in STOP:
             return 0
+        if proof and line.strip():
+            proof.start()
         try:
-            cwd, _ = run_line(line, cwd, base)
+            cwd, code = run_line(line, cwd, base)
         except subprocess.TimeoutExpired:
             print("rsh: timed out", flush=True)
+            code = 124
+        if line.strip():
+            status = code
 
 
 if __name__ == "__main__":

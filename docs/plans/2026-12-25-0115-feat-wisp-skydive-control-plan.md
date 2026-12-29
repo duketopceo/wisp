@@ -131,11 +131,14 @@ Read at TerpPilot `bab9fb3`, OpenSky `1740d9e` and DeskDive `6a9a532`.
 - KTD7. **Reuse code directly wherever it fits, with credit.** (session-settled: user-directed — chosen over the ideas-only rule in the December 18 research note: the owner allows anything to be reused, pulled in or cut out for Wisp.) Prefer a direct port over a rewrite when the source is Python or is self-contained. Each adapted file names its source and commit. `THIRD_PARTY_NOTICES.md` carries the license text, and Apache-2.0 files state that they were changed. Prompt text may be adapted under the same rule.
 - KTD8. **No new Python dependency.** The signature works on the raw `grim` output that `wisp/settle.py` already parses.
 - KTD9. **v2 gets the same coordinate fix as v3.** (session-settled: user-approved — chosen over leaving v2 frozen: v2 is what people use today, and v3 could otherwise win only because it alone got the fix.) Gemini, Gemma and Qwen3-VL point on a 0 to 1000 scale. #494 fixed this in v3. v2 gets the same conversion and no other change.
-- KTD10. **The isolated session matches the real desktop's accessibility setting.** The owner's desktop reports accessibility as enabled, and Chromium appears in its accessibility tree. In the isolated session Chromium exposed nothing, so v3 had nothing to check. Turn the setting on in the private session. Do not add a browser flag that real users do not have. A live check on 2026-12-25 then showed that the setting alone is not enough: Chromium 159 lists its window but no page elements unless it starts with `--force-renderer-accessibility`, and the owner's Chromium does not have that flag. Whether Wisp's setup should add it is the owner's decision.
+- KTD10. **The isolated session matches the real desktop's accessibility setting.** The owner's desktop reports accessibility as enabled, and Chromium appears in its accessibility tree. In the isolated session Chromium exposed nothing, so v3 had nothing to check. Turn the setting on in the private session. A live check on 2026-12-25 then showed that the setting alone is not enough: Chromium 159 lists its window but no page elements unless it starts with `--force-renderer-accessibility`, and the owner's Chromium does not have that flag. The owner chose on 2026-12-26 to let Wisp's setup add it (U18).
 - KTD11. **Reading a terminal with OCR was built and rejected.** `foot` is absent from the accessibility tree on the owner's real desktop too, so U16 tried OCR (reading text from a picture). It is not merged, for two reasons:
   - Review proved false "done" results: an install that was still running, a crash, a rejected `git push`, an error in another language, and an error that had scrolled away. Success cannot be judged from the words on screen, because there is always another wording.
   - On the owner's desktop, bars and notification layers are always mapped over the terminal area, so the overlap rule would refuse every reading.
-  - The sound source is the shell, which knows each command's exit status. That needs an add-on in the owner's shell setup, so the owner decides. Until then every terminal check ends as "unproven".
+  - The sound source is the shell, which knows each command's exit status. The owner chose that add-on on 2026-12-26 (KTD12, U16).
+- KTD12. **The shell reports success, not the command.** Wisp asks for one report just before it submits a line. The shell answers with that command's exit statuses and a hash of its text. Without a request the shell writes nothing; it only deletes an old answer when the next command starts. The report never holds the command or its output.
+- KTD13. **An exit status proves that a command worked, not that it was the right command.** So `ran` proves a task only when the whole request matches one of a fixed list of request forms, and the command is the one that form asks for. A form is a full sentence with slots, such as "delete NAME", "copy NAME to NAME" or "count the lines in NAME". Every word of the request must belong to the form: a leftover word means "unproven". Slots keep their role, so the source and the target cannot be swapped, and a place such as "from the backup folder" can only be part of a path. For any other program, the request must give the command itself ("run git status"), and the command must be exactly that. Commands that only print their own arguments never count. The first version matched words instead of whole requests; review showed that it confirmed `rm -r backup report.txt` for "delete report.txt from the backup folder". The forms are written from what programs do, never from benchmark cases. In a terminal, after v3 submits a line, only `ran` can prove the task: an error message can repeat the very words that `shows` looks for.
+- KTD14. **Both setup steps are opt-in and reversible.** One command turns them on, off, or shows their state. Without them v3 works as before and says "unproven". The benchmark runs with both on and records that, so its result holds for a set-up machine only. The default can change only together with an onboarding offer of both steps; that offer is its own unit after the verdict.
 ### High-Level Technical Design
 
 This is directional guidance, not an implementation specification.
@@ -177,7 +180,7 @@ done "Nothing to check."          -> asks once for a check, then unproven
 
 U12 lands first, because U3 and U5 adapt credited code. U1 and U13 come next. U13's counts then set the order of U2 to U5. Their dependencies still hold: U5 follows U4, and U3 follows U2 and U5. U6 closes Phase 1.
 
-U14, U15 and U16 were added after the first live runs on 2026-12-25. Their dependencies are already merged and their code does not overlap, so they can be built at the same time. U17 was added the same day, after the live check of U15. U6's full run starts only when U14, U15 and U17 are merged and the owner has decided U16 and the browser flag in KTD10.
+U14, U15 and U16 were added after the first live runs on 2026-12-25. Their dependencies are already merged and their code does not overlap, so they can be built at the same time. U17 was added the same day, after the live check of U15. On 2026-12-26 the owner chose the shell add-on (U16) and the browser flag (U18). U6's full run starts only when U14 to U18 are merged.
 
 ---
 
@@ -194,9 +197,10 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
 | U5 | Changed regions and no-progress stop | `wisp/settle.py`, `wisp/actloop/progress.py` | U4, U12 |
 | U14 | Click coordinates in v2 | `wisp/act.py`, `wisp/grounding.py` | none |
 | U15 | A faithful, steady test session | `scripts/isolated_session.py`, `scripts/gauntlet/remote.sh` | U1 |
-| U16 | Proof in terminals (waits for the owner) | Set by the owner's choice | U3 |
+| U16 | Proof in terminals from the shell | `wisp/shell_proof.py`, `wisp/actloop/proof.py` | U3, U15 |
+| U18 | Page elements in Chromium | `wisp/browser_proof.py`, `scripts/gauntlet/sandbox.py` | U15, U16, U17 |
 | U17 | v3 can read text and use its own actions in the benchmark | `wisp/elementtree.py`, `wisp/gauntlet.py` | U2, U3 |
-| U6 | v2 against v3, then the default | `wisp/config.py`, `docs/research/` | U1, U3, U4, U5, U14, U15, U16, U17 |
+| U6 | v2 against v3, then the default | `wisp/config.py`, `docs/research/` | U1, U3, U4, U5, U14, U15, U16, U17, U18 |
 | U7 | Early short commands | `wisp/stt_stream.py`, `wispd` | U6 |
 | U8 | Change-triggered screenshots | `wisp/actloop/turn.py`, `wisp/stage_capture.py` | U5, U6 |
 | U9 | Takeover pause and resume | `wisp/realinput.py`, `wisp/actloop/turn.py` | U6 |
@@ -344,18 +348,42 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
   - The window rule is gone after a stop and after a failed start, and never matches another window.
   - The default terminal is `foot`: the sandbox opens `foot`.
   - The gauntlet exits before any case: no run is copied and the exit code is kept.
-- **Verification:** ten starts in a row succeed on the test machine. The file manager lists elements. The sandbox browser lists page elements only if the owner accepts the flag in KTD10. If the owner declines, the research note states that v3 cannot read pages in either session, and the benchmark runs without the flag. The live cursor and focused window are the same before and after a start, or `docs/ISOLATED_SESSION.md` states what still moves.
+- **Verification:** ten starts in a row succeed on the test machine. The file manager lists elements. The sandbox browser lists page elements once U18 adds its flag. The live cursor and focused window are the same before and after a start, or `docs/ISOLATED_SESSION.md` states what still moves.
 
-### U16. Proof in terminals (waits for the owner)
+### U16. Proof in terminals from the shell
 
 - **Goal:** v3 can confirm a terminal command that succeeded, and never confirms one that failed.
-- **Requirements:** R1, R2, R14. See KTD11.
-- **Dependencies:** U3, and the owner's decision.
-- **Status:** the OCR version was built, reviewed and rejected.
-- **Options:**
-  - **A. Shell add-on.** The shell reports the last command and its exit status to Wisp. The benchmark's scripted shell must send the same report. This unit gets its own detailed plan before any code.
-  - **B. No terminal proof.** Terminal tasks end as "unproven". About a third of the held-out cases use a terminal, so R14 is then likely to fail and `v2` stays.
-- **Order:** decide before the full run in U6. An engine change after that run means running it again.
+- **Requirements:** R1, R2, R13, R14. Implements KTD12, KTD13 and KTD14.
+- **Dependencies:** U3, U15
+- **Files:** `assets/shell/wisp-proof.bash`, `wisp/shell_proof.py`, `wisp/actloop/proof.py`, `wisp/actloop/goal_words.py`, `wisp/actloop/prompt.py`, `wisp/actloop/turn.py`, `wisp/commands.py`, `wisp/cli/registry.py` and a new handler beside it, `wispd` (only if the installer must ship the asset), `scripts/gauntlet/rsh`, `scripts/gauntlet/sandbox.py`, `scripts/gauntlet.py`, `docs/CONFIG.md`, `CHANGELOG.md`, `tests/test_shell_proof.py`, `tests/test_actloop_proof.py`, `tests/test_gauntlet_terminal.py`
+- **Approach:**
+  1. **Ask.** Before v3 submits a line to a terminal window, with Enter or with a line break in the typed text, it finds the shell. The window's process must have exactly one child terminal device, of any kind, and that device's front process must be a bash waiting at its prompt with the hook loaded. Otherwise there is no request: several tabs, an editor, `ssh`, `tmux` or another shell. The request holds a random id, in a directory under `$XDG_RUNTIME_DIR` that only the user can read. Typed text with more than one line gets no request.
+  2. **Answer.** `PS0` marks the request as started, because bash expands it only when it has really read a command. It also deletes any older answer. The first entry of `PROMPT_COMMAND` finishes the request at the next prompt. The answer holds the id, the exit status of every part of a pipeline, and the hash of the command text.
+     - The hook needs bash 5.1 or later and makes `PROMPT_COMMAND` an array with itself first. As a string, the next entry loses `PIPESTATUS`.
+     - The text comes from `history 1` with `HISTTIMEFORMAT` cleared, and counts only if the history number moved since the last prompt. With history off, or a line that history skipped, the answer has no hash.
+     - The hook says so when a program in the line is a function, or an alias for anything but one simple command, because those can hide a failure.
+  3. **Check.** Add `ran` to the check grammar and the model's instructions: `done ran "<command>"`. It holds only when the answer matches the request, every status is 0, the hash equals the text v3 typed, and no function or complex alias took part. Commands with `;`, `||`, `&` or a line break never count, because their status can hide a failure. Then KTD13 applies.
+  4. **Doubt.** A missing, late, stale, unreadable or mismatched answer is "unproven". A command that is still running is refused with that reason, so v3 can wait and check again.
+  5. **Setup.** `wispd proof on shell` adds one marked line to `~/.bashrc` that loads the hook, `off` removes exactly that line, and `status` shows it. Other shells are refused with a clear message. A `.bashrc` that is a link is edited at its target, and a failed write leaves the old file whole.
+  6. **Benchmark.** The scripted shell is a Python program, so it announces itself with the same loaded-hook marker as bash. It answers requests in the same format, through the same reader. `run.json` records that shell proof was on.
+- **Test scenarios:**
+  - A real bash runs `mkdir a`, `false`, `false | true`, `true | false`, a missing command and an empty Enter: only the first is proven.
+  - The same command typed twice, with the second failing: not proven.
+  - A command still running, killed or replaced by `exec`: not proven.
+  - `cmd; true`, `cmd || true` and `cmd &`: not proven.
+  - The user had half a command on the line before v3 typed: the hash differs, so not proven.
+  - `echo done` for "delete the draft": not proven. `mkdir reports` for "make a folder called reports": proven.
+  - `rm a.txt` or `rm b.txt` for "read a.txt": not proven. `cat a.txt` for "count the lines in a.txt": not proven. `head -n 2 a.txt` for "show the first 3 lines of a.txt": not proven.
+  - `mkdir reports` fails because it exists, and the screen shows "reports": `done shows "reports"` is not proven.
+  - With `HISTCONTROL=ignorespace`, `set +o history` or a comment line, an older matching history entry is never taken as the answer.
+  - `alias mk='false; true'` and a function named `mkdir`: not proven. `alias ls='ls --color'`: proven.
+  - An idle bash in one tab and a focused `zsh` or `ssh` in another: no request.
+  - The user runs a command after v3's: the old answer is gone.
+  - No request: the hook writes no file. The command text is in no file or log.
+  - `$?`, `PIPESTATUS` and an existing `PROMPT_COMMAND`, as a string or an array, behave as before.
+  - `on` twice adds one line, `off` restores the file byte for byte, and other lines are untouched.
+  - v2 and a machine without the hook behave as today.
+- **Verification:** in the hidden session, v3 confirms the tuning terminal case or gives the KTD13 reason, and a failing command is never confirmed. A real `foot` with the hook and starship gives the same results.
 
 ### U17. v3 can read text and use its own actions in the benchmark
 
@@ -374,11 +402,28 @@ U14, U15 and U16 were added after the first live runs on 2026-12-25. Their depen
   - Each of the three actions in a benchmark run: allowed on a sandbox window, refused on any other window. Live v3 use does not change. Other dev runs refuse them, as they refuse typing.
 - **Verification:** in the hidden session, the file manager's text is read. A browser started with the accessibility flag also gives its page text.
 
+### U18. Page elements in Chromium
+
+- **Goal:** v3 can read web pages and confirm results on them.
+- **Requirements:** R1, R2, R6, R14. Implements KTD10 and KTD14.
+- **Dependencies:** U15, U16 (shares the `wispd proof` command), U17
+- **Files:** `wisp/browser_proof.py`, the `wispd proof` handler from U16, `scripts/gauntlet/sandbox.py`, `scripts/gauntlet.py`, `docs/CONFIG.md`, `docs/ISOLATED_SESSION.md`, `CHANGELOG.md`, `tests/test_browser_proof.py`, `tests/test_gauntlet_driver.py`
+- **Approach:**
+  1. `wispd proof on browser` adds `--force-renderer-accessibility` to `chromium-flags.conf` in the user's config directory. `off` removes it only if Wisp added it. `status` says whether it is set and that the browser must be restarted. Wisp never restarts the browser.
+  2. The command's output and the docs state the cost: Chromium does extra work for every page, and any program of the same user that uses accessibility can read page text.
+  3. The sandbox browser starts with the same flag, from the same constant, on both arms. `run.json` records it.
+- **Test scenarios:**
+  - No file, an empty file, a file without a final line break, and comments: the flag is added once and the rest is unchanged.
+  - The flag was already there: `off` leaves it alone.
+  - `on` then `off` restores the file byte for byte.
+  - Both arms start the browser with the same arguments.
+- **Verification:** in the hidden session the browser lists page elements and v3 can confirm `browser-follow-link`.
+
 ### U6. v2 against v3, then the default
 
 - **Goal:** choose the engine from evidence.
 - **Requirements:** R6, R7, R14
-- **Dependencies:** U1, U3, U4, U5, U14, U15, U16, U17
+- **Dependencies:** U1, U3, U4, U5, U14, U15, U16, U17, U18
 - **Files:** `docs/research/2026-12-skydive-control-bakeoff.md`, `scripts/gauntlet.py`, `tests/test_gauntlet_driver.py`; only if the default changes: `wisp/config.py`, `tests/test_actloop.py`, `shell-plugin/lib/settings_schema.js`, `docs/CONFIG.md`, `CHANGELOG.md`
 - **Already merged (#492):** the single `DEFAULT_ENGINE` constant, the one-time move of the seeded `v2` line, the strict rate and the runbook. The settings page writes the same line, so a `v2` choice made before the move cannot be told apart from the seeded one; `docs/CONFIG.md` says so.
 - **Approach:**
@@ -511,7 +556,7 @@ Unit tests do not prove desktop success. Only the owner gauntlet and owner label
 |---|---|
 | Silent terminal commands stay "unproven" | Accepted for now, because an honest "could not confirm" beats a false "done". The per-app rate shows the cost |
 | Many apps expose little accessibility data, so proof reports "unproven" too often | Track the unproven rate per app in U6. Improve reads before loosening checks |
-| Terminal tasks cannot be confirmed, so R14 fails | The owner decides U16 before the full run |
+| Terminal tasks cannot be confirmed, so R14 fails | U16 is merged before the full run |
 | A hosted model is retired during the work | Check that both models answer before the full run, and record their ids |
 | The model writes weak checks | Refuse checks that were already true, and score false-done claims in U1. A new but irrelevant check can still pass, so read the disputed claims in U6 before trusting a win |
 | The gauntlet passes while live clicks are refused | U1 keeps the live click contract in both arms |
