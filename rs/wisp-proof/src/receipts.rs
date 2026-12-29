@@ -206,6 +206,7 @@ fn proof_info(event: &Event) -> Option<ProofInfo> {
     for (i, name) in names.iter().enumerate() {
         match holds.get(i).copied().flatten() {
             Some(false) => failing.push(name.clone()),
+            None if !passed => failing.push(name.clone()),
             _ if passed => evidence.push(name.clone()),
             _ => {}
         }

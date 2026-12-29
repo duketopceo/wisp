@@ -82,12 +82,10 @@ class TestGuiFiles(unittest.TestCase):
         self.assertIn("service.loadReceipts", receipts)
         self.assertIn("service.openReceipt", receipts)
         self.assertIn("Model.receiptBadgeState", receipts)
-        self.assertIn("Model.receiptStatusLabel", receipts)
+        self.assertIn("Model.receiptStatusKey", receipts)
+        self.assertIn("root.service.ui", receipts)
         self.assertIn("Model.receiptDetail", receipts)
-        self.assertIn("Proof evidence", receipts)
-        self.assertIn("Failing check", receipts)
-        self.assertIn("Trace unavailable", receipts)
-        self.assertIn("Trace steps", receipts)
+        self.assertIn("ui.receipts.evidence", receipts)
         self.assertIn('if (status === "failed" || status === "limit") return Theme.fail', receipts)
         self.assertIn('if (status === "unproven" || status === "blocked") return Theme.warn', receipts)
 
@@ -212,16 +210,17 @@ assert.strictEqual(m.receiptBadgeState("unproven"), "unproven");
 assert.strictEqual(m.receiptBadgeState("cancelled"), "cancelled");
 assert.strictEqual(m.receiptBadgeState("interrupted"), "cancelled");
 assert.strictEqual(m.receiptBadgeState("other"), "notDone");
-assert.strictEqual(m.receiptStatusLabel("unproven"), "Not proven");
-assert.strictEqual(m.receiptStatusLabel("limit"), "Limit reached");
+assert.strictEqual(m.badgeLabelKey("done"), "ui.badge.done");
+assert.strictEqual(m.receiptStatusKey("unproven"), "ui.badge.unproven");
+assert.strictEqual(m.receiptStatusKey("limit"), "ui.badge.limit");
 assert.strictEqual(m.proofBadgeState("proven"), "done");
 assert.strictEqual(m.proofBadgeState("unproven"), "unproven");
 assert.strictEqual(m.proofBadgeState("none"), "notDone");
-assert.strictEqual(m.proofLabel("proven"), "Proof passed");
-assert.strictEqual(m.proofLabel("unproven"), "Proof failed");
-assert.strictEqual(m.proofLabel("none"), "No proof");
-assert.strictEqual(m.receiptDetail({failing_check: "Window title did not match", evidence_excerpt: "ignored"}), "Failing check: Window title did not match");
-assert.strictEqual(m.receiptDetail({evidence_excerpt: "Saved dialog closed"}), "Evidence: Saved dialog closed");
+assert.strictEqual(m.proofKey("proven"), "ui.proof.proven");
+assert.strictEqual(m.proofKey("unproven"), "ui.proof.unproven");
+assert.strictEqual(m.proofKey("none"), "ui.proof.none");
+assert.strictEqual(m.receiptDetail({failing_check: "Window title did not match", evidence_excerpt: "ignored"}), "ui.receipts.detail.failing: Window title did not match");
+assert.strictEqual(m.receiptDetail({evidence_excerpt: "Saved dialog closed"}), "ui.receipts.detail.evidence: Saved dialog closed");
 assert.strictEqual(m.receiptDetail({summary: "Nothing recorded"}), "Nothing recorded");
 assert.strictEqual(m.receiptDetail(null), "");
 """)

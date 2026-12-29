@@ -123,6 +123,21 @@ fn failed_turn_names_the_failing_check_without_success() {
 }
 
 #[test]
+fn failed_proof_with_unknown_check_is_named_as_failing() {
+    let path = temp_path("unknown-check");
+    write_events(
+        &path,
+        &[
+            proof_event("t-unknown", false, &["shows \"Saved\""], &[]),
+            receipt_event("t-unknown", "Save", "unproven", "UNPROVEN"),
+        ],
+    );
+    let summary = &list_receipts(&path).unwrap()[0];
+    assert_eq!(summary.failing_check, "shows \"Saved\"");
+    assert_eq!(summary.evidence_excerpt, "");
+}
+
+#[test]
 fn completed_without_proof_is_not_shown_as_done() {
     let path = temp_path("no-proof");
     write_events(

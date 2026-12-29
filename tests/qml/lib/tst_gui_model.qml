@@ -84,19 +84,19 @@ TestCase {
     compare(Model.receiptBadgeState("limit"), "limit")
     compare(Model.receiptBadgeState("cancelled"), "cancelled")
     compare(Model.receiptBadgeState("anything_else"), "notDone")
-    compare(Model.receiptStatusLabel("unproven"), "Not proven")
-    compare(Model.receiptStatusLabel("limit"), "Limit reached")
+    compare(Model.receiptStatusKey("unproven"), "ui.badge.unproven")
+    compare(Model.receiptStatusKey("limit"), "ui.badge.limit")
     compare(Model.proofBadgeState("proven"), "done")
     compare(Model.proofBadgeState("unproven"), "unproven")
     compare(Model.proofBadgeState("none"), "notDone")
-    compare(Model.proofLabel("proven"), "Proof passed")
-    compare(Model.proofLabel("unproven"), "Proof failed")
-    compare(Model.proofLabel("none"), "No proof")
+    compare(Model.proofKey("proven"), "ui.proof.proven")
+    compare(Model.proofKey("unproven"), "ui.proof.unproven")
+    compare(Model.proofKey("none"), "ui.proof.none")
     compare(Model.receiptDetail({failing_check: "Window title did not match",
                                  evidence_excerpt: "ignored"}),
-            "Failing check: Window title did not match")
+            "ui.receipts.detail.failing: Window title did not match")
     compare(Model.receiptDetail({evidence_excerpt: "Saved dialog closed"}),
-            "Evidence: Saved dialog closed")
+            "ui.receipts.detail.evidence: Saved dialog closed")
     compare(Model.receiptDetail({summary: "Nothing recorded"}),
             "Nothing recorded")
     compare(Model.receiptDetail(null), "")

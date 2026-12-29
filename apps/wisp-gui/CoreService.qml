@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "lib/model.js" as Model
+import "lib/copy.js" as Copy
 
 Item {
   id: root
@@ -42,6 +43,9 @@ Item {
   property var queue: []
   property var inflight: null
   property int requestSeq: 0
+  property int receiptRequestSeq: 0
+
+  function ui(key) { return Copy.string(key) }
 
   signal taskSubmitted(string name)
   signal configUpdated()
@@ -142,17 +146,18 @@ Item {
       root.receiptsLoaded = true
       if (failed) {
         root.receipts = []
-        root.receiptsError = "Core is unreachable. Start wispd and try again."
+        root.receiptsError = root.ui("ui.receipts.error.unreachable")
         if (callback) callback(false)
         return
       }
       if (!reply.ok) {
         root.receipts = []
-        root.receiptsError = String(reply.error || "Receipts read failed.")
+        root.receiptsError = String(reply.error || root.ui("ui.receipts.error.list_read"))
         if (callback) callback(false)
         return
       }
       root.receipts = Array.isArray(reply.receipts) ? reply.receipts : []
+      root.receiptsError = ""
       if (callback) callback(true)
     })
   }
@@ -160,29 +165,31 @@ Item {
   function openReceipt(turn, callback) {
     var id = Model.receiptTurn(turn)
     if (id.length === 0) {
-      root.receiptError = "No turn selected."
+      root.receiptError = root.ui("ui.receipts.error.no_turn")
       if (callback) callback(false)
       return false
     }
+    var generation = root.receiptRequestSeq + 1
+    root.receiptRequestSeq = generation
     root.selectedReceipt = id
     root.receipt = null
     root.receiptError = ""
     root.receiptLoading = true
     return request(Model.requestReceipt(id), function (reply, failed) {
-      if (root.selectedReceipt !== id) return
+      if (root.selectedReceipt !== id || root.receiptRequestSeq !== generation) return
       root.receiptLoading = false
       if (failed) {
-        root.receiptError = "Core is unreachable. Start wispd and try again."
+        root.receiptError = root.ui("ui.receipts.error.unreachable")
         if (callback) callback(false)
         return
       }
       if (!reply.ok) {
-        root.receiptError = String(reply.error || "Receipt read failed.")
+        root.receiptError = String(reply.error || root.ui("ui.receipts.error.read"))
         if (callback) callback(false)
         return
       }
       if (!reply.receipt || typeof reply.receipt !== "object") {
-        root.receiptError = "Core returned no receipt."
+        root.receiptError = root.ui("ui.receipts.error.no_receipt")
         if (callback) callback(false)
         return
       }

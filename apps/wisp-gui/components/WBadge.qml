@@ -1,5 +1,6 @@
 import QtQuick
 import "../theme"
+import "../lib/model.js" as Model
 
 Rectangle {
   id: root
@@ -18,15 +19,9 @@ Rectangle {
       : Theme.inkMuted
 
   function defaultLabel() {
-    if (state === "done") return "Done"
-    if (state === "failed") return "Failed"
-    if (state === "blocked") return "Blocked"
-    if (state === "limit") return "Limit reached"
-    if (state === "running") return "Running"
-    if (state === "confirm") return "Needs you"
-    if (state === "unproven") return "Not proven"
-    if (state === "cancelled") return "Cancelled"
-    return "Not done"
+    var key = Model.badgeLabelKey(state)
+    return root.service !== null && root.service !== undefined
+      ? root.service.ui(key) : key
   }
 
   implicitWidth: dot.width + label.implicitWidth + Theme.spaceSm * 2 + Theme.spaceXs

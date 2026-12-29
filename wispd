@@ -845,6 +845,7 @@ def _run_listen(st: state_mod.StateBus, cfg: dict, ctl: dict,
 def _run_suggestion(st, cfg, ctl, routine: str) -> None:
     from wisp import act, confirm as _confirm, stage_execute
     tid = st.begin_turn()
+    _trace.set_turn(tid)
     th = st.turn(tid)
                                                                      
                                                                 

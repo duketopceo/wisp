@@ -194,6 +194,9 @@ def _table_ok(table) -> bool:
 
 
 def _private(row) -> bool:
+    if isinstance(row, dict):
+        return row.get("value") == elements.REDACTED\
+            or elements._sensitive(row.get("name", ""), row.get("role", ""))
     return row.value == elements.REDACTED\
         or elements._sensitive(row.name, row.role)
 
@@ -438,8 +441,11 @@ class Proof:
 
     @staticmethod
     def _row(table, el):
+        if el is None:
+            return None
         for r in getattr(table, "rows", None) or ():
-            if r.n == el:
+            n = r.get("n") if isinstance(r, dict) else getattr(r, "n", None)
+            if n == el:
                 return r
         return None
 

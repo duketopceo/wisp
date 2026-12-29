@@ -19,6 +19,22 @@ function taskStatus(info) {
   return status === "" ? "notDone" : status
 }
 
+var BADGE_KEYS = {
+  done: "ui.badge.done",
+  failed: "ui.badge.failed",
+  blocked: "ui.badge.blocked",
+  limit: "ui.badge.limit",
+  running: "ui.badge.running",
+  confirm: "ui.badge.confirm",
+  unproven: "ui.badge.unproven",
+  cancelled: "ui.badge.cancelled",
+  notDone: "ui.badge.notDone"
+}
+
+function badgeLabelKey(state) {
+  return BADGE_KEYS[state] || BADGE_KEYS.notDone
+}
+
 function badgeState(info) {
   var status = taskStatus(info)
   if (status === "done" || status === "completed") return "done"
@@ -39,15 +55,8 @@ function receiptBadgeState(status) {
   return "notDone"
 }
 
-function receiptStatusLabel(status) {
-  var value = s(status).toLowerCase()
-  if (value === "done") return "Done"
-  if (value === "failed") return "Failed"
-  if (value === "unproven") return "Not proven"
-  if (value === "blocked") return "Blocked"
-  if (value === "limit") return "Limit reached"
-  if (value === "cancelled" || value === "canceled" || value === "interrupted") return "Cancelled"
-  return "Not done"
+function receiptStatusKey(status) {
+  return badgeLabelKey(receiptBadgeState(status))
 }
 
 function proofBadgeState(status) {
@@ -57,19 +66,20 @@ function proofBadgeState(status) {
   return "notDone"
 }
 
-function proofLabel(status) {
+function proofKey(status) {
   var value = s(status).toLowerCase()
-  if (value === "proven") return "Proof passed"
-  if (value === "unproven") return "Proof failed"
-  return "No proof"
+  if (value === "proven") return "ui.proof.proven"
+  if (value === "unproven") return "ui.proof.unproven"
+  return "ui.proof.none"
 }
 
-function receiptDetail(receipt) {
+function receiptDetail(receipt, tr) {
   if (!receipt) return ""
+  var t = typeof tr === "function" ? tr : function (k) { return k }
   var failing = oneLine(receipt.failing_check)
-  if (failing !== "") return "Failing check: " + failing
+  if (failing !== "") return t("ui.receipts.detail.failing") + ": " + failing
   var evidence = oneLine(receipt.evidence_excerpt)
-  if (evidence !== "") return "Evidence: " + evidence
+  if (evidence !== "") return t("ui.receipts.detail.evidence") + ": " + evidence
   return oneLine(receipt.summary)
 }
 
@@ -193,10 +203,11 @@ if (typeof module !== "undefined" && module.exports) {
     parseSpawn: parseSpawn,
     taskStatus: taskStatus,
     badgeState: badgeState,
+    badgeLabelKey: badgeLabelKey,
     receiptBadgeState: receiptBadgeState,
-    receiptStatusLabel: receiptStatusLabel,
+    receiptStatusKey: receiptStatusKey,
     proofBadgeState: proofBadgeState,
-    proofLabel: proofLabel,
+    proofKey: proofKey,
     receiptDetail: receiptDetail,
     taskLine: taskLine,
     orderedTaskNames: orderedTaskNames,

@@ -219,10 +219,11 @@ class TestJsParity(unittest.TestCase):
 
 class TestGenerated(unittest.TestCase):
     def test_copy_js_is_fresh(self):
-        js = ROOT / "shell-plugin" / "lib" / "copy.js"
-        self.assertEqual(js.read_text(), gen_copy.render(),
-                         "copy.js is stale: run "
-                         "python scripts/assets/gen_copy.py")
+        for js in (ROOT / "shell-plugin" / "lib" / "copy.js",
+                   ROOT / "apps" / "wisp-gui" / "lib" / "copy.js"):
+            self.assertEqual(js.read_text(), gen_copy.render(),
+                             f"{js} is stale: run "
+                             "python scripts/assets/gen_copy.py")
 
     def test_gen_copy_check_mode(self):
         p = subprocess.run([sys.executable,
@@ -231,7 +232,7 @@ class TestGenerated(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 
-KEY_READ = re.compile(r"""(?:\bstring|\bui)\(\s*["']([a-z][\w.]*)["']\s*\)""")
+KEY_READ = re.compile(r"""(?:\bstring|\bui|\btr)\(\s*["']([a-z][\w.]*)["']\s*\)""")
                                                                          
                                                     
 STATUS_PAGES = ("shell-plugin/components/HealthSection.qml",
@@ -240,11 +241,12 @@ STATUS_PAGES = ("shell-plugin/components/HealthSection.qml",
 
 @functools.lru_cache(maxsize=None)
 def _literal_key_reads():
-    paths = [p for d in ("shell-plugin", "shells", "wisp")
+    paths = [p for d in ("shell-plugin", "shells", "wisp", "apps")
              for p in (ROOT / d).rglob("*")
              if p.suffix in (".qml", ".js", ".py") and p.is_file()
              and "node_modules" not in p.parts]
-    gen = {ROOT / "wisp" / "copy.py", ROOT / "shell-plugin" / "lib" / "copy.js"}
+    gen = {ROOT / "wisp" / "copy.py", ROOT / "shell-plugin" / "lib" / "copy.js",
+           ROOT / "apps" / "wisp-gui" / "lib" / "copy.js"}
     return {str(p.relative_to(ROOT)): KEY_READ.findall(p.read_text())
             for p in paths if p not in gen}
 

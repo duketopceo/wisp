@@ -43,6 +43,7 @@ Item {
           }
 
           WBadge {
+            service: root.service
             anchors.verticalCenter: parent.verticalCenter
             state: Model.badgeState(root.info)
             visible: root.info !== null
@@ -230,6 +231,7 @@ Item {
                   }
 
                   WBadge {
+                    service: root.service
                     id: rowState
                     anchors.verticalCenter: parent.verticalCenter
                     state: Model.badgeState(taskRow.rowInfo)
