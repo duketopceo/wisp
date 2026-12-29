@@ -41,6 +41,7 @@ EXPECTED_PROVIDER = "Google AI Studio"
 
 class ProxyHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
+    timeout = 30
 
     def log_message(self, fmt, *args):
         return
@@ -213,14 +214,10 @@ def write_hyprctl_shim(root, real_hyprctl):
     return shim_dir
 
 
-def run_cli(node, cli, goal, env, cwd, timeout_s, live_path=None):
+def _run_cli(node, cli, goal, env, cwd, timeout_s, live_path=None):
     live = pathlib.Path(live_path) if live_path else None
     if live:
         live.write_bytes(b"")
-    # OpenSky treats a same-desktop approval as a possible terminal target.
-    # This runner answers from the calling SSH terminal, so present the child
-    # with the SSH parent role the CLI checks under /proc.
-    ctypes.CDLL(None).prctl(15, ctypes.c_char_p(b"sshd-session"), 0, 0, 0)
     argv = [node, str(cli), "--provider", "custom", "--model",
             env["OPENSKY_EVAL_MODEL"], "--json", goal]
     pid, fd = pty.fork()
@@ -322,6 +319,22 @@ def run_cli(node, cli, goal, env, cwd, timeout_s, live_path=None):
         "output": text[-30000:],
         "duration_s": round(time.monotonic() - started, 2),
     }
+
+
+def run_cli(node, cli, goal, env, cwd, timeout_s, live_path=None):
+    # OpenSky treats a same-desktop approval as a possible terminal target.
+    # This runner answers from the calling SSH terminal, so present the child
+    # with the SSH parent role the CLI checks under /proc. Restore the name
+    # after the run so the harness process does not stay renamed.
+    libc = ctypes.CDLL(None)
+    old_name = ctypes.create_string_buffer(16)
+    can_restore = libc.prctl(16, old_name, 0, 0, 0) == 0
+    libc.prctl(15, ctypes.c_char_p(b"sshd-session"), 0, 0, 0)
+    try:
+        return _run_cli(node, cli, goal, env, cwd, timeout_s, live_path)
+    finally:
+        if can_restore:
+            libc.prctl(15, old_name, 0, 0, 0)
 
 
 def read_jsonl(path):
