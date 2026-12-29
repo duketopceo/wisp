@@ -6,40 +6,40 @@
   "owner_labelled": false,
   "task_set": {
     "path": "docs/dev-tasks/eval-gate.jsonl",
-    "sha256": "b57d2ac15f258d280ae002d7c74cda8664acf9e3c8f6878c4d37fc3c2f7785d2"
+    "sha256": "4a80bc82d3a1dbdd7bb60006a5dfb69c36dddb08a81346bcaf93c07667835e82"
   },
   "wisp": {
-    "first_try_passed": 27,
+    "first_try_passed": 24,
     "cases_run": 30,
     "false_done": 0,
-    "run_id": "gauntlet-20261229-095334",
-    "revision": "a38e6e1ffd7f0a5a9aa07eba15fea0040a24e060",
-    "usd": 0.1749,
+    "run_id": "gauntlet-20261229-102853",
+    "revision": "114a301c7bbe7aafd03a82c739c0c04363a573bb",
+    "usd": 0.1841,
     "rows": {
       "path": "docs/research/2026-12-eval-gate-wisp-rows.jsonl",
-      "sha256": "c7f0674bef73e6031e5c4550712d2c0368fe3d9efe3f7b395602396eb53f893e"
+      "sha256": "dae7375d96df1febc7559126b46fed0c3d8c379cfea0aeeffb4f9380b8173cea"
     }
   },
   "opensky": {
-    "first_try_passed": 2,
+    "first_try_passed": 9,
     "cases_run": 30,
-    "run_id": "opensky-20261229-094903",
+    "run_id": "opensky-20261229-170227",
     "version": "v0.9.20",
     "model_calls": 50,
-    "usd": 0.0433488,
+    "usd": 0.0419256,
     "proxy_mismatches": 0,
     "rows": {
       "path": "docs/research/2026-12-eval-gate-opensky-rows.jsonl",
-      "sha256": "2da8b580f5be015ae818036bb7dc83950b76a33722693004971c38b5a4757615"
+      "sha256": "f395967c7b4c9f55e85be6655d230d497b0dcfbfb836a05a57935b2549cc34a4"
     }
   },
   "notes": [
-    "Battery has 30 isolated-compatible cases derived from existing gauntlet tasks; two live-only menu cases were replaced. Author-derived, not owner-reviewed.",
-    "Wisp ran in an isolated Omarchy session on omarchy-max at revision a38e6e1f; run.json records that commit. Model routing was pinned by profile to Google AI Studio with fallbacks disabled.",
-    "Wisp failed terminal-move-file, files-open-deep-folder, and windows-move-other-monitor; all were admitted failures with false_done false.",
-    "The Wisp report's click contract says 20 of 20 checked clicks would be refused in live use (2 with an empty element table). Isolated task success may not transfer to live use.",
-    "OpenSky ran v0.9.20 on the same isolated desktop. A localhost proxy injected provider order Google AI Studio with allow_fallbacks false; proxy log reported zero mismatches. A hyprctl view shim exposed one output and a PTY responder answered approval prompts.",
-    "OpenSky false_done 1 was windows-move-other-monitor (geometry stayed on monitor 1 while the run claimed success).",
-    "Performance thresholds are met, but the gate refuses because owner_labelled is false. No release was cut."
+    "Battery has 30 isolated-compatible cases derived from existing gauntlet tasks; two live-only menu cases were replaced. Author-derived, not owner-reviewed. After review two checks were strengthened: files-go-up requires title ^photos$ so the initial workspace title cannot pass, and windows-resize requires narrower geometry.",
+    "Wisp ran in an isolated Omarchy session on omarchy-max at revision 114a301c; run.json records that commit. Model routing was pinned by profile to Google AI Studio with fallbacks disabled.",
+    "Wisp failed files-open-nested, windows-resize, terminal-move-file, browser-downloads-settings, files-open-deep-folder, and windows-move-other-monitor; all were admitted failures with false_done false.",
+    "The Wisp report's click contract says 29 of 29 checked clicks would be refused in live use (7 with an empty element table, 0 unknown). Isolated task success may not transfer to live use.",
+    "OpenSky v0.9.20 ran on the same isolated desktop. A localhost proxy injected provider order Google AI Studio with allow_fallbacks false; its 50 model calls were all Google AI Studio and the proxy log reported zero mismatches. A hyprctl view shim exposed one output, and approval was answered in a visible foot terminal running tmux in the isolated session; the harness typed the approval code and restored the active window. These compatibility shims are not present in normal desktop use; moving focus to answer approval may also contribute to stock OpenSky's target-changed or took-control pauses.",
+    "OpenSky passed 9 of 30 cases (the terminal cases plus windows-resize). Its false_done count was 2: terminal-move-file claimed done while new.txt was absent, and windows-move-other-monitor claimed done while the window stayed on monitor 1. Most browser and file cases stopped on target-changed or took-control messages.",
+    "Performance thresholds are met (Wisp 24/30, zero false done, above OpenSky 9/30), but the gate refuses because owner_labelled is false. No release was cut."
   ]
 }

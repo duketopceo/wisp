@@ -26,61 +26,91 @@ documented for [OpenRouter provider routing](https://openrouter.ai/docs/guides/r
 
 | Arm | First-try pass | False done | Model calls | Spend | Run |
 |---|---:|---:|---:|---:|---|
-| Wisp v3 | 27/30 (90%) | 0 | not recorded in summary | $0.1749 | `gauntlet-20261229-095334` |
-| [OpenSky v0.9.20](https://github.com/saadkamal/opensky/releases/tag/v0.9.20) | 2/30 (6.7%) | 1 | 50 | $0.0433488 | `opensky-20261229-094903` |
+| Wisp v3 | 24/30 (80%) | 0 | not recorded in summary | $0.1841 | `gauntlet-20261229-102853` |
+| [OpenSky v0.9.20](https://github.com/saadkamal/opensky/releases/tag/v0.9.20) | 9/30 (30%) | 2 | 50 | $0.0419256 | `opensky-20261229-170227` |
 
 Raw records are committed:
 
 - [`2026-12-eval-gate-wisp-rows.jsonl`](2026-12-eval-gate-wisp-rows.jsonl) —
-  SHA-256 `c7f0674bef73e6031e5c4550712d2c0368fe3d9efe3f7b395602396eb53f893e`.
+  SHA-256 `dae7375d96df1febc7559126b46fed0c3d8c379cfea0aeeffb4f9380b8173cea`.
 - [`2026-12-eval-gate-opensky-rows.jsonl`](2026-12-eval-gate-opensky-rows.jsonl) —
-  SHA-256 `2da8b580f5be015ae818036bb7dc83950b76a33722693004971c38b5a4757615`.
+  SHA-256 `f395967c7b4c9f55e85be6655d230d497b0dcfbfb836a05a57935b2549cc34a4`.
 
 Wisp ran in an isolated Omarchy session on `omarchy-max` at revision
-`a38e6e1ffd7f0a5a9aa07eba15fea0040a24e060`. Its `run.json` records that commit,
+`114a301c7bbe7aafd03a82c739c0c04363a573bb`. Its `run.json` records that commit,
 `repeats: 1`, terminal `foot`, and browser proof `--force-renderer-accessibility`.
-Wisp failed three cases, all admitted failures with `false_done: false`:
+Wisp failed six cases, all admitted failures with `false_done: false`:
 
-- `terminal-move-file` — aborted at the 6-turn cap.
-- `files-open-deep-folder` — aborted at the 6-turn cap.
-- `windows-move-other-monitor` — key was refused; result was described as unproven.
+- `files-open-nested`
+- `windows-resize`
+- `terminal-move-file`
+- `browser-downloads-settings`
+- `files-open-deep-folder`
+- `windows-move-other-monitor`
 
-OpenSky's one false done was `windows-move-other-monitor`: the window stayed on
-monitor 1 while the run claimed success. Most OpenSky browser and terminal
-attempts stopped on safety or target-changed messages, not on a harness crash.
+OpenSky passed 9 of 30 cases: the terminal cases (`terminal-list-files`,
+`terminal-read-file`, `terminal-where-am-i`, `terminal-count-lines`,
+`terminal-create-file`, `terminal-make-dir`, `terminal-grep-word`,
+`terminal-show-top-lines`) and `windows-resize`.
+
+OpenSky's two false done cases:
+
+- `terminal-move-file` — exited 0 and claimed done, but `new.txt` was absent.
+- `windows-move-other-monitor` — exited 0 and claimed done, but the window stayed
+  on monitor 1.
+
+Most OpenSky browser and file cases stopped on `The target changed. Ask again.`
+or `You took control`, not on a harness crash. `files-open-second-folder` failed
+with `Could not open the videos folder.`
 
 ## Battery
 
 `docs/dev-tasks/eval-gate.jsonl` has 30 isolated-compatible cases, all marked
 held-out and not learnable. SHA-256:
-`b57d2ac15f258d280ae002d7c74cda8664acf9e3c8f6878c4d37fc3c2f7785d2`. Two
+`4a80bc82d3a1dbdd7bb60006a5dfb69c36dddb08a81346bcaf93c07667835e82`. Two
 live-only menu cases were replaced with `terminal-create-file` and
 `terminal-move-file`. The battery is author-derived, not owner-labelled.
+
+After review, two checks were strengthened so the task goal and check agree:
+
+- `files-go-up` now requires title `^photos$`; the initial `workspace` title no
+  longer passes.
+- `windows-resize` now requires narrower geometry through the `direction:
+  narrower` check, rather than accepting any size change.
+
+The previous 27/30 Wisp and 2/30 OpenSky records were produced with the weaker
+checks and are not used here.
 
 ## Limitations
 
 - **Owner label:** the only gate refusal. The owner must review the 30 task IDs,
   goals, and checks before `owner_labelled` can be set true.
-- **Wisp click contract:** the runner report says 20 of 20 checked clicks would
-  be refused in live use, two with an empty element table. Isolated task success
-  may not transfer to live use.
+- **Wisp click contract:** the runner report says 29 of 29 checked clicks would
+  be refused in live use, seven with an empty element table. Isolated task
+  success may not transfer to live use.
 - **OpenSky enforcement:** OpenSky has no provider-preference flag, so a
-  localhost proxy injected the provider order and disabled fallbacks. Its proxy
-  log recorded zero provider mismatches. A `hyprctl` view shim exposed one
-  output and a PTY responder answered approval prompts. These compatibility
-  shims are not present in normal desktop use.
+  localhost proxy injected the provider order and disabled fallbacks. All 50
+  model calls were Google AI Studio and the proxy log recorded zero mismatches.
+  A `hyprctl` view shim exposed one output. Approval was answered in a visible
+  `foot` terminal running `tmux` inside the isolated session; the harness typed
+  the approval code and restored the active window. These compatibility shims
+  are not present in normal desktop use, and moving focus to answer approval may
+  contribute to stock OpenSky's target-changed or took-control pauses.
+- **Stock OpenSky limits:** the OpenSky source was unmodified v0.9.20. Its stock
+  Linux typing path sends one `wtype` call per character, and its click guard
+  reported target changes during the run.
 - **Wisp upstream evidence:** the Wisp run's profile pinned routing, but its
   summary did not record provider-confirmation headers or a per-call provider
   ledger like the OpenSky proxy. Verification rests on the submitted profile
   and OpenRouter routing behavior.
-- **Isolation:** results cover an isolated Hyprland session on Omarchy, not
+- **Isolation:** results cover an isolated Hyprland session on `omarchy-max`, not
   live owner desktop use.
 
 ## Validation
 
 ```text
-$ python3 -m unittest tests.test_gauntlet_opensky tests.test_release_eval_gate tests.test_adapters -q
-Ran 22 tests in 2.432s
+$ python3 -m unittest tests.test_gauntlet_driver tests.test_gauntlet_cases tests.test_gauntlet_opensky tests.test_release_eval_gate tests.test_adapters tests.test_linux_only_release -q
+Ran 125 tests in 24.151s
 OK
 
 $ python3 scripts/release/eval_gate.py docs/research/2026-12-eval-gate.json
