@@ -14,6 +14,7 @@ Item {
   property string budgetError: ""
   property string budgetNotice: ""
   property var budgetPending: ({})
+  property var keyPending: ({})
 
   readonly property var spend: Model.spendSummary(
     service !== null && service.state ? service.state : ({}))
@@ -102,16 +103,27 @@ Item {
     var savedBatch = saved === "budget"
     var savedKey = !savedBatch && saved.length > 0 ? saved : ""
     var pending = root.budgetPending || {}
+    var keyPending = root.keyPending || {}
     if (savedBatch && Object.keys(pending).length > 0)
       root.budgetPending = ({})
+    var consumedKey = savedKey && keyPending[savedKey] !== undefined
+    if (consumedKey) {
+      var remaining = {}
+      for (var pendingKey in keyPending) {
+        if (pendingKey !== savedKey) remaining[pendingKey] = keyPending[pendingKey]
+      }
+      root.keyPending = remaining
+    }
     function merge(key) {
       var core = root.coreValue(key)
       baseNext[key] = core
       var draft = root.drafts[key]
       var dirty = root.edited(key)
-      var acknowledged = savedBatch && pending[key] !== undefined &&
+      var budgetAck = savedBatch && pending[key] !== undefined &&
         root.draftValue(key) === String(pending[key])
-      if (acknowledged || savedKey === key) {
+      var keyAck = savedKey === key && keyPending[key] !== undefined &&
+        root.draftValue(key) === String(keyPending[key])
+      if (budgetAck || keyAck) {
         next[key] = core
         return
       }
@@ -137,6 +149,10 @@ Item {
 
   function save(key) {
     if (root.service === null) return
+    var pending = {}
+    for (var existing in root.keyPending) pending[existing] = root.keyPending[existing]
+    pending[key] = root.draftValue(key)
+    root.keyPending = pending
     root.service.setConfig(key, root.draftValue(key))
   }
 

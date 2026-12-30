@@ -23,6 +23,7 @@ Item {
 
     function init() {
       page.drafts = ({}); page.base = ({}); page.budgetPending = ({})
+      page.keyPending = ({}); svc.configSetCalls = []
       page.budgetError = ""; page.budgetNotice = ""
       svc.configSetManyCalls = []; svc.configSetManyImpl = null
       loadCaps(8, 10)
@@ -62,6 +63,29 @@ Item {
       compare(svc.configSetManyCalls.length, 1)
       compare(svc.configSetManyCalls[0]["budget.daily_usd"], "5")
       compare(svc.configSetManyCalls[0]["budget.monthly_usd"], "20")
+    }
+
+    function test_single_key_save_preserves_other_and_later_edits() {
+      svc.config = ({ "agent.model": "old", "agent.other": "keep" })
+      svc.configValues = svc.config
+      page.syncDrafts()
+      page.editDraft("agent.model", "new")
+      page.editDraft("agent.other", "edited")
+      page.save("agent.model")
+      compare(svc.configSetCalls.length, 1)
+      compare(svc.configSetCalls[0].key, "agent.model")
+      compare(svc.configSetCalls[0].value, "new")
+      svc.config = ({ "agent.model": "new", "agent.other": "keep" })
+      svc.configValues = svc.config
+      svc.configSaved = "agent.model"
+      svc.configUpdated()
+      verify(!page.edited("agent.model"))
+      compare(page.draftValue("agent.other"), "edited")
+      verify(page.edited("agent.other"))
+      page.editDraft("agent.model", "newer")
+      svc.configUpdated()
+      compare(page.draftValue("agent.model"), "newer")
+      verify(page.edited("agent.model"))
     }
 
     function test_pending_save_does_not_clobber_newer_edit() {
