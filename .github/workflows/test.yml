@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   unit:
-    # Linux is the full-app target; macOS/Windows probe seams are experimental.
+    # Linux is the only supported release target; macOS/Windows seams are historical.
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

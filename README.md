@@ -20,7 +20,7 @@ are opt-in (`[local] enabled`); see [Local models](#local-models).
 **v1.0.0-rc.7** (`CHANGELOG.md`). **v1.0.0** is a verification milestone, not
 a feature freeze — see [`ROADMAP.md`](ROADMAP.md) (label gate, clean-box
 `doctor`/`onboard`). **Linux** is the supported app; macOS and Windows are not
-supported release targets.
+supported release targets ([historical adapter notes](docs/WINDOWS.md)).
 
 **Documentation map:** [`docs/README.md`](docs/README.md) · **Trust & hosts:**
 [`docs/TRUST.md`](docs/TRUST.md)
