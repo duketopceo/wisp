@@ -1,15 +1,15 @@
 # Wisp roadmap
 
 **Artifact:** live board on `master` (Compound Engineering plan style).  
-**Last synced:** 2026-12-25 from `master`.  
-**Version on branch:** `1.0.0` in `pyproject.toml`; latest published prerelease `v1.0.0-rc.4`; GitHub **Latest** stable tag remains `v0.9.0` (RCs are prereleases).
+**Last synced:** 2026-12-29 from `master`.  
+**Version on branch:** `1.0.0` in `pyproject.toml`; latest published prerelease `v1.0.0-rc.7`; GitHub **Latest** stable tag remains `v0.9.0` (RCs are prereleases).
 
 ## Goal capsule
 
-- **Objective:** Ship **stable v1.0** on **Linux (Omarchy/Hyprland)** as a resident voice companion (answer, point, teach, dictate, background agents, guarded computer use). Skydive-style control that finishes tasks is the main goal. Then grow retention features without regressing the v1 gate. Deliver experimental **Windows** probe seams without claiming full desktop parity.
+- **Objective:** Ship **stable v1.0** on **Linux (Omarchy/Hyprland)** as a resident voice companion (answer, point, teach, dictate, background agents, guarded computer use). Skydive-style control that finishes tasks is the main goal. Then grow retention features without regressing the v1 gate. **Linux** is the only supported release target; macOS and Windows are out of scope.
 - **Means:** Evidence-driven gates (`wispd eval`, clean-box `doctor`/`onboard`, owner-labelled turns), child CE plans in `docs/plans/` for unit detail, separate PRs with tests planned up front.
 - **Stop conditions:** Re-plan if `wispd eval` after 50 labels names a different weakest turn kind than act; stop proxy/billing work if `docs/TRUST.md` cannot list every proxy host before code; do not tag `v1.0.0` until the verification contract below passes.
-- **Execution profile:** Linux-first; `rs/` frozen; no decision model on routing; OpenRouter is the default hosted engine (BYOK); local models opt-in via `[local] enabled`.
+- **Execution profile:** Linux-only release target; Rust core active; no decision model on routing; OpenRouter is the default hosted engine (BYOK); local models opt-in via `[local] enabled`.
 
 ## Product target
 
@@ -31,9 +31,9 @@ The Linux voice companion for any window and any user. Hold a key or double-tap 
 
 | Platform | Status | Deliverable | Doc |
 |---|---|---|---|
-| **Linux** · Omarchy / Hyprland | **Full app** | `wispd`, Quickshell plugin, settings window, systemd user unit, release archives | [`docs/LINUX.md`](docs/LINUX.md), [`docs/INSTALL.md`](docs/INSTALL.md) |
+| **Linux** · Omarchy / Hyprland | **Supported** | `wispd`, Quickshell plugin, settings window, systemd user unit, release archives | [`docs/LINUX.md`](docs/LINUX.md), [`docs/INSTALL.md`](docs/INSTALL.md) |
 | **Linux** · other desktops | Stretch | wlroots, then GNOME/KDE, then X11 — after v1 | [`docs/research/2026-10-31-multi-os-prep.md`](docs/research/2026-10-31-multi-os-prep.md) |
-| **Windows** | **Experimental** | Loopback IPC + command probes only; no installer or companion ship target for v1 | [`docs/WINDOWS.md`](docs/WINDOWS.md) |
+| **macOS / Windows** | **Not a release target** | Out of scope; historical adapter seams only in the linked notes | [`docs/WINDOWS.md`](docs/WINDOWS.md) |
 
 ## Area sequence (post-companion)
 
@@ -243,22 +243,21 @@ These units start after Phase 1b. Execute in area order (table above). Each phas
 
 ---
 
-## Phase 2 — Cross-platform artifacts
+## Phase 2 — Cross-platform artifacts (closed)
 
 | Item | Status | Notes |
 |---|---|---|
-| Unit 2.2 — Windows probes → product | Deferred | No v1 release claim; `docs/WINDOWS.md` stays experimental |
-| Unit 2.3 — Multi-OS parity | Parked | Revisit full ports after Linux v1 gate |
+| Unit 2.2 — Windows probes → product | Closed | Windows is not a release target; historical seam notes remain in `docs/WINDOWS.md` |
+| Unit 2.3 — Multi-OS parity | Dropped | macOS and Windows are out of scope |
 
-### Unit 2.2 — Windows probes → product (deferred)
+### Unit 2.2 — Windows probes → product (closed)
 
-- **Goal:** No v1 release claim; keep adapters honest in docs.
-- **Approach:** `WISP_OS=windows` tests only until a dedicated plan exists.
-- **Verification:** `tests/test_platform.py`, `tests/test_ipc_tcp.py`; `docs/WINDOWS.md` stays **experimental**.
+- **Outcome:** Not pursued. Windows is not a supported release target.
+- **Docs:** `docs/WINDOWS.md` records the historical adapter seams only.
 
-### Unit 2.3 — Multi-OS parity (parked)
+### Unit 2.3 — Multi-OS parity (dropped)
 
-- **Goal:** Revisit full ports after Linux v1 gate.
+- **Outcome:** macOS and Windows are out of scope.
 - **Research:** `docs/research/2026-10-31-multi-os-prep.md`.
 
 ---
@@ -303,7 +302,7 @@ Full narrative history: `docs/plans/` and prior ROADMAP revisions in git history
 
 - Local-first defaults or silent promotion of local models.
 - Model training/distillation in the installable app (removed stack stays gone).
-- Supported **full** Windows desktop port for v1.
+- macOS or Windows release targets or support claims.
 - A routing decision model (Jev/pplx) in front of act.
 - Publishing third-party prompt text (e.g. HeyClicky) into the repo.
 

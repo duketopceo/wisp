@@ -1,8 +1,8 @@
-# Windows: experimental adapters
+# Windows: historical experimental adapters
 
-Linux with Omarchy/Hyprland remains the full-app target. Windows has
-experimental command adapters and loopback IPC support, not a verified
-end-to-end desktop port.
+Windows is **not a supported release target**. Linux with Omarchy/Hyprland is
+the only supported app. This page records historical experimental command
+adapters and loopback IPC support, not a verified end-to-end desktop port.
 
 ## Implemented seams
 

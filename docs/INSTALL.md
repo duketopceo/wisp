@@ -2,8 +2,9 @@
 
 Wisp is a resident voice assistant: a `wispd` daemon, a push-to-talk bind, the
 Omarchy Quickshell plugin (bar + overlay + Panel), and the settings window.
-**Linux (Omarchy/Hyprland)** is the supported install; see
-[`WINDOWS.md`](WINDOWS.md) for experimental probe seams.
+**Linux (Omarchy/Hyprland)** is the supported install; macOS and Windows are
+not release targets. Historical adapter seams are in
+[`WINDOWS.md`](WINDOWS.md).
 Other guides: [`docs/README.md`](README.md).
 
 ## One-line verified-release bootstrap

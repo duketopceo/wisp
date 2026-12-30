@@ -8,7 +8,7 @@ Canonical navigation for the public repo. Product direction lives in
 | Document | Audience | What it covers |
 |---|---|---|
 | [`README.md`](../README.md) | Everyone | What Wisp is, install one-liner, surfaces, commands, privacy summary |
-| [`ROADMAP.md`](../ROADMAP.md) | Contributors & reviewers | Phased plan, v1 gate, Linux / Windows stance |
+| [`ROADMAP.md`](../ROADMAP.md) | Contributors & reviewers | Phased plan, v1 gate, Linux support scope |
 | [`../INDEX.md`](../INDEX.md) | Contributors | Repo map: modules, runtime paths, CLI groups |
 | [`INSTALL.md`](INSTALL.md) | Users & agents | Release install, `wispd install`, secrets, per-OS notes, [agent runbook](INSTALL.md#let-your-coding-agent-do-it) |
 | [`TRUST.md`](TRUST.md) | Users | Every outside host, key holder, and control (generated; run `python3 scripts/gen_trust.py`) |
@@ -31,7 +31,7 @@ Canonical navigation for the public repo. Product direction lives in
 | Platform | Document | Stance |
 |---|---|---|
 | Linux (Omarchy / Hyprland) | [`LINUX.md`](LINUX.md) | Full app: daemon, Quickshell plugin, settings window, releases |
-| Windows | [`WINDOWS.md`](WINDOWS.md) | **Experimental** probe seams only (not a supported desktop port) |
+| macOS / Windows | [`WINDOWS.md`](WINDOWS.md) | **Not a release target**; historical adapter seams only |
 
 ## Operations & quality
 
