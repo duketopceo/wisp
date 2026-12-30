@@ -103,11 +103,11 @@ Item {
     if (root.inflight === null) return
     var reply = null
     try { reply = JSON.parse(line) } catch (error) {
-      root.fail("Core sent an unreadable reply.")
+      root.fail(root.ui("ui.core.error.unreadable_reply"))
       return
     }
     if (!reply || typeof reply !== "object") {
-      root.fail("Core sent an empty reply.")
+      root.fail(root.ui("ui.core.error.empty_reply"))
       return
     }
     root.online = true
@@ -119,7 +119,7 @@ Item {
     return request(Model.requestStatus(), function (reply, failed) {
       if (failed) return
       if (!reply.ok) {
-        root.lastError = String(reply.error || "Status failed.")
+        root.lastError = String(reply.error || root.ui("ui.core.error.status_failed"))
         return
       }
       var snapshot = reply.state && typeof reply.state === "object" ? reply.state : {}
@@ -136,11 +136,11 @@ Item {
   function loadConfig() {
     return request(Model.requestConfig(), function (reply, failed) {
       if (failed) {
-        root.configError = "Could not reach the core."
+        root.configError = root.ui("ui.core.error.config_unreachable")
         return
       }
       if (!reply.ok) {
-        root.configError = String(reply.error || "Config read failed.")
+        root.configError = String(reply.error || root.ui("ui.core.error.config_read_failed"))
         return
       }
       root.configError = ""
@@ -219,12 +219,12 @@ Item {
       root.bindsLoaded = true
       if (failed) {
         root.binds = ({})
-        root.bindsError = "Core is unreachable. Hotkey status is not verified."
+        root.bindsError = root.ui("ui.core.error.binds_unreachable")
         return
       }
       if (!reply.ok) {
         root.binds = ({})
-        root.bindsError = String(reply.error || "Hotkey status could not be read.")
+        root.bindsError = String(reply.error || root.ui("ui.core.error.binds_read"))
         return
       }
       root.binds = reply
@@ -239,7 +239,7 @@ Item {
     if (kind === "listen") payload = Model.requestListen(phase)
     else if (kind === "interrupt") payload = Model.requestInterrupt()
     if (!payload) {
-      root.actionError = "That control is not available."
+      root.actionError = root.ui("ui.core.error.control_unavailable")
       return false
     }
     root.actionBusy = true
@@ -247,15 +247,15 @@ Item {
       root.actionBusy = false
       if (failed) {
         if (root.lastFailureTimedOut) {
-          root.actionError = "Core did not confirm the control in time. Completion is unconfirmed; refreshing state."
+          root.actionError = root.ui("ui.core.error.control_timeout")
           root.refreshStatus()
         } else {
-          root.actionError = "Core is unreachable. The control was not sent."
+          root.actionError = root.ui("ui.core.error.control_unreachable")
         }
         return
       }
       if (!reply.ok) {
-        root.actionError = String(reply.error || "Wisp did not accept that control.")
+        root.actionError = String(reply.error || root.ui("ui.core.error.control_rejected"))
         return
       }
       if (reply.state) root.state = reply.state
@@ -272,7 +272,7 @@ Item {
     root.commandError = ""
     var payload = Model.requestAgent(text)
     if (!payload) {
-      root.commandError = "Type a task first."
+      root.commandError = root.ui("ui.core.error.task_required")
       if (callback) callback(false, "", root.commandError)
       return false
     }
@@ -281,19 +281,19 @@ Item {
     return request(payload, function (reply, failed) {
       root.submitting = false
       if (failed) {
-        root.commandError = "Core is unreachable. Start wispd and try again."
+        root.commandError = root.ui("ui.core.error.start_unreachable")
         if (callback) callback(false, "", root.commandError)
         return
       }
       if (!reply.ok) {
-        root.commandError = String(reply.error || "Task did not start.")
+        root.commandError = String(reply.error || root.ui("ui.core.error.task_not_started"))
         if (callback) callback(false, "", root.commandError)
         return
       }
       var result = String(reply.result || "")
       var name = Model.parseSpawn(result)
       if (name.length === 0) {
-        root.commandError = result.length > 0 ? result : "Task did not start."
+        root.commandError = result.length > 0 ? result : root.ui("ui.core.error.task_not_started")
         if (callback) callback(false, "", root.commandError)
         return
       }
@@ -308,16 +308,16 @@ Item {
     root.runError = ""
     var payload = Model.requestCancel(name)
     if (!payload) {
-      root.runError = "No task selected."
+      root.runError = root.ui("ui.core.error.no_task")
       return false
     }
     return request(payload, function (reply, failed) {
       if (failed) {
-        root.runError = "Core is unreachable."
+        root.runError = root.ui("ui.core.error.unreachable")
         return
       }
       if (!reply.ok) {
-        root.runError = String(reply.error || "Cancel failed.")
+        root.runError = String(reply.error || root.ui("ui.core.error.cancel_failed"))
         return
       }
       if (reply.state) root.state = reply.state
@@ -330,7 +330,7 @@ Item {
     root.configSaved = ""
     var payload = Model.requestConfigSetMany(patch)
     if (!payload) {
-      root.configError = "No settings were provided."
+      root.configError = root.ui("ui.core.error.no_settings")
       if (callback) callback(false)
       return false
     }
@@ -339,14 +339,14 @@ Item {
       if (root.configSaving === "budget") root.configSaving = ""
       if (failed) {
         root.configError = root.lastFailureTimedOut
-          ? "Core did not confirm the budget save in time. Completion is unconfirmed; refreshing state."
-          : "Core is unreachable."
+          ? root.ui("ui.core.error.budget_timeout")
+          : root.ui("ui.core.error.unreachable")
         if (root.lastFailureTimedOut) root.refreshStatus()
         if (callback) callback(false)
         return
       }
       if (!reply.ok) {
-        root.configError = String(reply.error || "Budget save failed.")
+        root.configError = String(reply.error || root.ui("ui.core.error.budget_failed"))
         if (callback) callback(false)
         return
       }
@@ -369,18 +369,18 @@ Item {
     root.configSaved = ""
     var payload = Model.requestConfigSet(key, value)
     if (!payload) {
-      root.configError = "Config key is empty."
+      root.configError = root.ui("ui.core.error.config_key_empty")
       return false
     }
     root.configSaving = key
     return request(payload, function (reply, failed) {
       if (root.configSaving === key) root.configSaving = ""
       if (failed) {
-        root.configError = "Core is unreachable."
+        root.configError = root.ui("ui.core.error.unreachable")
         return
       }
       if (!reply.ok) {
-        root.configError = String(reply.error || "Config save failed.")
+        root.configError = String(reply.error || root.ui("ui.core.error.config_save_failed"))
         return
       }
       var next = Model.flattenConfig(reply.config)
@@ -404,7 +404,7 @@ Item {
       flush()
     }
     onError: function (error) {
-      if (root.inflight !== null) root.fail("Core is unreachable.")
+      if (root.inflight !== null) root.fail(root.ui("ui.core.error.unreachable"))
     }
     parser: SplitParser {
       onRead: function (line) { root.receive(line) }
@@ -416,7 +416,7 @@ Item {
     interval: 5000
     repeat: false
     onTriggered: {
-      if (root.inflight !== null) root.fail("Core request timed out.", true)
+      if (root.inflight !== null) root.fail(root.ui("ui.core.error.request_timeout"), true)
     }
   }
 

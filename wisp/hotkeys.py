@@ -201,7 +201,8 @@ def inventory(cfg: dict | None, binds: list[dict] | None,
             "keys": talk,
             "description": "Hold to record. Release to send your words to Wisp.",
             "state": global_state(hold + release, bool(hold and release)),
-            "detail": ("Hold and release binds registered" if hold and release else
+            "detail": ("Not verified in this session" if not hyprland else
+                       "Hold and release binds registered" if hold and release else
                        "Hold registered; release bind missing" if hold else
                        "Release registered; hold bind missing" if release else
                        "Not registered with Hyprland"),
@@ -212,7 +213,8 @@ def inventory(cfg: dict | None, binds: list[dict] | None,
             "keys": cancel_chord(cfg),
             "description": "Cancel listening. During work, stop Wisp's current turn.",
             "state": global_state(cancel, bool(cancel)),
-            "detail": ("Registered with Hyprland" if cancel else
+            "detail": ("Not verified in this session" if not hyprland else
+                       "Registered with Hyprland" if cancel else
                        "Not registered with Hyprland"),
         },
         {
@@ -247,7 +249,8 @@ def inventory(cfg: dict | None, binds: list[dict] | None,
             "keys": rate_chord(cfg),
             "description": "Mark the last answer wrong so Wisp can learn from it.",
             "state": global_state(rate, bool(rate)),
-            "detail": ("Registered with Hyprland" if rate else
+            "detail": ("Not verified in this session" if not hyprland else
+                       "Registered with Hyprland" if rate else
                        "Not registered with Hyprland"),
         },
     ]

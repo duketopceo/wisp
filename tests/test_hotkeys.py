@@ -124,6 +124,8 @@ class TestInventory(unittest.TestCase):
         out = hotkeys.inventory({}, [], False)
         for name in ("talk", "cancel", "composer", "rate"):
             self.assertEqual(self.action(out, name)["state"], "unavailable")
+            self.assertEqual(self.action(out, name)["detail"],
+                             "Not verified in this session")
         out = hotkeys.inventory({"composer": {"enabled": "false"}}, [], False)
         composer = self.action(out, "composer")
         self.assertEqual(composer["state"], "disabled")

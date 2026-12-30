@@ -66,6 +66,18 @@ PAGE_SCENES = {
         "size": (720, 520),
         "variants": {"loaded", "error"},
     },
+    "Keys": {
+        "file": "Keys.qml",
+        "size": (980, 720),
+        "variants": {"loading", "populated", "partial", "disabled",
+                     "unavailable", "error"},
+    },
+    "KeysMinimum": {
+        "file": "Keys.qml",
+        "size": (720, 520),
+        "variants": {"populated", "partial", "disabled", "unavailable",
+                     "error"},
+    },
 }
 
 

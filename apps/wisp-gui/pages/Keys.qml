@@ -15,17 +15,21 @@ Item {
   readonly property bool reachable: info.hyprland === true
   readonly property string loadError: service ? String(service.bindsError || "") : ""
 
+  function tr(key) {
+    return root.service !== null ? root.service.ui(key) : key
+  }
+
   function activate() {
     if (service !== null) service.loadBinds()
   }
 
   function stateLabel(value) {
-    if (value === "ready") return "Registered"
-    if (value === "partial") return "Partly registered"
-    if (value === "not_installed") return "Not registered"
-    if (value === "unavailable") return "Not verified"
-    if (value === "disabled") return "Off"
-    return "While working"
+    if (value === "ready") return root.tr("ui.keys.state.ready")
+    if (value === "partial") return root.tr("ui.keys.state.partial")
+    if (value === "not_installed") return root.tr("ui.keys.state.not_installed")
+    if (value === "unavailable") return root.tr("ui.keys.state.unavailable")
+    if (value === "disabled") return root.tr("ui.keys.state.disabled")
+    return root.tr("ui.keys.state.in_turn")
   }
 
   function stateTone(value) {
@@ -69,7 +73,7 @@ Item {
 
           Text {
             width: parent.width
-            text: "Keys"
+            text: root.tr("ui.keys.title")
             color: Theme.ink
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontXl
@@ -78,7 +82,7 @@ Item {
 
           Text {
             width: parent.width
-            text: "Every key Wisp listens for, what it does, and whether Hyprland has it registered right now."
+            text: root.tr("ui.keys.subtitle")
             color: Theme.inkMuted
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontMd
@@ -89,7 +93,8 @@ Item {
         WButton {
           id: refresh
           anchors.verticalCenter: parent.verticalCenter
-          text: service !== null && service.bindsLoading ? "Checking…" : "Refresh status"
+          text: service !== null && service.bindsLoading
+            ? root.tr("ui.keys.checking") : root.tr("ui.keys.refresh")
           kind: "secondary"
           enabled: service !== null && !service.bindsLoading
           onClicked: root.activate()
@@ -112,9 +117,9 @@ Item {
           anchors.rightMargin: Theme.spaceLg
           anchors.verticalCenter: parent.verticalCenter
           text: root.loadError.length > 0 ? root.loadError
-            : !service || !service.bindsLoaded ? "Checking Hyprland registrations…"
-            : !root.reachable ? "Hyprland is not reachable. Global keys cannot be verified in this session."
-            : "Hyprland reachable. Green means the bind is registered now."
+            : !service || !service.bindsLoaded ? root.tr("ui.keys.status.loading")
+            : !root.reachable ? root.tr("ui.keys.status.unavailable")
+            : root.tr("ui.keys.status.ready")
           color: root.loadError.length > 0 ? Theme.fail
             : !root.reachable ? Theme.warn : Theme.inkMuted
           font.family: Theme.fontFamily
@@ -235,7 +240,8 @@ Item {
               Text {
                 width: parent.width
                 text: String(modelData.detail || "")
-                  + (modelData.fallback ? "  ·  Fallback: " + String(modelData.fallback) : "")
+                  + (modelData.fallback ? root.tr("ui.keys.fallback_prefix")
+                    + String(modelData.fallback) : "")
                 color: Theme.inkMuted
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSm
@@ -252,7 +258,7 @@ Item {
 
         WButton {
           id: changeButton
-          text: "Change shortcuts"
+          text: root.tr("ui.keys.change")
           kind: "secondary"
           onClicked: root.openSettings()
         }
@@ -260,7 +266,7 @@ Item {
         Text {
           anchors.verticalCenter: parent.verticalCenter
           width: parent.width - changeButton.width - Theme.spaceSm
-          text: "Edit hotkey settings, then run wispd install and restart wispd. Keys shown as While working are active while Wisp is working or asking."
+          text: root.tr("ui.keys.instructions")
           color: Theme.inkMuted
           font.family: Theme.fontFamily
           font.pixelSize: Theme.fontSm

@@ -7852,6 +7852,773 @@
   },
   "width": 720
  },
+ "Keys": {
+  "width": 980,
+  "height": 720,
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/pages/Keys.qml",
+  "variants": {
+   "loading": {
+    "_fixture": {
+     "binds": {},
+     "bindsLoaded": false,
+     "bindsLoading": true
+    }
+   },
+   "populated": {
+    "_fixture": {
+     "binds": {
+      "hotkey": {
+       "mod": "SUPER",
+       "key": "D",
+       "chord": "SUPER+D"
+      },
+      "hyprland": true,
+      "binds": [
+       {
+        "modmask": 64,
+        "key": "D",
+        "description": "Wisp push-to-talk (hold)",
+        "arg": "wisp-trigger start"
+       },
+       {
+        "modmask": 64,
+        "key": "D",
+        "description": "Wisp push-to-talk (release)",
+        "arg": "wisp-trigger stop",
+        "release": true
+       },
+       {
+        "modmask": 72,
+        "key": "C",
+        "description": "Wisp cancel listening or stop Wisp",
+        "arg": "wisp-trigger cancel"
+       },
+       {
+        "modmask": 72,
+        "key": "D",
+        "description": "Wisp rate last answer wrong",
+        "arg": "wispd label set incorrect"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap down"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap up",
+        "release": true
+       }
+      ],
+      "actions": [
+       {
+        "id": "talk",
+        "title": "Hold to talk",
+        "keys": "SUPER + D",
+        "description": "Hold to record. Release to send your words to Wisp.",
+        "state": "ready",
+        "detail": "Hold and release binds registered"
+       },
+       {
+        "id": "cancel",
+        "title": "Cancel or stop",
+        "keys": "SUPER + ALT + C",
+        "description": "Cancel listening. During work, stop Wisp's current turn.",
+        "state": "ready",
+        "detail": "Registered with Hyprland"
+       },
+       {
+        "id": "composer",
+        "title": "Type instead of talking",
+        "keys": "Double-tap Control",
+        "fallback": "SUPER + ALT + X",
+        "description": "Open the one-line composer. Enter sends; Esc closes.",
+        "state": "ready",
+        "detail": "Double-Control binds registered"
+       },
+       {
+        "id": "escape",
+        "title": "Stop while working",
+        "keys": "Esc",
+        "description": "Cancel the current turn or close a choice prompt.",
+        "state": "in_turn",
+        "detail": "Active while Wisp is working or asking"
+       },
+       {
+        "id": "choices",
+        "title": "Answer a choice",
+        "keys": "1\u20139  /  Enter",
+        "description": "Pick a numbered option, or confirm the highlighted one.",
+        "state": "in_turn",
+        "detail": "Active while Wisp shows options"
+       },
+       {
+        "id": "rate",
+        "title": "Flag a wrong answer",
+        "keys": "SUPER + ALT + D",
+        "description": "Mark the last answer wrong so Wisp can learn from it.",
+        "state": "ready",
+        "detail": "Registered with Hyprland"
+       }
+      ]
+     },
+     "bindsLoaded": true
+    }
+   },
+   "partial": {
+    "_fixture": {
+     "binds": {
+      "hotkey": {
+       "mod": "SUPER",
+       "key": "D",
+       "chord": "SUPER+D"
+      },
+      "hyprland": true,
+      "binds": [
+       {
+        "modmask": 64,
+        "key": "D",
+        "description": "Wisp push-to-talk (hold)",
+        "arg": "wisp-trigger start"
+       },
+       {
+        "modmask": 72,
+        "key": "C",
+        "description": "Wisp cancel listening or stop Wisp",
+        "arg": "wisp-trigger cancel"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap down"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap up",
+        "release": true
+       }
+      ],
+      "actions": [
+       {
+        "id": "talk",
+        "title": "Hold to talk",
+        "keys": "SUPER + D",
+        "description": "Hold to record. Release to send your words to Wisp.",
+        "state": "partial",
+        "detail": "Hold registered; release bind missing"
+       },
+       {
+        "id": "cancel",
+        "title": "Cancel or stop",
+        "keys": "SUPER + ALT + C",
+        "description": "Cancel listening. During work, stop Wisp's current turn.",
+        "state": "ready",
+        "detail": "Registered with Hyprland"
+       },
+       {
+        "id": "composer",
+        "title": "Type instead of talking",
+        "keys": "Double-tap Control",
+        "fallback": "SUPER + ALT + X",
+        "description": "Open the one-line composer. Enter sends; Esc closes.",
+        "state": "ready",
+        "detail": "Double-Control binds registered"
+       },
+       {
+        "id": "escape",
+        "title": "Stop while working",
+        "keys": "Esc",
+        "description": "Cancel the current turn or close a choice prompt.",
+        "state": "in_turn",
+        "detail": "Active while Wisp is working or asking"
+       },
+       {
+        "id": "choices",
+        "title": "Answer a choice",
+        "keys": "1\u20139  /  Enter",
+        "description": "Pick a numbered option, or confirm the highlighted one.",
+        "state": "in_turn",
+        "detail": "Active while Wisp shows options"
+       },
+       {
+        "id": "rate",
+        "title": "Flag a wrong answer",
+        "keys": "SUPER + ALT + D",
+        "description": "Mark the last answer wrong so Wisp can learn from it.",
+        "state": "not_installed",
+        "detail": "Not registered with Hyprland"
+       }
+      ]
+     },
+     "bindsLoaded": true
+    }
+   },
+   "disabled": {
+    "_fixture": {
+     "binds": {
+      "hotkey": {
+       "mod": "SUPER",
+       "key": "D",
+       "chord": "SUPER+D"
+      },
+      "hyprland": true,
+      "binds": [
+       {
+        "modmask": 64,
+        "key": "D",
+        "description": "Wisp push-to-talk (hold)",
+        "arg": "wisp-trigger start"
+       },
+       {
+        "modmask": 64,
+        "key": "D",
+        "description": "Wisp push-to-talk (release)",
+        "arg": "wisp-trigger stop",
+        "release": true
+       },
+       {
+        "modmask": 72,
+        "key": "C",
+        "description": "Wisp cancel listening or stop Wisp",
+        "arg": "wisp-trigger cancel"
+       },
+       {
+        "modmask": 72,
+        "key": "D",
+        "description": "Wisp rate last answer wrong",
+        "arg": "wispd label set incorrect"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap down"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap up",
+        "release": true
+       }
+      ],
+      "actions": [
+       {
+        "id": "talk",
+        "title": "Hold to talk",
+        "keys": "SUPER + D",
+        "description": "Hold to record. Release to send your words to Wisp.",
+        "state": "ready",
+        "detail": "Hold and release binds registered"
+       },
+       {
+        "id": "cancel",
+        "title": "Cancel or stop",
+        "keys": "SUPER + ALT + C",
+        "description": "Cancel listening. During work, stop Wisp's current turn.",
+        "state": "ready",
+        "detail": "Registered with Hyprland"
+       },
+       {
+        "id": "composer",
+        "title": "Type instead of talking",
+        "keys": "Double-tap Control",
+        "fallback": "SUPER + ALT + X",
+        "description": "Open the one-line composer. Enter sends; Esc closes.",
+        "state": "disabled",
+        "detail": "Turned off in Settings"
+       },
+       {
+        "id": "escape",
+        "title": "Stop while working",
+        "keys": "Esc",
+        "description": "Cancel the current turn or close a choice prompt.",
+        "state": "in_turn",
+        "detail": "Active while Wisp is working or asking"
+       },
+       {
+        "id": "choices",
+        "title": "Answer a choice",
+        "keys": "1\u20139  /  Enter",
+        "description": "Pick a numbered option, or confirm the highlighted one.",
+        "state": "in_turn",
+        "detail": "Active while Wisp shows options"
+       },
+       {
+        "id": "rate",
+        "title": "Flag a wrong answer",
+        "keys": "SUPER + ALT + D",
+        "description": "Mark the last answer wrong so Wisp can learn from it.",
+        "state": "ready",
+        "detail": "Registered with Hyprland"
+       }
+      ]
+     },
+     "bindsLoaded": true
+    }
+   },
+   "unavailable": {
+    "_fixture": {
+     "binds": {
+      "hotkey": {
+       "mod": "SUPER",
+       "key": "D",
+       "chord": "SUPER+D"
+      },
+      "hyprland": false,
+      "binds": [],
+      "actions": [
+       {
+        "id": "talk",
+        "title": "Hold to talk",
+        "keys": "SUPER + D",
+        "description": "Hold to record. Release to send your words to Wisp.",
+        "state": "unavailable",
+        "detail": "Not verified in this session"
+       },
+       {
+        "id": "cancel",
+        "title": "Cancel or stop",
+        "keys": "SUPER + ALT + C",
+        "description": "Cancel listening. During work, stop Wisp's current turn.",
+        "state": "unavailable",
+        "detail": "Not verified in this session"
+       },
+       {
+        "id": "composer",
+        "title": "Type instead of talking",
+        "keys": "Double-tap Control",
+        "fallback": "SUPER + ALT + X",
+        "description": "Open the one-line composer. Enter sends; Esc closes.",
+        "state": "unavailable",
+        "detail": "Not verified in this session"
+       },
+       {
+        "id": "escape",
+        "title": "Stop while working",
+        "keys": "Esc",
+        "description": "Cancel the current turn or close a choice prompt.",
+        "state": "in_turn",
+        "detail": "Active while Wisp is working or asking"
+       },
+       {
+        "id": "choices",
+        "title": "Answer a choice",
+        "keys": "1\u20139  /  Enter",
+        "description": "Pick a numbered option, or confirm the highlighted one.",
+        "state": "in_turn",
+        "detail": "Active while Wisp shows options"
+       },
+       {
+        "id": "rate",
+        "title": "Flag a wrong answer",
+        "keys": "SUPER + ALT + D",
+        "description": "Mark the last answer wrong so Wisp can learn from it.",
+        "state": "unavailable",
+        "detail": "Not verified in this session"
+       }
+      ]
+     },
+     "bindsLoaded": true
+    }
+   },
+   "error": {
+    "_fixture": {
+     "binds": {},
+     "bindsLoaded": true,
+     "bindsError": "Core is unreachable. Hotkey status is not verified."
+    }
+   }
+  }
+ },
+ "KeysMinimum": {
+  "width": 720,
+  "height": 520,
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/pages/Keys.qml",
+  "variants": {
+   "populated": {
+    "_fixture": {
+     "binds": {
+      "hotkey": {
+       "mod": "SUPER",
+       "key": "D",
+       "chord": "SUPER+D"
+      },
+      "hyprland": true,
+      "binds": [
+       {
+        "modmask": 64,
+        "key": "D",
+        "description": "Wisp push-to-talk (hold)",
+        "arg": "wisp-trigger start"
+       },
+       {
+        "modmask": 64,
+        "key": "D",
+        "description": "Wisp push-to-talk (release)",
+        "arg": "wisp-trigger stop",
+        "release": true
+       },
+       {
+        "modmask": 72,
+        "key": "C",
+        "description": "Wisp cancel listening or stop Wisp",
+        "arg": "wisp-trigger cancel"
+       },
+       {
+        "modmask": 72,
+        "key": "D",
+        "description": "Wisp rate last answer wrong",
+        "arg": "wispd label set incorrect"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap down"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap up",
+        "release": true
+       }
+      ],
+      "actions": [
+       {
+        "id": "talk",
+        "title": "Hold to talk",
+        "keys": "SUPER + D",
+        "description": "Hold to record. Release to send your words to Wisp.",
+        "state": "ready",
+        "detail": "Hold and release binds registered"
+       },
+       {
+        "id": "cancel",
+        "title": "Cancel or stop",
+        "keys": "SUPER + ALT + C",
+        "description": "Cancel listening. During work, stop Wisp's current turn.",
+        "state": "ready",
+        "detail": "Registered with Hyprland"
+       },
+       {
+        "id": "composer",
+        "title": "Type instead of talking",
+        "keys": "Double-tap Control",
+        "fallback": "SUPER + ALT + X",
+        "description": "Open the one-line composer. Enter sends; Esc closes.",
+        "state": "ready",
+        "detail": "Double-Control binds registered"
+       },
+       {
+        "id": "escape",
+        "title": "Stop while working",
+        "keys": "Esc",
+        "description": "Cancel the current turn or close a choice prompt.",
+        "state": "in_turn",
+        "detail": "Active while Wisp is working or asking"
+       },
+       {
+        "id": "choices",
+        "title": "Answer a choice",
+        "keys": "1\u20139  /  Enter",
+        "description": "Pick a numbered option, or confirm the highlighted one.",
+        "state": "in_turn",
+        "detail": "Active while Wisp shows options"
+       },
+       {
+        "id": "rate",
+        "title": "Flag a wrong answer",
+        "keys": "SUPER + ALT + D",
+        "description": "Mark the last answer wrong so Wisp can learn from it.",
+        "state": "ready",
+        "detail": "Registered with Hyprland"
+       }
+      ]
+     },
+     "bindsLoaded": true
+    }
+   },
+   "partial": {
+    "_fixture": {
+     "binds": {
+      "hotkey": {
+       "mod": "SUPER",
+       "key": "D",
+       "chord": "SUPER+D"
+      },
+      "hyprland": true,
+      "binds": [
+       {
+        "modmask": 64,
+        "key": "D",
+        "description": "Wisp push-to-talk (hold)",
+        "arg": "wisp-trigger start"
+       },
+       {
+        "modmask": 72,
+        "key": "C",
+        "description": "Wisp cancel listening or stop Wisp",
+        "arg": "wisp-trigger cancel"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap down"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap up",
+        "release": true
+       }
+      ],
+      "actions": [
+       {
+        "id": "talk",
+        "title": "Hold to talk",
+        "keys": "SUPER + D",
+        "description": "Hold to record. Release to send your words to Wisp.",
+        "state": "partial",
+        "detail": "Hold registered; release bind missing"
+       },
+       {
+        "id": "cancel",
+        "title": "Cancel or stop",
+        "keys": "SUPER + ALT + C",
+        "description": "Cancel listening. During work, stop Wisp's current turn.",
+        "state": "ready",
+        "detail": "Registered with Hyprland"
+       },
+       {
+        "id": "composer",
+        "title": "Type instead of talking",
+        "keys": "Double-tap Control",
+        "fallback": "SUPER + ALT + X",
+        "description": "Open the one-line composer. Enter sends; Esc closes.",
+        "state": "ready",
+        "detail": "Double-Control binds registered"
+       },
+       {
+        "id": "escape",
+        "title": "Stop while working",
+        "keys": "Esc",
+        "description": "Cancel the current turn or close a choice prompt.",
+        "state": "in_turn",
+        "detail": "Active while Wisp is working or asking"
+       },
+       {
+        "id": "choices",
+        "title": "Answer a choice",
+        "keys": "1\u20139  /  Enter",
+        "description": "Pick a numbered option, or confirm the highlighted one.",
+        "state": "in_turn",
+        "detail": "Active while Wisp shows options"
+       },
+       {
+        "id": "rate",
+        "title": "Flag a wrong answer",
+        "keys": "SUPER + ALT + D",
+        "description": "Mark the last answer wrong so Wisp can learn from it.",
+        "state": "not_installed",
+        "detail": "Not registered with Hyprland"
+       }
+      ]
+     },
+     "bindsLoaded": true
+    }
+   },
+   "disabled": {
+    "_fixture": {
+     "binds": {
+      "hotkey": {
+       "mod": "SUPER",
+       "key": "D",
+       "chord": "SUPER+D"
+      },
+      "hyprland": true,
+      "binds": [
+       {
+        "modmask": 64,
+        "key": "D",
+        "description": "Wisp push-to-talk (hold)",
+        "arg": "wisp-trigger start"
+       },
+       {
+        "modmask": 64,
+        "key": "D",
+        "description": "Wisp push-to-talk (release)",
+        "arg": "wisp-trigger stop",
+        "release": true
+       },
+       {
+        "modmask": 72,
+        "key": "C",
+        "description": "Wisp cancel listening or stop Wisp",
+        "arg": "wisp-trigger cancel"
+       },
+       {
+        "modmask": 72,
+        "key": "D",
+        "description": "Wisp rate last answer wrong",
+        "arg": "wispd label set incorrect"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap down"
+       },
+       {
+        "modmask": 0,
+        "key": "CONTROL",
+        "description": "wisp: composer",
+        "arg": "wisp-trigger tap up",
+        "release": true
+       }
+      ],
+      "actions": [
+       {
+        "id": "talk",
+        "title": "Hold to talk",
+        "keys": "SUPER + D",
+        "description": "Hold to record. Release to send your words to Wisp.",
+        "state": "ready",
+        "detail": "Hold and release binds registered"
+       },
+       {
+        "id": "cancel",
+        "title": "Cancel or stop",
+        "keys": "SUPER + ALT + C",
+        "description": "Cancel listening. During work, stop Wisp's current turn.",
+        "state": "ready",
+        "detail": "Registered with Hyprland"
+       },
+       {
+        "id": "composer",
+        "title": "Type instead of talking",
+        "keys": "Double-tap Control",
+        "fallback": "SUPER + ALT + X",
+        "description": "Open the one-line composer. Enter sends; Esc closes.",
+        "state": "disabled",
+        "detail": "Turned off in Settings"
+       },
+       {
+        "id": "escape",
+        "title": "Stop while working",
+        "keys": "Esc",
+        "description": "Cancel the current turn or close a choice prompt.",
+        "state": "in_turn",
+        "detail": "Active while Wisp is working or asking"
+       },
+       {
+        "id": "choices",
+        "title": "Answer a choice",
+        "keys": "1\u20139  /  Enter",
+        "description": "Pick a numbered option, or confirm the highlighted one.",
+        "state": "in_turn",
+        "detail": "Active while Wisp shows options"
+       },
+       {
+        "id": "rate",
+        "title": "Flag a wrong answer",
+        "keys": "SUPER + ALT + D",
+        "description": "Mark the last answer wrong so Wisp can learn from it.",
+        "state": "ready",
+        "detail": "Registered with Hyprland"
+       }
+      ]
+     },
+     "bindsLoaded": true
+    }
+   },
+   "unavailable": {
+    "_fixture": {
+     "binds": {
+      "hotkey": {
+       "mod": "SUPER",
+       "key": "D",
+       "chord": "SUPER+D"
+      },
+      "hyprland": false,
+      "binds": [],
+      "actions": [
+       {
+        "id": "talk",
+        "title": "Hold to talk",
+        "keys": "SUPER + D",
+        "description": "Hold to record. Release to send your words to Wisp.",
+        "state": "unavailable",
+        "detail": "Not verified in this session"
+       },
+       {
+        "id": "cancel",
+        "title": "Cancel or stop",
+        "keys": "SUPER + ALT + C",
+        "description": "Cancel listening. During work, stop Wisp's current turn.",
+        "state": "unavailable",
+        "detail": "Not verified in this session"
+       },
+       {
+        "id": "composer",
+        "title": "Type instead of talking",
+        "keys": "Double-tap Control",
+        "fallback": "SUPER + ALT + X",
+        "description": "Open the one-line composer. Enter sends; Esc closes.",
+        "state": "unavailable",
+        "detail": "Not verified in this session"
+       },
+       {
+        "id": "escape",
+        "title": "Stop while working",
+        "keys": "Esc",
+        "description": "Cancel the current turn or close a choice prompt.",
+        "state": "in_turn",
+        "detail": "Active while Wisp is working or asking"
+       },
+       {
+        "id": "choices",
+        "title": "Answer a choice",
+        "keys": "1\u20139  /  Enter",
+        "description": "Pick a numbered option, or confirm the highlighted one.",
+        "state": "in_turn",
+        "detail": "Active while Wisp shows options"
+       },
+       {
+        "id": "rate",
+        "title": "Flag a wrong answer",
+        "keys": "SUPER + ALT + D",
+        "description": "Mark the last answer wrong so Wisp can learn from it.",
+        "state": "unavailable",
+        "detail": "Not verified in this session"
+       }
+      ]
+     },
+     "bindsLoaded": true
+    }
+   },
+   "error": {
+    "_fixture": {
+     "binds": {},
+     "bindsLoaded": true,
+     "bindsError": "Core is unreachable. Hotkey status is not verified."
+    }
+   }
+  }
+ },
  "WControlBar": {
   "mode": "variant",
   "pad": 10,

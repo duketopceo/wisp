@@ -90,7 +90,7 @@ class TestGuiFiles(unittest.TestCase):
         self.assertIn("Model.validUsd", settings)
         self.assertIn('budget.gate_primary', settings)
         self.assertIn('budget.daily_usd', settings)
-        self.assertIn("Cost controls", settings)
+        self.assertIn("ui.budget.title", settings)
         self.assertIn('root.configMap["brain.daily_cap_usd"]', settings)
         self.assertIn('root.spend.dailyCap', settings)
         self.assertIn('if (root.changed("budget.daily_usd"))', settings)
@@ -98,13 +98,15 @@ class TestGuiFiles(unittest.TestCase):
         keys = (APP / "pages" / "Keys.qml").read_text()
         self.assertIn("service.loadBinds", keys)
         self.assertIn("service.binds", keys)
-        self.assertIn("Refresh status", keys)
-        self.assertIn("working or asking", keys)
+        self.assertIn("ui.keys.refresh", keys)
+        self.assertIn("ui.keys.state.in_turn", keys)
+        self.assertIn("ui.keys.instructions", keys)
         bar = (APP / "components" / "WControlBar.qml").read_text()
         for text in ("service.startListening", "service.finishListening",
                      "service.cancelListening", "service.stopWisp",
                      "service.actionBusy", "root.openBudget()",
-                     "Model.hotkeyInfo", "Model.spendSummary", "Cancel"):
+                     "Model.hotkeyInfo", "Model.spendSummary",
+                     "ui.controls.cancel"):
             self.assertIn(text, bar)
         receipts = (APP / "pages" / "Receipts.qml").read_text()
         self.assertIn("service.loadReceipts", receipts)
@@ -261,8 +263,9 @@ class TestGuiPageStates(unittest.TestCase):
             "ui.gui.set.error", "WField", "WButton", "Model.filterConfig",
             "budgetError", "budgetNotice", "budgetDirty", "saveBudget()",
             "Model.spendSummary", "Model.validUsd",
-            "budget.gate_primary", "Stop at cap", "Save caps",
-            "Within cap", "Near cap", "Paused at cap",
+            "budget.gate_primary", "ui.budget.gate.on", "ui.budget.save",
+            "ui.budget.state.within", "ui.budget.state.near",
+            "ui.budget.state.paused",
         ):
             self.assertIn(marker, src, marker)
 
@@ -270,19 +273,21 @@ class TestGuiPageStates(unittest.TestCase):
         src = self._src("pages/Keys.qml")
         for marker in (
             "service.loadBinds", "service.binds", "bindsLoaded",
-            "bindsLoading", "bindsError", "info.actions", "Refresh status",
-            "Not registered", "Partly registered", "Not verified",
-            "While working", "Change shortcuts", "wispd install",
+            "bindsLoading", "bindsError", "info.actions", "ui.keys.refresh",
+            "ui.keys.state.not_installed", "ui.keys.state.partial",
+            "ui.keys.state.unavailable", "ui.keys.state.in_turn",
+            "ui.keys.change", "ui.keys.instructions",
         ):
             self.assertIn(marker, src, marker)
 
     def test_control_bar_states(self):
         src = self._src("components/WControlBar.qml")
         for marker in (
-            "Send & run", "Stop Wisp", "Talk", "Cancel", "Close",
+            "ui.controls.send_run", "ui.controls.stop_wisp",
+            "ui.controls.talk", "ui.controls.cancel", "ui.controls.close",
             "service.startListening", "service.finishListening",
             "service.cancelListening", "service.stopWisp",
-            "service.actionBusy", "actionError", "Paused at cap",
+            "service.actionBusy", "actionError", "ui.controls.paused",
             "root.hotkeys.talk", "root.hotkeys.cancel", "openBudget()",
             "closeRequested()",
         ):
@@ -458,8 +463,8 @@ assert.strictEqual(m.statusAction("idle"), "talk");
 
     def test_core_service_reports_unconfirmed_timeout_state(self):
         src = (APP / "CoreService.qml").read_text()
-        for text in ("lastFailureTimedOut", "Completion is unconfirmed",
-                     "root.refreshStatus()"):
+        for text in ("lastFailureTimedOut", "ui.core.error.control_timeout",
+                     "ui.core.error.budget_timeout", "root.refreshStatus()"):
             self.assertIn(text, src)
     def test_requests_match_core_protocol_shapes(self):
         src = (APP / "CoreService.qml").read_text()

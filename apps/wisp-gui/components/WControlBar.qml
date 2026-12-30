@@ -21,12 +21,15 @@ Rectangle {
     : status === "listening" ? Theme.accent
     : status === "acting" || status === "deciding" || status === "transcribing"
       ? Theme.info : Theme.ok
+  function tr(key) {
+    return root.service !== null ? root.service.ui(key) : key
+  }
   readonly property string detailText: {
     if (service && String(service.actionError || "").length > 0) return String(service.actionError)
     var result = String(state.result || "").replace(/[\r\n]+/g, " ").trim()
     if (result.length > 0) return result
     var heard = String(state.transcript || "").replace(/[\r\n]+/g, " ").trim()
-    if (heard.length > 0) return "Heard: " + heard
+    if (heard.length > 0) return root.tr("ui.controls.heard_prefix") + heard
     var guidance = "ui.home." + status
     var text = service ? service.ui(guidance) : ""
     return text.indexOf("ui.home.") === 0 ? "" : text
@@ -39,9 +42,9 @@ Rectangle {
     return String(chord).replace(/\s*\+\s*/g, "+")
   }
   readonly property string budgetText: spend.blocked
-    ? "Paused at cap"
+    ? root.tr("ui.controls.paused")
     : (spend.dailyCap === null
-       ? barMoney(spend.today) + " today"
+       ? barMoney(spend.today) + " " + root.tr("ui.controls.today")
        : barMoney(spend.today) + " / " + barMoney(spend.dailyCap))
 
   height: 96
@@ -78,7 +81,7 @@ Rectangle {
       radius: Theme.radiusPill
       color: root.statusTone
       Accessible.role: Accessible.Graphic
-      Accessible.name: "State: " + root.statusWord
+      Accessible.name: root.tr("ui.controls.state_prefix") + root.statusWord
     }
 
     Column {
@@ -123,9 +126,9 @@ Rectangle {
 
       WButton {
         id: primary
-        text: root.action === "finish" ? "Send & run"
-          : root.action === "stop" ? "Stop Wisp"
-          : "Talk"
+        text: root.action === "finish" ? root.tr("ui.controls.send_run")
+          : root.action === "stop" ? root.tr("ui.controls.stop_wisp")
+          : root.tr("ui.controls.talk")
         kind: root.action === "stop" ? "danger" : "primary"
         enabled: root.service !== null && root.service.online && !root.service.actionBusy
         accessibleName: text
@@ -138,10 +141,10 @@ Rectangle {
 
       WButton {
         visible: root.action === "finish"
-        text: "Cancel"
+        text: root.tr("ui.controls.cancel")
         kind: "secondary"
         enabled: root.service !== null && root.service.online && !root.service.actionBusy
-        accessibleName: "Cancel listening without sending"
+        accessibleName: root.tr("ui.controls.cancel_accessible")
         onClicked: root.service.cancelListening()
       }
     }
@@ -150,9 +153,13 @@ Rectangle {
       width: parent.width
       horizontalAlignment: Text.AlignHCenter
       text: root.width < 900
-            ? root.compactChord(root.hotkeys.talk) + " talk\n"
-              + root.compactChord(root.hotkeys.cancel) + " stop"
-            : root.hotkeys.talk + " hold to talk  ·  " + root.hotkeys.cancel + " cancel"
+            ? root.compactChord(root.hotkeys.talk) + " "
+              + root.tr("ui.controls.hint_talk_short") + "\n"
+              + root.compactChord(root.hotkeys.cancel) + " "
+              + root.tr("ui.controls.hint_stop")
+            : root.hotkeys.talk + " " + root.tr("ui.controls.hint_talk")
+              + "  ·  " + root.hotkeys.cancel + " "
+              + root.tr("ui.controls.hint_cancel")
       color: Theme.inkMuted
       font.family: Theme.fontFamily
       font.pixelSize: Theme.fontXs
@@ -172,16 +179,17 @@ Rectangle {
       text: root.budgetText
       kind: "quiet"
       implicitWidth: 150
-      accessibleName: "Today's spend: " + root.spend.todayText
-        + (root.spend.blocked ? ". Paid calls are paused at the cap." : "")
-        + ". Open budget controls."
+      accessibleName: root.tr("ui.controls.spend_prefix") + root.spend.todayText
+        + (root.spend.blocked
+          ? ". " + root.tr("ui.controls.spend_paused") : "")
+        + ". " + root.tr("ui.controls.spend_open")
       onClicked: root.openBudget()
     }
 
     WButton {
-      text: "Close"
+      text: root.tr("ui.controls.close")
       kind: "quiet"
-      accessibleName: "Close the Wisp window; Wisp keeps running"
+      accessibleName: root.tr("ui.controls.close_accessible")
       onClicked: root.closeRequested()
     }
   }

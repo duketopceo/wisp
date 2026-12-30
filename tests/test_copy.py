@@ -149,6 +149,17 @@ class TestErrors(unittest.TestCase):
         self.assertEqual(wcopy.string("state.reconnecting"), "reconnecting")
         self.assertEqual(wcopy.string("no.such.key"), "no.such.key")
 
+    def test_desktop_gui_copy_preserves_actions_and_limits(self):
+        self.assertEqual(wcopy.string("ui.controls.send_run"), "Send & run")
+        self.assertEqual(wcopy.string("ui.controls.stop_wisp"), "Stop Wisp")
+        self.assertEqual(wcopy.string("ui.controls.close"), "Close")
+        self.assertIn("wispd install", wcopy.string("ui.keys.instructions"))
+        self.assertIn("While working", wcopy.string("ui.keys.instructions"))
+        self.assertIn("100000", wcopy.string("ui.budget.error.daily"))
+        self.assertIn("100000", wcopy.string("ui.budget.error.monthly"))
+        self.assertIn("unconfirmed", wcopy.string("ui.core.error.control_timeout"))
+        self.assertIn("unconfirmed", wcopy.string("ui.core.error.budget_timeout"))
+
 
 @unittest.skipUnless(jsnode.NODE, "node not installed")
 class TestJsParity(unittest.TestCase):

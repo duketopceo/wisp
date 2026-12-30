@@ -125,11 +125,11 @@ Item {
     var monthly = root.draftValue("budget.monthly_usd").trim()
     root.budgetNotice = ""
     if (!Model.validUsd(daily)) {
-      root.budgetError = "Daily cap: enter 0 to 100000, or leave it blank for no cap."
+      root.budgetError = root.tr("ui.budget.error.daily")
       return
     }
     if (!Model.validUsd(monthly)) {
-      root.budgetError = "Monthly cap: enter 0 to 100000, or leave it blank for no cap."
+      root.budgetError = root.tr("ui.budget.error.monthly")
       return
     }
     var patch = {}
@@ -137,11 +137,11 @@ Item {
     if (root.changed("budget.monthly_usd")) patch["budget.monthly_usd"] = monthly
     root.budgetError = ""
     if (Object.keys(patch).length === 0) {
-      root.budgetNotice = "No cap changes to save."
+      root.budgetNotice = root.tr("ui.budget.notice.none")
       return
     }
     root.service.setConfigs(patch, function (ok) {
-      root.budgetNotice = ok ? "Caps saved." : ""
+      root.budgetNotice = ok ? root.tr("ui.budget.notice.saved") : ""
     })
   }
 
@@ -495,7 +495,7 @@ Item {
 
                 Text {
                   width: parent.width
-                  text: "Cost controls"
+                  text: root.tr("ui.budget.title")
                   color: Theme.ink
                   font.family: Theme.fontFamily
                   font.pixelSize: Theme.fontLg
@@ -504,7 +504,7 @@ Item {
 
                 Text {
                   width: parent.width
-                  text: "Caps apply to paid model calls. Blank means no cap. Zero blocks gated paid calls."
+                  text: root.tr("ui.budget.intro")
                   color: Theme.inkMuted
                   font.family: Theme.fontFamily
                   font.pixelSize: Theme.fontSm
@@ -526,8 +526,9 @@ Item {
                 Text {
                   id: spendStateText
                   anchors.centerIn: parent
-                  text: root.spend.blocked ? "Paused at cap"
-                    : root.spend.nearCap ? "Near cap" : "Within cap"
+                  text: root.spend.blocked ? root.tr("ui.budget.state.paused")
+                    : root.spend.nearCap ? root.tr("ui.budget.state.near")
+                    : root.tr("ui.budget.state.within")
                   color: root.spend.blocked ? Theme.fail
                     : root.spend.nearCap ? Theme.warn : Theme.ok
                   font.family: Theme.fontFamily
@@ -609,9 +610,9 @@ Item {
               WField {
                 id: dailyField
                 width: (parent.width - saveBudgetButton.width - Theme.spaceMd * 2) / 2
-                label: "Daily cap (USD)"
+                label: root.tr("ui.budget.daily.label")
                 text: root.draftValue("budget.daily_usd")
-                placeholder: "No cap"
+                placeholder: root.tr("ui.budget.no_cap")
                 onTextChanged: root.editDraft("budget.daily_usd", text)
                 onAccepted: root.saveBudget()
               }
@@ -619,9 +620,9 @@ Item {
               WField {
                 id: monthlyField
                 width: (parent.width - saveBudgetButton.width - Theme.spaceMd * 2) / 2
-                label: "Monthly cap (USD)"
+                label: root.tr("ui.budget.monthly.label")
                 text: root.draftValue("budget.monthly_usd")
-                placeholder: "No cap"
+                placeholder: root.tr("ui.budget.no_cap")
                 onTextChanged: root.editDraft("budget.monthly_usd", text)
                 onAccepted: root.saveBudget()
               }
@@ -629,7 +630,8 @@ Item {
               WButton {
                 id: saveBudgetButton
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.configSaving === "budget" ? "Saving…" : "Save caps"
+                text: root.configSaving === "budget" ? root.tr("ui.budget.saving")
+                  : root.tr("ui.budget.save")
                 kind: "primary"
                 enabled: root.service !== null && root.online &&
                   root.budgetDirty && root.configSaving.length === 0
@@ -642,13 +644,14 @@ Item {
               spacing: Theme.spaceMd
 
               WButton {
-                text: root.gateOn ? "Stop at cap: On" : "Stop at cap: Off"
+                text: root.gateOn ? root.tr("ui.budget.gate.on")
+                  : root.tr("ui.budget.gate.off")
                 kind: root.gateOn ? "primary" : "secondary"
                 enabled: root.service !== null && root.online &&
                   root.configSaving.length === 0
                 accessibleName: root.gateOn
-                  ? "Stop the main paid model at the cap: on"
-                  : "Stop the main paid model at the cap: off"
+                  ? root.tr("ui.budget.gate.on_accessible")
+                  : root.tr("ui.budget.gate.off_accessible")
                 onClicked: root.toggleGate()
               }
 
@@ -656,8 +659,8 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - parent.children[0].width - Theme.spaceMd
                 text: root.gateOn
-                  ? "On: the main paid model also stops when a cap is reached."
-                  : "Off: at a cap, paid fallbacks stop but the main model still runs."
+                  ? root.tr("ui.budget.gate.on_detail")
+                  : root.tr("ui.budget.gate.off_detail")
                 color: Theme.inkMuted
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSm
