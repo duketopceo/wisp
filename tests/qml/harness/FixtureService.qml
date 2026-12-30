@@ -75,6 +75,13 @@ Item {
   property var receiptRequests: []
   
   
+  readonly property var state: ({
+    status: root.status,
+    result: root.result,
+    transcript: root.transcript,
+    spend: root.spend,
+    tasks: root.tasks
+  })
   readonly property string ratePromptTurn: ratePrompt ? String(ratePrompt.turn || "") : ""
   
   
@@ -102,6 +109,9 @@ Item {
   property string runError: ""
   property string selectedTask: ""
   property var config: ({})
+  property string actionError: ""
+  property bool actionBusy: false
+  property var binds: ({})
   property string configError: ""
   property string configSaving: ""
   property var submitRequests: []

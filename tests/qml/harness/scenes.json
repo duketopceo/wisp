@@ -7851,5 +7851,163 @@
    }
   },
   "width": 720
+ },
+ "WControlBar": {
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/components/WControlBar.qml",
+  "width": 980,
+  "variants": {
+   "idle": {
+    "_fixture": {
+     "config": {
+      "hotkey.mod": "SUPER",
+      "hotkey.key": "D",
+      "hotkey.cancel_key": "C"
+     },
+     "patch": {
+      "spend": {
+       "today_usd": 0.12,
+       "cap_usd": 1.0,
+       "month_usd": 4.2,
+       "monthly_cap_usd": 20.0,
+       "blocked": false
+      }
+     }
+    }
+   },
+   "listening": {
+    "_state": "listening",
+    "_fixture": {
+     "config": {
+      "hotkey.mod": "SUPER",
+      "hotkey.key": "D",
+      "hotkey.cancel_key": "C"
+     },
+     "patch": {
+      "spend": {
+       "today_usd": 0.12,
+       "cap_usd": 1.0,
+       "month_usd": 4.2,
+       "monthly_cap_usd": 20.0,
+       "blocked": false
+      }
+     }
+    }
+   },
+   "acting": {
+    "_state": "acting",
+    "_fixture": {
+     "config": {
+      "hotkey.mod": "SUPER",
+      "hotkey.key": "D",
+      "hotkey.cancel_key": "C"
+     },
+     "patch": {
+      "spend": {
+       "today_usd": 0.12,
+       "cap_usd": 1.0,
+       "month_usd": 4.2,
+       "monthly_cap_usd": 20.0,
+       "blocked": false
+      }
+     }
+    }
+   },
+   "capped": {
+    "_state": "done",
+    "_fixture": {
+     "config": {
+      "hotkey.mod": "SUPER",
+      "hotkey.key": "D",
+      "hotkey.cancel_key": "C"
+     },
+     "patch": {
+      "spend": {
+       "today_usd": 1.0,
+       "cap_usd": 1.0,
+       "month_usd": 4.2,
+       "monthly_cap_usd": 20.0,
+       "blocked": true
+      }
+     }
+    }
+   },
+   "offline": {
+    "_state": "offline",
+    "_fixture": {
+     "offline": true,
+     "config": {
+      "hotkey.mod": "SUPER",
+      "hotkey.key": "D",
+      "hotkey.cancel_key": "C"
+     }
+    }
+   }
+  }
+ },
+ "WControlBarMinimum": {
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/components/WControlBar.qml",
+  "width": 720,
+  "variants": {
+   "idle": {
+    "_fixture": {
+     "config": {
+      "hotkey.mod": "SUPER",
+      "hotkey.key": "D",
+      "hotkey.cancel_key": "C"
+     },
+     "patch": {
+      "spend": {
+       "today_usd": 0.12,
+       "cap_usd": 1.0,
+       "month_usd": 4.2,
+       "monthly_cap_usd": 20.0,
+       "blocked": false
+      }
+     }
+    }
+   },
+   "listening": {
+    "_state": "listening",
+    "_fixture": {
+     "config": {
+      "hotkey.mod": "SUPER",
+      "hotkey.key": "D",
+      "hotkey.cancel_key": "C"
+     },
+     "patch": {
+      "spend": {
+       "today_usd": 0.12,
+       "cap_usd": 1.0,
+       "month_usd": 4.2,
+       "monthly_cap_usd": 20.0,
+       "blocked": false
+      }
+     }
+    }
+   },
+   "acting": {
+    "_state": "acting",
+    "_fixture": {
+     "config": {
+      "hotkey.mod": "SUPER",
+      "hotkey.key": "D",
+      "hotkey.cancel_key": "C"
+     },
+     "patch": {
+      "spend": {
+       "today_usd": 0.12,
+       "cap_usd": 1.0,
+       "month_usd": 4.2,
+       "monthly_cap_usd": 20.0,
+       "blocked": false
+      }
+     }
+    }
+   }
+  }
  }
 }

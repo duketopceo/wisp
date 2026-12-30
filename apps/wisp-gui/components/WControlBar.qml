@@ -31,11 +31,15 @@ Rectangle {
     var text = service ? service.ui(guidance) : ""
     return text.indexOf("ui.home.") === 0 ? "" : text
   }
+  function barMoney(value) {
+    var number = Number(value)
+    return isFinite(number) ? "$" + number.toFixed(2) : ""
+  }
   readonly property string budgetText: spend.blocked
     ? "Paused at cap"
     : (spend.dailyCap === null
-       ? Model.money(spend.today) + " today"
-       : Model.money(spend.today) + " / " + Model.money(spend.dailyCap) + " today")
+       ? barMoney(spend.today) + " today"
+       : barMoney(spend.today) + " / " + barMoney(spend.dailyCap))
 
   height: 96
   color: Theme.raised
@@ -95,6 +99,8 @@ Rectangle {
           ? Theme.fail : Theme.inkMuted
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontXs
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
         elide: Text.ElideRight
         visible: text.length > 0
       }
@@ -141,7 +147,9 @@ Rectangle {
     Text {
       width: parent.width
       horizontalAlignment: Text.AlignHCenter
-      text: root.hotkeys.talk + " hold to talk  ·  " + root.hotkeys.cancel + " cancel"
+      text: root.width < 900
+            ? root.hotkeys.talk + " hold to talk"
+            : root.hotkeys.talk + " hold to talk  ·  " + root.hotkeys.cancel + " cancel"
       color: Theme.inkMuted
       font.family: Theme.fontFamily
       font.pixelSize: Theme.fontXs
