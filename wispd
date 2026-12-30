@@ -148,7 +148,33 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                             with suppress(Exception):
                                 _drop_speculation(ctl)
                         return {"ok": False, "error": "busy"}
+                    streamer = rec.get("streamer")
+                    early = (streamer.take_early()
+                             if streamer is not None else None)
                     tid = ctl.pop("turn", None) or st.current_turn()
+                    if early:
+                        st.turn(tid).transition("transcribing")
+                        try:
+                            pipeline.record_stop(rec, st.turn(tid),
+                                                 discard=True)
+                        except RuntimeError as e:
+                            _drop_speculation(ctl)
+                            st.turn(tid).transition("error", error=str(e))
+                            return {"ok": False, "error": str(e)}
+                        ctl["busy"].set()
+                        ctl["busy_since"] = time.monotonic()
+                        sp = ctl.pop("spans", None) or _trace.Spans()
+                        sp.adopt_release(req_sp)
+                        _trace.emit(
+                            tid, "early_command", "stt",
+                            {"via": "release", "text": early[:80],
+                             "early_stt_calls": getattr(
+                                 streamer, "early_calls", 0)})
+                        threading.Thread(
+                            target=_run_listen,
+                            args=(st, cfg, ctl, None, sp, tid, early),
+                            daemon=True).start()
+                        return {"ok": True, "stopped": True, "early": True}
                                                                     
                                                        
                     st.turn(tid).transition("transcribing")
@@ -214,7 +240,10 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 try:
                     ctl["rec"] = pipeline.record_start(
                         th, on_silence=lambda ev: _silence_stop(ctl, ev),
-                        silence_s=_endpoint.silence_seconds(cfg))
+                        silence_s=_endpoint.silence_seconds(cfg),
+                        on_early=lambda streamer, text: _early_notify(
+                            ctl, st, cfg, streamer),
+                        early_match=lambda text: _early_match(cfg, th, text))
                 except RuntimeError as e:
                     if spec is not None:
                         spec.cancel()
@@ -660,6 +689,89 @@ def _wait_for_choice(ctl: dict, token=None):
 
 _TOGGLE_MIN_S = 1.0                                                
 _BUSY_BARGE_DEBOUNCE_S = 0.1                                            
+
+
+def _early_match(cfg: dict, state, text: str):
+    if str((cfg or {}).get("brain", {}).get("fast_path", "true")
+           ).strip().lower() == "false":
+        return None
+    from wisp import instant, policy
+    try:
+        from wisp.tools import adapters
+        apps = adapters.best_catalog(cfg)
+    except Exception as e:
+        dlog(f"listen: early app catalog unavailable: {e}")
+        apps = None
+    hit = instant.match(text, apps)
+    if hit is None:
+        return None
+    try:
+        refused = policy.gate(hit.tool, hit.arg, cfg, None, state=state)
+    except Exception as e:
+        dlog(f"listen: early policy check failed: {e}")
+        return None
+    return hit if refused is None else None
+
+
+def _early_notify(ctl: dict, st, cfg: dict, streamer) -> None:
+    with ctl["rec_lock"]:
+        rec = ctl["rec"]
+        if rec is None or rec.get("streamer") is not streamer\
+                or ctl.get("mini") is not None:
+            return
+    threading.Thread(target=_early_dispatch,
+                     args=(ctl, st, cfg, streamer), daemon=True).start()
+
+
+def _early_dispatch(ctl: dict, st, cfg: dict, streamer) -> None:
+    with ctl["rec_lock"]:
+        rec = ctl["rec"]
+        if rec is None or rec.get("streamer") is not streamer\
+                or ctl.get("mini") is not None:
+            return
+        if ctl["busy"].is_set():
+            tid = ctl.pop("turn", None) or st.current_turn()
+            ctl["rec"] = None
+            text = None
+            admitted = False
+        else:
+            text = streamer.take_early()
+            if not text:
+                return
+            tid = ctl.pop("turn", None) or st.current_turn()
+            ctl["rec"] = None
+            ctl["busy"].set()
+            ctl["busy_since"] = time.monotonic()
+            admitted = True
+    if not admitted:
+        try:
+            pipeline.record_stop(rec, st.turn(tid), discard=True)
+        except Exception as e:
+            dlog(f"listen: early busy cleanup failed: {e}")
+        with suppress(Exception):
+            _drop_speculation(ctl)
+        return
+    dlog("listen: early command dispatched on silence")
+    try:
+        st.turn(tid).transition("transcribing")
+        pipeline.record_stop(rec, st.turn(tid), discard=True)
+    except Exception as e:
+        dlog(f"listen: early dispatch failed: {e}")
+        try:
+            st.turn(tid).transition("error", error=str(e))
+        except Exception as nested:
+            dlog(f"listen: early error transition failed: {nested}")
+        with ctl["rec_lock"]:
+            ctl["busy"].clear()
+            ctl.pop("busy_since", None)
+        return
+    _trace.emit(tid, "early_command", "stt",
+                {"via": "silence", "text": text[:80],
+                 "early_stt_calls": getattr(streamer, "early_calls", 0)})
+    threading.Thread(
+        target=_run_listen,
+        args=(st, cfg, ctl, None, None, tid, text),
+        daemon=True).start()
 
 
 def _silence_stop(ctl: dict, sampler_stop) -> None:

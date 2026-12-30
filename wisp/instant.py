@@ -60,6 +60,9 @@ _REPEATABLE = frozenset({"scroll", "page", "zoom", "next_tab",
                          "previous_tab"})
 AGAIN_TTL = 45.0
 _clock = time.monotonic
+_JOIN_TAIL = frozenset({"and", "then", "to", "with", "or", "but", "also", "plus"})
+_MOD_PLUS = re.compile(
+    r"\b(?:ctrl|control|shift|alt|super|meta|cmd|command)(?:\s*\+\s*|\s+)plus$")
 
 
 @dataclass(frozen=True)
@@ -201,6 +204,8 @@ def match(text: str, apps: dict | None = None, focus_class=None
           ) -> Instant | None:
     t = normalize(text)
     if not t:
+        return None
+    if t.rsplit(" ", 1)[-1] in _JOIN_TAIL and not _MOD_PLUS.search(t):
         return None
     a = _match(t, apps, text)
     if a is None:

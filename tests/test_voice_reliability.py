@@ -91,7 +91,8 @@ class ListenToggleTest(unittest.TestCase):
         self.handle = lambda cmd: raw(cmd, {"pid": 1, "uid": 0})
 
     def _patches(self, stopped):
-        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None):
+        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None,
+                     typed=""):
             stopped.append(wav)
             ctl["busy"].clear()
         return [mock.patch.object(self.w.pipeline, "record_stop",
@@ -155,11 +156,107 @@ class ListenToggleTest(unittest.TestCase):
             self.w._silence_stop(self.ctl, ev)
             wd.assert_not_called()
 
+    def test_early_release_dispatches_typed_command_without_stt(self):
+        streamer = mock.Mock(early_calls=1)
+        streamer.take_early.return_value = "scroll down"
+        rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
+               "t0": time.monotonic() - 3, "streamer": streamer}
+        self.ctl["rec"] = rec
+        calls = []
+
+        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None,
+                     typed=""):
+            calls.append((wav, typed))
+            ctl["busy"].clear()
+
+        with mock.patch.object(self.w.pipeline, "record_stop") as stop,\
+                mock.patch.object(self.w.speech, "stop"),\
+                mock.patch.object(self.w, "_run_listen", fake_run),\
+                mock.patch.object(self.w._trace, "emit"),\
+                mock.patch.object(self.w, "dlog"):
+            r = self.handle({"cmd": "listen", "phase": "stop"})
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(0.01)
+        self.assertEqual(r, {"ok": True, "stopped": True, "early": True})
+        self.assertEqual(calls, [(None, "scroll down")])
+        self.assertTrue(stop.call_args.kwargs.get("discard"))
+        streamer.take_early.assert_called_once_with()
+        self.assertIsNone(self.ctl["rec"])
+
+    def test_release_with_resumed_speech_takes_the_full_request_path(self):
+        streamer = mock.Mock(early_calls=1)
+        streamer.take_early.return_value = None
+        rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
+               "t0": time.monotonic() - 3, "streamer": streamer}
+        self.ctl["rec"] = rec
+        calls = []
+
+        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None,
+                     typed=""):
+            calls.append((wav, typed))
+            ctl["busy"].clear()
+
+        with mock.patch.object(self.w.pipeline, "record_stop",
+                               return_value="x.wav") as stop,\
+                mock.patch.object(self.w.speech, "stop"),\
+                mock.patch.object(self.w, "_run_listen", fake_run),\
+                mock.patch.object(self.w, "dlog"):
+            r = self.handle({"cmd": "listen", "phase": "stop"})
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(0.01)
+        self.assertEqual(r, {"ok": True, "stopped": True})
+        self.assertEqual(calls, [("x.wav", "")])
+        self.assertFalse(stop.call_args.kwargs.get("discard", False))
+
+    def test_deadline_dispatch_runs_once_and_release_does_not_repeat(self):
+        streamer = mock.Mock(early_calls=1)
+        streamer.take_early.return_value = "scroll down"
+        rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
+               "t0": time.monotonic() - 3, "streamer": streamer}
+        self.ctl["rec"] = rec
+        self.ctl["turn"] = "t1"
+        self.st.current_turn.return_value = "t1"
+        calls = []
+
+        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None,
+                     typed=""):
+            calls.append(typed)
+            ctl["busy"].clear()
+
+        with mock.patch.object(self.w.pipeline, "record_stop",
+                               return_value=None) as stop,\
+                mock.patch.object(self.w, "_run_listen", fake_run),\
+                mock.patch.object(self.w._trace, "emit") as emit,\
+                mock.patch.object(self.w, "dlog"):
+            self.w._early_dispatch(self.ctl, self.st, {}, streamer)
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(0.01)
+            self.assertEqual(calls, ["scroll down"])
+            self.assertIsNone(self.ctl["rec"])
+            self.assertTrue(stop.call_args.kwargs.get("discard"))
+            self.w._early_dispatch(self.ctl, self.st, {}, streamer)
+            r = self.handle({"cmd": "listen", "phase": "stop"})
+            time.sleep(0.02)
+        self.assertEqual(calls, ["scroll down"])
+        self.assertTrue(r.get("stopped"))
+        stop.assert_called_once()
+        trace = [c.args for c in emit.call_args_list
+                 if c.args[:2] == ("t1", "early_command")]
+        self.assertEqual(trace, [
+            ("t1", "early_command", "stt",
+             {"via": "silence", "text": "scroll down", "early_stt_calls": 1})])
+
     def test_first_press_wires_silence_stop_and_hard_cap(self):
         seen = {}
 
-        def fake_start(state=None, on_silence=None, silence_s=0.0):
-            seen.update(on_silence=on_silence, silence_s=silence_s)
+        def fake_start(state=None, on_silence=None, silence_s=0.0, **kw):
+            seen.update(kw, on_silence=on_silence, silence_s=silence_s)
             return {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
                     "t0": time.monotonic()}
         for p in [mock.patch.object(self.w.pipeline, "record_start",
@@ -171,7 +268,48 @@ class ListenToggleTest(unittest.TestCase):
             self.addCleanup(p.stop)
         self.assertTrue(self.handle({"cmd": "listen", "phase": "start"})["ok"])
         self.assertTrue(callable(seen["on_silence"]))
+        self.assertTrue(callable(seen["on_early"]))
+        self.assertTrue(callable(seen["early_match"]))
         self.assertGreater(seen["silence_s"], 0)
+
+
+class EarlyMatchTest(unittest.TestCase):
+    def setUp(self):
+        self.w = _wispd()
+        self.state = mock.Mock()
+
+    def test_open_firefox_matches_from_the_app_catalog(self):
+        apps = {"firefox": {"launch": "firefox"}}
+        with mock.patch("wisp.tools.adapters.best_catalog",
+                        return_value=apps),\
+                mock.patch("wisp.policy.gate", return_value=None) as gate:
+            hit = self.w._early_match({}, self.state, "open firefox")
+        self.assertEqual((hit.tool, hit.arg), ("launch", "firefox"))
+        self.assertIsNone(gate.call_args.args[3])
+        self.assertIs(gate.call_args.kwargs.get("state"), self.state)
+
+    def test_confirmable_command_is_never_held_for_early_dispatch(self):
+        with mock.patch("wisp.tools.adapters.best_catalog",
+                        return_value={}),\
+                mock.patch("wisp.policy.gate",
+                           return_value="SKIPPED (key needs user confirmation)"):
+            self.assertIsNone(self.w._early_match({}, self.state,
+                                                  "scroll down"))
+
+    def test_disabled_fast_path_never_holds_an_early_match(self):
+        with mock.patch("wisp.instant.match",
+                        side_effect=AssertionError("must not match")):
+            self.assertIsNone(self.w._early_match(
+                {"brain": {"fast_path": "false"}}, self.state, "scroll down"))
+
+    def test_policy_error_refuses_the_early_match(self):
+        with mock.patch("wisp.tools.adapters.best_catalog",
+                        return_value={}),\
+                mock.patch("wisp.policy.gate",
+                           side_effect=RuntimeError("core down")),\
+                mock.patch.object(self.w, "dlog"):
+            self.assertIsNone(self.w._early_match({}, self.state,
+                                                  "scroll down"))
 
 
 class VocabPromptTest(unittest.TestCase):

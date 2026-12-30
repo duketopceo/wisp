@@ -31,6 +31,15 @@ class Grammar(unittest.TestCase):
         self.assertIsNone(m("scroll down then next tab"))
         self.assertIsNone(m("open settings and turn on dark mode"))
 
+    def test_partial_ending_in_joining_word_does_not_match_early(self):
+        for t in ("scroll down and", "press ctrl+t and", "scroll down then",
+                  "scroll down to", "zoom in with", "open firefox or",
+                  "press ctrl+t but", "scroll down also", "next tab plus"):
+            with self.subTest(t=t):
+                self.assertIsNone(m(t))
+        self.assertEqual(m("press control plus").arg, "ctrl+equal")
+        self.assertEqual(m("press ctrl+plus").arg, "ctrl+equal")
+
     def test_scroll_counts(self):
         self.assertEqual(m("scroll up 3").arg, f"up {3 * instant.NOTCH_PX}")
         self.assertEqual(m("scroll down five times").arg,

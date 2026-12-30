@@ -125,6 +125,107 @@ class StreamerTests(Base):
         self.assertEqual(fn.calls, [])
 
 
+class EarlyPassTests(Base):
+    def make(self, pcm, fn=None, match=None, on_early=None, **kw):
+        write_wav(self.path, pcm)
+        fn = fn or FakeFn()
+        s = S.Streamer(self.path, transcribe_fn=fn, tick_s=0.01,
+                       early_match=match or (lambda t: t == "part1"),
+                       on_early=on_early, **kw)
+        s._off = 44
+        return s, fn
+
+    def test_short_speech_holds_a_match_for_key_release(self):
+        s, fn = self.make(tone(1.0) + quiet(0.5))
+        s._early_tick(44)
+        self.assertEqual(s.early_calls, 1)
+        self.assertEqual(fn.calls, [int(1.5 * S.BPS)])
+        self.assertEqual(s._early_text, "part1")
+        self.assertEqual(s.take_early(), "part1")
+        self.assertIsNone(s.take_early())
+        s._early_tick(44)
+        self.assertEqual(len(fn.calls), 1)
+
+    def test_deadline_fires_once_without_new_speech(self):
+        pcm = tone(1.0) + quiet(0.5)
+        fired = []
+        s, fn = self.make(pcm, on_early=lambda st, text: fired.append(
+            (text, st.take_early())))
+        s._early_tick(44)
+        self.assertEqual(fired, [])
+        write_wav(self.path, pcm + quiet(0.5))
+        s._early_tick(44)
+        s._early_tick(44)
+        self.assertEqual(fired, [("part1", "part1")])
+        self.assertEqual(len(fn.calls), 1)
+        self.assertIsNone(s.take_early())
+
+    def test_resumed_speech_cancels_the_held_match(self):
+        pcm = tone(1.0) + quiet(0.5)
+        fired = []
+        s, fn = self.make(pcm, on_early=lambda st, text: fired.append(text))
+        s._early_tick(44)
+        write_wav(self.path, pcm + tone(0.2))
+        s._early_tick(44)
+        self.assertTrue(s._early_cancelled)
+        self.assertIsNone(s.take_early())
+        write_wav(self.path, pcm + tone(0.2) + quiet(1.5))
+        s._early_tick(44)
+        self.assertEqual(fired, [])
+        self.assertEqual(len(fn.calls), 1)
+
+    def test_key_release_validates_new_speech_before_taking(self):
+        pcm = tone(1.0) + quiet(0.5)
+        s, fn = self.make(pcm)
+        s._early_tick(44)
+        write_wav(self.path, pcm + tone(0.1))
+        self.assertIsNone(s.take_early())
+        self.assertTrue(s._early_cancelled)
+
+    def test_longer_than_four_seconds_never_gets_an_early_pass(self):
+        pcm = tone(4.2) + quiet(0.5)
+        s, fn = self.make(pcm)
+        s._early_tick(44)
+        self.assertEqual(fn.calls, [])
+        self.assertTrue(s._early_cancelled)
+        self.assertIsNone(s.take_early())
+
+    def test_transcription_error_does_not_fail_the_stream(self):
+        s, fn = self.make(tone(1.0) + quiet(0.5), fn=FakeFn(fail_on=1))
+        s._early_tick(44)
+        self.assertFalse(s.failed)
+        self.assertEqual(s.early_calls, 1)
+        self.assertTrue(s._early_attempted)
+        self.assertIsNone(s._early_text)
+
+    def test_full_request_fallback_is_not_a_duplicate_early_dispatch(self):
+        pcm = tone(1.0) + quiet(0.5)
+        fired = []
+        s, fn = self.make(pcm, on_early=lambda st, text: fired.append(text))
+        s._early_tick(44)
+        self.assertIsNone(s.finish())
+        self.assertEqual(fired, [])
+        self.assertEqual(fn.calls, [int(1.5 * S.BPS)])
+        self.assertEqual(s.texts, [])
+
+    def test_unsupported_provider_makes_no_extra_transcription_call(self):
+        for cfg in ({"stt": {"provider": "openai", "streaming": "false"}},
+                    {"stt": {"provider": "wordink"}}):
+            with self.subTest(cfg=cfg):
+                write_wav(self.path, tone(1.0) + quiet(0.5))
+                match = mock.Mock(return_value=True)
+                on_early = mock.Mock()
+                s = S.Streamer(self.path, tick_s=0.01,
+                               early_match=match, on_early=on_early)
+                with mock.patch("wisp.config.load_config", return_value=cfg):
+                    s.start()
+                    time.sleep(0.15)
+                    self.assertIsNone(s.finish())
+                match.assert_not_called()
+                on_early.assert_not_called()
+                self.assertEqual(s.early_calls, 0)
+
+
 class RegistryTests(Base):
     def test_begin_replaces_the_previous_unclaimed_watch(self):
         proc = mock.Mock()

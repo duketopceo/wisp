@@ -53,8 +53,8 @@ def record(seconds: int, state=None) -> pathlib.Path:
     return _record_finish(rec, state)
 
 
-def record_start(state=None, on_silence=None, silence_s: float = 0.0
-                 ) -> dict:
+def record_start(state=None, on_silence=None, silence_s: float = 0.0,
+                 on_early=None, early_match=None) -> dict:
     out = config.CFG_DIR / "utterance.wav"
     config.RUN_DIR.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
@@ -96,7 +96,9 @@ def record_start(state=None, on_silence=None, silence_s: float = 0.0
         if failed_over:
             _note_mic_failover(state, device)
         from . import stt_stream
-        stt_stream.begin(out, proc)                                       
+        early_kw = ({"early_match": early_match, "on_early": on_early}
+                    if early_match is not None or on_early is not None else {})
+        rec["streamer"] = stt_stream.begin(out, proc, **early_kw)
         from . import warm
         warm.begin(cfg_now)
         rec["t0"] = time.monotonic()
