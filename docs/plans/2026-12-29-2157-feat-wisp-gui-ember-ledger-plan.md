@@ -346,7 +346,7 @@ stateDiagram-v2
 
 Run from the repository root after implementation:
 
-- `python3 -m unittest tests.test_gui_theme tests.test_gui_app tests.test_copy`
+- `PYTHONPATH=tests python3 -m unittest tests.test_gui_theme tests.test_gui_app tests.test_copy`
 - `python3 -m unittest discover -s tests` (or the repository’s established full unit command)
 - `python3 scripts/ui/gen_theme.py --check`
 - `python3 -m compileall wisp scripts tests` (if the repository uses it; at minimum run the Python tests that import changed scripts)

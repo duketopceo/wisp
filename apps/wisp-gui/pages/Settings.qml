@@ -215,7 +215,7 @@ Item {
             x: Theme.spaceMd
             y: Theme.spaceSm
             width: parent.width - Theme.spaceMd * 2
-            text: root.sentence("ui.set.unreadable") + ": " + root.configError
+            text: root.sentence("ui.gui.set.error") + ": " + root.configError
             color: Theme.fail
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSm
@@ -283,7 +283,7 @@ Item {
             x: Theme.spaceMd
             y: Theme.spaceSm
             width: parent.width - Theme.spaceMd * 2
-            text: root.sentence("ui.set.offline")
+            text: root.sentence("ui.gui.set.offline")
             color: Theme.warn
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSm

@@ -102,5 +102,5 @@ Goldens exist for dark and light at 1x. Minimum-size goldens are 720x520 plus th
 
 Related repository notes:
 - [Snapshot goldens do not catch wrong copy](https://github.com/duketopceo/wisp/blob/master/docs/solutions/test-failures/snapshot-goldens-do-not-catch-wrong-copy.md)
-- [Snapshot golden collapses without default width](https://github.com/duketopceo/wisp/blob/master/docs/solutions/test-failures/snapshot-golden-collapses-with-default-width.md)
+- [Snapshot golden collapses without default width](https://github.com/duketopceo/wisp/blob/master/docs/solutions/test-failures/snapshot-golden-collapses-without-default-width.md)
 - [Replay and scenario tests fail when a person uses the desktop](https://github.com/duketopceo/wisp/blob/master/docs/solutions/test-failures/replay-and-scenario-tests-fail-when-a-person-uses-the-desktop.md)

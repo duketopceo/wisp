@@ -177,8 +177,8 @@ class TestGuiPageStates(unittest.TestCase):
             "showNoMatch", "configSaving", "configSaved", "configError",
             "syncDrafts", "reload()", "editDraft", "save(modelData)",
             "Unsaved change", "Saving…", "ui.set.loading", "ui.set.empty",
-            "ui.set.saving", "ui.set.saved", "ui.set.offline",
-            "ui.set.unreadable", "WField", "WButton", "Model.filterConfig",
+            "ui.set.saving", "ui.set.saved", "ui.gui.set.offline",
+            "ui.gui.set.error", "WField", "WButton", "Model.filterConfig",
         ):
             self.assertIn(marker, src, marker)
 

@@ -380,7 +380,6 @@ Item {
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontXs
                         wrapMode: Text.WordWrap
-                        maximumLineCount: 2
                       }
 
                       WBadge {
