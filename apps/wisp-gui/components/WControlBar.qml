@@ -35,6 +35,9 @@ Rectangle {
     var number = Number(value)
     return isFinite(number) ? "$" + number.toFixed(2) : ""
   }
+  function compactChord(chord) {
+    return String(chord).replace(/\s*\+\s*/g, "+")
+  }
   readonly property string budgetText: spend.blocked
     ? "Paused at cap"
     : (spend.dailyCap === null
@@ -101,7 +104,6 @@ Rectangle {
         font.pixelSize: Theme.fontXs
         wrapMode: Text.WordWrap
         maximumLineCount: 2
-        elide: Text.ElideRight
         visible: text.length > 0
       }
     }
@@ -148,7 +150,8 @@ Rectangle {
       width: parent.width
       horizontalAlignment: Text.AlignHCenter
       text: root.width < 900
-            ? root.hotkeys.talk + " hold to talk"
+            ? root.compactChord(root.hotkeys.talk) + " talk\n"
+              + root.compactChord(root.hotkeys.cancel) + " stop"
             : root.hotkeys.talk + " hold to talk  ·  " + root.hotkeys.cancel + " cancel"
       color: Theme.inkMuted
       font.family: Theme.fontFamily
