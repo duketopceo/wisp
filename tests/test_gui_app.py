@@ -70,7 +70,7 @@ class TestGuiFiles(unittest.TestCase):
                      "win.openTab", "settingsPage.activate()",
                      "receiptsPage.activate()", "keysPage.activate()",
                      "win.visible", "WISP_GUI_PAGE", "core.loadBinds()",
-                     "Ctrl+Q", "onCloseRequested"):
+                     "Ctrl+Q", "onCloseRequested", "IpcHandler"):
             self.assertIn(text, src)
 
     def test_pages_call_the_core_service_contract(self):
@@ -91,10 +91,15 @@ class TestGuiFiles(unittest.TestCase):
         self.assertIn('budget.gate_primary', settings)
         self.assertIn('budget.daily_usd', settings)
         self.assertIn("Cost controls", settings)
+        self.assertIn('root.configMap["brain.daily_cap_usd"]', settings)
+        self.assertIn('root.spend.dailyCap', settings)
+        self.assertIn('if (root.changed("budget.daily_usd"))', settings)
+        self.assertIn("setConfigs(patch", settings)
         keys = (APP / "pages" / "Keys.qml").read_text()
         self.assertIn("service.loadBinds", keys)
         self.assertIn("service.binds", keys)
         self.assertIn("Refresh status", keys)
+        self.assertIn("working or asking", keys)
         bar = (APP / "components" / "WControlBar.qml").read_text()
         for text in ("service.startListening", "service.finishListening",
                      "service.cancelListening", "service.stopWisp",
@@ -118,10 +123,59 @@ class TestGuiFiles(unittest.TestCase):
         src = launcher.read_text()
         self.assertIn("readlink -f", src)
         self.assertIn('exec "$qs" -n -p "$dir"', src)
+        self.assertIn('ipc -p "$dir" call wisp page "$page"', src)
         self.assertIn("quickshell", src)
         self.assertIn("WISP_GUI_PAGE", src)
         self.assertIn("--keys", src)
         self.assertIn("--settings", src)
+
+    def _fake_quickshell(self, tmp: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+        probe = subprocess.run(["readlink", "-f", "/"], capture_output=True)
+        if probe.returncode != 0:
+            self.skipTest("readlink -f is required by the launcher")
+        log = tmp / "qs.log"
+        qs = tmp / "fake-qs"
+        qs.write_text(r"""#!/bin/sh
+printf '%s\n' "$*" >>"$WISP_TEST_LOG"
+if [ "$1" = ipc ]; then exit "${WISP_TEST_IPC_RC:-1}"; fi
+if [ "$1" = -n ]; then printf 'page:%s\n' "${WISP_GUI_PAGE:-}" >>"$WISP_TEST_LOG"; exit 0; fi
+exit 2
+""")
+        qs.chmod(0o755)
+        return qs, log
+
+    def test_launcher_uses_running_app_ipc(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = pathlib.Path(raw)
+            qs, log = self._fake_quickshell(tmp)
+            env = dict(os.environ, WISP_QUICKSHELL=str(qs),
+                       WISP_TEST_LOG=str(log), WISP_TEST_IPC_RC="0")
+            env.pop("WISP_GUI_PAGE", None)
+            p = subprocess.run([str(APP / "wisp-gui"), "--keys"],
+                               env=env, capture_output=True, text=True,
+                               timeout=10)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual(log.read_text().splitlines(),
+                             [f"ipc -p {APP} call wisp page keys"])
+
+    def test_launcher_falls_back_to_new_window_with_page(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = pathlib.Path(raw)
+            qs, log = self._fake_quickshell(tmp)
+            env = dict(os.environ, WISP_QUICKSHELL=str(qs),
+                       WISP_TEST_LOG=str(log), WISP_TEST_IPC_RC="1")
+            env.pop("WISP_GUI_PAGE", None)
+            p = subprocess.run([str(APP / "wisp-gui"), "--settings"],
+                               env=env, capture_output=True, text=True,
+                               timeout=10)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual(log.read_text().splitlines(), [
+                f"ipc -p {APP} call wisp page settings",
+                f"-n -p {APP}",
+                "page:settings",
+            ])
 
     def test_desktop_entry(self):
         parser = configparser.ConfigParser(interpolation=None)
@@ -366,8 +420,8 @@ assert.deepStrictEqual(m.requestConfigSetMany({"budget.daily_usd": "2", "budget.
 assert.strictEqual(m.requestConfigSetMany({}), null);
 assert.strictEqual(m.requestConfigSetMany(null), null);
 assert.strictEqual(m.requestConfigSetMany([]), null);
-for (const ok of ["", "0", "1", "1.25", ".5"]) assert.strictEqual(m.validUsd(ok), true, ok);
-for (const bad of ["-1", "abc", "1,2", "1.2.3"]) assert.strictEqual(m.validUsd(bad), false, bad);
+for (const ok of ["", "0", "1", "1.25", "100000", "100000.00"]) assert.strictEqual(m.validUsd(ok), true, ok);
+for (const bad of ["-1", "abc", "1,2", "1.2.3", ".5", "1.", "100000.01"]) assert.strictEqual(m.validUsd(bad), false, bad);
 assert.strictEqual(m.money(0), "$0.00");
 assert.strictEqual(m.money(1), "$1.00");
 assert.strictEqual(m.money(0.0208), "$0.0208");
@@ -392,11 +446,21 @@ const ckey = m.hotkeyInfo({"hotkey.mod": "SUPER", "hotkey.key": "C", "hotkey.can
 assert.strictEqual(ckey.cancel, "SUPER + ALT + V");
 const cfallback = m.hotkeyInfo({"hotkey.mod": "SUPER", "hotkey.key": "D", "hotkey.cancel_key": "X"});
 assert.strictEqual(cfallback.cancel, "SUPER + ALT + C");
+const nofallback = m.hotkeyInfo({"composer.fallback_chord": ""});
+assert.strictEqual(nofallback.fallback, "");
+const alias = m.hotkeyInfo({"hotkey.mod": "ALT + SUPER", "hotkey.key": "D", "hotkey.cancel_key": "X"});
+assert.strictEqual(alias.rate, "ALT + SUPER + CTRL + D");
+assert.strictEqual(alias.cancel, "ALT + SUPER + CTRL + X");
 assert.strictEqual(m.statusAction("listening"), "finish");
 assert.strictEqual(m.statusAction("acting"), "stop");
 assert.strictEqual(m.statusAction("idle"), "talk");
 """)
 
+    def test_core_service_reports_unconfirmed_timeout_state(self):
+        src = (APP / "CoreService.qml").read_text()
+        for text in ("lastFailureTimedOut", "Completion is unconfirmed",
+                     "root.refreshStatus()"):
+            self.assertIn(text, src)
     def test_requests_match_core_protocol_shapes(self):
         src = (APP / "CoreService.qml").read_text()
         for text in ("Model.requestStatus", "Model.requestConfig",

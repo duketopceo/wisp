@@ -159,7 +159,7 @@ python3 wispd install   # core files + service + plugin + menu entry
   opens the desktop app (`wisp-gui`); right-click actions: Start listening
   (`wispd trigger start`), Cancel or stop (`wispd interrupt`), Hotkeys
   (`wisp-gui --keys`), and Settings and cost controls (`wisp-gui --settings`).
-  Close hides the app; the daemon keeps running. Template:
+  Close quits the app; the daemon keeps running. Template:
   `assets/desktop/wisp.desktop`. An edited file is kept as
   `wisp.desktop.bak`; `wispd install --dry-run` previews the change.
 - hicolor icons under `~/.local/share/icons/hicolor/` (16 to 512 px

@@ -39,7 +39,9 @@ def _live(combo="SUPER + D"):
               "wisp-trigger cancel"),
         _bind("SUPER + ALT + D", "Wisp rate last answer wrong",
               "wispd label set incorrect"),
-        _bind("SUPER + CTRL", "wisp: composer", "wisp-trigger tap"),
+        _bind("CONTROL", "wisp: composer", "wisp-trigger tap down"),
+        _bind("CONTROL", "wisp: composer", "wisp-trigger tap up",
+              release=True),
     ]
 
 
@@ -63,6 +65,17 @@ class TestChords(unittest.TestCase):
         cfg = {"hotkey": {"mod": "SUPER", "key": "D", "cancel_key": "F"}}
         self.assertEqual(hotkeys.cancel_chord(cfg), "SUPER + ALT + F")
 
+    def test_chord_identity_ignores_modifier_order_and_aliases(self):
+        self.assertEqual(hotkeys.chord_identity("ALT + SUPER + D"),
+                         hotkeys.chord_identity("SUPER + MOD1 + D"))
+        self.assertEqual(hotkeys.chord_identity("LOGO + D"),
+                         hotkeys.chord_identity("WIN + D"))
+
+    def test_empty_fallback_is_preserved(self):
+        cfg = {"hotkey": {"mod": "SUPER", "key": "D", "cancel_key": "C"},
+               "composer": {"fallback_chord": ""}}
+        self.assertEqual(hotkeys.cancel_chord(cfg), "SUPER + ALT + C")
+
 
 class TestInventory(unittest.TestCase):
     def action(self, out, name):
@@ -71,7 +84,7 @@ class TestInventory(unittest.TestCase):
     def test_ready_actions_from_live_hyprland_binds(self):
         out = hotkeys.inventory({}, _live(), True)
         self.assertTrue(out["hyprland"])
-        self.assertEqual(len(out["binds"]), 5)
+        self.assertEqual(len(out["binds"]), 6)
         self.assertEqual(out["hotkey"]["chord"], "SUPER+D")
         for name in ("talk", "cancel", "composer", "rate"):
             self.assertEqual(self.action(out, name)["state"], "ready", name)
@@ -116,6 +129,32 @@ class TestInventory(unittest.TestCase):
         self.assertEqual(composer["state"], "disabled")
         self.assertEqual(composer["detail"], "Turned off in Settings")
 
+
+    def test_only_one_control_phase_is_partial(self):
+        live = _live()
+        live[4] = _bind("CONTROL", "wisp: composer",
+                        "wisp-trigger tap down")
+        live = [b for b in live if "tap up" not in b["arg"]]
+        out = hotkeys.inventory({}, live, True)
+        self.assertEqual(self.action(out, "composer")["state"], "partial")
+
+    def test_fallback_chord_is_reported_as_actual_binding(self):
+        live = [b for b in _live() if "tap down" not in b["arg"]
+                and "tap up" not in b["arg"]]
+        live.append(_bind("ALT + SUPER + X", "wisp: composer",
+                          "wisp-trigger tap open"))
+        out = hotkeys.inventory({}, live, True)
+        composer = self.action(out, "composer")
+        self.assertEqual(composer["state"], "ready")
+        self.assertEqual(composer["keys"], "SUPER + ALT + X")
+        self.assertEqual(composer["fallback"], "")
+        self.assertIn("fallback chord registered", composer["detail"])
+
+    def test_missing_release_bind_is_partial(self):
+        live = _live()[1:]
+        talk = self.action(hotkeys.inventory({}, live, True), "talk")
+        self.assertEqual(talk["state"], "partial")
+        self.assertIn("hold bind missing", talk["detail"])
 
 class TestInstallBinds(unittest.TestCase):
     def setUp(self):
@@ -191,6 +230,14 @@ class TestInstallBinds(unittest.TestCase):
                        "wisp-trigger cancel", "label set incorrect"):
             self.assertEqual(text.count(marker), 1, marker)
         self.assertNotIn("/x/", text)
+
+    def test_conflict_detection_ignores_modifier_order(self):
+        self.file.write_text('o.bind("ALT + SUPER + C", "Something", '
+                             '{ launch = "true" })\n')
+        self.w.install_bind({})
+        text = self.text()
+        self.assertNotIn("wisp-trigger cancel", text)
+        self.assertIn('"Something"', text)
 
     def test_cancel_conflict_is_not_installed(self):
         self.file.write_text('o.bind("SUPER + ALT + C", "Something", '

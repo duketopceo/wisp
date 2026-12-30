@@ -228,9 +228,9 @@ function requestConfigSetMany(patch) {
 function validUsd(value) {
   var text = s(value).trim()
   if (text === "") return true
-  if (!/^(?:\d+\.?\d*|\.\d+)$/.test(text)) return false
+  if (!/^\d+(\.\d+)?$/.test(text)) return false
   var number = Number(text)
-  return isFinite(number) && number >= 0
+  return isFinite(number) && number >= 0 && number <= 100000
 }
 
 function numberOr(value, fallback) {
@@ -276,10 +276,29 @@ function spendSummary(state) {
   }
 }
 
-function normChord(combo) {
+function chordId(combo) {
+  var bits = { SHIFT: 1, CAPS: 2, CTRL: 4, CONTROL: 4, ALT: 8, MOD1: 8,
+    MOD2: 16, MOD3: 32, SUPER: 64, WIN: 64, MOD4: 64, LOGO: 64,
+    MOD5: 128 }
   var parts = s(combo).split("+")
-  for (var i = 0; i < parts.length; i++) parts[i] = parts[i].trim().toUpperCase()
-  return parts.join(" + ")
+  var clean = []
+  for (var i = 0; i < parts.length; i++) {
+    var part = parts[i].trim().toUpperCase()
+    if (part.length > 0) clean.push(part)
+  }
+  if (clean.length === 0) return ""
+  var mask = 0
+  for (var m = 0; m < clean.length - 1; m++) mask |= bits[clean[m]] || 0
+  return mask + ":" + clean[clean.length - 1]
+}
+
+function modHasAlt(mod) {
+  var parts = s(mod).split("+")
+  for (var i = 0; i < parts.length; i++) {
+    var token = parts[i].trim().toUpperCase()
+    if (token === "ALT" || token === "MOD1") return true
+  }
+  return false
 }
 
 function hotkeyInfo(config) {
@@ -287,13 +306,15 @@ function hotkeyInfo(config) {
   var mod = s(map["hotkey.mod"] || "SUPER").trim().toUpperCase() || "SUPER"
   var key = s(map["hotkey.key"] || "D").trim().toUpperCase() || "D"
   var cancelKey = s(map["hotkey.cancel_key"] || "C").trim().toUpperCase() || "C"
-  var extra = mod.indexOf("ALT") >= 0 ? "CTRL" : "ALT"
-  var fallback = s(map["composer.fallback_chord"] || "SUPER + ALT + X").trim()
-  var fallbackKey = normChord(fallback)
-  var rateKey = normChord(mod + " + " + extra + " + " + key)
+  var extra = modHasAlt(mod) ? "CTRL" : "ALT"
+  var rawFallback = map["composer.fallback_chord"]
+  var fallback = rawFallback === undefined || rawFallback === null
+    ? "SUPER + ALT + X" : s(rawFallback).trim()
+  var fallbackKey = chordId(fallback)
+  var rateKey = chordId(mod + " + " + extra + " + " + key)
   function usable(candidate) {
-    var chord = normChord(mod + " + " + extra + " + " + candidate)
-    return chord !== fallbackKey && chord !== rateKey
+    var chord = chordId(mod + " + " + extra + " + " + candidate)
+    return (fallbackKey === "" || chord !== fallbackKey) && chord !== rateKey
   }
   if (!usable(cancelKey)) {
     var choices = ["C", "X", "V", "B", "N"]

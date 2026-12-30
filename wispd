@@ -98,9 +98,12 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             from wisp import handsfree
             if phase == "cancel":
                 handsfree.interrupted()
-                cancelled = _cancel_recording(st, ctl, include_mini=True)
                 interrupted = False
-                if ctl["busy"].is_set():
+
+                def _cancel_turn():
+                    nonlocal interrupted
+                    if interrupted or not ctl["busy"].is_set():
+                        return
                     _interrupt(ctl)
                     tok = ctl.get("token")
                     if tok is not None:
@@ -110,6 +113,13 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                     state_mod.action_add(st, "interrupt", "cancel",
                                          status="done")
                     interrupted = True
+
+                # Signal a running turn before recorder cleanup can block.
+                _cancel_turn()
+                cancelled = _cancel_recording(st, ctl, include_mini=True)
+                # _cancel_recording waits for an in-flight release handoff;
+                # cancel the turn it submits before returning.
+                _cancel_turn()
                 if cancelled or interrupted:
                     reply = {"ok": True, "cancelled": True}
                     if interrupted:
@@ -570,20 +580,26 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 return {"ok": False, "error": str(e)}
         if c == "config":
             set_fields = cmd.get("set") or {}
+            pending = []
             for k, v in set_fields.items():
                 section, _, key = k.rpartition(".")
                 if not section or not key:
                     return {"ok": False, "error": "config keys must be section.key"}
                 try:
-                    config.set_config(section, key, str(v))
+                    value = config.validate_config_value(
+                        section, key, str(v))
                 except ValueError as e:
                     return {"ok": False, "error": str(e)}
-            if set_fields:               
+                pending.append((section, key, value))
+            for section, key, value in pending:
+                config.set_config(section, key, value)
+            if pending:
                 cfg.clear()
                 cfg.update(config.load_config())
+                from wisp import ledger as _ledger
+                st.publish(None, spend=_ledger.spend_field(cfg))
             return {"ok": True, "config": cfg}
         if c == "interrupt":
-            _cancel_recording(st, ctl, include_mini=True)
             _interrupt(ctl)
             from wisp import handsfree
             handsfree.interrupted()                                       
@@ -594,6 +610,7 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             speech.stop()
             state_mod.action_add(st, "interrupt", "interrupt",
                                  status="done")
+            _cancel_recording(st, ctl, include_mini=True)
             return {"ok": True}
         if c == "context":
             from wisp import context as _ctx
@@ -666,8 +683,6 @@ def _tap_chips(cfg: dict, held: float) -> dict:
 
 
 def _cancel_recording(st, ctl: dict, include_mini: bool = False) -> bool:
-    if ctl.get("rec") is None:
-        return False
     with ctl["rec_lock"]:
         rec = ctl["rec"]
         if rec is None:
@@ -703,7 +718,10 @@ def _cancel_recording(st, ctl: dict, include_mini: bool = False) -> bool:
 def _drop_speculation(ctl: dict) -> None:
     spec = ctl.pop("spec", None)
     if spec is not None:
-        spec.cancel()
+        try:
+            spec.cancel()
+        except Exception as e:
+            dlog(f"speculative cleanup failed: {e}")
 
 
 def _choice_cmd(args: list):
@@ -1577,12 +1595,9 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
           "restart <unit>")
 
 
-def _combo_key(combo: str) -> str:
-    return " + ".join(part.strip().upper() for part in combo.split("+"))
-
-
 def _bind_conflicts(lines: list[str], combo: str) -> list[str]:
-    want = _combo_key(combo)
+    from wisp import hotkeys
+    want = hotkeys.chord_identity(combo)
     out = []
     for raw in lines:
         line = raw.strip()
@@ -1592,7 +1607,7 @@ def _bind_conflicts(lines: list[str], combo: str) -> list[str]:
         if "wisp-trigger" in low or "label set incorrect" in low:
             continue
         m = re.search(r"\bbind\s*\(\s*['\"]([^'\"]+)['\"]", line)
-        if m and _combo_key(m.group(1)) == want:
+        if m and hotkeys.chord_identity(m.group(1)) == want:
             out.append(line)
     return out
 

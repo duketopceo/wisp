@@ -59,7 +59,18 @@ Item {
   }
 
   function coreValue(key) {
-    return root.configMap[key] === undefined ? "" : String(root.configMap[key])
+    if (root.configMap[key] !== undefined) return String(root.configMap[key])
+    if (key === "budget.daily_usd") {
+      if (root.configMap["brain.daily_cap_usd"] !== undefined)
+        return String(root.configMap["brain.daily_cap_usd"])
+      return root.spend.dailyCap === null || root.spend.dailyCap === undefined
+        ? "" : String(root.spend.dailyCap)
+    }
+    if (key === "budget.monthly_usd") {
+      return root.spend.monthlyCap === null || root.spend.monthlyCap === undefined
+        ? "" : String(root.spend.monthlyCap)
+    }
+    return ""
   }
 
   function draftValue(key) {
@@ -73,7 +84,8 @@ Item {
   function syncDrafts() {
     var next = {}
     var baseNext = {}
-    for (var key in root.configMap) {
+    var capKeys = ["budget.daily_usd", "budget.monthly_usd"]
+    function merge(key) {
       var core = root.coreValue(key)
       baseNext[key] = core
       var dirty = root.drafts[key] !== undefined &&
@@ -81,6 +93,8 @@ Item {
         root.draftValue(key) !== String(root.base[key])
       next[key] = dirty ? root.draftValue(key) : core
     }
+    for (var key in root.configMap) merge(key)
+    for (var i = 0; i < capKeys.length; i++) merge(capKeys[i])
     if (root.service !== null && root.service.configSaved.length > 0) {
       next[root.service.configSaved] = root.coreValue(root.service.configSaved)
     }
@@ -111,18 +125,22 @@ Item {
     var monthly = root.draftValue("budget.monthly_usd").trim()
     root.budgetNotice = ""
     if (!Model.validUsd(daily)) {
-      root.budgetError = "Daily cap: enter 0 or more, or leave it blank for no cap."
+      root.budgetError = "Daily cap: enter 0 to 100000, or leave it blank for no cap."
       return
     }
     if (!Model.validUsd(monthly)) {
-      root.budgetError = "Monthly cap: enter 0 or more, or leave it blank for no cap."
+      root.budgetError = "Monthly cap: enter 0 to 100000, or leave it blank for no cap."
       return
     }
+    var patch = {}
+    if (root.changed("budget.daily_usd")) patch["budget.daily_usd"] = daily
+    if (root.changed("budget.monthly_usd")) patch["budget.monthly_usd"] = monthly
     root.budgetError = ""
-    root.service.setConfigs({
-      "budget.daily_usd": daily,
-      "budget.monthly_usd": monthly
-    }, function (ok) {
+    if (Object.keys(patch).length === 0) {
+      root.budgetNotice = "No cap changes to save."
+      return
+    }
+    root.service.setConfigs(patch, function (ok) {
       root.budgetNotice = ok ? "Caps saved." : ""
     })
   }

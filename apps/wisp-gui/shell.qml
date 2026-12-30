@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "./components"
 import "./pages"
 import "./theme"
@@ -39,6 +40,21 @@ FloatingWindow {
     if (name === "Settings") settingsPage.activate()
     if (name === "Receipts") receiptsPage.activate()
     if (name === "Keys") keysPage.activate()
+  }
+
+  function showPage(name) {
+    var page = String(name || "").toLowerCase()
+    if (page === "settings") win.openTab("Settings")
+    else if (page === "keys") win.openTab("Keys")
+    else if (page === "receipts") win.openTab("Receipts")
+    else if (page === "run") win.openTab("Run")
+    else win.openTab("Command")
+    win.visible = true
+  }
+
+  IpcHandler {
+    target: "wisp"
+    function page(name: string): void { win.showPage(name) }
   }
 
   Connections {

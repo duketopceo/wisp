@@ -37,6 +37,7 @@ Item {
   property bool receiptLoading: false
   property bool actionBusy: false
   property string actionError: ""
+  property bool lastFailureTimedOut: false
   property var binds: ({})
   property bool bindsLoaded: false
   property bool bindsLoading: false
@@ -72,6 +73,7 @@ Item {
     var next = root.queue.slice()
     root.inflight = next.shift()
     root.queue = next
+    root.lastFailureTimedOut = false
     reqSock.connected = false
     reqSock.path = root.socketPath
     reqSock.connected = true
@@ -89,10 +91,11 @@ Item {
     pumpTimer.restart()
   }
 
-  function fail(message) {
+  function fail(message, timedOut) {
     if (root.inflight === null) return
     root.lastError = message
-    root.online = false
+    root.lastFailureTimedOut = timedOut === true
+    if (!root.lastFailureTimedOut) root.online = false
     root.finish(null, true)
   }
 
@@ -243,7 +246,12 @@ Item {
     return request(payload, function (reply, failed) {
       root.actionBusy = false
       if (failed) {
-        root.actionError = "Core is unreachable. The control was not sent."
+        if (root.lastFailureTimedOut) {
+          root.actionError = "Core did not confirm the control in time. Completion is unconfirmed; refreshing state."
+          root.refreshStatus()
+        } else {
+          root.actionError = "Core is unreachable. The control was not sent."
+        }
         return
       }
       if (!reply.ok) {
@@ -330,7 +338,10 @@ Item {
     return request(payload, function (reply, failed) {
       if (root.configSaving === "budget") root.configSaving = ""
       if (failed) {
-        root.configError = "Core is unreachable."
+        root.configError = root.lastFailureTimedOut
+          ? "Core did not confirm the budget save in time. Completion is unconfirmed; refreshing state."
+          : "Core is unreachable."
+        if (root.lastFailureTimedOut) root.refreshStatus()
         if (callback) callback(false)
         return
       }
@@ -348,6 +359,7 @@ Item {
       root.config = next
       root.configSaved = "budget"
       root.configUpdated()
+      root.refreshStatus()
       if (callback) callback(true)
     })
   }
@@ -404,7 +416,7 @@ Item {
     interval: 5000
     repeat: false
     onTriggered: {
-      if (root.inflight !== null) root.fail("Core request timed out.")
+      if (root.inflight !== null) root.fail("Core request timed out.", true)
     }
   }
 

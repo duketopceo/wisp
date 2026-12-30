@@ -168,9 +168,9 @@ notes are in `docs/INSTALL.md`; every config key is in `docs/CONFIG.md`.
   background agents), Receipts (past turns and steps), Keys (what every
   shortcut does and whether Hyprland has it registered), and Settings
   (including daily and monthly spend caps). A bottom control bar shows state,
-  Talk / Send & run / Stop Wisp, Cancel, today's spend and Close. Close hides
+  Talk / Send & run / Stop Wisp, Cancel, today's spend and Close. Close quits
   the window; the daemon and global keys keep running. `wisp-gui --keys` and
-  `wisp-gui --settings` open the matching tab.
+  `wisp-gui --settings` open the matching tab, including in an already-open app.
 - **Desktop entry**: "Wisp" opens the desktop app. Right-click actions:
   Start listening, Cancel or stop, Hotkeys and Settings and cost controls. No
   tray icon is shipped (see `docs/INSTALL.md`).

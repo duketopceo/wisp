@@ -260,7 +260,7 @@ Item {
         Text {
           anchors.verticalCenter: parent.verticalCenter
           width: parent.width - changeButton.width - Theme.spaceSm
-          text: "Edit hotkey settings, then run wispd install and restart wispd. Keys shown as While working act only inside the focused Wisp prompt."
+          text: "Edit hotkey settings, then run wispd install and restart wispd. Keys shown as While working are active while Wisp is working or asking."
           color: Theme.inkMuted
           font.family: Theme.fontFamily
           font.pixelSize: Theme.fontSm

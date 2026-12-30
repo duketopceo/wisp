@@ -885,7 +885,8 @@ def load_harness() -> dict | None:
         return None
 
 
-def set_config(section: str, key: str, value: str) -> None:
+def validate_config_value(section: str, key: str, value: str) -> str:
+    """Validate one setting and return the value that set_config writes."""
     if any(c in value for c in '"\\#\n'):
         raise ValueError("config values may not contain \" \\ # or newline")
     if (section, key) == ("wakeword", "enabled")\
@@ -910,6 +911,11 @@ def set_config(section: str, key: str, value: str) -> None:
         if not _re.fullmatch(pat, part or ""):
             raise ValueError("config section/key must match "
                              "[A-Za-z0-9_.-]+ / [A-Za-z0-9_-]+")
+    return value
+
+
+def set_config(section: str, key: str, value: str) -> None:
+    value = validate_config_value(section, key, value)
     CFG_DIR.mkdir(parents=True, exist_ok=True)
     if not CFG_FILE.exists():
         CFG_FILE.write_text(DEFAULT_CONFIG + _apps_toml(),
