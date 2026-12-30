@@ -198,6 +198,128 @@ function hasRunning(tasks) {
   return false
 }
 
+function requestBinds() {
+  return { cmd: "binds" }
+}
+
+function requestListen(phase) {
+  var value = s(phase).trim().toLowerCase()
+  if (value !== "start" && value !== "stop" && value !== "cancel") return null
+  return { cmd: "listen", phase: value, t0: Date.now() * 1000000 }
+}
+
+function requestInterrupt() {
+  return { cmd: "interrupt" }
+}
+
+function requestConfigSetMany(patch) {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return null
+  var out = {}
+  var keys = Object.keys(patch)
+  for (var i = 0; i < keys.length; i++) {
+    var key = s(keys[i]).trim()
+    if (key.length === 0) return null
+    out[key] = s(patch[key])
+  }
+  if (Object.keys(out).length === 0) return null
+  return { cmd: "config", set: out }
+}
+
+function validUsd(value) {
+  var text = s(value).trim()
+  if (text === "") return true
+  if (!/^(?:\d+\.?\d*|\.\d+)$/.test(text)) return false
+  var number = Number(text)
+  return isFinite(number) && number >= 0
+}
+
+function numberOr(value, fallback) {
+  if (value === null || value === undefined || value === "") return fallback
+  var number = Number(value)
+  return isFinite(number) ? number : fallback
+}
+
+function money(value) {
+  var number = numberOr(value, null)
+  if (number === null) return ""
+  var digits = number === 0 || Math.abs(number) >= 1 ? 2 : 4
+  return "$" + number.toFixed(digits)
+}
+
+function spendSummary(state) {
+  var sp = state && state.spend && typeof state.spend === "object" ? state.spend : {}
+  var today = numberOr(sp.today_usd, 0)
+  var month = numberOr(sp.month_usd, 0)
+  var dailyCap = numberOr(sp.cap_usd, null)
+  var monthlyCap = numberOr(sp.monthly_cap_usd, null)
+  function percent(used, cap) {
+    if (cap === null) return 0
+    if (cap <= 0) return 100
+    return Math.max(0, Math.min(100, used / cap * 100))
+  }
+  return {
+    today: today,
+    month: month,
+    dailyCap: dailyCap,
+    monthlyCap: monthlyCap,
+    todayPercent: percent(today, dailyCap),
+    monthPercent: percent(month, monthlyCap),
+    todayText: dailyCap === null
+      ? money(today) + " today · no daily cap"
+      : money(today) + " of " + money(dailyCap) + " today",
+    monthText: monthlyCap === null
+      ? money(month) + " this month · no monthly cap"
+      : money(month) + " of " + money(monthlyCap) + " this month",
+    blocked: sp.blocked === true,
+    nearCap: (dailyCap !== null && dailyCap > 0 && today / dailyCap >= 0.8) ||
+      (monthlyCap !== null && monthlyCap > 0 && month / monthlyCap >= 0.8)
+  }
+}
+
+function normChord(combo) {
+  var parts = s(combo).split("+")
+  for (var i = 0; i < parts.length; i++) parts[i] = parts[i].trim().toUpperCase()
+  return parts.join(" + ")
+}
+
+function hotkeyInfo(config) {
+  var map = config && typeof config === "object" ? config : {}
+  var mod = s(map["hotkey.mod"] || "SUPER").trim().toUpperCase() || "SUPER"
+  var key = s(map["hotkey.key"] || "D").trim().toUpperCase() || "D"
+  var cancelKey = s(map["hotkey.cancel_key"] || "C").trim().toUpperCase() || "C"
+  var extra = mod.indexOf("ALT") >= 0 ? "CTRL" : "ALT"
+  var fallback = s(map["composer.fallback_chord"] || "SUPER + ALT + X").trim()
+  var fallbackKey = normChord(fallback)
+  var rateKey = normChord(mod + " + " + extra + " + " + key)
+  function usable(candidate) {
+    var chord = normChord(mod + " + " + extra + " + " + candidate)
+    return chord !== fallbackKey && chord !== rateKey
+  }
+  if (!usable(cancelKey)) {
+    var choices = ["C", "X", "V", "B", "N"]
+    for (var i = 0; i < choices.length; i++) {
+      if (usable(choices[i])) {
+        cancelKey = choices[i]
+        break
+      }
+    }
+  }
+  return {
+    talk: mod + " + " + key,
+    cancel: mod + " + " + extra + " + " + cancelKey,
+    rate: mod + " + " + extra + " + " + key,
+    fallback: fallback
+  }
+}
+
+function statusAction(status) {
+  var value = s(status).toLowerCase()
+  if (value === "listening") return "finish"
+  if (value === "transcribing" || value === "deciding" || value === "acting" ||
+      value === "awaiting_choice" || value === "speaking") return "stop"
+  return "talk"
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     parseSpawn: parseSpawn,
@@ -221,6 +343,15 @@ if (typeof module !== "undefined" && module.exports) {
     requestAgent: requestAgent,
     requestCancel: requestCancel,
     requestConfigSet: requestConfigSet,
+    requestConfigSetMany: requestConfigSetMany,
+    requestBinds: requestBinds,
+    requestListen: requestListen,
+    requestInterrupt: requestInterrupt,
+    validUsd: validUsd,
+    money: money,
+    spendSummary: spendSummary,
+    hotkeyInfo: hotkeyInfo,
+    statusAction: statusAction,
     hasRunning: hasRunning
   }
 }

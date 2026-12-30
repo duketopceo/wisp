@@ -12,7 +12,7 @@ import tarfile
 
 TARGETS = {"linux-x86_64": 62, "linux-aarch64": 183}
                                                                                
-TREES = ("wisp", "shells", "shell-plugin", "assets", "docs", "browser-extension")
+TREES = ("wisp", "shells", "shell-plugin", "apps/wisp-gui", "assets", "docs", "browser-extension")
 FILES = ("wispd", "LICENSE", "README.md", "CHANGELOG.md",
          "THIRD_PARTY_NOTICES.md", "pyproject.toml",
          "scripts/build_harness.py", "scripts/fetch_whisper.sh")

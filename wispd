@@ -3,6 +3,7 @@ import datetime
 from contextlib import suppress
 import os
 import pathlib
+import re
 import shutil
 import signal
 import subprocess
@@ -72,9 +73,49 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                                                         
             st.publish(None, tasks=agents.tasks())                
             return {"ok": True, "state": st.snapshot()}
+        if c == "binds":
+            from wisp import hotkeys, hypr
+            live, up = [], False
+            try:
+                up = hypr.available()
+                if up:
+                    for b in hypr.query("binds"):
+                        if "wisp" not in json.dumps(b).lower():
+                            continue
+                        live.append({
+                            "key": b.get("key", ""),
+                            "modmask": b.get("modmask", 0),
+                            "arg": b.get("arg", ""),
+                            "submap": b.get("submap", "") or "",
+                            "description": b.get("description", "") or "",
+                            "release": bool(b.get("release", False)),
+                        })
+            except Exception:
+                up = False
+            return {"ok": True, **hotkeys.inventory(cfg, live, up)}
         if c == "listen":
             phase = cmd.get("phase", "")                                            
             from wisp import handsfree
+            if phase == "cancel":
+                handsfree.interrupted()
+                cancelled = _cancel_recording(st, ctl, include_mini=True)
+                interrupted = False
+                if ctl["busy"].is_set():
+                    _interrupt(ctl)
+                    tok = ctl.get("token")
+                    if tok is not None:
+                        tok.cancel()
+                    _drop_speculation(ctl)
+                    speech.stop()
+                    state_mod.action_add(st, "interrupt", "cancel",
+                                         status="done")
+                    interrupted = True
+                if cancelled or interrupted:
+                    reply = {"ok": True, "cancelled": True}
+                    if interrupted:
+                        reply["interrupted"] = True
+                    return reply
+                return {"ok": True, "cancelled": False}
             _hf = handsfree.intercept(cfg, phase)                         
             if _hf is not None:
                 if _hf == "":
@@ -89,13 +130,11 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                                  daemon=True).start()
             with ctl["rec_lock"]:
                 if phase == "start" and ctl["rec"] is not None:
-                                                                          
-                                                                        
-                    age = time.monotonic() - ctl["rec"].get("t0", 0)
-                    if ctl.get("mini") is not None\
-                            or age < _TOGGLE_MIN_S:
-                        return {"ok": True, "recording": True}
-                    phase = ""
+                    # A repeated key-down must never submit the capture it
+                    # appears to be holding. Release or explicit stop submits;
+                    # cancel discards. The legacy empty phase still toggles.
+                    return {"ok": True, "recording": True,
+                            "duplicate": True}
                 if phase == "stop" and ctl["rec"] is None:
                     return {"ok": True, "stopped": True}
                 if ctl["rec"] is not None:
@@ -544,9 +583,8 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 cfg.update(config.load_config())
             return {"ok": True, "config": cfg}
         if c == "interrupt":
-                                                                   
+            _cancel_recording(st, ctl, include_mini=True)
             _interrupt(ctl)
-            _cancel_recording(st, ctl)
             from wisp import handsfree
             handsfree.interrupted()                                       
             _drop_speculation(ctl)
@@ -627,24 +665,38 @@ def _tap_chips(cfg: dict, held: float) -> dict:
     return {"chips": payload} if payload else {}
 
 
-def _cancel_recording(st, ctl: dict) -> bool:
+def _cancel_recording(st, ctl: dict, include_mini: bool = False) -> bool:
     if ctl.get("rec") is None:
         return False
     with ctl["rec_lock"]:
         rec = ctl["rec"]
-        if rec is None or ctl.get("mini") is not None:
+        if rec is None:
+            return False
+        mini = ctl.get("mini")
+        if mini is not None and not include_mini:
             return False
         ctl["rec"] = None
+        if mini is not None:
+            ctl.pop("mini", None)
+    if mini is not None:
+        # A mini capture is a follow-up to an already running turn; discard
+        # only the audio and leave that turn untouched.
+        try:
+            pipeline.record_stop(rec, discard=True)
+        except Exception as e:
+            dlog(f"listen: mini cancel cleanup failed: {e}")
+        dlog("listen: mini capture cancelled")
+        return True
     tid = ctl.pop("turn", None) or st.current_turn()
     try:
         pipeline.record_stop(rec, st.turn(tid), discard=True)
     finally:
         with suppress(Exception):
             _drop_speculation(ctl)
-    st.turn(tid).transition("idle", error="", error_code="cancelled",
-                            error_detail="", choices=[], prompt_id="",
-                            confirm=None, result="", transcript="")
-    dlog("listen: capture cancelled by interrupt")
+        st.turn(tid).transition("idle", error="", error_code="cancelled",
+                                error_detail="", choices=[], prompt_id="",
+                                confirm=None, result="", transcript="")
+    dlog("listen: capture cancelled")
     return True
 
 
@@ -1244,8 +1296,14 @@ def cmd_trigger(cfg: dict, phase: str = "") -> int:
         print(f"wispd: {resp.get('error')}", file=sys.stderr)
         return 1
     except (ConnectionError, OSError):
-                                                                    
-                                                                  
+        if phase == "cancel":
+            print("wispd: daemon is not running; nothing to cancel",
+                  file=sys.stderr)
+            return 1
+        if phase in ("start", "stop"):
+            print("wispd: daemon is not running; start it with "
+                  "systemctl --user start wispd", file=sys.stderr)
+            return 1
         _apply_private()
         st = state_mod.StateBus()
         try:
@@ -1342,13 +1400,15 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
         return
                                                                        
     core = _source_policy_core(src, dry_run=dry_run)
-    for rel in ("wispd", "wisp", "assets/desktop/wisp.desktop",
+    for rel in ("wispd", "wisp", "apps/wisp-gui/wisp-gui",
+                "assets/desktop/wisp.desktop",
                 "scripts/units/wispd.service"):
         if not (src / rel).exists():
             raise ValueError(f"Incomplete Wisp source: missing {rel}; "
                              "nothing was installed.")
     targets = [opt, config.HOME / ".local/bin/wispd",
                config.HOME / ".local/bin/wisp-trigger",
+               config.HOME / ".local/bin/wisp-gui",
                config.HOME / ".local/share/applications/wisp.desktop",
                config.HOME / ".config/systemd/user",
                config.HOME / ".config/hypr/bindings.lua",
@@ -1367,8 +1427,8 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
                 opt, _plugin_dir(), config.HOME / ".config/systemd/user"))
                                                                                
                                                                                  
-    for rel in ("wisp", "shells", "assets", "bin", "scripts/units",
-                "scripts/cua", "scripts/bootstrap", "docs"):
+    for rel in ("wisp", "shells", "apps/wisp-gui", "assets", "bin",
+                "scripts/units", "scripts/cua", "scripts/bootstrap", "docs"):
         if (src / rel).is_dir():
             _preflight_install_tree(src / rel, opt / rel)
     for rel in ("wispd", "scripts/build_harness.py", "scripts/fetch_whisper.sh",
@@ -1416,7 +1476,8 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
               "runtime scripts, release inventory, docs including "
               "docs/baselines and docs/dev-tasks), "
               f"{config.HOME}/.local/bin/wispd, "
-              f"{config.HOME}/.local/bin/wisp-trigger and the systemd user unit(s)")
+              f"{config.HOME}/.local/bin/wisp-trigger, "
+              f"{config.HOME}/.local/bin/wisp-gui and the systemd user unit(s)")
         print("dry run: nothing written")
         return
     opt.mkdir(parents=True, exist_ok=True)
@@ -1445,6 +1506,10 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
     if shells_src.is_dir():
         _mirror(shells_src, opt / "shells")
         print(f"installed {opt}/shells")
+    gui_src = src / "apps" / "wisp-gui"
+    if gui_src.is_dir():
+        _mirror(gui_src, opt / "apps" / "wisp-gui")
+        print(f"installed {opt}/apps/wisp-gui")
                                                                             
                                                                             
     for rel in ("assets", "bin", "scripts/units", "scripts/cua",
@@ -1488,6 +1553,11 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
                         + " " + shlex.quote(str(opt / "wispd")) + ' "$@"\n')
     launcher.chmod(0o755)
     print(f"installed {launcher}")
+    gui_launcher = trigger.with_name("wisp-gui")
+    gui_launcher.write_text("#!/bin/sh\nexec " + shlex.quote(
+        str(opt / "apps" / "wisp-gui" / "wisp-gui")) + ' "$@"\n')
+    gui_launcher.chmod(0o755)
+    print(f"installed {gui_launcher}")
     from wisp import deploy as _deploy, svc
                                                                           
                                                                          
@@ -1507,19 +1577,91 @@ def install_files(dry_run: bool = False, cfg: dict | None = None,
           "restart <unit>")
 
 
+def _combo_key(combo: str) -> str:
+    return " + ".join(part.strip().upper() for part in combo.split("+"))
+
+
+def _bind_conflicts(lines: list[str], combo: str) -> list[str]:
+    want = _combo_key(combo)
+    out = []
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("--") or line.startswith("#"):
+            continue
+        low = line.lower()
+        if "wisp-trigger" in low or "label set incorrect" in low:
+            continue
+        m = re.search(r"\bbind\s*\(\s*['\"]([^'\"]+)['\"]", line)
+        if m and _combo_key(m.group(1)) == want:
+            out.append(line)
+    return out
+
+
+def _write_bindings(bindings: pathlib.Path, lines: list[str],
+                    comment: str, bind: str) -> None:
+    while lines and not lines[-1].strip():
+        lines.pop()
+    text = "\n".join(lines)
+    prefix = text + "\n\n" if text else ""
+    bindings.write_text(prefix + f"{comment}\n{bind}\n")
+
+
 def install_bind(cfg: dict, dry_run: bool = False) -> None:
     _install_ptt_bind(cfg, dry_run)
     _install_rate_bind(cfg, dry_run)
+    _install_cancel_bind(cfg, dry_run)
+
+
+def _install_cancel_bind(cfg: dict, dry_run: bool = False) -> None:
+    from wisp import platform
+    if not platform.supports_hotkey_install():
+        return
+    from wisp import hotkeys
+    combo = hotkeys.cancel_chord(cfg)
+    trigger = f"{config.HOME}/.local/bin/wisp-trigger"
+    comment = "-- Wisp cancel listening or stop"
+    bind = (f'o.bind("{combo}", "Wisp cancel listening or stop Wisp", '
+            f'{{ launch = "{trigger} cancel" }})')
+    bindings = config.HOME / ".config" / "hypr" / "bindings.lua"
+    if not bindings.parent.is_dir():
+        return
+    text = bindings.read_text() if bindings.exists() else ""
+    lines = text.splitlines()
+    own = [l for l in lines if "wisp-trigger cancel" in l
+           or l.strip().startswith("-- Wisp cancel")]
+    if lines.count(bind) == 1 and sum(
+            "wisp-trigger cancel" in l for l in lines) == 1:
+        print(f"cancel bind already present in {bindings}")
+        return
+    conflicts = _bind_conflicts(lines, combo)
+    if conflicts:
+        print(f"WARNING: Hotkey {combo} is already in use in {bindings}:")
+        for c in conflicts[:2]:
+            print(f"   {c}")
+        print("   Set [hotkey] cancel_key in ~/.config/wisp/config.toml.")
+        print(f"   Not adding the cancel bind to {bindings}.")
+        return
+    if dry_run:
+        verb = "replace with" if own else "add"
+        print(f"would {verb} in {bindings}:\n  {bind}")
+        return
+    if own:
+        lines = [l for l in lines
+                 if "wisp-trigger cancel" not in l
+                 and not l.strip().startswith("-- Wisp cancel")]
+    _write_bindings(bindings, lines, comment, bind)
+    print(f"added cancel bind to {bindings}: {bind}")
+    subprocess.run(["hyprctl", "reload"], env=pipeline.hypr_env(),
+                   capture_output=True)
 
 
 def _install_rate_bind(cfg: dict, dry_run: bool = False) -> None:
     from wisp import platform
     if not platform.supports_hotkey_install():
         return
-    mod = cfg.get("hotkey", {}).get("mod", "SUPER")
-    key = cfg.get("hotkey", {}).get("key", "D")
-    extra = "CTRL" if "ALT" in mod.upper() else "ALT"
-    combo = f"{mod} + {extra} + {key.upper()}"
+    from wisp import hotkeys
+    combo = hotkeys.rate_chord(cfg)
+    comment = "-- Wisp rate last answer wrong"
     cmd = f"{config.HOME}/.local/bin/wispd label set incorrect"
     bind = (f'o.bind("{combo}", "Wisp rate last answer wrong", '
             f'{{ launch = "{cmd}" }})')
@@ -1527,14 +1669,29 @@ def _install_rate_bind(cfg: dict, dry_run: bool = False) -> None:
     if not bindings.parent.is_dir():
         return
     text = bindings.read_text() if bindings.exists() else ""
-    if "label set incorrect" in text:
+    lines = text.splitlines()
+    own = [l for l in lines if "label set incorrect" in l
+           or l.strip().startswith("-- Wisp rate")]
+    if lines.count(bind) == 1 and sum(
+            "label set incorrect" in l for l in lines) == 1:
         print(f"rate bind already present in {bindings}")
         return
-    if dry_run:
-        print(f"would add to {bindings}:\n  {bind}")
+    conflicts = _bind_conflicts(lines, combo)
+    if conflicts:
+        print(f"WARNING: Hotkey {combo} is already in use in {bindings}:")
+        for c in conflicts[:2]:
+            print(f"   {c}")
+        print("   Not adding the rate bind to " + str(bindings) + ".")
         return
-    with bindings.open("a") as f:
-        f.write(f"\n-- Wisp rate last answer wrong\n{bind}\n")
+    if dry_run:
+        verb = "replace with" if own else "add"
+        print(f"would {verb} in {bindings}:\n  {bind}")
+        return
+    if own:
+        lines = [l for l in lines
+                 if "label set incorrect" not in l
+                 and not l.strip().startswith("-- Wisp rate")]
+    _write_bindings(bindings, lines, comment, bind)
     print(f"added rate bind to {bindings}: {bind}")
     subprocess.run(["hyprctl", "reload"], env=pipeline.hypr_env(),
                    capture_output=True)
@@ -1550,10 +1707,12 @@ def _install_ptt_bind(cfg: dict, dry_run: bool = False) -> None:
     mod = cfg.get("hotkey", {}).get("mod", "SUPER")
     key = cfg.get("hotkey", {}).get("key", "D")
     trigger = f"{config.HOME}/.local/bin/wisp-trigger"
-    bind = (f'o.bind("{mod} + {key.upper()}", "Wisp push-to-talk (hold)", '
-            f'{{ launch = "{trigger} start" }})\n'
-            f'o.bind("{mod} + {key.upper()}", "Wisp push-to-talk (release)", '
+    comment = "-- Wisp push-to-talk"
+    hold = (f'o.bind("{mod} + {key.upper()}", "Wisp push-to-talk (hold)", '
+            f'{{ launch = "{trigger} start" }})')
+    stop = (f'o.bind("{mod} + {key.upper()}", "Wisp push-to-talk (release)", '
             f'{{ launch = "{trigger} stop" }}, {{ release = true }})')
+    bind = hold + "\n" + stop
 
     conf = config.HOME / ".config" / "hypr" / "hyprland.conf"
     if conf.exists() and "wisp-trigger" in conf.read_text():
@@ -1563,7 +1722,7 @@ def _install_ptt_bind(cfg: dict, dry_run: bool = False) -> None:
         else:
             lines = [l for l in conf.read_text().splitlines()
                      if "wisp-trigger" not in l
-                     and l.strip() != "# Wisp push-to-talk"]
+                     and l.strip() != comment]
             conf.write_text("\n".join(lines) + "\n")
             print("removed dead bind from hyprland.conf "
                   "(not sourced under Lua)")
@@ -1574,38 +1733,36 @@ def _install_ptt_bind(cfg: dict, dry_run: bool = False) -> None:
               + " the hotkey bind")
         return
     text = bindings.read_text() if bindings.exists() else ""
+    lines = text.splitlines()
     target_combo = f"{mod} + {key.upper()}"
-    conflicts = [l.strip() for l in text.splitlines()
-                 if target_combo in l.upper() and "wisp-trigger" not in l
-                 and not l.lstrip().startswith("--")]
+    conflicts = _bind_conflicts(lines, target_combo)
     if conflicts:
-        print(f"⚠️  WARNING: Hotkey {target_combo} is already in use in {bindings}:")
+        print(f"WARNING: Hotkey {target_combo} is already in use in {bindings}:")
         for c in conflicts[:2]:
             print(f"   {c}")
-        print("💡 Recommended alternative hotkeys without conflicts: SUPER + SPACE, ALT + D, F13")
+        print("   Recommended alternatives: SUPER + SPACE, ALT + D, F13")
         print("   Configure [hotkey] in ~/.config/wisp/config.toml to override.")
-
-    old = [l for l in text.splitlines() if "wisp-trigger" in l]
-    if (len(old) >= 2
-            and all("start" in l or "release" in l for l in old)):
+    own = [l for l in lines
+           if "wisp-trigger start" in l or "wisp-trigger stop" in l
+           or l.strip().startswith("-- Wisp push-to-talk")]
+    if lines.count(hold) == 1 and lines.count(stop) == 1:
         print(f"bind already present in {bindings}")
         return
     if dry_run:
-        print(f"would add to {bindings}:")
+        verb = "replace with" if own else "add"
+        print(f"would {verb} in {bindings}:")
         for line in bind.splitlines():
             print(f"  {line}")
         return
-    if old:                                                             
-        text = "\n".join(l for l in text.splitlines()
-                         if "wisp-trigger" not in l
-                         and l.strip() != "-- Wisp push-to-talk")
-        bindings.write_text(text.rstrip("\n") + "\n")
-    with bindings.open("a") as f:
-        f.write(f"\n-- Wisp push-to-talk\n{bind}\n")
+    if own:
+        lines = [l for l in lines
+                 if "wisp-trigger start" not in l
+                 and "wisp-trigger stop" not in l
+                 and not l.strip().startswith("-- Wisp push-to-talk")]
+    _write_bindings(bindings, lines, comment, bind)
     print(f"added bind to {bindings}: {bind}")
     subprocess.run(["hyprctl", "reload"], env=pipeline.hypr_env(),
                    capture_output=True)
-
 
 def _doctor(cfg: dict) -> int:
     import shutil as _sh

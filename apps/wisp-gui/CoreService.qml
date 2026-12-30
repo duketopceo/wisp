@@ -35,6 +35,13 @@ Item {
   property string receiptError: ""
   property bool receiptsLoaded: false
   property bool receiptLoading: false
+  property bool actionBusy: false
+  property string actionError: ""
+  property var binds: ({})
+  property bool bindsLoaded: false
+  property bool bindsLoading: false
+  property string bindsError: ""
+  property int bindsSeq: 0
 
   readonly property var taskNames: Model.orderedTaskNames(tasks)
   readonly property var selectedTaskInfo: selectedTask.length > 0 ? tasks[selectedTask] || null : null
@@ -198,6 +205,61 @@ Item {
     })
   }
 
+  function loadBinds() {
+    var generation = root.bindsSeq + 1
+    root.bindsSeq = generation
+    root.bindsLoading = true
+    root.bindsError = ""
+    return request(Model.requestBinds(), function (reply, failed) {
+      if (root.bindsSeq !== generation) return
+      root.bindsLoading = false
+      root.bindsLoaded = true
+      if (failed) {
+        root.binds = ({})
+        root.bindsError = "Core is unreachable. Hotkey status is not verified."
+        return
+      }
+      if (!reply.ok) {
+        root.binds = ({})
+        root.bindsError = String(reply.error || "Hotkey status could not be read.")
+        return
+      }
+      root.binds = reply
+      root.bindsError = ""
+    })
+  }
+
+  function act(kind, phase) {
+    if (root.actionBusy) return false
+    root.actionError = ""
+    var payload = null
+    if (kind === "listen") payload = Model.requestListen(phase)
+    else if (kind === "interrupt") payload = Model.requestInterrupt()
+    if (!payload) {
+      root.actionError = "That control is not available."
+      return false
+    }
+    root.actionBusy = true
+    return request(payload, function (reply, failed) {
+      root.actionBusy = false
+      if (failed) {
+        root.actionError = "Core is unreachable. The control was not sent."
+        return
+      }
+      if (!reply.ok) {
+        root.actionError = String(reply.error || "Wisp did not accept that control.")
+        return
+      }
+      if (reply.state) root.state = reply.state
+      root.refreshStatus()
+    })
+  }
+
+  function startListening() { return act("listen", "start") }
+  function finishListening() { return act("listen", "stop") }
+  function cancelListening() { return act("listen", "cancel") }
+  function stopWisp() { return act("interrupt", "") }
+
   function submitTask(text, callback) {
     root.commandError = ""
     var payload = Model.requestAgent(text)
@@ -252,6 +314,41 @@ Item {
       }
       if (reply.state) root.state = reply.state
       root.refreshStatus()
+    })
+  }
+
+  function setConfigs(patch, callback) {
+    root.configError = ""
+    root.configSaved = ""
+    var payload = Model.requestConfigSetMany(patch)
+    if (!payload) {
+      root.configError = "No settings were provided."
+      if (callback) callback(false)
+      return false
+    }
+    root.configSaving = "budget"
+    return request(payload, function (reply, failed) {
+      if (root.configSaving === "budget") root.configSaving = ""
+      if (failed) {
+        root.configError = "Core is unreachable."
+        if (callback) callback(false)
+        return
+      }
+      if (!reply.ok) {
+        root.configError = String(reply.error || "Budget save failed.")
+        if (callback) callback(false)
+        return
+      }
+      var next = Model.flattenConfig(reply.config)
+      if (Object.keys(next).length === 0) {
+        for (var k in root.config) next[k] = root.config[k]
+        var keys = Object.keys(patch)
+        for (var i = 0; i < keys.length; i++) next[keys[i]] = String(patch[keys[i]])
+      }
+      root.config = next
+      root.configSaved = "budget"
+      root.configUpdated()
+      if (callback) callback(true)
     })
   }
 

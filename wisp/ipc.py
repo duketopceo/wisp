@@ -15,7 +15,7 @@ _TCP = _plat.current() == "windows"
 READ_CMDS = frozenset({
     "status", "task_status", "context", "subscribe", "captures",
     "suggestions", "task_output", "task_artifacts", "devlog", "dev_runs",
-    "receipts", "receipt",
+    "receipts", "receipt", "binds",
     "policy",
 })
 MUTATING_CMDS = frozenset({

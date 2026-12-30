@@ -17,7 +17,7 @@ vision). Optional `[router] ambiguity_model` for ambiguous turns. **Local models
 are opt-in (`[local] enabled`); see [Local models](#local-models).
 
 **Status:** Latest stable GitHub release **v0.9.0**; current prerelease line
-**v1.0.0-rc.7** (`CHANGELOG.md`). **v1.0.0** is a verification milestone, not
+**v1.0.0-rc** (`CHANGELOG.md`). **v1.0.0** is a verification milestone, not
 a feature freeze — see [`ROADMAP.md`](ROADMAP.md) (label gate, clean-box
 `doctor`/`onboard`). **Linux** is the supported app; macOS and Windows are not
 supported release targets ([historical adapter notes](docs/WINDOWS.md)).
@@ -163,24 +163,45 @@ notes are in `docs/INSTALL.md`; every config key is in `docs/CONFIG.md`.
   With `[dev] panel = true` a fifth tab, Dev, shows the v1 gate tally,
   recent turns with per-stage time and the top misses (local only; the
   same data as `wispd dev turns`).
-- **Desktop entry**: "Wisp" in the app menu, with Listen, Stop and Settings
-  actions. No tray icon is shipped (see `docs/INSTALL.md`).
-- **Settings window and TUI**: `wispd settings` opens every setting with
-  search, plus the Home, Activity, Memory, Tasks, Health, Spend, Audit and
-  Binds views over the same data. `wispd tui` is the terminal version.
+- **Desktop app**: "Wisp" in the app menu opens the Quickshell app. Tabs are
+  Command (ask, dictate or dictate a long task), Run (current task and
+  background agents), Receipts (past turns and steps), Keys (what every
+  shortcut does and whether Hyprland has it registered), and Settings
+  (including daily and monthly spend caps). A bottom control bar shows state,
+  Talk / Send & run / Stop Wisp, Cancel, today's spend and Close. Close hides
+  the window; the daemon and global keys keep running. `wisp-gui --keys` and
+  `wisp-gui --settings` open the matching tab.
+- **Desktop entry**: "Wisp" opens the desktop app. Right-click actions:
+  Start listening, Cancel or stop, Hotkeys and Settings and cost controls. No
+  tray icon is shipped (see `docs/INSTALL.md`).
+- **Legacy settings window and TUI**: `wispd settings` opens the older
+  settings window with search and the Home, Activity, Memory, Tasks, Health,
+  Spend, Audit and Binds views. `wispd tui` is the terminal version.
 
 Every surface reads one state stream from the daemon
 (`docs/IPC_CONTRACT.md`), so they never disagree.
 
 ## Using it
 
-| Keys | What happens |
-|---|---|
-| `Super+D` (hold) | listen; release to send. `wispd trigger start` / `stop` does the same; bare `wispd trigger` toggles |
-| `Super+D` (hold) while a choice/confirm waits or a turn runs | speak your pick ("yes", "the second one", an option label) or say stop / wait / never mind to interrupt — same IPC path as `wispd choice` / `interrupt` |
-| `Esc` while Wisp acts or waits | stop the turn |
-| `Enter` on a confirm card | pick option 1 (the yes) |
-| `1` to `9` on a choice | pick that option |
+The Keys tab in the desktop app and `wispd binds` show these shortcuts and
+whether Hyprland has each one registered right now. Global keys need `wispd`
+running. After changing a key, run `wispd install` and restart `wispd`.
+
+| Keys | What it does | How to use it |
+|---|---|---|
+| `Super+D` (hold) | Records while held; releasing sends the turn. | Hold, speak, release. Explicit `wispd trigger start` and `stop` do the same; bare `wispd trigger` toggles. |
+| `Super+D` while Wisp works or asks a question | Sends a spoken answer or interruption on the running turn. | Hold and release. Say a choice ("yes", "the second one", an option label) or stop / wait / never mind. |
+| `Super+Alt+C` | Cancels listening, or stops Wisp's current turn while it works. | Tap once. Cancelling listening discards it without sending; releasing the talk key afterwards does nothing. |
+| `Super+Alt+D` | Marks the last answer wrong and opens the one-line note. | Tap after a finished answer, then type why. |
+| Double-tap `Ctrl` | Opens the text composer. | Tap Control twice, type, press Enter to send; Esc closes. If Control cannot be bound, use `Super+Alt+X` (configurable as `[composer] fallback_chord`). |
+| `Esc` while Wisp acts or waits | Stops the turn or closes a choice prompt. | Tap while the in-turn submap is active. |
+| `Enter` on a confirm card | Picks the yes option. | Tap while options are shown. |
+| `1` to `9` on a choice | Picks that numbered option. | Tap while options are shown. |
+| `Ctrl+Q` or `Ctrl+W` in the desktop app | Closes the Wisp window. | The daemon and global keys keep running. Use the bottom-bar Talk or Stop controls when the window is open. |
+
+The cancel key avoids the talk and rating chords and the composer fallback. If
+another app already owns the chord, the installer warns and does not add it;
+set another `[hotkey] cancel_key` in Settings and run `wispd install` again.
 
 The `Esc`, `Enter` and number keys exist only while a turn is acting or
 waiting, through a Hyprland submap named `wisp`, so they never shadow
@@ -267,6 +288,10 @@ and reset by local date:
 - At a cap, paid fallback models stop. The primary brain keeps running so
   Wisp does not go dumb mid-task, unless `[budget] gate_primary = "true"`,
   which stops the primary too.
+- In the desktop app, click the spend figure in the bottom bar to open the
+  budget card in Settings. It shows today and this month against their caps,
+  lets you set either cap (blank removes it, `0` blocks gated paid calls),
+  and has the Stop at cap switch for `[budget] gate_primary`.
 - Local models are recorded at zero cost and never gated.
 
 ## Local models

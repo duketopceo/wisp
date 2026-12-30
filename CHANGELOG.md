@@ -17,6 +17,17 @@ How this file is kept:
 
 ## Unreleased
 
+- The Wisp desktop app now has a bottom control bar with the current state, Talk / Send & run / Stop Wisp, Cancel, today's spend and Close. Close closes the app window while Wisp keeps running.
+- A Keys tab shows every shortcut, what it does, how to use it, and whether Hyprland has that exact chord registered now.
+- Settings now has a budget card with today and this month against their caps, daily and monthly cap fields, and a Stop at cap switch. The bottom-bar spend figure opens it.
+
+### Fixes
+
+- Cancel and Stop now stop an active capture, a working turn or a spoken follow-up so Wisp no longer stays stuck listening or appears stuck closing.
+- Starting listening twice no longer queues a duplicate turn, and pressing the stop or cancel hotkey never starts a recording when the daemon is offline.
+- `wispd install` updates changed Wisp hotkeys instead of leaving stale binds behind, keeps unrelated binds, and does nothing on a second identical install. Cancel avoids the rating chord and composer fallback; conflicts with another app's bind are reported without overwriting them.
+- The desktop app, its launcher and its release archive contents are installed and verified together, so an update no longer leaves the menu opening the old settings window.
+
 ### Docs
 
 - Clarify README, roadmap, and release records for `v1.0.0-rc.7` and the Linux-only support scope.

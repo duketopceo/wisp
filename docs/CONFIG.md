@@ -9,11 +9,50 @@ restart) or the Settings tab in the GUI. Every key has a default.
 |-----|---------|---------|
 | `mod` | `"SUPER"` | modifier for push-to-talk |
 | `key` | `"D"` | key for push-to-talk (SUPER+D) |
+| `cancel_key` | `"C"` | key for cancel/stop beside the talk key under ALT (SUPER+ALT+C by default, or CTRL if the talk modifier already includes ALT) |
 
-`wispd install` also writes a second bind, `mod + ALT + key` (Super+Alt+D
-by default; `mod + CTRL + key` when `mod` already holds ALT, since Omarchy owns
-Super+Shift+D): it rates the last finished answer wrong and opens the panel's
-Now tab with a one-line note.
+`wispd install` registers these binds and the rating bind
+`mod + ALT + key` (Super+Alt+D by default; `mod + CTRL + key` when `mod`
+already holds ALT, since Omarchy owns Super+Shift+D). Install writes the
+binds to `~/.config/hypr/bindings.lua` and preserves unrelated lines. A second
+install with the same config changes nothing. Changing a hotkey setting does
+not move the live bind until you run `wispd install` and restart `wispd`.
+
+### What each shortcut does
+
+| Shortcut | Action |
+|----------|--------|
+| Talk chord (default `SUPER + D`) | Hold to record; release to submit. A refresh of the binds registers both hold and release. Starting again while listening does not send a duplicate turn. |
+| Talk chord while a choice waits or a turn runs | Speaks an answer into the pending prompt, or says stop / wait / never mind to interrupt the current turn. |
+| Cancel chord (default `SUPER + ALT + C`) | Tap to cancel an active recording without sending it, or to stop the current turn while Wisp is working. Releasing the talk key after a cancel does nothing. |
+| Rating chord (default `SUPER + ALT + D`) | Tap after a finished answer to mark it wrong and open the one-line note. |
+| Double-tap Control | Opens the text composer. Enter sends; Esc closes. If the Control binds cannot be installed, use `[composer] fallback_chord` (default `SUPER + ALT + X`). |
+| `Esc`, `Enter`, `1` to `9` | In-turn keys, active only inside the `wisp` Hyprland submap while Wisp acts or waits. `Esc` stops or closes a choice; `Enter` picks the yes option; a number picks that option. `[keys] submap = "false"` turns these off. |
+
+Cancel and rating use ALT beside the talk modifier, except that ALT is replaced
+by CTRL when the talk modifier already contains ALT. The cancel chord avoids
+the rating chord and the composer fallback chord; if the configured
+`cancel_key` would collide, Wisp chooses the first free key from `C`, `X`, `V`,
+`B`, `N`. If an unrelated Hyprland bind owns the resulting chord, install
+warns, leaves that bind untouched and does not add the cancel or rating bind.
+Pick another `cancel_key` (cancel) or another talk key (rating) and rerun
+`wispd install`, then restart `wispd`. Changing the rating chord requires
+changing the talk key because they share a modifier and key.
+
+The talk, cancel and rating actions need `wispd` running. Explicit
+`wispd trigger start`, `stop` and `cancel` fail with a message when the daemon
+is offline; they never start a standalone recording. The cancel action stops
+both capture and a turn already in progress, including a spoken follow-up.
+
+`wispd binds --json` returns `hotkey` with the configured modifier, key and
+talk chord; `hyprland` (reachable); `binds` (live Wisp binds reported by
+Hyprland); and `actions` (one entry per shortcut with `id`, `title`, `keys`,
+`description`, `state`, `detail`, and the composer's `fallback`). States are
+`ready` (registered with the current chord), `partial` (for example hold
+registered but release missing), `not_installed` (configured chord absent),
+`unavailable` (Hyprland unreachable), `disabled` (composer turned off), and
+`in_turn` (Esc / choices, active only during a turn). The desktop app Keys tab
+shows the same actions and their live state.
 
 ## [keys] — keyboard submap (Linux/Hyprland)
 
@@ -733,7 +772,7 @@ If the Control binds cannot be installed, the fallback chord opens it.
 | key | default | meaning |
 |-----|---------|---------|
 | `enabled` | `true` | set `false` to turn the double-tap and the fallback chord off |
-| `fallback_chord` | `SUPER + SHIFT + SPACE` | chord that opens the composer when the Control binds are unavailable |
+| `fallback_chord` | `SUPER + ALT + X` | chord that opens the composer when the Control binds are unavailable |
 
 ## [selection] — what you selected, copied or pointed at
 

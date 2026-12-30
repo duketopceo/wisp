@@ -3,26 +3,32 @@ Type=Application
 Version=1.5
 Name=Wisp
 GenericName=Voice Assistant
-Comment=Wisp voice assistant: talk, stop, open settings
-Exec=@WISPD@ settings
+Comment=Talk, run tasks, and control spend from the Wisp desktop app
+Exec=@WISPGUI@
 Icon=wisp
 Terminal=false
 Categories=Utility;Accessibility;
 Keywords=voice;assistant;ai;wisp;
-StartupNotify=false
-Actions=Listen;Stop;Settings;
+StartupNotify=true
+StartupWMClass=wisp-gui
+Actions=Listen;Stop;Hotkeys;Settings;
 
 [Desktop Action Listen]
-Name=Listen
-Exec=@WISPD@ trigger
+Name=Start listening
+Exec=@WISPD@ trigger start
 Icon=wisp
 
 [Desktop Action Stop]
-Name=Stop
+Name=Cancel or stop
 Exec=@WISPD@ interrupt
 Icon=wisp
 
+[Desktop Action Hotkeys]
+Name=Hotkeys
+Exec=@WISPGUI@ --keys
+Icon=wisp
+
 [Desktop Action Settings]
-Name=Settings
-Exec=@WISPD@ settings
+Name=Settings and cost controls
+Exec=@WISPGUI@ --settings
 Icon=wisp

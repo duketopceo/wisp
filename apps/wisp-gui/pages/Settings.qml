@@ -11,6 +11,14 @@ Item {
   property string query: ""
   property var drafts: ({})
   property var base: ({})
+  property string budgetError: ""
+  property string budgetNotice: ""
+
+  readonly property var spend: Model.spendSummary(
+    service !== null && service.state ? service.state : ({}))
+  readonly property bool budgetDirty: changed("budget.daily_usd") ||
+    changed("budget.monthly_usd")
+  readonly property bool gateOn: coreValue("budget.gate_primary").toLowerCase() === "true"
 
   readonly property var configMap: service !== null && service.config ? service.config : ({})
   readonly property var keys: Model.filterConfig(configMap, query)
@@ -81,6 +89,10 @@ Item {
   }
 
   function editDraft(key, value) {
+    if (key === "budget.daily_usd" || key === "budget.monthly_usd") {
+      root.budgetError = ""
+      root.budgetNotice = ""
+    }
     if (root.draftValue(key) === String(value)) return
     var next = {}
     for (var existing in root.drafts) next[existing] = root.drafts[existing]
@@ -91,6 +103,34 @@ Item {
   function save(key) {
     if (root.service === null) return
     root.service.setConfig(key, root.draftValue(key))
+  }
+
+  function saveBudget() {
+    if (root.service === null) return
+    var daily = root.draftValue("budget.daily_usd").trim()
+    var monthly = root.draftValue("budget.monthly_usd").trim()
+    root.budgetNotice = ""
+    if (!Model.validUsd(daily)) {
+      root.budgetError = "Daily cap: enter 0 or more, or leave it blank for no cap."
+      return
+    }
+    if (!Model.validUsd(monthly)) {
+      root.budgetError = "Monthly cap: enter 0 or more, or leave it blank for no cap."
+      return
+    }
+    root.budgetError = ""
+    root.service.setConfigs({
+      "budget.daily_usd": daily,
+      "budget.monthly_usd": monthly
+    }, function (ok) {
+      root.budgetNotice = ok ? "Caps saved." : ""
+    })
+  }
+
+  function toggleGate() {
+    if (root.service === null) return
+    root.budgetNotice = ""
+    root.service.setConfig("budget.gate_primary", root.gateOn ? "false" : "true")
   }
 
   Connections {
@@ -397,6 +437,238 @@ Item {
       Column {
         id: settingsColumn
         width: listScroller.width
+        spacing: Theme.spaceMd
+
+        Rectangle {
+          id: budgetCard
+          width: settingsColumn.width
+          height: budgetBody.implicitHeight + Theme.spaceLg * 2
+          radius: Theme.radiusMd
+          color: Theme.surface
+          border.width: 1
+          border.color: root.spend.blocked ? Theme.fail
+            : root.spend.nearCap ? Theme.warn : Theme.keyline
+
+          Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: Theme.radiusMd
+            anchors.bottomMargin: Theme.radiusMd
+            width: 4
+            color: root.spend.blocked ? Theme.fail
+              : root.spend.nearCap ? Theme.warn : Theme.accent
+          }
+
+          Column {
+            id: budgetBody
+            x: Theme.spaceLg
+            y: Theme.spaceLg
+            width: parent.width - Theme.spaceLg * 2
+            spacing: Theme.spaceMd
+
+            Row {
+              width: parent.width
+              spacing: Theme.spaceMd
+
+              Column {
+                width: parent.width - spendState.width - Theme.spaceMd
+                spacing: 2
+
+                Text {
+                  width: parent.width
+                  text: "Cost controls"
+                  color: Theme.ink
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontLg
+                  font.weight: Theme.fontBold
+                }
+
+                Text {
+                  width: parent.width
+                  text: "Caps apply to paid model calls. Blank means no cap. Zero blocks gated paid calls."
+                  color: Theme.inkMuted
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontSm
+                  wrapMode: Text.WordWrap
+                }
+              }
+
+              Rectangle {
+                id: spendState
+                anchors.verticalCenter: parent.verticalCenter
+                width: spendStateText.implicitWidth + Theme.spaceMd * 2
+                height: 28
+                radius: Theme.radiusPill
+                color: Theme.canvas
+                border.width: 1
+                border.color: root.spend.blocked ? Theme.fail
+                  : root.spend.nearCap ? Theme.warn : Theme.ok
+
+                Text {
+                  id: spendStateText
+                  anchors.centerIn: parent
+                  text: root.spend.blocked ? "Paused at cap"
+                    : root.spend.nearCap ? "Near cap" : "Within cap"
+                  color: root.spend.blocked ? Theme.fail
+                    : root.spend.nearCap ? Theme.warn : Theme.ok
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontXs
+                  font.weight: Theme.fontBold
+                }
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Theme.spaceLg
+
+              Column {
+                width: (parent.width - Theme.spaceLg) / 2
+                spacing: Theme.spaceXs
+
+                Text {
+                  width: parent.width
+                  text: root.spend.todayText
+                  color: Theme.ink
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontMd
+                  font.weight: Theme.fontBold
+                  elide: Text.ElideRight
+                }
+
+                Rectangle {
+                  width: parent.width
+                  height: 8
+                  radius: Theme.radiusPill
+                  color: Theme.raised
+
+                  Rectangle {
+                    width: parent.width * root.spend.todayPercent / 100
+                    height: parent.height
+                    radius: Theme.radiusPill
+                    color: root.spend.blocked ? Theme.fail
+                      : root.spend.nearCap ? Theme.warn : Theme.accent
+                  }
+                }
+              }
+
+              Column {
+                width: (parent.width - Theme.spaceLg) / 2
+                spacing: Theme.spaceXs
+
+                Text {
+                  width: parent.width
+                  text: root.spend.monthText
+                  color: Theme.ink
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontMd
+                  font.weight: Theme.fontBold
+                  elide: Text.ElideRight
+                }
+
+                Rectangle {
+                  width: parent.width
+                  height: 8
+                  radius: Theme.radiusPill
+                  color: Theme.raised
+
+                  Rectangle {
+                    width: parent.width * root.spend.monthPercent / 100
+                    height: parent.height
+                    radius: Theme.radiusPill
+                    color: root.spend.blocked ? Theme.fail
+                      : root.spend.nearCap ? Theme.warn : Theme.info
+                  }
+                }
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Theme.spaceMd
+
+              WField {
+                id: dailyField
+                width: (parent.width - saveBudgetButton.width - Theme.spaceMd * 2) / 2
+                label: "Daily cap (USD)"
+                text: root.draftValue("budget.daily_usd")
+                placeholder: "No cap"
+                onTextChanged: root.editDraft("budget.daily_usd", text)
+                onAccepted: root.saveBudget()
+              }
+
+              WField {
+                id: monthlyField
+                width: (parent.width - saveBudgetButton.width - Theme.spaceMd * 2) / 2
+                label: "Monthly cap (USD)"
+                text: root.draftValue("budget.monthly_usd")
+                placeholder: "No cap"
+                onTextChanged: root.editDraft("budget.monthly_usd", text)
+                onAccepted: root.saveBudget()
+              }
+
+              WButton {
+                id: saveBudgetButton
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.configSaving === "budget" ? "Saving…" : "Save caps"
+                kind: "primary"
+                enabled: root.service !== null && root.online &&
+                  root.budgetDirty && root.configSaving.length === 0
+                onClicked: root.saveBudget()
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Theme.spaceMd
+
+              WButton {
+                text: root.gateOn ? "Stop at cap: On" : "Stop at cap: Off"
+                kind: root.gateOn ? "primary" : "secondary"
+                enabled: root.service !== null && root.online &&
+                  root.configSaving.length === 0
+                accessibleName: root.gateOn
+                  ? "Stop the main paid model at the cap: on"
+                  : "Stop the main paid model at the cap: off"
+                onClicked: root.toggleGate()
+              }
+
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - parent.children[0].width - Theme.spaceMd
+                text: root.gateOn
+                  ? "On: the main paid model also stops when a cap is reached."
+                  : "Off: at a cap, paid fallbacks stop but the main model still runs."
+                color: Theme.inkMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSm
+                wrapMode: Text.WordWrap
+              }
+            }
+
+            Text {
+              visible: root.budgetError.length > 0
+              width: parent.width
+              text: root.budgetError
+              color: Theme.fail
+              font.family: Theme.fontFamily
+              font.pixelSize: Theme.fontSm
+              wrapMode: Text.WordWrap
+              Accessible.role: Accessible.AlertMessage
+              Accessible.name: text
+            }
+
+            Text {
+              visible: root.budgetNotice.length > 0
+              width: parent.width
+              text: root.budgetNotice
+              color: Theme.ok
+              font.family: Theme.fontFamily
+              font.pixelSize: Theme.fontSm
+            }
+          }
+        }
 
         Repeater {
           model: root.keys

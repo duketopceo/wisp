@@ -102,24 +102,74 @@ class ListenToggleTest(unittest.TestCase):
                 mock.patch.object(self.w, "_run_listen", fake_run),
                 mock.patch.object(self.w, "dlog")]
 
-    def test_second_start_press_stops_and_submits(self):
+    def test_second_start_press_is_ignored_not_submitted(self):
         rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
                "t0": time.monotonic() - 5}
         self.ctl["rec"] = rec
         stopped = []
-        ps = self._patches(stopped)
-        for p in ps:
+        for p in self._patches(stopped):
             p.start()
             self.addCleanup(p.stop)
         r = self.handle({"cmd": "listen", "phase": "start"})
-        self.assertTrue(r["ok"])
-        self.assertTrue(r.get("stopped"))
+        self.assertEqual(r, {"ok": True, "recording": True,
+                             "duplicate": True})
+        self.assertIs(self.ctl["rec"], rec)
+        time.sleep(0.05)
+        self.assertEqual(stopped, [])
+
+    def test_cancel_phase_discards_capture_without_submitting(self):
+        rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
+               "t0": time.monotonic() - 3}
+        self.ctl["rec"] = rec
+        self.ctl["turn"] = "t1"
+        turn = mock.Mock()
+        self.st.turn.return_value = turn
+        with mock.patch.object(self.w.pipeline, "record_stop") as stop,                mock.patch.object(self.w, "_run_listen") as run,                mock.patch.object(self.w, "dlog"),                mock.patch("wisp.handsfree.interrupted"):
+            r = self.handle({"cmd": "listen", "phase": "cancel"})
+        self.assertEqual(r, {"ok": True, "cancelled": True})
         self.assertIsNone(self.ctl["rec"])
-        for _ in range(100):
-            if stopped:
-                break
-            time.sleep(0.01)
-        self.assertEqual(stopped, ["x.wav"])
+        stop.assert_called_once_with(rec, turn, discard=True)
+        run.assert_not_called()
+        turn.transition.assert_called_once_with(
+            "idle", error="", error_code="cancelled", error_detail="",
+            choices=[], prompt_id="", confirm=None, result="",
+            transcript="")
+
+    def test_cancel_phase_stops_a_running_turn(self):
+        self.ctl["busy"].set()
+        token = mock.Mock()
+        self.ctl["token"] = token
+        with mock.patch.object(self.w, "_interrupt") as interrupt,                mock.patch.object(self.w.speech, "stop"),                mock.patch.object(self.w, "dlog"),                mock.patch("wisp.handsfree.interrupted"):
+            r = self.handle({"cmd": "listen", "phase": "cancel"})
+        self.assertEqual(r, {"ok": True, "cancelled": True,
+                             "interrupted": True})
+        interrupt.assert_called_once_with(self.ctl)
+        token.cancel.assert_called_once_with()
+
+    def test_cancel_phase_during_mini_capture_stops_everything(self):
+        rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
+               "t0": time.monotonic() - 3}
+        self.ctl["rec"] = rec
+        self.ctl["mini"] = {"prompt": "which file"}
+        self.ctl["busy"].set()
+        token = mock.Mock()
+        self.ctl["token"] = token
+        with mock.patch.object(self.w.pipeline, "record_stop") as stop,                mock.patch.object(self.w, "_interrupt") as interrupt,                mock.patch.object(self.w.speech, "stop"),                mock.patch.object(self.w, "dlog"),                mock.patch("wisp.handsfree.interrupted"):
+            r = self.handle({"cmd": "listen", "phase": "cancel"})
+        self.assertEqual(r, {"ok": True, "cancelled": True,
+                             "interrupted": True})
+        stop.assert_called_once_with(rec, discard=True)
+        self.assertIsNone(self.ctl["rec"])
+        self.assertNotIn("mini", self.ctl)
+        interrupt.assert_called_once_with(self.ctl)
+        token.cancel.assert_called_once_with()
+
+    def test_cancel_phase_when_idle_is_a_safe_noop(self):
+        with mock.patch.object(self.w, "_interrupt") as interrupt,                mock.patch.object(self.w.speech, "stop") as speak,                mock.patch("wisp.handsfree.interrupted"):
+            r = self.handle({"cmd": "listen", "phase": "cancel"})
+        self.assertEqual(r, {"ok": True, "cancelled": False})
+        interrupt.assert_not_called()
+        speak.assert_not_called()
 
     def test_bounce_right_after_start_is_ignored(self):
         rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),

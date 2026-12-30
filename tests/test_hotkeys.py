@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+import importlib.machinery
+import importlib.util
+import pathlib
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from wisp import config, hotkeys
+
+
+def _wispd():
+    path = str(ROOT / "wispd")
+    loader = importlib.machinery.SourceFileLoader("wispd_keys", path)
+    spec = importlib.util.spec_from_loader("wispd_keys", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def _bind(combo, desc, arg="", **extra):
+    bits = {"SHIFT": 1, "CTRL": 4, "ALT": 8, "SUPER": 64}
+    parts = [p.strip().upper() for p in combo.split("+")]
+    mask = sum(bits.get(p, 0) for p in parts[:-1])
+    return {"modmask": mask, "key": parts[-1], "description": desc,
+            "arg": arg, **extra}
+
+
+def _live(combo="SUPER + D"):
+    return [
+        _bind(combo, "Wisp push-to-talk (hold)", "wisp-trigger start"),
+        _bind(combo, "Wisp push-to-talk (release)", "wisp-trigger stop",
+              release=True),
+        _bind("SUPER + ALT + C", "Wisp cancel listening or stop Wisp",
+              "wisp-trigger cancel"),
+        _bind("SUPER + ALT + D", "Wisp rate last answer wrong",
+              "wispd label set incorrect"),
+        _bind("SUPER + CTRL", "wisp: composer", "wisp-trigger tap"),
+    ]
+
+
+class TestChords(unittest.TestCase):
+    def test_defaults_are_distinct(self):
+        self.assertEqual(hotkeys.talk_chord({}), "SUPER + D")
+        self.assertEqual(hotkeys.rate_chord({}), "SUPER + ALT + D")
+        self.assertEqual(hotkeys.cancel_chord({}), "SUPER + ALT + C")
+
+    def test_cancel_avoids_the_talk_key_and_composer_fallback(self):
+        cfg = {"hotkey": {"mod": "SUPER", "key": "C", "cancel_key": "C"}}
+        self.assertEqual(hotkeys.cancel_chord(cfg), "SUPER + ALT + V")
+        cfg = {"hotkey": {"mod": "ALT", "key": "C", "cancel_key": "C"}}
+        self.assertEqual(hotkeys.cancel_chord(cfg), "ALT + CTRL + X")
+
+    def test_cancel_avoids_composer_fallback(self):
+        cfg = {"hotkey": {"mod": "SUPER", "key": "D", "cancel_key": "X"}}
+        self.assertEqual(hotkeys.cancel_chord(cfg), "SUPER + ALT + C")
+
+    def test_custom_cancel_key_is_respected(self):
+        cfg = {"hotkey": {"mod": "SUPER", "key": "D", "cancel_key": "F"}}
+        self.assertEqual(hotkeys.cancel_chord(cfg), "SUPER + ALT + F")
+
+
+class TestInventory(unittest.TestCase):
+    def action(self, out, name):
+        return next(a for a in out["actions"] if a["id"] == name)
+
+    def test_ready_actions_from_live_hyprland_binds(self):
+        out = hotkeys.inventory({}, _live(), True)
+        self.assertTrue(out["hyprland"])
+        self.assertEqual(len(out["binds"]), 5)
+        self.assertEqual(out["hotkey"]["chord"], "SUPER+D")
+        for name in ("talk", "cancel", "composer", "rate"):
+            self.assertEqual(self.action(out, name)["state"], "ready", name)
+        self.assertEqual(self.action(out, "talk")["keys"], "SUPER + D")
+        self.assertEqual(self.action(out, "cancel")["keys"], "SUPER + ALT + C")
+        self.assertEqual(self.action(out, "composer")["keys"],
+                         "Double-tap Control")
+        self.assertEqual(self.action(out, "composer")["fallback"],
+                         "SUPER + ALT + X")
+        self.assertEqual(self.action(out, "escape")["state"], "in_turn")
+        self.assertEqual(self.action(out, "choices")["keys"], "1–9  /  Enter")
+
+    def test_stale_chords_are_not_reported_ready(self):
+        live = _live("SUPER + Q")
+        out = hotkeys.inventory({}, live, True)
+        self.assertEqual(self.action(out, "talk")["state"], "not_installed")
+        out = hotkeys.inventory(
+            {"hotkey": {"mod": "SUPER", "key": "D", "cancel_key": "F"}},
+            _live(), True)
+        self.assertEqual(self.action(out, "cancel")["state"],
+                         "not_installed")
+        self.assertEqual(self.action(out, "cancel")["keys"],
+                         "SUPER + ALT + F")
+
+    def test_partial_and_not_installed_states(self):
+        only_hold = _live()[:1]
+        out = hotkeys.inventory({}, only_hold, True)
+        talk = self.action(out, "talk")
+        self.assertEqual(talk["state"], "partial")
+        self.assertIn("release bind missing", talk["detail"])
+        out = hotkeys.inventory({}, [], True)
+        for name in ("talk", "cancel", "composer", "rate"):
+            self.assertEqual(self.action(out, name)["state"],
+                             "not_installed", name)
+
+    def test_unavailable_without_hyprland_and_disabled_composer(self):
+        out = hotkeys.inventory({}, [], False)
+        for name in ("talk", "cancel", "composer", "rate"):
+            self.assertEqual(self.action(out, name)["state"], "unavailable")
+        out = hotkeys.inventory({"composer": {"enabled": "false"}}, [], False)
+        composer = self.action(out, "composer")
+        self.assertEqual(composer["state"], "disabled")
+        self.assertEqual(composer["detail"], "Turned off in Settings")
+
+
+class TestInstallBinds(unittest.TestCase):
+    def setUp(self):
+        self.w = _wispd()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = pathlib.Path(self.tmp.name)
+        self.hypr = self.home / ".config" / "hypr"
+        self.hypr.mkdir(parents=True)
+        self.file = self.hypr / "bindings.lua"
+        self.file.write_text('o.bind("SUPER + Q", "Quit", '
+                             '{ launch = "true" })\n')
+        self.env = mock.patch.dict("os.environ", {
+            "WISP_OS": "linux", "HYPRLAND_INSTANCE_SIGNATURE": "test",
+            "XDG_CURRENT_DESKTOP": "Hyprland"})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.home_patch = mock.patch.object(config, "HOME", self.home)
+        self.home_patch.start()
+        self.addCleanup(self.home_patch.stop)
+        self.run_patch = mock.patch.object(self.w.subprocess, "run")
+        self.run = self.run_patch.start()
+        self.addCleanup(self.run_patch.stop)
+
+    def text(self):
+        return self.file.read_text()
+
+    def test_install_adds_all_binds_once_and_preserves_unrelated(self):
+        self.w.install_bind({})
+        text = self.text()
+        for marker in ("wisp-trigger start", "wisp-trigger stop",
+                       "wisp-trigger cancel", "label set incorrect",
+                       '"SUPER + Q"'):
+            self.assertEqual(text.count(marker), 1, marker)
+        self.assertIn('"SUPER + ALT + C"', text)
+        self.assertIn('"SUPER + D"', text)
+        reloads = self.run.call_count
+        self.w.install_bind({})
+        self.assertEqual(self.text(), text)
+        self.assertEqual(self.run.call_count, reloads)
+
+    def test_changed_hotkeys_replace_stale_own_binds(self):
+        self.w.install_bind({})
+        cfg = {"hotkey": {"mod": "ALT", "key": "F", "cancel_key": "C"}}
+        self.w.install_bind(cfg)
+        text = self.text()
+        for marker in ("wisp-trigger start", "wisp-trigger stop",
+                       "wisp-trigger cancel", "label set incorrect"):
+            self.assertEqual(text.count(marker), 1, marker)
+        self.assertEqual(text.count('o.bind("ALT + F"'), 2)
+        self.assertEqual(text.count('o.bind("ALT + CTRL + F"'), 1)
+        self.assertEqual(text.count('o.bind("ALT + CTRL + C"'), 1)
+        self.assertNotIn('o.bind("SUPER + D"', text)
+        self.assertNotIn('o.bind("SUPER + ALT + D"', text)
+        self.assertEqual(text.count('o.bind("SUPER + Q"'), 1)
+        self.assertEqual(text.count("-- Wisp push-to-talk"), 1)
+
+    def test_duplicate_stale_binds_are_collapsed(self):
+        self.file.write_text(
+            'o.bind("SUPER + D", "Wisp push-to-talk (hold)", '
+            '{ launch = "/x/wisp-trigger start" })\n'
+            'o.bind("SUPER + D", "Wisp push-to-talk (hold)", '
+            '{ launch = "/x/wisp-trigger start" })\n'
+            'o.bind("SUPER + D", "Wisp push-to-talk (release)", '
+            '{ launch = "/x/wisp-trigger stop" }, { release = true })\n'
+            'o.bind("SUPER + ALT + C", "Old cancel", '
+            '{ launch = "/x/wisp-trigger cancel" })\n'
+            'o.bind("SUPER + ALT + D", "Old rate", '
+            '{ launch = "/x/wispd label set incorrect" })\n')
+        self.w.install_bind({})
+        text = self.text()
+        for marker in ("wisp-trigger start", "wisp-trigger stop",
+                       "wisp-trigger cancel", "label set incorrect"):
+            self.assertEqual(text.count(marker), 1, marker)
+        self.assertNotIn("/x/", text)
+
+    def test_cancel_conflict_is_not_installed(self):
+        self.file.write_text('o.bind("SUPER + ALT + C", "Something", '
+                             '{ launch = "true" })\n')
+        self.w.install_bind({})
+        text = self.text()
+        self.assertNotIn("wisp-trigger cancel", text)
+        self.assertIn('"Something"', text)
+        self.assertEqual(text.count("wisp-trigger start"), 1)
+        self.assertEqual(text.count("label set incorrect"), 1)
+
+    def test_talk_key_c_gets_noncolliding_cancel_chord(self):
+        cfg = {"hotkey": {"mod": "SUPER", "key": "C", "cancel_key": "C"}}
+        self.w.install_bind(cfg)
+        text = self.text()
+        self.assertIn('o.bind("SUPER + ALT + C", "Wisp rate last answer wrong"',
+                      text)
+        self.assertIn('o.bind("SUPER + ALT + V", "Wisp cancel listening',
+                      text)
+
+
+class TestOfflineTrigger(unittest.TestCase):
+    def test_explicit_trigger_phases_never_start_a_second_listener(self):
+        w = _wispd()
+        with mock.patch.object(w.ipc, "send", side_effect=ConnectionError), \
+                mock.patch.object(w.pipeline, "run_listen") as run:
+            for phase in ("start", "stop", "cancel"):
+                self.assertEqual(w.cmd_trigger({}, phase), 1, phase)
+        run.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
