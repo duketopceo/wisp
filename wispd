@@ -1642,8 +1642,7 @@ def _install_cancel_bind(cfg: dict, dry_run: bool = False) -> None:
         print(f"   Not adding the cancel bind to {bindings}.")
         return
     if dry_run:
-        verb = "replace with" if own else "add"
-        print(f"would {verb} in {bindings}:\n  {bind}")
+        print(f"would {'replace in' if own else 'add to'} {bindings}:\n  {bind}")
         return
     if own:
         lines = [l for l in lines
@@ -1684,8 +1683,7 @@ def _install_rate_bind(cfg: dict, dry_run: bool = False) -> None:
         print("   Not adding the rate bind to " + str(bindings) + ".")
         return
     if dry_run:
-        verb = "replace with" if own else "add"
-        print(f"would {verb} in {bindings}:\n  {bind}")
+        print(f"would {'replace in' if own else 'add to'} {bindings}:\n  {bind}")
         return
     if own:
         lines = [l for l in lines
@@ -1749,8 +1747,7 @@ def _install_ptt_bind(cfg: dict, dry_run: bool = False) -> None:
         print(f"bind already present in {bindings}")
         return
     if dry_run:
-        verb = "replace with" if own else "add"
-        print(f"would {verb} in {bindings}:")
+        print(f"would {'replace in' if own else 'add to'} {bindings}:")
         for line in bind.splitlines():
             print(f"  {line}")
         return
