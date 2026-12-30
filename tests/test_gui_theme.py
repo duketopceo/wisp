@@ -6,6 +6,7 @@ import importlib.util
 import json
 import pathlib
 import re
+import struct
 import sys
 import unittest
 
@@ -19,6 +20,60 @@ TOKENS = APP / "theme" / "tokens.json"
 THEME_QML = APP / "theme" / "Theme.qml"
 SCENES = ROOT / "tests" / "qml" / "harness" / "scenes.json"
 HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+
+PAGE_SCENES = {
+    "Command": {
+        "file": "Command.qml",
+        "size": (980, 720),
+        "variants": {"empty", "ready", "submitting", "error", "recent"},
+    },
+    "CommandMinimum": {
+        "file": "Command.qml",
+        "size": (720, 520),
+        "variants": {"ready", "recent"},
+    },
+    "Run": {
+        "file": "Run.qml",
+        "size": (980, 720),
+        "variants": {"noSelection", "running", "waiting", "failed",
+                     "cancelled", "done", "allTasks", "emptyLedger"},
+    },
+    "RunMinimum": {
+        "file": "Run.qml",
+        "size": (720, 520),
+        "variants": {"running", "allTasks", "empty"},
+    },
+    "Receipts": {
+        "file": "Receipts.qml",
+        "size": (980, 720),
+        "variants": {"completed", "failed", "unproven", "missingTurn",
+                     "missingTrace", "empty", "listLoading", "detailLoading",
+                     "noSelection", "noSteps", "listError", "detailError"},
+    },
+    "ReceiptsMinimum": {
+        "file": "Receipts.qml",
+        "size": (720, 520),
+        "variants": {"completed", "listError", "detailError"},
+    },
+    "Settings": {
+        "file": "Settings.qml",
+        "size": (980, 720),
+        "variants": {"loading", "empty", "loaded", "dirty", "saving",
+                     "saved", "error", "offline", "noMatch", "longKey"},
+    },
+    "SettingsMinimum": {
+        "file": "Settings.qml",
+        "size": (720, 520),
+        "variants": {"loaded", "error"},
+    },
+}
+
+
+def _png_size(path: pathlib.Path) -> tuple[int, int]:
+    header = path.read_bytes()[:24]
+    if header[:8] != b"\x89PNG\r\n\x1a\n":
+        raise AssertionError(f"{path}: not a PNG")
+    return struct.unpack(">II", header[16:24])
 
 
 def _load_gen_theme():
@@ -111,6 +166,48 @@ class TestAppScenes(unittest.TestCase):
                 for mode in ("dark", "light"):
                     path = golden / f"{mode}/1x/{name}__{variant}.png"
                     self.assertTrue(path.exists(), f"missing {path}")
+
+    def test_page_scenes_point_at_primary_pages_with_required_states(self):
+        for name, expected in PAGE_SCENES.items():
+            with self.subTest(scene=name):
+                scene = self.scenes.get(name)
+                self.assertIsNotNone(scene, name)
+                source = scene.get("source", "")
+                self.assertTrue(source.startswith("../../../apps/wisp-gui/pages/"),
+                                name)
+                target = (SCENES.parent / source).resolve()
+                self.assertEqual(target, APP / "pages" / expected["file"])
+                self.assertTrue(target.is_file(), target)
+                self.assertEqual((scene.get("width"), scene.get("height")),
+                                 expected["size"], name)
+                self.assertEqual(scene.get("mode"), "variant", name)
+                self.assertTrue(
+                    expected["variants"] <= set(scene["variants"]),
+                    f"{name}: missing {expected['variants'] - set(scene['variants'])}")
+
+    def test_ember_ledger_design_note_documents_snapshot_workflow(self):
+        note = ROOT / "docs" / "design" / "wisp-gui-ember-ledger.md"
+        self.assertTrue(note.is_file(), note)
+        text = note.read_text().lower()
+        for marker in ("ember ledger", "snap.py update --only /command",
+                       "snap.py check --only /command", "wisp_qml",
+                       "qt 6", "/runminimum", "/receiptsminimum",
+                       "determinate progress"):
+            self.assertIn(marker, text, marker)
+
+    def test_page_scenes_have_dimensions_matching_goldens_in_both_themes(self):
+        golden = ROOT / "tests" / "qml" / "snapshots"
+        for name, scene in self.scenes.items():
+            if name not in PAGE_SCENES:
+                continue
+            pad = scene.get("pad", 10)
+            expected = (scene["width"] + 2 * pad, scene["height"] + 2 * pad)
+            for variant in sorted(scene["variants"]):
+                for mode in ("dark", "light"):
+                    path = golden / f"{mode}/1x/{name}__{variant}.png"
+                    with self.subTest(scene=name, variant=variant, theme=mode):
+                        self.assertTrue(path.exists(), f"missing {path}")
+                        self.assertEqual(_png_size(path), expected, path)
 
 
 if __name__ == "__main__":

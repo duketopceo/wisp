@@ -560,6 +560,7 @@ STRINGS = {
     "ui.receipts.select": "Select a turn",
     "ui.receipts.select.hint": "Open a past turn to see its proof and ordered trace steps.",
     "ui.receipts.loading": "Loading receipt…",
+    "ui.receipts.loading.list": "Loading receipts…",
     "ui.receipts.ms": "ms",
     "ui.receipts.snapshot": "snapshot",
     "ui.receipts.detail.failing": "Failing check",

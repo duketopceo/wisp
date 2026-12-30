@@ -7,38 +7,38 @@ QtObject {
   property string mode: "dark"
   readonly property var themes: ({
     "dark": {
-      "canvas": "#15110e",
-      "surface": "#1c1714",
-      "raised": "#221e1b",
-      "ink": "#f2ece0",
-      "inkMuted": "#b0a79b",
-      "keyline": "#6d6962",
-      "accent": "#e58a4b",
-      "accentInk": "#15110e",
-      "ok": "#98c379",
-      "fail": "#ff8a8a",
-      "warn": "#e5c07b",
+      "canvas": "#12100e",
+      "surface": "#1a1714",
+      "raised": "#24201c",
+      "ink": "#f4eee3",
+      "inkMuted": "#b8aea2",
+      "keyline": "#70685f",
+      "accent": "#f08a4b",
+      "accentInk": "#17120e",
+      "ok": "#9ac97a",
+      "fail": "#ff8f86",
+      "warn": "#e7c36e",
       "info": "#89b4fa",
-      "focus": "#ffaa6b",
-      "selection": "#302016",
-      "overlay": "#0a0806cc",
+      "focus": "#ffa368",
+      "selection": "#332016",
+      "overlay": "#090807d9",
     },
     "light": {
-      "canvas": "#f2ece0",
-      "surface": "#ebe4d7",
-      "raised": "#e5dfd3",
-      "ink": "#15110e",
-      "inkMuted": "#5d5853",
-      "keyline": "#9a948c",
-      "accent": "#1e66f5",
+      "canvas": "#f3eee5",
+      "surface": "#ece5da",
+      "raised": "#e4dccf",
+      "ink": "#1b1714",
+      "inkMuted": "#5b534b",
+      "keyline": "#9b9186",
+      "accent": "#b04517",
       "accentInk": "#ffffff",
-      "ok": "#0f6b00",
-      "fail": "#b00020",
-      "warn": "#8a4b00",
-      "info": "#0044a8",
-      "focus": "#0044d2",
-      "selection": "#ccd0da",
-      "overlay": "#15110eaa",
+      "ok": "#2c641d",
+      "fail": "#a51d2d",
+      "warn": "#754600",
+      "info": "#1c4f8f",
+      "focus": "#9c3e12",
+      "selection": "#f1d9c6",
+      "overlay": "#1b1714aa",
     }
   })
   readonly property var palette: themes[mode] || themes["dark"]
@@ -62,9 +62,9 @@ QtObject {
   readonly property int fontXs: 11
   readonly property int fontSm: 12
   readonly property int fontMd: 14
-  readonly property int fontLg: 18
-  readonly property int fontXl: 24
-  readonly property int fontXxl: 32
+  readonly property int fontLg: 20
+  readonly property int fontXl: 28
+  readonly property int fontXxl: 36
   readonly property int fontRegular: 400
   readonly property int fontBold: 600
   readonly property int spaceXs: 4
@@ -78,6 +78,6 @@ QtObject {
   readonly property int radiusLg: 12
   readonly property int radiusPill: 999
   readonly property int motionFast: 120
-  readonly property int motionBase: 180
-  readonly property int motionSlow: 260
+  readonly property int motionBase: 160
+  readonly property int motionSlow: 180
 }

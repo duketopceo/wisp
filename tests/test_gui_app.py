@@ -120,6 +120,80 @@ class TestGuiFiles(unittest.TestCase):
         self.assertEqual(parser["Install"]["WantedBy"], "graphical-session.target")
 
 
+class TestGuiPageStates(unittest.TestCase):
+    """Locks the visible state branches each desktop page must keep."""
+
+    def _src(self, rel: str) -> str:
+        path = APP / rel
+        self.assertTrue(path.is_file(), rel)
+        return path.read_text()
+
+    def test_command_page_states(self):
+        src = self._src("pages/Command.qml")
+        for marker in (
+            "readonly property bool canSubmit", "service.submitTask",
+            "root.clearDraft()", "root.commandError", "root.submit()",
+            "Starting…", "No tasks yet. Start one above.",
+            "No recent tasks. A finished or running task will appear here.",
+            "slice(0, 6)", "WField", "Model.badgeState",
+        ):
+            self.assertIn(marker, src, marker)
+
+    def test_run_page_states_and_no_fixed_progress(self):
+        src = self._src("pages/Run.qml")
+        for marker in (
+            "No task selected", "Waiting for input", "Current step",
+            "Latest output", "Stop task", "Refresh", "service.cancelTask",
+            "service.refreshStatus", "root.runError", "info.waiting === true",
+            "Tasks appear here after they start.", "Model.taskLine",
+            "Model.badgeState",
+        ):
+            self.assertIn(marker, src, marker)
+        lower = src.lower()
+        for forbidden in ("progressbar", "progress", "0.38", "38%"):
+            self.assertNotIn(forbidden, lower, forbidden)
+        self.assertIsNone(
+            re.search(r"(?:width|height)\s*:[^\n]*\*\s*0\.\d+", src),
+            "Run must not draw a determinate fill from a fixed fraction")
+
+    def test_receipts_page_states(self):
+        src = self._src("pages/Receipts.qml")
+        for marker in (
+            "listLoading", "receiptLoading", "listError", "detailError",
+            "ui.receipts.loading.list", "ui.receipts.loading",
+            "ui.receipts.no_receipts", "ui.receipts.unavailable",
+            "ui.receipts.select", "ui.receipts.no_steps",
+            "ui.receipts.evidence", "ui.receipts.failing_check",
+            "Model.receiptBadgeState", "Model.proofBadgeState",
+            "Model.receiptDetail", "slice(0, 100)", "id: stepsList",
+            "root.receipts.length > 0",
+        ):
+            self.assertIn(marker, src, marker)
+
+    def test_settings_page_states(self):
+        src = self._src("pages/Settings.qml")
+        for marker in (
+            "configLoaded", "showLoading", "showOffline", "showEmpty",
+            "showNoMatch", "configSaving", "configSaved", "configError",
+            "syncDrafts", "reload()", "editDraft", "save(modelData)",
+            "Unsaved change", "Saving…", "ui.set.loading", "ui.set.empty",
+            "ui.set.saving", "ui.set.saved", "ui.set.offline",
+            "ui.set.unreadable", "WField", "WButton", "Model.filterConfig",
+        ):
+            self.assertIn(marker, src, marker)
+
+    def test_shell_masthead_and_banner_states(self):
+        src = self._src("shell.qml")
+        for marker in (
+            "WTabBar", "WISP", "coreStatusWord", "coreStatusTone",
+            "height: 56", "height: visible ? 48 : 0",
+            "Connecting to the Wisp core…",
+            "Core offline. Start wispd, then retry.",
+            "win.wakeCore()", "Retry", "win.openTab",
+        ):
+            self.assertIn(marker, src, marker)
+
+
 class TestGuiModelQml(unittest.TestCase):
     def test_qml_test_exists_and_targets_model(self):
         p = ROOT / "tests" / "qml" / "lib" / "tst_gui_model.qml"

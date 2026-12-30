@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import "../components"
 import "../theme"
 import "../lib/model.js" as Model
@@ -13,6 +14,31 @@ Item {
 
   readonly property var configMap: service !== null && service.config ? service.config : ({})
   readonly property var keys: Model.filterConfig(configMap, query)
+  readonly property bool configLoaded: service !== null && service.configLoaded
+  readonly property string configError: service !== null
+    ? String(service.configError || "") : ""
+  readonly property string configSaving: service !== null
+    ? String(service.configSaving || "") : ""
+  readonly property string configSaved: service !== null
+    ? String(service.configSaved || "") : ""
+  readonly property bool online: service !== null && service.online
+  readonly property bool showLoading: service !== null && !configLoaded &&
+    configError.length === 0
+  readonly property bool showOffline: service !== null && !online && configLoaded
+  readonly property bool showEmpty: service !== null && configLoaded &&
+    configError.length === 0 && Object.keys(configMap).length === 0
+  readonly property bool showNoMatch: service !== null && configLoaded &&
+    configError.length === 0 && Object.keys(configMap).length > 0 &&
+    keys.length === 0
+
+  function tr(key) {
+    return root.service !== null ? root.service.ui(key) : key
+  }
+
+  function sentence(key) {
+    var value = root.tr(key)
+    return value.length > 0 ? value.charAt(0).toUpperCase() + value.slice(1) : value
+  }
 
   function activate() {
     if (root.service !== null) root.service.loadConfig()
@@ -74,35 +100,33 @@ Item {
     }
   }
 
+  Component.onCompleted: root.syncDrafts()
+
   Rectangle {
     anchors.fill: parent
     color: Theme.canvas
 
-    Flickable {
-      anchors.fill: parent
-      anchors.margins: Theme.spaceXl
-      contentWidth: width
-      contentHeight: body.implicitHeight
-      clip: true
-      boundsBehavior: Flickable.StopAtBounds
-      ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    Column {
+      id: fixedChrome
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.leftMargin: Theme.spaceXl
+      anchors.rightMargin: Theme.spaceXl
+      anchors.topMargin: Theme.spaceXl
+      spacing: Theme.spaceMd
 
       Column {
-        id: body
         width: parent.width
-        spacing: Theme.spaceLg
+        spacing: Theme.spaceXs
 
-        Row {
+        Text {
           width: parent.width
-          spacing: Theme.spaceMd
-
-          Text {
-            text: "Settings"
-            color: Theme.ink
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontXl
-            font.weight: Theme.fontBold
-          }
+          text: "Settings"
+          color: Theme.ink
+          font.family: Theme.fontFamily
+          font.pixelSize: Theme.fontXl
+          font.weight: Theme.fontBold
         }
 
         Text {
@@ -113,40 +137,85 @@ Item {
           font.pixelSize: Theme.fontMd
           wrapMode: Text.WordWrap
         }
+      }
 
-        WCard {
+      Row {
+        width: parent.width
+        spacing: Theme.spaceSm
+
+        WField {
+          id: searchField
+          width: parent.width - reloadButton.width - summaryText.width - Theme.spaceSm * 2
+          label: "Filter"
+          text: root.query
+          placeholder: "Type a key or value"
+          onTextChanged: root.query = text
+          onAccepted: root.query = text
+        }
+
+        WButton {
+          id: reloadButton
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Reload"
+          kind: "secondary"
+          onClicked: root.reload()
+        }
+
+        Text {
+          id: summaryText
+          anchors.verticalCenter: parent.verticalCenter
+          width: 190
+          text: root.configLoaded
+            ? "Showing " + root.keys.length + " of "
+              + Object.keys(root.configMap).length
+              + (Object.keys(root.configMap).length === 1 ? " setting" : " settings")
+            : root.sentence("ui.set.loading") + "…"
+          color: Theme.inkMuted
+          font.family: Theme.fontFamily
+          font.pixelSize: Theme.fontSm
+          horizontalAlignment: Text.AlignRight
+          elide: Text.ElideRight
+          Accessible.role: Accessible.StaticText
+          Accessible.name: text
+        }
+      }
+
+      Rectangle {
+        width: parent.width
+        height: 1
+        color: Theme.keyline
+      }
+
+      Column {
+        id: statusBands
+        width: parent.width
+        spacing: Theme.spaceXs
+
+        Rectangle {
+          visible: root.configError.length > 0
           width: parent.width
-          title: "Core settings"
-          subtitle: root.service !== null && root.service.configLoaded
-            ? "Showing " + root.keys.length + " matching settings."
-            : "Loading settings from the core."
+          height: visible ? errorBandText.implicitHeight + Theme.spaceSm * 2 : 0
+          color: Theme.surface
+          radius: Theme.radiusSm
+          border.width: 1
+          border.color: Theme.keyline
 
-          Row {
-            width: parent.width
-            spacing: Theme.spaceSm
-
-            WField {
-              id: searchField
-              width: parent.width - reloadButton.width - Theme.spaceSm
-              label: "Filter"
-              placeholder: "Type a key or value"
-              onTextChanged: root.query = text
-              onAccepted: root.query = text
-            }
-
-            WButton {
-              id: reloadButton
-              anchors.verticalCenter: parent.verticalCenter
-              text: "Reload"
-              kind: "secondary"
-              onClicked: root.reload()
-            }
+          Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: Theme.radiusSm
+            anchors.bottomMargin: Theme.radiusSm
+            width: 3
+            color: Theme.fail
           }
 
           Text {
-            visible: root.service !== null && root.service.configError.length > 0
-            width: parent.width
-            text: root.service !== null ? root.service.configError : ""
+            id: errorBandText
+            x: Theme.spaceMd
+            y: Theme.spaceSm
+            width: parent.width - Theme.spaceMd * 2
+            text: root.sentence("ui.set.unreadable") + ": " + root.configError
             color: Theme.fail
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSm
@@ -154,107 +223,259 @@ Item {
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
           }
+        }
 
-          Text {
-            visible: root.service !== null && root.service.configSaving.length > 0
-            width: parent.width
-            text: root.service !== null
-              ? "Saving " + root.service.configSaving + "…" : ""
-            color: Theme.inkMuted
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSm
+        Rectangle {
+          visible: root.showLoading
+          width: parent.width
+          height: visible ? loadingBandText.implicitHeight + Theme.spaceSm * 2 : 0
+          color: Theme.surface
+          radius: Theme.radiusSm
+          border.width: 1
+          border.color: Theme.keyline
+
+          Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: Theme.radiusSm
+            anchors.bottomMargin: Theme.radiusSm
+            width: 3
+            color: Theme.info
           }
 
           Text {
-            visible: root.service !== null && root.service.configSaved.length > 0 &&
-              root.service.configSaving.length === 0 &&
-              root.service.configError.length === 0
-            width: parent.width
-            text: root.service !== null
-              ? "Saved " + root.service.configSaved + "." : ""
-            color: Theme.ok
+            id: loadingBandText
+            x: Theme.spaceMd
+            y: Theme.spaceSm
+            width: parent.width - Theme.spaceMd * 2
+            text: root.sentence("ui.set.loading") + "…"
+            color: Theme.ink
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSm
+            wrapMode: Text.WordWrap
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+          }
+        }
+
+        Rectangle {
+          visible: root.showOffline
+          width: parent.width
+          height: visible ? offlineBandText.implicitHeight + Theme.spaceSm * 2 : 0
+          color: Theme.surface
+          radius: Theme.radiusSm
+          border.width: 1
+          border.color: Theme.keyline
+
+          Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: Theme.radiusSm
+            anchors.bottomMargin: Theme.radiusSm
+            width: 3
+            color: Theme.warn
           }
 
           Text {
-            visible: root.service !== null && !root.service.online && root.service.configLoaded
-            width: parent.width
-            text: "Core offline. Changes cannot be saved until wispd is running."
+            id: offlineBandText
+            x: Theme.spaceMd
+            y: Theme.spaceSm
+            width: parent.width - Theme.spaceMd * 2
+            text: root.sentence("ui.set.offline")
             color: Theme.warn
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSm
             wrapMode: Text.WordWrap
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+          }
+        }
+
+        Rectangle {
+          visible: root.configSaving.length > 0
+          width: parent.width
+          height: visible ? savingBandText.implicitHeight + Theme.spaceSm * 2 : 0
+          color: Theme.surface
+          radius: Theme.radiusSm
+          border.width: 1
+          border.color: Theme.keyline
+
+          Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: Theme.radiusSm
+            anchors.bottomMargin: Theme.radiusSm
+            width: 3
+            color: Theme.info
           }
 
           Text {
-            visible: root.service !== null && root.service.configLoaded &&
-              root.keys.length === 0
-            width: parent.width
-            text: "No settings match this filter."
-            color: Theme.inkMuted
+            id: savingBandText
+            x: Theme.spaceMd
+            y: Theme.spaceSm
+            width: parent.width - Theme.spaceMd * 2
+            text: root.sentence("ui.set.saving") + " " + root.configSaving + "…"
+            color: Theme.ink
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontMd
+            font.pixelSize: Theme.fontSm
+            wrapMode: Text.WrapAnywhere
+          }
+        }
+
+        Rectangle {
+          visible: root.configSaved.length > 0 && root.configSaving.length === 0 &&
+            root.configError.length === 0
+          width: parent.width
+          height: visible ? savedBandText.implicitHeight + Theme.spaceSm * 2 : 0
+          color: Theme.surface
+          radius: Theme.radiusSm
+          border.width: 1
+          border.color: Theme.keyline
+
+          Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: Theme.radiusSm
+            anchors.bottomMargin: Theme.radiusSm
+            width: 3
+            color: Theme.ok
           }
 
-          Column {
-            width: parent.width
-            spacing: Theme.spaceMd
+          Text {
+            id: savedBandText
+            x: Theme.spaceMd
+            y: Theme.spaceSm
+            width: parent.width - Theme.spaceMd * 2
+            text: root.sentence("ui.set.saved") + " " + root.configSaved + "."
+            color: Theme.ok
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSm
+            wrapMode: Text.WrapAnywhere
+          }
+        }
 
-            Repeater {
-              model: root.keys
+        Text {
+          visible: root.showEmpty
+          width: parent.width
+          text: root.sentence("ui.set.empty")
+          color: Theme.inkMuted
+          font.family: Theme.fontFamily
+          font.pixelSize: Theme.fontSm
+        }
 
-              Rectangle {
-                id: settingRow
-                readonly property bool isChanged: root.changed(modelData)
-                readonly property bool saving: root.service !== null &&
-                  root.service.configSaving === modelData
-                width: parent.width
-                height: rowBody.implicitHeight + Theme.spaceSm * 2
-                radius: Theme.radiusMd
-                color: isChanged ? Theme.selection : "transparent"
-                border.width: 1
-                border.color: Theme.keyline
+        Text {
+          visible: root.showNoMatch
+          width: parent.width
+          text: root.sentence("ui.set.search.empty")
+          color: Theme.inkMuted
+          font.family: Theme.fontFamily
+          font.pixelSize: Theme.fontSm
+        }
+      }
+    }
 
-                Column {
-                  id: rowBody
-                  x: Theme.spaceSm
-                  y: Theme.spaceSm
-                  width: parent.width - Theme.spaceSm * 2
-                  spacing: Theme.spaceXs
+    Flickable {
+      id: listScroller
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: fixedChrome.bottom
+      anchors.bottom: parent.bottom
+      anchors.leftMargin: Theme.spaceXl
+      anchors.rightMargin: Theme.spaceXl
+      anchors.topMargin: Theme.spaceMd
+      anchors.bottomMargin: Theme.spaceXl
+      contentWidth: width
+      contentHeight: settingsColumn.implicitHeight
+      clip: true
+      boundsBehavior: Flickable.StopAtBounds
+      ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                  Row {
-                    width: parent.width
-                    spacing: Theme.spaceSm
+      Column {
+        id: settingsColumn
+        width: listScroller.width
 
-                    WField {
-                      id: valueField
-                      width: parent.width - saveButton.width - Theme.spaceSm
-                      label: modelData
-                      text: root.draftValue(modelData)
-                      onTextChanged: root.editDraft(modelData, text)
-                      onAccepted: root.save(modelData)
-                    }
+        Repeater {
+          model: root.keys
 
-                    WButton {
-                      id: saveButton
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: settingRow.saving ? "Saving…" : "Save"
-                      kind: "secondary"
-                      enabled: root.service !== null && root.service.online &&
-                        !settingRow.saving && settingRow.isChanged
-                      onClicked: root.save(modelData)
-                    }
-                  }
+          Rectangle {
+            id: settingRow
+            readonly property bool isChanged: root.changed(modelData)
+            readonly property bool saving: root.configSaving === modelData
+            width: settingsColumn.width
+            height: Math.max(96, rowBody.implicitHeight + Theme.spaceMd * 2)
+            color: settingRow.isChanged ? Theme.selection
+              : rowHover.hovered ? Theme.raised : "transparent"
 
-                  Text {
-                    visible: settingRow.isChanged
-                    text: "Unsaved change"
-                    color: Theme.warn
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontXs
-                  }
+            Behavior on color { ColorAnimation { duration: Theme.motionFast } }
+
+            HoverHandler { id: rowHover }
+
+            Accessible.role: Accessible.Grouping
+            Accessible.name: String(modelData)
+
+            Rectangle {
+              visible: settingRow.isChanged
+              anchors.left: parent.left
+              anchors.top: parent.top
+              anchors.bottom: parent.bottom
+              width: 2
+              color: Theme.accent
+            }
+
+            Rectangle {
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.bottom: parent.bottom
+              height: 1
+              color: Theme.keyline
+            }
+
+            Row {
+              id: rowLayout
+              x: Theme.spaceLg
+              anchors.verticalCenter: parent.verticalCenter
+              width: parent.width - Theme.spaceLg * 2
+              spacing: Theme.spaceSm
+
+              Column {
+                id: rowBody
+                width: parent.width - saveButton.width - Theme.spaceSm
+                spacing: Theme.spaceXs
+
+                WField {
+                  id: valueField
+                  width: parent.width
+                  label: modelData
+                  text: root.draftValue(modelData)
+                  onTextChanged: root.editDraft(modelData, text)
+                  onAccepted: root.save(modelData)
                 }
+
+                Text {
+                  visible: settingRow.isChanged || settingRow.saving
+                  width: parent.width
+                  text: settingRow.saving
+                    ? root.sentence("ui.set.saving") + "…"
+                    : (settingRow.isChanged ? "Unsaved change" : "")
+                  color: settingRow.saving ? Theme.info : Theme.warn
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontXs
+                  elide: Text.ElideRight
+                }
+              }
+
+              WButton {
+                id: saveButton
+                anchors.verticalCenter: parent.verticalCenter
+                text: settingRow.saving ? "Saving…" : "Save"
+                kind: "secondary"
+                enabled: root.service !== null && root.online &&
+                  !settingRow.saving && settingRow.isChanged
+                onClicked: root.save(modelData)
               }
             }
           }

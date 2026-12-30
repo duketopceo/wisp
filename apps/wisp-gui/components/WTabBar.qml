@@ -10,7 +10,7 @@ Rectangle {
   signal selected(string tab)
 
   implicitWidth: row.implicitWidth
-  implicitHeight: 40
+  implicitHeight: 44
   color: Theme.canvas
   border.width: 0
   border.color: Theme.keyline
@@ -29,8 +29,10 @@ Rectangle {
         readonly property bool active: modelData === root.current
         width: Math.max(88, tabLabel.implicitWidth + Theme.spaceLg * 2)
         height: row.height
-        color: active ? Theme.selection : "transparent"
+        color: tabMouse.containsMouse && !tab.active ? Theme.surface : "transparent"
         activeFocusOnTab: true
+
+        Behavior on color { ColorAnimation { duration: Theme.motionFast } }
 
         Accessible.role: Accessible.PageTab
         Accessible.name: modelData
@@ -41,7 +43,9 @@ Rectangle {
         Keys.onSpacePressed: root.selected(modelData)
 
         MouseArea {
+          id: tabMouse
           anchors.fill: parent
+          hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
           onPressed: tab.forceActiveFocus()
           onClicked: root.selected(modelData)
@@ -69,6 +73,7 @@ Rectangle {
         Rectangle {
           visible: tab.activeFocus
           anchors.fill: parent
+          anchors.margins: -2
           color: "transparent"
           border.width: 2
           border.color: Theme.focus

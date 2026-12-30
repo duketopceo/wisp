@@ -24,36 +24,40 @@ Rectangle {
       ? root.service.ui(key) : key
   }
 
-  implicitWidth: dot.width + label.implicitWidth + Theme.spaceSm * 2 + Theme.spaceXs
-  implicitHeight: 24
-  radius: Theme.radiusPill
-  color: Theme.surface
-  border.width: 1
-  border.color: tone
+  implicitWidth: badgeRow.implicitWidth + Theme.spaceXs * 2
+  implicitHeight: 22
+  radius: 0
+  color: "transparent"
+  border.width: 0
 
   Accessible.role: Accessible.StaticText
   Accessible.name: root.label
 
-  Rectangle {
-    id: dot
-    width: 6
-    height: 6
-    radius: Theme.radiusPill
-    color: root.tone
+  Row {
+    id: badgeRow
     anchors.left: parent.left
-    anchors.leftMargin: Theme.spaceSm
-    anchors.verticalCenter: parent.verticalCenter
-  }
-
-  Text {
-    id: label
-    anchors.left: dot.right
     anchors.leftMargin: Theme.spaceXs
     anchors.verticalCenter: parent.verticalCenter
-    text: root.label
-    color: root.tone
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSm
-    font.weight: Theme.fontBold
+    spacing: Theme.spaceXs
+
+    Rectangle {
+      id: dot
+      anchors.verticalCenter: parent.verticalCenter
+      width: 7
+      height: 7
+      radius: Theme.radiusPill
+      color: root.tone
+    }
+
+    Text {
+      id: label
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: root.label
+      color: root.tone
+      font.family: Theme.fontFamily
+      font.pixelSize: Theme.fontSm
+      font.weight: Theme.fontBold
+    }
   }
 }
