@@ -12,7 +12,7 @@ Rectangle {
   implicitWidth: 340
   implicitHeight: outer.height + Theme.spaceLg * 2
   color: Theme.surface
-  radius: Theme.radiusLg
+  radius: Theme.radiusMd
   border.width: 1
   border.color: Theme.keyline
 

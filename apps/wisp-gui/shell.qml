@@ -14,6 +14,14 @@ FloatingWindow {
   color: Theme.canvas
 
   property string tab: "Command"
+  readonly property string coreStatusWord: core.online
+    ? (core.hasRunningTask ? "Running" : "Online")
+    : (core.lastError.length > 0 ? "Offline" : "Connecting")
+  readonly property color coreStatusTone: core.online
+    ? (core.hasRunningTask ? Theme.info : Theme.ok)
+    : (core.lastError.length > 0 ? Theme.fail : Theme.warn)
+  readonly property color offlineTone: core.lastError.length > 0
+    ? Theme.fail : Theme.warn
 
   CoreService { id: core }
 
@@ -54,15 +62,79 @@ FloatingWindow {
   Column {
     anchors.fill: parent
 
-    WTabBar {
-      id: tabs
+    Rectangle {
+      id: masthead
       width: parent.width
-      tabs: ["Command", "Run", "Receipts", "Settings"]
-      current: win.tab
-      onSelected: function (name) { win.openTab(name) }
+      height: 56
+      color: Theme.canvas
+
+      Row {
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.spaceXl
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Theme.spaceSm
+
+        Rectangle {
+          anchors.verticalCenter: parent.verticalCenter
+          width: 5
+          height: 20
+          radius: 1
+          color: Theme.accent
+          Accessible.role: Accessible.Graphic
+          Accessible.name: "Wisp"
+        }
+
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: "WISP"
+          color: Theme.ink
+          font.family: Theme.fontFamily
+          font.pixelSize: Theme.fontMd
+          font.weight: Theme.fontBold
+          font.letterSpacing: 2
+        }
+      }
+
+      WTabBar {
+        id: tabs
+        anchors.left: parent.left
+        anchors.leftMargin: 112
+        anchors.verticalCenter: parent.verticalCenter
+        height: masthead.height
+        tabs: ["Command", "Run", "Receipts", "Settings"]
+        current: win.tab
+        onSelected: function (name) { win.openTab(name) }
+      }
+
+      Row {
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.spaceXl
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Theme.spaceSm
+
+        Rectangle {
+          anchors.verticalCenter: parent.verticalCenter
+          width: 8
+          height: 8
+          radius: Theme.radiusPill
+          color: win.coreStatusTone
+        }
+
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: win.coreStatusWord
+          color: win.coreStatusTone
+          font.family: Theme.fontFamily
+          font.pixelSize: Theme.fontSm
+          font.weight: Theme.fontBold
+          Accessible.role: Accessible.StaticText
+          Accessible.name: "Core status: " + text
+        }
+      }
     }
 
     Rectangle {
+      id: mastheadRule
       width: parent.width
       height: 1
       color: Theme.keyline
@@ -73,11 +145,27 @@ FloatingWindow {
       visible: !core.online
       width: parent.width
       height: visible ? 48 : 0
-      color: Theme.raised
+      color: Theme.surface
+
+      Rectangle {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: 3
+        color: win.offlineTone
+      }
+
+      Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 1
+        color: Theme.keyline
+      }
 
       Row {
         anchors.fill: parent
-        anchors.leftMargin: Theme.spaceMd
+        anchors.leftMargin: Theme.spaceXl
         anchors.rightMargin: Theme.spaceMd
         spacing: Theme.spaceSm
 
@@ -87,7 +175,7 @@ FloatingWindow {
           text: core.lastError.length > 0
             ? "Core offline. Start wispd, then retry."
             : "Connecting to the Wisp core…"
-          color: core.lastError.length > 0 ? Theme.warn : Theme.inkMuted
+          color: core.lastError.length > 0 ? Theme.ink : Theme.inkMuted
           font.family: Theme.fontFamily
           font.pixelSize: Theme.fontSm
           elide: Text.ElideRight
@@ -108,7 +196,7 @@ FloatingWindow {
     Item {
       id: pageHost
       width: parent.width
-      height: win.height - tabs.height - 1 - banner.height
+      height: win.height - masthead.height - mastheadRule.height - banner.height
 
       Command {
         anchors.fill: parent

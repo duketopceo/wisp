@@ -6542,233 +6542,1314 @@
   }
  },
  "Receipts": {
+  "height": 720,
   "mode": "variant",
   "pad": 10,
-  "width": 860,
-  "height": 900,
   "source": "../../../apps/wisp-gui/pages/Receipts.qml",
   "variants": {
    "completed": {
     "_fixture": {
-     "receipts": [
-      {
-       "turn_id": "t-a1b2c3d4",
-       "task": "Save the report and confirm the dialog closed",
-       "status": "done",
-       "summary": "Saved report.pdf and closed the dialog.",
-       "proof_status": "proven",
-       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
-       "failing_check": "",
-       "ts": "2026-12-28T18:22:07Z",
-       "step_count": 4
-      }
-     ],
      "receipt": {
-      "turn_id": "t-a1b2c3d4",
-      "task": "Save the report and confirm the dialog closed",
-      "status": "done",
-      "summary": "Saved report.pdf and closed the dialog.",
-      "proof_status": "proven",
       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
       "failing_check": "",
-      "ts": "2026-12-28T18:22:07Z",
+      "proof_status": "proven",
+      "status": "done",
       "step_count": 4,
       "steps": [
        {
-        "ts": "2026-12-28T18:22:04Z",
-        "step": "observe",
-        "kind": "act",
         "detail": "Active window: Write report",
+        "kind": "act",
         "ms": 84,
-        "snapshot_id": "s-100"
+        "snapshot_id": "s-100",
+        "step": "observe",
+        "ts": "2026-12-28T18:22:04Z"
        },
        {
-        "ts": "2026-12-28T18:22:05Z",
-        "step": "click",
-        "kind": "act",
         "detail": "Clicked Save button",
-        "ms": 142,
-        "snapshot_id": "s-101"
-       },
-       {
-        "ts": "2026-12-28T18:22:06Z",
-        "step": "proof",
         "kind": "act",
-        "detail": "Proof passed: Window title matched 'Saved'; dialog is no longer visible.",
-        "ms": 28,
-        "snapshot_id": "s-102"
+        "ms": 142,
+        "snapshot_id": "s-101",
+        "step": "click",
+        "ts": "2026-12-28T18:22:05Z"
        },
        {
-        "ts": "2026-12-28T18:22:07Z",
-        "step": "engine_receipt",
-        "kind": "engine",
+        "detail": "Proof passed: Window title matched 'Saved'; dialog is no longer visible.",
+        "kind": "act",
+        "ms": 28,
+        "snapshot_id": "s-102",
+        "step": "proof",
+        "ts": "2026-12-28T18:22:06Z"
+       },
+       {
         "detail": "Receipt recorded: done \u2014 Saved report.pdf and closed the dialog.",
+        "kind": "engine",
         "ms": 2,
-        "snapshot_id": "s-102"
+        "snapshot_id": "s-102",
+        "step": "engine_receipt",
+        "ts": "2026-12-28T18:22:07Z"
        }
-      ]
+      ],
+      "summary": "Saved report.pdf and closed the dialog.",
+      "task": "Save the report and confirm the dialog closed",
+      "ts": "2026-12-28T18:22:07Z",
+      "turn_id": "t-a1b2c3d4"
      },
-     "selectedReceipt": "t-a1b2c3d4",
+     "receipts": [
+      {
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "proof_status": "proven",
+       "status": "done",
+       "step_count": 4,
+       "summary": "Saved report.pdf and closed the dialog.",
+       "task": "Save the report and confirm the dialog closed",
+       "ts": "2026-12-28T18:22:07Z",
+       "turn_id": "t-a1b2c3d4"
+      }
+     ],
+     "receiptsLoaded": true,
+     "selectedReceipt": "t-a1b2c3d4"
+    }
+   },
+   "detailError": {
+    "_fixture": {
+     "receipt": null,
+     "receiptError": "Trace file for turn t-a1b2c3d4 could not be read.",
+     "receipts": [
+      {
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "proof_status": "proven",
+       "status": "done",
+       "step_count": 4,
+       "summary": "Saved report.pdf and closed the dialog.",
+       "task": "Save the report and confirm the dialog closed",
+       "ts": "2026-12-28T18:22:07Z",
+       "turn_id": "t-a1b2c3d4"
+      }
+     ],
+     "receiptsLoaded": true,
+     "selectedReceipt": "t-a1b2c3d4"
+    }
+   },
+   "detailLoading": {
+    "_fixture": {
+     "receipt": null,
+     "receiptLoading": true,
+     "receipts": [
+      {
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "proof_status": "proven",
+       "status": "done",
+       "step_count": 4,
+       "summary": "Saved report.pdf and closed the dialog.",
+       "task": "Save the report and confirm the dialog closed",
+       "ts": "2026-12-28T18:22:07Z",
+       "turn_id": "t-a1b2c3d4"
+      }
+     ],
+     "receiptsLoaded": true,
+     "selectedReceipt": "t-a1b2c3d4"
+    }
+   },
+   "empty": {
+    "_fixture": {
+     "receipt": null,
+     "receipts": [],
      "receiptsLoaded": true
     }
    },
    "failed": {
     "_fixture": {
-     "receipts": [
-      {
-       "turn_id": "t-fail0001",
-       "task": "Rename draft.txt to final.txt",
-       "status": "failed",
-       "summary": "The rename action did not complete.",
-       "proof_status": "unproven",
-       "evidence_excerpt": "",
-       "failing_check": "Window title did not match 'final.txt'",
-       "ts": "2026-12-28T17:10:00Z",
-       "step_count": 3
-      },
-      {
-       "turn_id": "t-a1b2c3d4",
-       "task": "Save the report and confirm the dialog closed",
-       "status": "done",
-       "summary": "Saved report.pdf and closed the dialog.",
-       "proof_status": "proven",
-       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
-       "failing_check": "",
-       "ts": "2026-12-28T18:22:07Z",
-       "step_count": 4
-      }
-     ],
      "receipt": {
-      "turn_id": "t-fail0001",
-      "task": "Rename draft.txt to final.txt",
-      "status": "failed",
-      "summary": "The rename action did not complete.",
-      "proof_status": "unproven",
       "evidence_excerpt": "",
       "failing_check": "Window title did not match 'final.txt'",
-      "ts": "2026-12-28T17:10:00Z",
+      "proof_status": "unproven",
+      "status": "failed",
       "step_count": 3,
       "steps": [
        {
-        "ts": "2026-12-28T17:09:56Z",
-        "step": "observe",
-        "kind": "act",
         "detail": "Active window: Files",
-        "ms": 62
+        "kind": "act",
+        "ms": 62,
+        "step": "observe",
+        "ts": "2026-12-28T17:09:56Z"
        },
        {
-        "ts": "2026-12-28T17:09:58Z",
-        "step": "rename",
-        "kind": "act",
         "detail": "Renamed draft.txt to final.txt",
-        "ms": 130
+        "kind": "act",
+        "ms": 130,
+        "step": "rename",
+        "ts": "2026-12-28T17:09:58Z"
        },
        {
-        "ts": "2026-12-28T17:10:00Z",
-        "step": "proof",
-        "kind": "act",
         "detail": "Proof failed: Window title did not match 'final.txt'",
-        "ms": 22
+        "kind": "act",
+        "ms": 22,
+        "step": "proof",
+        "ts": "2026-12-28T17:10:00Z"
        }
-      ]
+      ],
+      "summary": "The rename action did not complete.",
+      "task": "Rename draft.txt to final.txt",
+      "ts": "2026-12-28T17:10:00Z",
+      "turn_id": "t-fail0001"
      },
-     "selectedReceipt": "t-fail0001",
-     "receiptsLoaded": true
-    }
-   },
-   "unproven": {
-    "_fixture": {
      "receipts": [
       {
-       "turn_id": "t-unpr0002",
-       "task": "Archive completed downloads",
-       "status": "unproven",
-       "summary": "Receipt was recorded without proof evidence.",
-       "proof_status": "none",
        "evidence_excerpt": "",
-       "failing_check": "No proof evidence was recorded.",
-       "ts": "2026-12-28T16:40:00Z",
-       "step_count": 2
+       "failing_check": "Window title did not match 'final.txt'",
+       "proof_status": "unproven",
+       "status": "failed",
+       "step_count": 3,
+       "summary": "The rename action did not complete.",
+       "task": "Rename draft.txt to final.txt",
+       "ts": "2026-12-28T17:10:00Z",
+       "turn_id": "t-fail0001"
       },
       {
-       "turn_id": "t-a1b2c3d4",
-       "task": "Save the report and confirm the dialog closed",
-       "status": "done",
-       "summary": "Saved report.pdf and closed the dialog.",
-       "proof_status": "proven",
        "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
        "failing_check": "",
+       "proof_status": "proven",
+       "status": "done",
+       "step_count": 4,
+       "summary": "Saved report.pdf and closed the dialog.",
+       "task": "Save the report and confirm the dialog closed",
        "ts": "2026-12-28T18:22:07Z",
-       "step_count": 4
+       "turn_id": "t-a1b2c3d4"
       }
      ],
-     "receipt": {
-      "turn_id": "t-unpr0002",
-      "task": "Archive completed downloads",
-      "status": "unproven",
-      "summary": "Receipt was recorded without proof evidence.",
-      "proof_status": "none",
-      "evidence_excerpt": "",
-      "failing_check": "No proof evidence was recorded.",
-      "ts": "2026-12-28T16:40:00Z",
-      "step_count": 2,
-      "steps": [
-       {
-        "ts": "2026-12-28T16:39:58Z",
-        "step": "engine_receipt",
-        "kind": "engine",
-        "detail": "Receipt recorded: completed \u2014 Archive move finished.",
-        "ms": 1
-       },
-       {
-        "ts": "2026-12-28T16:40:00Z",
-        "step": "engine_degraded",
-        "kind": "engine",
-        "detail": "Proof skipped: desktop observer unavailable.",
-        "ms": 1
-       }
-      ]
-     },
-     "selectedReceipt": "t-unpr0002",
+     "receiptsLoaded": true,
+     "selectedReceipt": "t-fail0001"
+    }
+   },
+   "listError": {
+    "_fixture": {
+     "receipt": null,
+     "receipts": [],
+     "receiptsError": "Trace index could not be read: permission denied.",
+     "receiptsLoaded": false,
+     "selectedReceipt": ""
+    }
+   },
+   "listLoading": {
+    "_fixture": {
+     "receipt": null,
+     "receiptLoading": false,
+     "receipts": [],
+     "receiptsLoaded": false,
+     "selectedReceipt": ""
+    }
+   },
+   "missingTrace": {
+    "_fixture": {
+     "receipt": null,
+     "receipts": [],
+     "receiptsError": "Trace file not found.",
      "receiptsLoaded": true
     }
    },
    "missingTurn": {
     "_fixture": {
-     "receipts": [
-      {
-       "turn_id": "t-a1b2c3d4",
-       "task": "Save the report and confirm the dialog closed",
-       "status": "done",
-       "summary": "Saved report.pdf and closed the dialog.",
-       "proof_status": "proven",
-       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
-       "failing_check": "",
-       "ts": "2026-12-28T18:22:07Z",
-       "step_count": 4
-      }
-     ],
      "receipt": null,
      "receiptError": "No trace steps were recorded for turn t-missing.",
-     "selectedReceipt": "t-missing",
-     "receiptsLoaded": true
+     "receipts": [
+      {
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "proof_status": "proven",
+       "status": "done",
+       "step_count": 4,
+       "summary": "Saved report.pdf and closed the dialog.",
+       "task": "Save the report and confirm the dialog closed",
+       "ts": "2026-12-28T18:22:07Z",
+       "turn_id": "t-a1b2c3d4"
+      }
+     ],
+     "receiptsLoaded": true,
+     "selectedReceipt": "t-missing"
     }
    },
-   "missingTrace": {
+   "noSelection": {
     "_fixture": {
-     "receipts": [],
      "receipt": null,
-     "receiptsError": "Trace file not found.",
-     "receiptsLoaded": true
+     "receipts": [
+      {
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "proof_status": "proven",
+       "status": "done",
+       "step_count": 4,
+       "summary": "Saved report.pdf and closed the dialog.",
+       "task": "Save the report and confirm the dialog closed",
+       "ts": "2026-12-28T18:22:07Z",
+       "turn_id": "t-a1b2c3d4"
+      },
+      {
+       "evidence_excerpt": "",
+       "failing_check": "Window title did not match 'final.txt'",
+       "proof_status": "unproven",
+       "status": "failed",
+       "step_count": 3,
+       "summary": "The rename action did not complete.",
+       "task": "Rename draft.txt to final.txt",
+       "ts": "2026-12-28T17:10:00Z",
+       "turn_id": "t-fail0001"
+      }
+     ],
+     "receiptsLoaded": true,
+     "selectedReceipt": ""
+    }
+   },
+   "noSteps": {
+    "_fixture": {
+     "receipt": {
+      "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+      "failing_check": "",
+      "proof_status": "proven",
+      "status": "done",
+      "step_count": 0,
+      "steps": [],
+      "summary": "Saved report.pdf and closed the dialog.",
+      "task": "Save the report and confirm the dialog closed",
+      "ts": "2026-12-28T18:22:07Z",
+      "turn_id": "t-a1b2c3d4"
+     },
+     "receipts": [
+      {
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "proof_status": "proven",
+       "status": "done",
+       "step_count": 0,
+       "summary": "Saved report.pdf and closed the dialog.",
+       "task": "Save the report and confirm the dialog closed",
+       "ts": "2026-12-28T18:22:07Z",
+       "turn_id": "t-a1b2c3d4"
+      }
+     ],
+     "receiptsLoaded": true,
+     "selectedReceipt": "t-a1b2c3d4"
+    }
+   },
+   "unproven": {
+    "_fixture": {
+     "receipt": {
+      "evidence_excerpt": "",
+      "failing_check": "No proof evidence was recorded.",
+      "proof_status": "none",
+      "status": "unproven",
+      "step_count": 2,
+      "steps": [
+       {
+        "detail": "Receipt recorded: completed \u2014 Archive move finished.",
+        "kind": "engine",
+        "ms": 1,
+        "step": "engine_receipt",
+        "ts": "2026-12-28T16:39:58Z"
+       },
+       {
+        "detail": "Proof skipped: desktop observer unavailable.",
+        "kind": "engine",
+        "ms": 1,
+        "step": "engine_degraded",
+        "ts": "2026-12-28T16:40:00Z"
+       }
+      ],
+      "summary": "Receipt was recorded without proof evidence.",
+      "task": "Archive completed downloads",
+      "ts": "2026-12-28T16:40:00Z",
+      "turn_id": "t-unpr0002"
+     },
+     "receipts": [
+      {
+       "evidence_excerpt": "",
+       "failing_check": "No proof evidence was recorded.",
+       "proof_status": "none",
+       "status": "unproven",
+       "step_count": 2,
+       "summary": "Receipt was recorded without proof evidence.",
+       "task": "Archive completed downloads",
+       "ts": "2026-12-28T16:40:00Z",
+       "turn_id": "t-unpr0002"
+      },
+      {
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "proof_status": "proven",
+       "status": "done",
+       "step_count": 4,
+       "summary": "Saved report.pdf and closed the dialog.",
+       "task": "Save the report and confirm the dialog closed",
+       "ts": "2026-12-28T18:22:07Z",
+       "turn_id": "t-a1b2c3d4"
+      }
+     ],
+     "receiptsLoaded": true,
+     "selectedReceipt": "t-unpr0002"
+    }
+   }
+  },
+  "width": 980
+ },
+ "Command": {
+  "height": 720,
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/pages/Command.qml",
+  "variants": {
+   "empty": {
+    "_fixture": {
+     "patch": {
+      "tasks": {}
+     }
+    }
+   },
+   "error": {
+    "_fixture": {
+     "commandError": "wispd refused the task: another task is already running",
+     "patch": {
+      "tasks": {}
+     }
+    },
+    "draft": "Delete old screenshots"
+   },
+   "ready": {
+    "_fixture": {
+     "patch": {
+      "tasks": {}
+     }
+    },
+    "draft": "Tidy the Downloads folder and list what moved"
+   },
+   "recent": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-copy": {
+        "error": "Destination folder is not writable",
+        "status": "failed",
+        "task": "Copy receipts into the monthly folder",
+        "ts": "2026-12-29T13:12:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-open": {
+        "line": "Waiting for the client name",
+        "status": "waiting",
+        "task": "Open the invoice template and fill in the client name, billing address, due date, line items, tax rate, and payment terms for the January cycle",
+        "ts": "2026-12-29T16:10:00Z",
+        "waiting": true
+       },
+       "task-sync": {
+        "line": "30 notes synced",
+        "status": "done",
+        "task": "Sync notes to the shared folder",
+        "ts": "2026-12-29T14:05:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       }
+      }
+     },
+     "selectedTask": "task-tidy"
+    }
+   },
+   "submitting": {
+    "_fixture": {
+     "patch": {
+      "tasks": {}
+     },
+     "submitting": true
+    },
+    "draft": "Summarize today's open tasks"
+   }
+  },
+  "width": 980
+ },
+ "CommandMinimum": {
+  "height": 520,
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/pages/Command.qml",
+  "variants": {
+   "ready": {
+    "_fixture": {
+     "patch": {
+      "tasks": {}
+     }
+    },
+    "draft": "Tidy the Downloads folder and list what moved"
+   },
+   "recent": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-copy": {
+        "error": "Destination folder is not writable",
+        "status": "failed",
+        "task": "Copy receipts into the monthly folder",
+        "ts": "2026-12-29T13:12:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-open": {
+        "line": "Waiting for the client name",
+        "status": "waiting",
+        "task": "Open the invoice template and fill in the client name, billing address, due date, line items, tax rate, and payment terms for the January cycle",
+        "ts": "2026-12-29T16:10:00Z",
+        "waiting": true
+       },
+       "task-sync": {
+        "line": "30 notes synced",
+        "status": "done",
+        "task": "Sync notes to the shared folder",
+        "ts": "2026-12-29T14:05:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       }
+      }
+     },
+     "selectedTask": "task-tidy"
+    }
+   }
+  },
+  "width": 720
+ },
+ "ReceiptsMinimum": {
+  "height": 520,
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/pages/Receipts.qml",
+  "variants": {
+   "completed": {
+    "_fixture": {
+     "receipt": {
+      "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+      "failing_check": "",
+      "proof_status": "proven",
+      "status": "done",
+      "step_count": 4,
+      "steps": [
+       {
+        "detail": "Active window: Write report",
+        "kind": "act",
+        "ms": 84,
+        "snapshot_id": "s-100",
+        "step": "observe",
+        "ts": "2026-12-28T18:22:04Z"
+       },
+       {
+        "detail": "Clicked Save button",
+        "kind": "act",
+        "ms": 142,
+        "snapshot_id": "s-101",
+        "step": "click",
+        "ts": "2026-12-28T18:22:05Z"
+       },
+       {
+        "detail": "Proof passed: Window title matched 'Saved'; dialog is no longer visible.",
+        "kind": "act",
+        "ms": 28,
+        "snapshot_id": "s-102",
+        "step": "proof",
+        "ts": "2026-12-28T18:22:06Z"
+       },
+       {
+        "detail": "Receipt recorded: done \u2014 Saved report.pdf and closed the dialog.",
+        "kind": "engine",
+        "ms": 2,
+        "snapshot_id": "s-102",
+        "step": "engine_receipt",
+        "ts": "2026-12-28T18:22:07Z"
+       }
+      ],
+      "summary": "Saved report.pdf and closed the dialog.",
+      "task": "Save the report and confirm the dialog closed",
+      "ts": "2026-12-28T18:22:07Z",
+      "turn_id": "t-a1b2c3d4"
+     },
+     "receipts": [
+      {
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "proof_status": "proven",
+       "status": "done",
+       "step_count": 4,
+       "summary": "Saved report.pdf and closed the dialog.",
+       "task": "Save the report and confirm the dialog closed",
+       "ts": "2026-12-28T18:22:07Z",
+       "turn_id": "t-a1b2c3d4"
+      }
+     ],
+     "receiptsLoaded": true,
+     "selectedReceipt": "t-a1b2c3d4"
+    }
+   },
+   "detailError": {
+    "_fixture": {
+     "receipt": null,
+     "receiptError": "Trace file for turn t-a1b2c3d4 could not be read.",
+     "receipts": [
+      {
+       "evidence_excerpt": "Window title matched 'Saved'; dialog is no longer visible.",
+       "failing_check": "",
+       "proof_status": "proven",
+       "status": "done",
+       "step_count": 4,
+       "summary": "Saved report.pdf and closed the dialog.",
+       "task": "Save the report and confirm the dialog closed",
+       "ts": "2026-12-28T18:22:07Z",
+       "turn_id": "t-a1b2c3d4"
+      }
+     ],
+     "receiptsLoaded": true,
+     "selectedReceipt": "t-a1b2c3d4"
+    }
+   },
+   "listError": {
+    "_fixture": {
+     "receipt": null,
+     "receipts": [],
+     "receiptsError": "Trace index could not be read: permission denied.",
+     "receiptsLoaded": false,
+     "selectedReceipt": ""
+    }
+   }
+  },
+  "width": 720
+ },
+ "Run": {
+  "height": 720,
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/pages/Run.qml",
+  "variants": {
+   "allTasks": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-clean": {
+        "line": "Cancelled before removing files.",
+        "status": "cancelled",
+        "task": "Clean temporary exports",
+        "ts": "2026-12-29T12:10:00Z"
+       },
+       "task-copy": {
+        "error": "Destination folder is not writable",
+        "status": "failed",
+        "task": "Copy receipts into the monthly folder",
+        "ts": "2026-12-29T13:12:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-open": {
+        "line": "Waiting for the client name",
+        "status": "waiting",
+        "task": "Open the invoice template and fill in the client name, billing address, due date, line items, tax rate, and payment terms for the January cycle",
+        "ts": "2026-12-29T16:10:00Z",
+        "waiting": true
+       },
+       "task-sync": {
+        "line": "30 notes synced",
+        "status": "done",
+        "task": "Sync notes to the shared folder",
+        "ts": "2026-12-29T14:05:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       },
+       "task-wait": {
+        "line": "Waiting for permission to overwrite report.pdf",
+        "seconds": 14,
+        "status": "waiting",
+        "task": "Save the quarterly report as PDF",
+        "ts": "2026-12-29T16:35:00Z",
+        "waiting": true
+       }
+      }
+     },
+     "selectedTask": "task-tidy"
+    }
+   },
+   "cancelled": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       },
+       "task-wait": {
+        "line": "Waiting for permission to overwrite report.pdf",
+        "seconds": 14,
+        "status": "waiting",
+        "task": "Save the quarterly report as PDF",
+        "ts": "2026-12-29T16:35:00Z",
+        "waiting": true
+       }
+      }
+     },
+     "selectedTask": "task-cancel"
+    }
+   },
+   "done": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       },
+       "task-wait": {
+        "line": "Waiting for permission to overwrite report.pdf",
+        "seconds": 14,
+        "status": "waiting",
+        "task": "Save the quarterly report as PDF",
+        "ts": "2026-12-29T16:35:00Z",
+        "waiting": true
+       }
+      }
+     },
+     "selectedTask": "task-done"
+    }
+   },
+   "emptyLedger": {
+    "_fixture": {
+     "patch": {
+      "tasks": {}
+     },
+     "selectedTask": ""
+    }
+   },
+   "failed": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       },
+       "task-wait": {
+        "line": "Waiting for permission to overwrite report.pdf",
+        "seconds": 14,
+        "status": "waiting",
+        "task": "Save the quarterly report as PDF",
+        "ts": "2026-12-29T16:35:00Z",
+        "waiting": true
+       }
+      }
+     },
+     "runError": "The last step failed: Window title did not match 'final.txt'.",
+     "selectedTask": "task-fail"
+    }
+   },
+   "noSelection": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       },
+       "task-wait": {
+        "line": "Waiting for permission to overwrite report.pdf",
+        "seconds": 14,
+        "status": "waiting",
+        "task": "Save the quarterly report as PDF",
+        "ts": "2026-12-29T16:35:00Z",
+        "waiting": true
+       }
+      }
+     },
+     "selectedTask": ""
+    }
+   },
+   "running": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       },
+       "task-wait": {
+        "line": "Waiting for permission to overwrite report.pdf",
+        "seconds": 14,
+        "status": "waiting",
+        "task": "Save the quarterly report as PDF",
+        "ts": "2026-12-29T16:35:00Z",
+        "waiting": true
+       }
+      }
+     },
+     "selectedTask": "task-tidy"
+    }
+   },
+   "waiting": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       },
+       "task-wait": {
+        "line": "Waiting for permission to overwrite report.pdf",
+        "seconds": 14,
+        "status": "waiting",
+        "task": "Save the quarterly report as PDF",
+        "ts": "2026-12-29T16:35:00Z",
+        "waiting": true
+       }
+      }
+     },
+     "selectedTask": "task-wait"
+    }
+   }
+  },
+  "width": 980
+ },
+ "RunMinimum": {
+  "height": 520,
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/pages/Run.qml",
+  "variants": {
+   "allTasks": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-clean": {
+        "line": "Cancelled before removing files.",
+        "status": "cancelled",
+        "task": "Clean temporary exports",
+        "ts": "2026-12-29T12:10:00Z"
+       },
+       "task-copy": {
+        "error": "Destination folder is not writable",
+        "status": "failed",
+        "task": "Copy receipts into the monthly folder",
+        "ts": "2026-12-29T13:12:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-open": {
+        "line": "Waiting for the client name",
+        "status": "waiting",
+        "task": "Open the invoice template and fill in the client name, billing address, due date, line items, tax rate, and payment terms for the January cycle",
+        "ts": "2026-12-29T16:10:00Z",
+        "waiting": true
+       },
+       "task-sync": {
+        "line": "30 notes synced",
+        "status": "done",
+        "task": "Sync notes to the shared folder",
+        "ts": "2026-12-29T14:05:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       },
+       "task-wait": {
+        "line": "Waiting for permission to overwrite report.pdf",
+        "seconds": 14,
+        "status": "waiting",
+        "task": "Save the quarterly report as PDF",
+        "ts": "2026-12-29T16:35:00Z",
+        "waiting": true
+       }
+      }
+     },
+     "selectedTask": "task-wait"
     }
    },
    "empty": {
     "_fixture": {
-     "receipts": [],
-     "receipt": null,
-     "receiptsLoaded": true
+     "patch": {
+      "tasks": {}
+     },
+     "selectedTask": ""
+    }
+   },
+   "running": {
+    "_fixture": {
+     "patch": {
+      "tasks": {
+       "task-cancel": {
+        "line": "Stopped after you pressed Stop task.",
+        "seconds": 8,
+        "status": "cancelled",
+        "task": "Archive old invoices into 2025",
+        "ts": "2026-12-29T15:58:00Z"
+       },
+       "task-done": {
+        "line": "Saved report.pdf and closed the dialog.",
+        "seconds": 41,
+        "status": "done",
+        "task": "Save the report and confirm the dialog closed",
+        "ts": "2026-12-29T15:30:00Z"
+       },
+       "task-fail": {
+        "seconds": 22,
+        "status": "failed",
+        "tail": "Window title did not match 'final.txt'",
+        "task": "Rename draft.txt to final.txt",
+        "ts": "2026-12-29T16:20:00Z"
+       },
+       "task-tidy": {
+        "line": "Sorting screenshot files by month",
+        "seconds": 37,
+        "status": "running",
+        "task": "Tidy Downloads and sort screenshots by month",
+        "ts": "2026-12-29T16:42:00Z"
+       },
+       "task-wait": {
+        "line": "Waiting for permission to overwrite report.pdf",
+        "seconds": 14,
+        "status": "waiting",
+        "task": "Save the quarterly report as PDF",
+        "ts": "2026-12-29T16:35:00Z",
+        "waiting": true
+       }
+      }
+     },
+     "selectedTask": "task-tidy"
     }
    }
-  }
+  },
+  "width": 720
+ },
+ "Settings": {
+  "height": 720,
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/pages/Settings.qml",
+  "variants": {
+   "dirty": {
+    "_fixture": {
+     "config": {
+      "agent.max_concurrent": "4",
+      "agent.verify_after_action": "true",
+      "core.auto_start": "true",
+      "core.log_level": "info",
+      "ui.reduce_motion": "false",
+      "ui.theme": "dark",
+      "ui.verification.very_long_setting_key_that_identifies_a_detailed_policy_value": "strict",
+      "voice.input_device": "default",
+      "voice.whisper_model": "base.en"
+     },
+     "configLoaded": true
+    },
+    "base": {
+     "agent.max_concurrent": "4"
+    },
+    "drafts": {
+     "agent.max_concurrent": "8"
+    }
+   },
+   "empty": {
+    "_fixture": {
+     "config": {},
+     "configLoaded": true
+    }
+   },
+   "error": {
+    "_fixture": {
+     "config": {},
+     "configError": "Trace config file could not be read.",
+     "configLoaded": true
+    }
+   },
+   "loaded": {
+    "_fixture": {
+     "config": {
+      "agent.max_concurrent": "4",
+      "agent.verify_after_action": "true",
+      "core.auto_start": "true",
+      "core.log_level": "info",
+      "ui.reduce_motion": "false",
+      "ui.theme": "dark",
+      "ui.verification.very_long_setting_key_that_identifies_a_detailed_policy_value": "strict",
+      "voice.input_device": "default",
+      "voice.whisper_model": "base.en"
+     },
+     "configLoaded": true
+    }
+   },
+   "loading": {
+    "_fixture": {
+     "config": {},
+     "configLoaded": false
+    }
+   },
+   "longKey": {
+    "_fixture": {
+     "config": {
+      "agent.max_concurrent": "4",
+      "agent.verify_after_action": "true",
+      "core.auto_start": "true",
+      "core.log_level": "info",
+      "ui.reduce_motion": "false",
+      "ui.theme": "dark",
+      "ui.verification.very_long_setting_key_that_identifies_a_detailed_policy_value": "strict",
+      "voice.input_device": "default",
+      "voice.whisper_model": "base.en"
+     },
+     "configLoaded": true
+    },
+    "query": "verification"
+   },
+   "noMatch": {
+    "_fixture": {
+     "config": {
+      "agent.max_concurrent": "4",
+      "agent.verify_after_action": "true",
+      "core.auto_start": "true",
+      "core.log_level": "info",
+      "ui.reduce_motion": "false",
+      "ui.theme": "dark",
+      "ui.verification.very_long_setting_key_that_identifies_a_detailed_policy_value": "strict",
+      "voice.input_device": "default",
+      "voice.whisper_model": "base.en"
+     },
+     "configLoaded": true
+    },
+    "query": "no-such-setting"
+   },
+   "offline": {
+    "_fixture": {
+     "config": {
+      "agent.max_concurrent": "4",
+      "agent.verify_after_action": "true",
+      "core.auto_start": "true",
+      "core.log_level": "info",
+      "ui.reduce_motion": "false",
+      "ui.theme": "dark",
+      "ui.verification.very_long_setting_key_that_identifies_a_detailed_policy_value": "strict",
+      "voice.input_device": "default",
+      "voice.whisper_model": "base.en"
+     },
+     "configLoaded": true,
+     "online": false
+    },
+    "base": {
+     "ui.theme": "dark"
+    },
+    "drafts": {
+     "ui.theme": "light"
+    }
+   },
+   "saved": {
+    "_fixture": {
+     "config": {
+      "agent.max_concurrent": "4",
+      "agent.verify_after_action": "true",
+      "core.auto_start": "true",
+      "core.log_level": "info",
+      "ui.reduce_motion": "false",
+      "ui.theme": "dark",
+      "ui.verification.very_long_setting_key_that_identifies_a_detailed_policy_value": "strict",
+      "voice.input_device": "default",
+      "voice.whisper_model": "base.en"
+     },
+     "configLoaded": true,
+     "configSaved": "agent.max_concurrent"
+    }
+   },
+   "saving": {
+    "_fixture": {
+     "config": {
+      "agent.max_concurrent": "4",
+      "agent.verify_after_action": "true",
+      "core.auto_start": "true",
+      "core.log_level": "info",
+      "ui.reduce_motion": "false",
+      "ui.theme": "dark",
+      "ui.verification.very_long_setting_key_that_identifies_a_detailed_policy_value": "strict",
+      "voice.input_device": "default",
+      "voice.whisper_model": "base.en"
+     },
+     "configLoaded": true,
+     "configSaving": "agent.max_concurrent"
+    },
+    "base": {
+     "agent.max_concurrent": "4"
+    },
+    "drafts": {
+     "agent.max_concurrent": "8"
+    }
+   }
+  },
+  "width": 980
+ },
+ "SettingsMinimum": {
+  "height": 520,
+  "mode": "variant",
+  "pad": 10,
+  "source": "../../../apps/wisp-gui/pages/Settings.qml",
+  "variants": {
+   "error": {
+    "_fixture": {
+     "config": {},
+     "configError": "Trace config file could not be read.",
+     "configLoaded": true
+    }
+   },
+   "loaded": {
+    "_fixture": {
+     "config": {
+      "agent.max_concurrent": "4",
+      "agent.verify_after_action": "true",
+      "core.auto_start": "true",
+      "core.log_level": "info",
+      "ui.reduce_motion": "false",
+      "ui.theme": "dark",
+      "ui.verification.very_long_setting_key_that_identifies_a_detailed_policy_value": "strict",
+      "voice.input_device": "default",
+      "voice.whisper_model": "base.en"
+     },
+     "configLoaded": true
+    }
+   }
+  },
+  "width": 720
  }
 }

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import "../components"
 import "../theme"
 import "../lib/model.js" as Model
@@ -13,6 +14,10 @@ Item {
 
   readonly property bool canSubmit: service !== null && !service.submitting &&
     draft.trim().length > 0
+  readonly property int recentCount: service !== null
+    ? service.taskNames.length : 0
+  readonly property string commandError: service !== null
+    ? String(service.commandError || "") : ""
 
   function submit() {
     if (!canSubmit) return
@@ -24,13 +29,22 @@ Item {
     })
   }
 
+  function clearDraft() {
+    root.draft = ""
+    taskField.text = ""
+  }
+
   Rectangle {
     anchors.fill: parent
     color: Theme.canvas
 
     Flickable {
+      id: scroller
       anchors.fill: parent
-      anchors.margins: Theme.spaceXl
+      anchors.leftMargin: Theme.spaceXl
+      anchors.rightMargin: Theme.spaceXl
+      anchors.topMargin: Theme.spaceXl
+      anchors.bottomMargin: Theme.spaceMd
       contentWidth: width
       contentHeight: body.implicitHeight
       clip: true
@@ -39,100 +53,206 @@ Item {
 
       Column {
         id: body
-        width: parent.width
+        width: scroller.width
         spacing: Theme.spaceLg
 
-        Text {
+        Column {
           width: parent.width
-          text: "Command"
-          color: Theme.ink
-          font.family: Theme.fontFamily
-          font.pixelSize: Theme.fontXl
-          font.weight: Theme.fontBold
-        }
+          spacing: Theme.spaceXs
 
-        Text {
-          width: parent.width
-          text: "Describe one task. Wisp runs it on this desktop and reports each step."
-          color: Theme.inkMuted
-          font.family: Theme.fontFamily
-          font.pixelSize: Theme.fontMd
-          wrapMode: Text.WordWrap
-        }
-
-        WCard {
-          width: parent.width
-          title: "New task"
-          subtitle: "The task starts in the background. Watch it on the Run tab."
-
-          WField {
-            id: taskField
+          Text {
             width: parent.width
-            label: "Task"
-            placeholder: "Open Downloads and group screenshots by month"
-            onTextChanged: root.draft = text
-            onAccepted: root.submit()
-          }
-
-          Row {
-            spacing: Theme.spaceSm
-
-            WButton {
-              text: root.service && root.service.submitting ? "Starting…" : "Run task"
-              kind: "primary"
-              enabled: root.canSubmit
-              onClicked: root.submit()
-            }
-
-            WButton {
-              text: "Clear"
-              kind: "quiet"
-              enabled: root.draft.length > 0
-              onClicked: {
-                root.draft = ""
-                taskField.text = ""
-              }
-            }
+            text: "Command"
+            color: Theme.ink
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontXl
+            font.weight: Theme.fontBold
           }
 
           Text {
-            visible: root.service !== null && root.service.commandError.length > 0
             width: parent.width
-            text: root.service !== null ? root.service.commandError : ""
-            color: Theme.fail
+            text: "Describe one task. Wisp runs it on this desktop and reports each step."
+            color: Theme.inkMuted
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSm
+            font.pixelSize: Theme.fontMd
             wrapMode: Text.WordWrap
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
           }
         }
 
-        WCard {
+        Rectangle {
+          id: commandBand
           width: parent.width
-          title: "Recent tasks"
-          subtitle: root.service !== null && root.service.taskNames.length > 0
-            ? "Select a task to follow it."
-            : "No tasks yet. Start one above."
+          height: bandBody.implicitHeight + Theme.spaceLg * 2
+          color: Theme.surface
+          radius: Theme.radiusMd
+          border.width: 1
+          border.color: Theme.keyline
+
+          Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: Theme.radiusMd
+            anchors.bottomMargin: Theme.radiusMd
+            width: 3
+            color: Theme.accent
+          }
 
           Column {
+            id: bandBody
+            x: Theme.spaceLg
+            y: Theme.spaceLg
+            width: parent.width - Theme.spaceLg * 2
+            spacing: Theme.spaceMd
+
+            WField {
+              id: taskField
+              width: parent.width
+              label: "New task"
+              text: root.draft
+              placeholder: "Open Downloads and group screenshots by month"
+              onTextChanged: {
+                if (text !== root.draft) root.draft = text
+              }
+              onAccepted: root.submit()
+            }
+
+            Row {
+              width: parent.width
+              spacing: Theme.spaceSm
+
+              WButton {
+                id: runButton
+                text: root.service !== null && root.service.submitting
+                  ? "Starting…" : "Run task"
+                kind: "primary"
+                enabled: root.canSubmit
+                onClicked: root.submit()
+              }
+
+              WButton {
+                id: clearButton
+                text: "Clear"
+                kind: "quiet"
+                enabled: root.draft.length > 0
+                onClicked: root.clearDraft()
+              }
+
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - runButton.width
+                  - clearButton.width - Theme.spaceSm * 2
+                text: "The task starts in the background. Follow it on Run."
+                color: Theme.inkMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSm
+                elide: Text.ElideRight
+              }
+            }
+
+            Rectangle {
+              visible: root.commandError.length > 0
+              width: parent.width
+              height: visible ? errorRow.implicitHeight + Theme.spaceSm * 2 : 0
+              color: Theme.canvas
+              radius: Theme.radiusSm
+              border.width: 1
+              border.color: Theme.fail
+
+              Row {
+                id: errorRow
+                x: Theme.spaceSm
+                y: Theme.spaceSm
+                width: parent.width - Theme.spaceSm * 2
+                spacing: Theme.spaceSm
+
+                Text {
+                  width: parent.width
+                  text: root.commandError
+                  color: Theme.fail
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontSm
+                  wrapMode: Text.WordWrap
+                  Accessible.role: Accessible.AlertMessage
+                  Accessible.name: text
+                }
+              }
+            }
+          }
+        }
+
+        Column {
+          width: parent.width
+          spacing: Theme.spaceSm
+
+          Row {
             width: parent.width
-            spacing: Theme.spaceXs
+            spacing: Theme.spaceMd
+
+            Column {
+              width: parent.width - taskCount.width - Theme.spaceMd
+              spacing: 2
+
+              Text {
+                width: parent.width
+                text: "Recent tasks"
+                color: Theme.ink
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontLg
+                font.weight: Theme.fontBold
+              }
+
+              Text {
+                width: parent.width
+                text: root.recentCount > 0
+                  ? "Select a task to follow it."
+                  : "No tasks yet. Start one above."
+                color: Theme.inkMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSm
+                elide: Text.ElideRight
+              }
+            }
+
+            Text {
+              id: taskCount
+              anchors.verticalCenter: parent.verticalCenter
+              text: root.recentCount + (root.recentCount === 1 ? " task" : " tasks")
+              color: Theme.inkMuted
+              font.family: Theme.fontFamily
+              font.pixelSize: Theme.fontSm
+            }
+          }
+
+          Rectangle {
+            width: parent.width
+            height: 1
+            color: Theme.keyline
+          }
+
+          Column {
+            id: recentList
+            width: parent.width
 
             Repeater {
-              model: root.service !== null ? root.service.taskNames.slice(0, 6) : []
+              model: root.service !== null
+                ? root.service.taskNames.slice(0, 6) : []
 
               Rectangle {
                 id: row
                 readonly property var info: root.service !== null
                   ? root.service.tasks[modelData] || null : null
-                width: parent.width
-                height: Math.max(52, rowText.implicitHeight + Theme.spaceMd * 2)
-                radius: Theme.radiusMd
-                color: rowMouse.containsMouse ? Theme.raised : "transparent"
-                border.width: 1
-                border.color: Theme.keyline
+                readonly property bool selected: root.service !== null
+                  && root.service.selectedTask === modelData
+                width: recentList.width
+                height: Math.max(60, rowText.implicitHeight + Theme.spaceMd * 2)
+                color: rowMouse.containsMouse ? Theme.raised
+                  : row.activeFocus ? Theme.selection : "transparent"
+                border.width: row.activeFocus ? 2 : 0
+                border.color: Theme.focus
                 activeFocusOnTab: true
+
+                Behavior on color { ColorAnimation { duration: Theme.motionFast } }
 
                 Accessible.role: Accessible.Button
                 Accessible.name: Model.taskLine(info)
@@ -151,6 +271,23 @@ Item {
                   onClicked: root.openTask(modelData)
                 }
 
+                Rectangle {
+                  visible: row.selected
+                  anchors.left: parent.left
+                  anchors.top: parent.top
+                  anchors.bottom: parent.bottom
+                  width: 2
+                  color: Theme.accent
+                }
+
+                Rectangle {
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  anchors.bottom: parent.bottom
+                  height: 1
+                  color: Theme.keyline
+                }
+
                 Row {
                   anchors.fill: parent
                   anchors.leftMargin: Theme.spaceMd
@@ -160,7 +297,8 @@ Item {
                   Column {
                     id: rowText
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - rowBadge.width - Theme.spaceSm
+                    width: row.width - Theme.spaceMd * 2 - rowBadge.width - Theme.spaceSm
+                    spacing: 2
 
                     Text {
                       width: parent.width
@@ -188,19 +326,39 @@ Item {
                     state: Model.badgeState(row.info)
                   }
                 }
+              }
+            }
 
-                Rectangle {
-                  visible: row.activeFocus
-                  anchors.fill: parent
-                  color: "transparent"
-                  radius: Theme.radiusMd
-                  border.width: 2
-                  border.color: Theme.focus
-                }
+            Rectangle {
+              visible: root.recentCount === 0
+              width: parent.width
+              height: visible ? emptyRow.implicitHeight + Theme.spaceLg * 2 : 0
+              color: "transparent"
+
+              Text {
+                id: emptyRow
+                x: Theme.spaceMd
+                y: Theme.spaceLg
+                width: parent.width - Theme.spaceMd * 2
+                text: "No recent tasks. A finished or running task will appear here."
+                color: Theme.inkMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSm
+                wrapMode: Text.WordWrap
+              }
+
+              Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: Theme.keyline
               }
             }
           }
         }
+
+        Item { width: 1; height: Theme.spaceSm }
       }
     }
   }

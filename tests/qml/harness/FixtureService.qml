@@ -1,11 +1,12 @@
 import QtQuick
 import "../../../shell-plugin/lib/state.js" as Reader
-import "../../../shell-plugin/lib/copy.js" as Copy
+import "../../../apps/wisp-gui/lib/copy.js" as Copy
 import "../../../shell-plugin/lib/status.js" as Status
 import "../../../shell-plugin/lib/motion.js" as Motion
 import "../../../shell-plugin/lib/run.js" as Run
 import "../../../shell-plugin/lib/rate.js" as Rate
 import "../../../shell-plugin/lib/dev.js" as Dev
+import "../../../apps/wisp-gui/lib/model.js" as AppModel
 
 
 Item {
@@ -95,6 +96,21 @@ Item {
   property string mic: ""
   property string turnId: ""
   property bool offline: true
+  property bool online: true
+  property bool submitting: false
+  property string commandError: ""
+  property string runError: ""
+  property string selectedTask: ""
+  property var config: ({})
+  property string configError: ""
+  property string configSaving: ""
+  property var submitRequests: []
+  property var cancelRequests: []
+  property int refreshCalls: 0
+  readonly property var taskNames: AppModel.orderedTaskNames(tasks)
+  readonly property var selectedTaskInfo: selectedTask.length > 0 && tasks && tasks[selectedTask]
+    ? tasks[selectedTask] : null
+  readonly property bool hasRunningTask: AppModel.hasRunning(tasks)
   property bool stale: false
   property bool contractNewer: false
   readonly property bool busy: Status.BUSY.indexOf(status) >= 0
@@ -135,6 +151,15 @@ Item {
   property int loadConfigCalls: 0
   property var configSetCalls: []
   function loadConfig() { root.loadConfigCalls += 1; }
+  function submitTask(text, callback) {
+    var value = String(text || "").trim();
+    root.submitRequests = root.submitRequests.concat([value]);
+    if (callback) callback(true, root.selectedTask || "task-fixture");
+  }
+  function cancelTask(name) {
+    root.cancelRequests = root.cancelRequests.concat([String(name || "")]);
+  }
+  function refreshStatus() { root.refreshCalls += 1; }
   function loadReceipts() { root.loadReceiptsCalls += 1; }
   function openReceipt(turn) {
     root.receiptRequests = root.receiptRequests.concat([String(turn || "")]);
@@ -159,6 +184,9 @@ Item {
   function configSet(key, value) {
     root.configSetCalls = root.configSetCalls.concat([{ key: key, value: value }]);
   }
+  function setConfig(key, value) {
+    root.configSetCalls = root.configSetCalls.concat([{ key: String(key), value: String(value) }]);
+  }
   function retrySettings() {}
   function loadConnectors() {}
   function connectAdd(alias) { return false; }
@@ -178,10 +206,19 @@ Item {
     root.receiptsLoaded = mods ? mods.receiptsLoaded !== false : false;
     root.receiptLoading = mods ? mods.receiptLoading === true : false;
     root.weeklyRecap = mods && mods.weeklyRecap ? mods.weeklyRecap : null;
-    
-    
-    root.configValues = mods && mods.config ? mods.config : ({});
+    root.online = mods && mods.online !== undefined ? mods.online === true
+      : !(mods && mods.offline === true);
+    root.submitting = mods ? mods.submitting === true : false;
+    root.commandError = mods && mods.commandError ? String(mods.commandError) : "";
+    root.runError = mods && mods.runError ? String(mods.runError) : "";
+    root.selectedTask = mods && mods.selectedTask ? String(mods.selectedTask) : "";
+    root.config = mods && mods.config ? mods.config : ({});
+    root.configValues = root.config;
     root.configLoaded = !(mods && mods.configLoaded === false);
+    root.configError = mods && mods.configError ? String(mods.configError)
+      : (mods && mods.configReadError ? String(mods.configReadError) : "");
+    root.configSaving = mods && mods.configSaving ? String(mods.configSaving) : "";
+    root.configSaved = mods && mods.configSaved ? String(mods.configSaved) : "";
     root.configReadError = mods && mods.configReadError ? mods.configReadError : "";
     root.configState = mods && mods.configState ? mods.configState : ({});
     root.configErrors = mods && mods.configErrors ? mods.configErrors : ({});

@@ -560,6 +560,7 @@ STRINGS = {
     "ui.receipts.select": "Select a turn",
     "ui.receipts.select.hint": "Open a past turn to see its proof and ordered trace steps.",
     "ui.receipts.loading": "Loading receipt…",
+    "ui.receipts.loading.list": "Loading receipts…",
     "ui.receipts.ms": "ms",
     "ui.receipts.snapshot": "snapshot",
     "ui.receipts.detail.failing": "Failing check",
@@ -569,6 +570,8 @@ STRINGS = {
     "ui.receipts.error.list_read": "Receipts read failed.",
     "ui.receipts.error.read": "Receipt read failed.",
     "ui.receipts.error.no_receipt": "Core returned no receipt.",
+    "ui.gui.set.offline": "wisp is not running. Start wispd to save settings.",
+    "ui.gui.set.error": "settings error",
 }
 
 def _word_tone(r: dict) -> tuple:
