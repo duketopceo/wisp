@@ -383,7 +383,9 @@ class TestHandlerActionStream(unittest.TestCase):
              "busy": self.threading.Event(),
              "interrupt": self.threading.Event(),
              "choice_event": self.threading.Event(),
-             "choice_pick": ""}
+             "choice_pick": "",
+             "rec": None,
+             "rec_lock": self.threading.Lock()}
         if ctl:
             c.update(ctl)
         return _user_handler(self.w, self.bus, {}, c)
