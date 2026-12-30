@@ -13,11 +13,17 @@ Item {
   property var base: ({})
   property string budgetError: ""
   property string budgetNotice: ""
+  property var budgetPending: ({})
 
   readonly property var spend: Model.spendSummary(
     service !== null && service.state ? service.state : ({}))
-  readonly property bool budgetDirty: changed("budget.daily_usd") ||
-    changed("budget.monthly_usd")
+  readonly property var dailyCap: root.spend.dailyCap
+  readonly property var monthlyCap: root.spend.monthlyCap
+  readonly property bool budgetDirty: edited("budget.daily_usd") ||
+    edited("budget.monthly_usd")
+
+  onDailyCapChanged: root.syncDrafts()
+  onMonthlyCapChanged: root.syncDrafts()
   readonly property bool gateOn: coreValue("budget.gate_primary").toLowerCase() === "true"
 
   readonly property var configMap: service !== null && service.config ? service.config : ({})
@@ -81,23 +87,38 @@ Item {
     return root.draftValue(key) !== root.coreValue(key)
   }
 
+  function edited(key) {
+    return root.drafts[key] !== undefined &&
+      root.draftValue(key) !== String(root.base[key] === undefined
+        ? "" : root.base[key])
+  }
+
   function syncDrafts() {
     var next = {}
     var baseNext = {}
     var capKeys = ["budget.daily_usd", "budget.monthly_usd"]
+    var saved = root.service !== null
+      ? String(root.service.configSaved || "") : ""
+    var savedBatch = saved === "budget"
+    var savedKey = !savedBatch && saved.length > 0 ? saved : ""
+    var pending = root.budgetPending || {}
+    if (savedBatch && Object.keys(pending).length > 0)
+      root.budgetPending = ({})
     function merge(key) {
       var core = root.coreValue(key)
       baseNext[key] = core
-      var dirty = root.drafts[key] !== undefined &&
-        root.base[key] !== undefined &&
-        root.draftValue(key) !== String(root.base[key])
-      next[key] = dirty ? root.draftValue(key) : core
+      var draft = root.drafts[key]
+      var dirty = root.edited(key)
+      var acknowledged = savedBatch && pending[key] !== undefined &&
+        root.draftValue(key) === String(pending[key])
+      if (acknowledged || savedKey === key) {
+        next[key] = core
+        return
+      }
+      next[key] = draft !== undefined && dirty ? root.draftValue(key) : core
     }
     for (var key in root.configMap) merge(key)
     for (var i = 0; i < capKeys.length; i++) merge(capKeys[i])
-    if (root.service !== null && root.service.configSaved.length > 0) {
-      next[root.service.configSaved] = root.coreValue(root.service.configSaved)
-    }
     root.base = baseNext
     root.drafts = next
   }
@@ -133,14 +154,20 @@ Item {
       return
     }
     var patch = {}
-    if (root.changed("budget.daily_usd")) patch["budget.daily_usd"] = daily
-    if (root.changed("budget.monthly_usd")) patch["budget.monthly_usd"] = monthly
+    if (root.edited("budget.daily_usd")) patch["budget.daily_usd"] = daily
+    if (root.edited("budget.monthly_usd")) patch["budget.monthly_usd"] = monthly
     root.budgetError = ""
     if (Object.keys(patch).length === 0) {
       root.budgetNotice = root.tr("ui.budget.notice.none")
       return
     }
+    root.budgetPending = patch
+    var normalized = {}
+    for (var existing in root.drafts) normalized[existing] = root.drafts[existing]
+    for (var key in patch) normalized[key] = String(patch[key])
+    root.drafts = normalized
     root.service.setConfigs(patch, function (ok) {
+      root.budgetPending = ({})
       root.budgetNotice = ok ? root.tr("ui.budget.notice.saved") : ""
     })
   }

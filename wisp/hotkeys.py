@@ -27,16 +27,24 @@ def talk_chord(cfg: dict | None) -> str:
     return f"{_string(hk.get('mod'), 'SUPER').upper()} + {_string(hk.get('key'), 'D').upper()}"
 
 
+_ALT_TOKENS = frozenset({"ALT", "MOD1", "ALT_L", "ALT_R"})
+
+
+def _has_alt_mod(mod: str) -> bool:
+    return any(token in _ALT_TOKENS for token in
+               (part.strip().upper() for part in mod.split("+")))
+
+
 def rate_chord(cfg: dict | None) -> str:
     hk = _section(cfg, "hotkey")
     mod = _string(hk.get("mod"), "SUPER").upper()
     key = _string(hk.get("key"), "D").upper()
-    extra = "CTRL" if "ALT" in mod else "ALT"
+    extra = "CTRL" if _has_alt_mod(mod) else "ALT"
     return f"{mod} + {extra} + {key}"
 
 
-def chord_identity(combo: str) -> tuple[int, str]:
-    """Return the modifier mask and key independent of modifier order."""
+def chord_identity(combo: str) -> tuple[int, str, tuple[str, ...]]:
+    """Return mask, key, and side-specific modifiers independent of order."""
     return _combo_parts(combo)
 
 
@@ -45,7 +53,7 @@ def cancel_chord(cfg: dict | None) -> str:
     mod = _string(hk.get("mod"), "SUPER").upper()
     key = _string(hk.get("key"), "D").upper()
     cancel = _string(hk.get("cancel_key"), "C").upper()
-    extra = "CTRL" if "ALT" in mod else "ALT"
+    extra = "CTRL" if _has_alt_mod(mod) else "ALT"
     fallback_text = _chord_setting(
         _section(cfg, "composer"), "fallback_chord", "SUPER + ALT + X")
     fallback = chord_identity(fallback_text) if fallback_text else None
@@ -68,22 +76,44 @@ def cancel_chord(cfg: dict | None) -> str:
 _MOD_BITS = {"SHIFT": 1, "CAPS": 2, "CTRL": 4, "CONTROL": 4,
              "ALT": 8, "MOD1": 8, "MOD2": 16, "MOD3": 32,
              "SUPER": 64, "WIN": 64, "MOD4": 64, "LOGO": 64,
-             "MOD5": 128}
+             "MOD5": 128,
+             "SHIFT_L": 1, "SHIFT_R": 1,
+             "CTRL_L": 4, "CTRL_R": 4,
+             "CONTROL_L": 4, "CONTROL_R": 4,
+             "ALT_L": 8, "ALT_R": 8,
+             "SUPER_L": 64, "SUPER_R": 64,
+             "WIN_L": 64, "WIN_R": 64,
+             "MOD4_L": 64, "MOD4_R": 64,
+             "LOGO_L": 64, "LOGO_R": 64}
+_SIDE_MODS = {
+    "SHIFT_L": "SHIFT_L", "SHIFT_R": "SHIFT_R",
+    "CTRL_L": "CTRL_L", "CONTROL_L": "CTRL_L",
+    "CTRL_R": "CTRL_R", "CONTROL_R": "CTRL_R",
+    "ALT_L": "ALT_L", "ALT_R": "ALT_R",
+    "SUPER_L": "SUPER_L", "WIN_L": "SUPER_L",
+    "MOD4_L": "SUPER_L", "LOGO_L": "SUPER_L",
+    "SUPER_R": "SUPER_R", "WIN_R": "SUPER_R",
+    "MOD4_R": "SUPER_R", "LOGO_R": "SUPER_R",
+}
 _NAMED_BITS = (("SUPER", 64), ("CTRL", 4), ("ALT", 8), ("SHIFT", 1))
 
 
-def _combo_parts(chord: str) -> tuple[int, str]:
+def _combo_parts(chord: str) -> tuple[int, str, tuple[str, ...]]:
     parts = [p.strip().upper() for p in chord.split("+") if p.strip()]
     if not parts:
-        return 0, ""
+        return 0, "", ()
     mask = 0
+    extra: list[str] = []
     for part in parts[:-1]:
         mask |= _MOD_BITS.get(part, 0)
-    return mask, parts[-1]
+        side = _SIDE_MODS.get(part)
+        if side is not None:
+            extra.append(side)
+    return mask, parts[-1], tuple(sorted(set(extra)))
 
 
 def _chord_matches(bind: dict, chord: str) -> bool:
-    mask, key = _combo_parts(chord)
+    mask, key, _extra = _combo_parts(chord)
     live_key = str(bind.get("key", "")).strip().upper()
     if live_key and live_key != key:
         return False

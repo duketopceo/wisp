@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import datetime
 from contextlib import suppress
+import json
 import os
 import pathlib
 import re
@@ -14,7 +15,7 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from wisp import desktop as _desktop              
-from wisp import cancel, config, endpoint as _endpoint, ipc, pipeline, speech, state as state_mod, trace as _trace              
+from wisp import cancel, config, endpoint as _endpoint, hotkeys, hypr, ipc, pipeline, speech, state as state_mod, trace as _trace
 
                                                                   
 _DAEMON_ST = None
@@ -74,7 +75,6 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             st.publish(None, tasks=agents.tasks())                
             return {"ok": True, "state": st.snapshot()}
         if c == "binds":
-            from wisp import hotkeys, hypr
             live, up = [], False
             try:
                 up = hypr.available()
@@ -98,31 +98,11 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             from wisp import handsfree
             if phase == "cancel":
                 handsfree.interrupted()
-                interrupted = False
-
-                def _cancel_turn():
-                    nonlocal interrupted
-                    if interrupted or not ctl["busy"].is_set():
-                        return
-                    _interrupt(ctl)
-                    tok = ctl.get("token")
-                    if tok is not None:
-                        tok.cancel()
-                    _drop_speculation(ctl)
-                    speech.stop()
-                    state_mod.action_add(st, "interrupt", "cancel",
-                                         status="done")
-                    interrupted = True
-
-                # Signal a running turn before recorder cleanup can block.
-                _cancel_turn()
-                cancelled = _cancel_recording(st, ctl, include_mini=True)
-                # _cancel_recording waits for an in-flight release handoff;
-                # cancel the turn it submits before returning.
-                _cancel_turn()
-                if cancelled or interrupted:
+                result = _run_cancel(st, ctl, include_mini=True,
+                                     always=False, label="cancel")
+                if result["cancelled"] or result["interrupted"]:
                     reply = {"ok": True, "cancelled": True}
-                    if interrupted:
+                    if result["interrupted"]:
                         reply["interrupted"] = True
                     return reply
                 return {"ok": True, "cancelled": False}
@@ -139,6 +119,10 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 threading.Thread(target=_HEALTH.on_press,
                                  daemon=True).start()
             with ctl["rec_lock"]:
+                if _cancelling(ctl):
+                    if phase == "stop":
+                        return {"ok": True, "stopped": True}
+                    return {"ok": False, "error": "busy"}
                 if phase == "start" and ctl["rec"] is not None:
                     # A repeated key-down must never submit the capture it
                     # appears to be holding. Release or explicit stop submits;
@@ -309,13 +293,14 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
             if not text:
                 return {"ok": False, "error": "empty"}
             with ctl["rec_lock"]:
-                if ctl["rec"] is not None or ctl["busy"].is_set():
+                if _cancelling(ctl) or ctl["rec"] is not None\
+                        or ctl["busy"].is_set():
                     return {"ok": False, "error": "busy"}
                 ctl["busy"].set()
                 ctl["busy_since"] = time.monotonic()
-            tid = st.begin_turn()
-            ctl["interrupt"].clear()
-            ctl["token"] = cancel.CancelToken()
+                tid = st.begin_turn()
+                ctl["interrupt"].clear()
+                ctl["token"] = cancel.CancelToken()
             speech.stop()
             threading.Thread(target=_run_listen,
                              args=(st, cfg, ctl, None, None, tid, text),
@@ -600,17 +585,10 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                 st.publish(None, spend=_ledger.spend_field(cfg))
             return {"ok": True, "config": cfg}
         if c == "interrupt":
-            _interrupt(ctl)
             from wisp import handsfree
             handsfree.interrupted()                                       
-            _drop_speculation(ctl)
-            tok = ctl.get("token")
-            if tok is not None:
-                tok.cancel()                                       
-            speech.stop()
-            state_mod.action_add(st, "interrupt", "interrupt",
-                                 status="done")
-            _cancel_recording(st, ctl, include_mini=True)
+            _run_cancel(st, ctl, include_mini=True, always=True,
+                        label="interrupt")
             return {"ok": True}
         if c == "context":
             from wisp import context as _ctx
@@ -682,18 +660,39 @@ def _tap_chips(cfg: dict, held: float) -> dict:
     return {"chips": payload} if payload else {}
 
 
-def _cancel_recording(st, ctl: dict, include_mini: bool = False) -> bool:
-    with ctl["rec_lock"]:
-        rec = ctl["rec"]
-        if rec is None:
-            return False
-        mini = ctl.get("mini")
-        if mini is not None and not include_mini:
-            return False
-        ctl["rec"] = None
-        if mini is not None:
-            ctl.pop("mini", None)
+def _cancelling(ctl: dict) -> bool:
+    gate = ctl.get("cancelling")
+    return bool(gate is not None and gate.is_set())
+
+
+def _cancel_spec(spec) -> None:
+    if spec is None:
+        return
+    try:
+        spec.cancel()
+    except Exception as e:
+        dlog(f"speculative cleanup failed: {e}")
+
+
+def _take_capture_locked(st, ctl: dict, include_mini: bool = False):
+    rec = ctl["rec"]
+    if rec is None:
+        return None
+    mini = ctl.get("mini")
+    if mini is not None and not include_mini:
+        return None
+    ctl["rec"] = None
     if mini is not None:
+        ctl.pop("mini", None)
+        return {"rec": rec, "mini": mini, "tid": None, "spec": None}
+    tid = ctl.pop("turn", None) or st.current_turn()
+    spec = ctl.pop("spec", None)
+    return {"rec": rec, "mini": None, "tid": tid, "spec": spec}
+
+
+def _finish_capture(st, snapshot: dict) -> None:
+    rec = snapshot["rec"]
+    if snapshot["mini"] is not None:
         # A mini capture is a follow-up to an already running turn; discard
         # only the audio and leave that turn untouched.
         try:
@@ -701,18 +700,72 @@ def _cancel_recording(st, ctl: dict, include_mini: bool = False) -> bool:
         except Exception as e:
             dlog(f"listen: mini cancel cleanup failed: {e}")
         dlog("listen: mini capture cancelled")
-        return True
-    tid = ctl.pop("turn", None) or st.current_turn()
+        return
+    tid = snapshot["tid"]
     try:
         pipeline.record_stop(rec, st.turn(tid), discard=True)
     finally:
         with suppress(Exception):
-            _drop_speculation(ctl)
+            _cancel_spec(snapshot["spec"])
         st.turn(tid).transition("idle", error="", error_code="cancelled",
                                 error_detail="", choices=[], prompt_id="",
                                 confirm=None, result="", transcript="")
     dlog("listen: capture cancelled")
+
+
+def _cancel_recording(st, ctl: dict, include_mini: bool = False) -> bool:
+    with ctl["rec_lock"]:
+        snapshot = _take_capture_locked(st, ctl, include_mini=include_mini)
+    if snapshot is None:
+        return False
+    _finish_capture(st, snapshot)
     return True
+
+
+def _run_cancel(st, ctl: dict, include_mini: bool = True,
+                always: bool = False, label: str = "cancel") -> dict:
+    with ctl["rec_lock"]:
+        if "cancel_lock" not in ctl:
+            ctl["cancel_lock"] = threading.Lock()
+        if "cancelling" not in ctl:
+            ctl["cancelling"] = threading.Event()
+        cancel_lock = ctl["cancel_lock"]
+        gate = ctl["cancelling"]
+    with cancel_lock:
+        gate.set()
+        try:
+            pre_token = ctl.get("token")
+            interrupted = False
+            if always or ctl["busy"].is_set():
+                _interrupt(ctl)
+                if pre_token is not None:
+                    pre_token.cancel()
+                speech.stop()
+                state_mod.action_add(st, "interrupt", label, status="done")
+                interrupted = True
+            with ctl["rec_lock"]:
+                busy = ctl["busy"].is_set()
+                token = ctl.get("token")
+                running_spec = (ctl.pop("spec", None)
+                                if (always or busy) else None)
+                snapshot = _take_capture_locked(st, ctl,
+                                                include_mini=include_mini)
+            if not interrupted and (always or busy):
+                _interrupt(ctl)
+                if token is not None:
+                    token.cancel()
+                speech.stop()
+                state_mod.action_add(st, "interrupt", label, status="done")
+                interrupted = True
+            elif interrupted and token is not None and token is not pre_token:
+                token.cancel()
+            _cancel_spec(running_spec)
+            if snapshot is not None:
+                _finish_capture(st, snapshot)
+            return {"cancelled": snapshot is not None,
+                    "interrupted": interrupted}
+        finally:
+            gate.clear()
 
 
 def _drop_speculation(ctl: dict) -> None:
@@ -1188,7 +1241,9 @@ def run_daemon(cfg: dict) -> int:
            "interrupt": threading.Event(),
            "choice_event": threading.Event(), "choice_pick": "",
            "broker": cancel.PromptBroker(), "token": None,
-           "rec": None, "rec_lock": threading.Lock()}
+           "rec": None, "rec_lock": threading.Lock(),
+           "cancel_lock": threading.Lock(),
+           "cancelling": threading.Event()}
     _DAEMON_ST, _DAEMON_CFG, _DAEMON_CTL = st, cfg, ctl
                                                                        
     from wisp import agent_ask as _agent_ask

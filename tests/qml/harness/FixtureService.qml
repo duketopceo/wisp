@@ -161,8 +161,11 @@ Item {
   }
   function skipRatePrompt() { return false; }
   
+  signal configUpdated()
   property int loadConfigCalls: 0
   property var configSetCalls: []
+  property var configSetManyCalls: []
+  property var configSetManyImpl: null
   function loadConfig() { root.loadConfigCalls += 1; }
   function submitTask(text, callback) {
     var value = String(text || "").trim();
@@ -199,6 +202,22 @@ Item {
   }
   function setConfig(key, value) {
     root.configSetCalls = root.configSetCalls.concat([{ key: String(key), value: String(value) }]);
+  }
+  function setConfigs(patch, callback) {
+    root.configSetManyCalls = root.configSetManyCalls.concat([patch]);
+    if (root.configSetManyImpl) {
+      root.configSetManyImpl(patch, callback);
+      return true;
+    }
+    var next = {};
+    for (var k in root.config) next[k] = root.config[k];
+    for (var key in patch) next[key] = String(patch[key]);
+    root.config = next;
+    root.configValues = next;
+    root.configSaved = "budget";
+    root.configUpdated();
+    if (callback) callback(true);
+    return true;
   }
   function retrySettings() {}
   function loadConnectors() {}

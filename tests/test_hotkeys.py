@@ -23,7 +23,12 @@ def _wispd():
 
 
 def _bind(combo, desc, arg="", **extra):
-    bits = {"SHIFT": 1, "CTRL": 4, "ALT": 8, "SUPER": 64}
+    bits = {"SHIFT": 1, "CAPS": 2, "CTRL": 4, "CONTROL": 4,
+            "ALT": 8, "SUPER": 64, "WIN": 64, "MOD4": 64, "LOGO": 64,
+            "SHIFT_L": 1, "SHIFT_R": 1, "CTRL_L": 4, "CTRL_R": 4,
+            "CONTROL_L": 4, "CONTROL_R": 4, "ALT_L": 8, "ALT_R": 8,
+            "SUPER_L": 64, "SUPER_R": 64, "WIN_L": 64, "WIN_R": 64,
+            "MOD4_L": 64, "MOD4_R": 64, "LOGO_L": 64, "LOGO_R": 64}
     parts = [p.strip().upper() for p in combo.split("+")]
     mask = sum(bits.get(p, 0) for p in parts[:-1])
     return {"modmask": mask, "key": parts[-1], "description": desc,
@@ -71,6 +76,23 @@ class TestChords(unittest.TestCase):
         self.assertEqual(hotkeys.chord_identity("LOGO + D"),
                          hotkeys.chord_identity("WIN + D"))
 
+    def test_side_specific_alt_is_distinct_and_aliases_match(self):
+        side = hotkeys.chord_identity("ALT_R + CTRL + C")
+        self.assertNotEqual(side, hotkeys.chord_identity("CTRL + C"))
+        self.assertNotEqual(side, hotkeys.chord_identity("ALT + CTRL + C"))
+        self.assertNotEqual(side, hotkeys.chord_identity("ALT_L + CTRL + C"))
+        self.assertEqual(side, hotkeys.chord_identity("CTRL + ALT_R + C"))
+        self.assertEqual(hotkeys.chord_identity("ALT + SUPER + D"),
+                         hotkeys.chord_identity("MOD1 + WIN + D"))
+        self.assertEqual(hotkeys.chord_identity("CONTROL_R + ALT_R + C"),
+                         hotkeys.chord_identity("CTRL_R + ALT_R + C"))
+
+    def test_side_specific_alt_uses_ctrl_for_rate_and_cancel(self):
+        for mod in ("ALT_R", "MOD1"):
+            cfg = {"hotkey": {"mod": mod, "key": "D", "cancel_key": "C"}}
+            self.assertEqual(hotkeys.rate_chord(cfg), f"{mod} + CTRL + D")
+            self.assertEqual(hotkeys.cancel_chord(cfg), f"{mod} + CTRL + C")
+
     def test_empty_fallback_is_preserved(self):
         cfg = {"hotkey": {"mod": "SUPER", "key": "D", "cancel_key": "C"},
                "composer": {"fallback_chord": ""}}
@@ -96,6 +118,28 @@ class TestInventory(unittest.TestCase):
                          "SUPER + ALT + X")
         self.assertEqual(self.action(out, "escape")["state"], "in_turn")
         self.assertEqual(self.action(out, "choices")["keys"], "1–9  /  Enter")
+
+    def test_side_specific_binds_report_ready_from_modmask(self):
+        cfg = {"hotkey": {"mod": "ALT_R", "key": "D", "cancel_key": "C"}}
+        live = [
+            _bind("ALT_R + D", "Wisp push-to-talk (hold)",
+                  "wisp-trigger start"),
+            _bind("ALT_R + D", "Wisp push-to-talk (release)",
+                  "wisp-trigger stop", release=True),
+            _bind("ALT_R + CTRL + C",
+                  "Wisp cancel listening or stop Wisp",
+                  "wisp-trigger cancel"),
+            _bind("ALT_R + CTRL + D", "Wisp rate last answer wrong",
+                  "wispd label set incorrect"),
+            _bind("CONTROL", "wisp: composer", "wisp-trigger tap down"),
+            _bind("CONTROL", "wisp: composer", "wisp-trigger tap up",
+                  release=True),
+        ]
+        out = hotkeys.inventory(cfg, live, True)
+        for name in ("talk", "cancel", "composer", "rate"):
+            self.assertEqual(self.action(out, name)["state"], "ready", name)
+        self.assertEqual(self.action(out, "cancel")["keys"],
+                         "ALT_R + CTRL + C")
 
     def test_stale_chords_are_not_reported_ready(self):
         live = _live("SUPER + Q")
@@ -245,6 +289,33 @@ class TestInstallBinds(unittest.TestCase):
         self.file.write_text('o.bind("SUPER + ALT + C", "Something", '
                              '{ launch = "true" })\n')
         self.w.install_bind({})
+        text = self.text()
+        self.assertNotIn("wisp-trigger cancel", text)
+        self.assertIn('"Something"', text)
+        self.assertEqual(text.count("wisp-trigger start"), 1)
+        self.assertEqual(text.count("label set incorrect"), 1)
+
+    def test_side_specific_cancel_avoids_generic_fallback_binds(self):
+        cfg = {"hotkey": {"mod": "ALT_R", "key": "D",
+                         "cancel_key": "C"}}
+        for fallback in ("CTRL + C", "ALT + CTRL + C",
+                         "ALT_L + CTRL + C"):
+            self.file.write_text(
+                f'o.bind("{fallback}", "Something", '
+                "{ launch = \"true\" })\n")
+            self.w.install_bind(cfg)
+            text = self.text()
+            self.assertIn('o.bind("ALT_R + CTRL + C"', text, fallback)
+            self.assertEqual(text.count("wisp-trigger cancel"), 1, fallback)
+            self.assertIn('"Something"', text, fallback)
+
+    def test_side_specific_cancel_conflict_suppresses_cancel(self):
+        cfg = {"hotkey": {"mod": "ALT_R", "key": "D",
+                         "cancel_key": "C"}}
+        self.file.write_text(
+            'o.bind("CTRL + ALT_R + C", "Something", '
+            '{ launch = "true" })\n')
+        self.w.install_bind(cfg)
         text = self.text()
         self.assertNotIn("wisp-trigger cancel", text)
         self.assertIn('"Something"', text)

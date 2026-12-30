@@ -279,7 +279,16 @@ function spendSummary(state) {
 function chordId(combo) {
   var bits = { SHIFT: 1, CAPS: 2, CTRL: 4, CONTROL: 4, ALT: 8, MOD1: 8,
     MOD2: 16, MOD3: 32, SUPER: 64, WIN: 64, MOD4: 64, LOGO: 64,
-    MOD5: 128 }
+    MOD5: 128, SHIFT_L: 1, SHIFT_R: 1, CTRL_L: 4, CTRL_R: 4,
+    CONTROL_L: 4, CONTROL_R: 4, ALT_L: 8, ALT_R: 8,
+    SUPER_L: 64, SUPER_R: 64, WIN_L: 64, WIN_R: 64,
+    MOD4_L: 64, MOD4_R: 64, LOGO_L: 64, LOGO_R: 64 }
+  var sides = { SHIFT_L: "SHIFT_L", SHIFT_R: "SHIFT_R",
+    CTRL_L: "CTRL_L", CONTROL_L: "CTRL_L", CTRL_R: "CTRL_R",
+    CONTROL_R: "CTRL_R", ALT_L: "ALT_L", ALT_R: "ALT_R",
+    SUPER_L: "SUPER_L", WIN_L: "SUPER_L", MOD4_L: "SUPER_L",
+    LOGO_L: "SUPER_L", SUPER_R: "SUPER_R", WIN_R: "SUPER_R",
+    MOD4_R: "SUPER_R", LOGO_R: "SUPER_R" }
   var parts = s(combo).split("+")
   var clean = []
   for (var i = 0; i < parts.length; i++) {
@@ -288,15 +297,23 @@ function chordId(combo) {
   }
   if (clean.length === 0) return ""
   var mask = 0
-  for (var m = 0; m < clean.length - 1; m++) mask |= bits[clean[m]] || 0
-  return mask + ":" + clean[clean.length - 1]
+  var extras = []
+  for (var m = 0; m < clean.length - 1; m++) {
+    var token = clean[m]
+    mask |= bits[token] || 0
+    if (sides[token]) extras.push(sides[token])
+  }
+  extras.sort()
+  var id = mask + ":" + clean[clean.length - 1]
+  return extras.length > 0 ? id + ":" + extras.join(",") : id
 }
 
 function modHasAlt(mod) {
   var parts = s(mod).split("+")
   for (var i = 0; i < parts.length; i++) {
     var token = parts[i].trim().toUpperCase()
-    if (token === "ALT" || token === "MOD1") return true
+    if (token === "ALT" || token === "MOD1" ||
+        token === "ALT_L" || token === "ALT_R") return true
   }
   return false
 }

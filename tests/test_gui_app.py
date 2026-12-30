@@ -93,7 +93,7 @@ class TestGuiFiles(unittest.TestCase):
         self.assertIn("ui.budget.title", settings)
         self.assertIn('root.configMap["brain.daily_cap_usd"]', settings)
         self.assertIn('root.spend.dailyCap', settings)
-        self.assertIn('if (root.changed("budget.daily_usd"))', settings)
+        self.assertIn('if (root.edited("budget.daily_usd"))', settings)
         self.assertIn("setConfigs(patch", settings)
         keys = (APP / "pages" / "Keys.qml").read_text()
         self.assertIn("service.loadBinds", keys)
@@ -456,6 +456,28 @@ assert.strictEqual(nofallback.fallback, "");
 const alias = m.hotkeyInfo({"hotkey.mod": "ALT + SUPER", "hotkey.key": "D", "hotkey.cancel_key": "X"});
 assert.strictEqual(alias.rate, "ALT + SUPER + CTRL + D");
 assert.strictEqual(alias.cancel, "ALT + SUPER + CTRL + X");
+const sideAlt = m.hotkeyInfo({"hotkey.mod": "ALT_R", "hotkey.key": "D",
+    "hotkey.cancel_key": "C", "composer.fallback_chord": "CTRL + C"});
+assert.strictEqual(sideAlt.talk, "ALT_R + D");
+assert.strictEqual(sideAlt.rate, "ALT_R + CTRL + D");
+assert.strictEqual(sideAlt.cancel, "ALT_R + CTRL + C");
+for (const chord of ["CTRL + C", "ALT + CTRL + C", "ALT_L + CTRL + C"]) {
+  const side = m.hotkeyInfo({"hotkey.mod": "ALT_R", "hotkey.key": "D",
+      "hotkey.cancel_key": "C", "composer.fallback_chord": chord});
+  assert.strictEqual(side.cancel, "ALT_R + CTRL + C", chord);
+}
+const sideFb = m.hotkeyInfo({"hotkey.mod": "ALT_R", "hotkey.key": "D",
+    "hotkey.cancel_key": "C",
+    "composer.fallback_chord": "CTRL + ALT_R + C"});
+assert.strictEqual(sideFb.cancel, "ALT_R + CTRL + X");
+const modOne = m.hotkeyInfo({"hotkey.mod": "MOD1", "hotkey.key": "D",
+    "hotkey.cancel_key": "C"});
+assert.strictEqual(modOne.rate, "MOD1 + CTRL + D");
+assert.strictEqual(modOne.cancel, "MOD1 + CTRL + C");
+const genericFb = m.hotkeyInfo({"hotkey.mod": "ALT", "hotkey.key": "D",
+    "hotkey.cancel_key": "C",
+    "composer.fallback_chord": "ALT + CTRL + C"});
+assert.strictEqual(genericFb.cancel, "ALT + CTRL + X");
 assert.strictEqual(m.statusAction("listening"), "finish");
 assert.strictEqual(m.statusAction("acting"), "stop");
 assert.strictEqual(m.statusAction("idle"), "talk");
