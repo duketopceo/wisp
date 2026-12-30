@@ -53,8 +53,8 @@ def record(seconds: int, state=None) -> pathlib.Path:
     return _record_finish(rec, state)
 
 
-def record_start(state=None, on_silence=None, silence_s: float = 0.0
-                 ) -> dict:
+def record_start(state=None, on_silence=None, silence_s: float = 0.0,
+                 on_early=None, early_match=None) -> dict:
     out = config.CFG_DIR / "utterance.wav"
     config.RUN_DIR.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
@@ -96,7 +96,9 @@ def record_start(state=None, on_silence=None, silence_s: float = 0.0
         if failed_over:
             _note_mic_failover(state, device)
         from . import stt_stream
-        stt_stream.begin(out, proc)                                       
+        early_kw = ({"early_match": early_match, "on_early": on_early}
+                    if early_match is not None or on_early is not None else {})
+        rec["streamer"] = stt_stream.begin(out, proc, **early_kw)
         from . import warm
         warm.begin(cfg_now)
         rec["t0"] = time.monotonic()
@@ -113,6 +115,10 @@ def _note_mic_failover(state, device: str) -> None:
                      hold=False)
     except Exception:
         pass
+
+
+def discard_recording(rec: dict, state=None) -> None:
+    _record_discard(rec, state)
 
 
 def record_stop(rec: dict, state=None, *, discard: bool = False
@@ -747,6 +753,37 @@ def capture_stage(ctx) -> bool:
         state.transition("deciding", transcript=ctx.text, result="",
                          answer="", choices=[], points=[], error="",
                          error_code="", error_detail="")
+        return True
+    if getattr(ctx, "voice_text", ""):
+        text = ctx.voice_text
+        state.transition("transcribing")
+        sp.record("release", sp.rel0)
+        from . import lang as _lang
+        try:
+            why = _lang.stt_refusal(cfg)
+            if why:
+                raise _lang.Refused(why)
+        except _lang.Refused as e:
+            return _refuse_language(ctx, str(e))
+        token.check()
+        sp.record("stt", sp.rel0)
+        ctx.lang = _lang.resolve(cfg, getattr(ctx, "voice_lang", ""))
+        ctx.text = text
+        state.transition("deciding", transcript=text, result="",
+                         answer="", choices=[], points=[], error="",
+                         error_code="", error_detail="")
+        if ctx.lang and not _lang.is_english(ctx.lang):
+            _trace.emit(ctx.turn, "language", "stt", {"lang": ctx.lang})
+        if not text or "[BLANK" in text:
+            state.transition("done", result="heard nothing")
+            pl.notify("Heard nothing", **pl._toast_ctx(state, ctx.turn, cfg))
+            return False
+        from . import garbage, vocab
+        why = garbage.looks_like_garbage(
+            text, vocab.build(cfg), garbage.wav_seconds(ctx.wav))
+        if why:
+            _trace.emit(ctx.turn, "stt_garbage", "stt", {"reason": why})
+            return _refuse_language(ctx, garbage.REPLY)
         return True
     if ctx.wav is None:
         state.transition("listening", transcript="", result="",

@@ -22,7 +22,8 @@ from .stage_capture import (
     _amplitude_sampler,
     _cap_prompt, _png_b64, _record_finish, _transcribe_openai,
     active_window, capture_screen, context_stage, capture_stage,
-    hypr_env, record, record_start, record_stop, screen_b64,
+    hypr_env, record, record_start, record_stop, discard_recording,
+    screen_b64,
     speculative_context, transcribe, turn_screenshot)
 from .stage_ctx import TurnCtx
 from .stage_execute import (              
@@ -76,7 +77,8 @@ def run_listen(cfg: dict, state, wait_for_choice=None,
                wav: pathlib.Path | None = None,
                interrupted=None, spans=None, turn_id=None,
                cancel=None, speculative=None,
-               typed: str = "") -> int:
+               typed: str = "", voice_text: str = "",
+               voice_lang: str = "") -> int:
     from . import bgwriter
     bgwriter.configure(cfg)
     token = cancel or _cancel.CancelToken()
@@ -93,7 +95,7 @@ def run_listen(cfg: dict, state, wait_for_choice=None,
         with _cancel.bind(token):
             return _listen_turn(cfg, state, wait_for_choice, wav,
                                 interrupted, spans, turn_id, token,
-                                speculative, typed)
+                                speculative, typed, voice_text, voice_lang)
     finally:
         stop_watch.set()
         if speculative is not None:
@@ -101,7 +103,8 @@ def run_listen(cfg: dict, state, wait_for_choice=None,
 
 
 def _listen_turn(cfg, state, wait_for_choice, wav, interrupted, spans,
-                 turn_id, token, speculative=None, typed="") -> int:
+                 turn_id, token, speculative=None, typed="",
+                 voice_text="", voice_lang="") -> int:
     secs = int(cfg.get("audio", {}).get("seconds", "60"))
     model = cfg.get("agent", {}).get("model", "typesafe/jev-1.13")
     from . import trace as _trace
@@ -117,6 +120,8 @@ def _listen_turn(cfg, state, wait_for_choice, wav, interrupted, spans,
     ctx = TurnCtx(cfg, state, wait_for_choice, wav, interrupted, sp, turn,
                   token, speculative, secs, model)
     ctx.typed = typed
+    ctx.voice_text = voice_text
+    ctx.voice_lang = voice_lang
     _trace.emit(turn, "listen_start", "lifecycle",
                 {"seconds": secs, "model": model})
     try:

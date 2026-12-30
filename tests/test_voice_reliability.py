@@ -15,6 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from wisp import endpoint, garbage, pipeline, stage_capture, stage_speak              
+from wisp import trace as _trace
 from wisp import vocab              
 
 GOOD = "show me what you can do"
@@ -91,7 +92,8 @@ class ListenToggleTest(unittest.TestCase):
         self.handle = lambda cmd: raw(cmd, {"pid": 1, "uid": 0})
 
     def _patches(self, stopped):
-        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None):
+        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None,
+                     typed=""):
             stopped.append(wav)
             ctl["busy"].clear()
         return [mock.patch.object(self.w.pipeline, "record_stop",
@@ -155,11 +157,179 @@ class ListenToggleTest(unittest.TestCase):
             self.w._silence_stop(self.ctl, ev)
             wd.assert_not_called()
 
+    def test_early_release_dispatches_typed_command_without_stt(self):
+        streamer = mock.Mock(early_calls=1, early_language="")
+        streamer.take_early.return_value = "scroll down"
+        rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
+               "t0": time.monotonic() - 3, "streamer": streamer}
+        self.ctl["rec"] = rec
+        calls = []
+
+        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None,
+                     typed="", voice_text="", voice_lang=""):
+            calls.append((wav, typed, voice_text, voice_lang))
+            ctl["busy"].clear()
+
+        with mock.patch.object(self.w.pipeline, "record_stop",
+                               return_value="x.wav") as stop,\
+                mock.patch.object(self.w.pipeline,
+                                  "discard_recording") as discard,\
+                mock.patch.object(self.w.speech, "stop"),\
+                mock.patch.object(self.w, "_run_listen", fake_run),\
+                mock.patch.object(self.w._trace, "emit"),\
+                mock.patch.object(self.w, "dlog"):
+            r = self.handle({"cmd": "listen", "phase": "stop"})
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(0.01)
+        self.assertEqual(r, {"ok": True, "stopped": True, "early": True})
+        self.assertEqual(calls, [(None, "", "scroll down", "")])
+        stop.assert_called_once()
+        self.assertFalse(stop.call_args.kwargs.get("discard", False))
+        discard.assert_called_once_with(rec, mock.ANY)
+        streamer.take_early.assert_called_once_with()
+        self.assertIsNone(self.ctl["rec"])
+
+    def test_release_with_resumed_speech_takes_the_full_request_path(self):
+        streamer = mock.Mock(early_calls=1, early_language="")
+        order = []
+        streamer.take_early.side_effect = lambda: order.append("take") or None
+        rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
+               "t0": time.monotonic() - 3, "streamer": streamer}
+        self.ctl["rec"] = rec
+        calls = []
+
+        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None,
+                     typed="", voice_text="", voice_lang=""):
+            calls.append((wav, typed, voice_text, voice_lang))
+            ctl["busy"].clear()
+
+        def stop_audio(*args, **kwargs):
+            order.append("stop")
+            return "x.wav"
+
+        with mock.patch.object(self.w.pipeline, "record_stop",
+                               side_effect=stop_audio) as stop,\
+                mock.patch.object(self.w.pipeline,
+                                  "discard_recording") as discard,\
+                mock.patch.object(self.w.speech, "stop"),\
+                mock.patch.object(self.w, "_run_listen", fake_run),\
+                mock.patch.object(self.w, "dlog"):
+            r = self.handle({"cmd": "listen", "phase": "stop"})
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(0.01)
+        self.assertEqual(r, {"ok": True, "stopped": True})
+        self.assertEqual(calls, [("x.wav", "", "", "")])
+        self.assertEqual(order[:2], ["stop", "take"])
+        stop.assert_called_once()
+        self.assertFalse(stop.call_args.kwargs.get("discard", False))
+        discard.assert_not_called()
+
+    def test_deadline_dispatch_runs_once_and_release_does_not_repeat(self):
+        streamer = mock.Mock(early_calls=1, early_language="")
+        streamer.take_early.return_value = "scroll down"
+        rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
+               "t0": time.monotonic() - 3, "streamer": streamer}
+        self.ctl["rec"] = rec
+        self.ctl["turn"] = "t1"
+        self.st.current_turn.return_value = "t1"
+        calls = []
+
+        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None,
+                     typed="", voice_text="", voice_lang=""):
+            calls.append(voice_text)
+            ctl["busy"].clear()
+
+        with mock.patch.object(self.w.pipeline, "record_stop",
+                               return_value="x.wav") as stop,\
+                mock.patch.object(self.w.pipeline,
+                                  "discard_recording") as discard,\
+                mock.patch.object(self.w, "_run_listen", fake_run),\
+                mock.patch.object(self.w._trace, "emit") as emit,\
+                mock.patch.object(self.w, "dlog"):
+            self.w._early_dispatch(self.ctl, self.st, {}, streamer)
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(0.01)
+            self.assertEqual(calls, ["scroll down"])
+            self.assertIsNone(self.ctl["rec"])
+            stop.assert_called_once()
+            self.assertFalse(stop.call_args.kwargs.get("discard", False))
+            discard.assert_called_once_with(rec, mock.ANY)
+            self.w._early_dispatch(self.ctl, self.st, {}, streamer)
+            r = self.handle({"cmd": "listen", "phase": "stop"})
+            time.sleep(0.02)
+        self.assertEqual(calls, ["scroll down"])
+        self.assertTrue(r.get("stopped"))
+        stop.assert_called_once()
+        trace = [c.args for c in emit.call_args_list
+                 if c.args[:2] == ("t1", "early_command")]
+        self.assertEqual(trace, [
+            ("t1", "early_command", "stt",
+             {"via": "silence", "text": "scroll down", "early_stt_calls": 1})])
+
+    def test_deadline_dispatch_falls_back_to_settled_wav_when_early_cancelled(self):
+        streamer = mock.Mock(early_calls=1, early_language="")
+        streamer.take_early.return_value = None
+        rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
+               "t0": time.monotonic() - 3, "streamer": streamer}
+        self.ctl["rec"] = rec
+        self.ctl["turn"] = "t1"
+        self.st.current_turn.return_value = "t1"
+        calls = []
+
+        def fake_run(st, cfg, ctl, wav=None, spans=None, turn_id=None,
+                     typed="", voice_text="", voice_lang=""):
+            calls.append((wav, voice_text, voice_lang))
+            ctl["busy"].clear()
+
+        with mock.patch.object(self.w.pipeline, "record_stop",
+                               return_value="settled.wav") as stop,\
+                mock.patch.object(self.w.pipeline,
+                                  "discard_recording") as discard,\
+                mock.patch.object(self.w, "_run_listen", fake_run),\
+                mock.patch.object(self.w._trace, "emit") as emit,\
+                mock.patch.object(self.w, "dlog"):
+            self.w._early_dispatch(self.ctl, self.st, {}, streamer)
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(0.01)
+        self.assertEqual(calls, [("settled.wav", "", "")])
+        stop.assert_called_once()
+        discard.assert_not_called()
+        self.assertFalse(any(c.args[:2] == ("t1", "early_command")
+                             for c in emit.call_args_list))
+
+    def test_early_dispatch_failure_drops_speculation_and_clears_busy(self):
+        streamer = mock.Mock(early_calls=1, early_language="")
+        rec = {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
+               "t0": time.monotonic() - 3, "streamer": streamer}
+        spec = mock.Mock()
+        self.ctl["rec"] = rec
+        self.ctl["spec"] = spec
+        self.ctl["turn"] = "t1"
+        self.st.current_turn.return_value = "t1"
+        with mock.patch.object(self.w.pipeline, "record_stop",
+                               side_effect=RuntimeError("no audio")),\
+                mock.patch.object(self.w, "dlog"):
+            self.w._early_dispatch(self.ctl, self.st, {}, streamer)
+        spec.cancel.assert_called_once_with()
+        self.assertNotIn("spec", self.ctl)
+        self.assertIsNone(self.ctl["rec"])
+        self.assertFalse(self.ctl["busy"].is_set())
+        self.st.turn.return_value.transition.assert_any_call(
+            "error", error="no audio")
+
     def test_first_press_wires_silence_stop_and_hard_cap(self):
         seen = {}
 
-        def fake_start(state=None, on_silence=None, silence_s=0.0):
-            seen.update(on_silence=on_silence, silence_s=silence_s)
+        def fake_start(state=None, on_silence=None, silence_s=0.0, **kw):
+            seen.update(kw, on_silence=on_silence, silence_s=silence_s)
             return {"proc": mock.Mock(), "sampler_stop": mock.Mock(),
                     "t0": time.monotonic()}
         for p in [mock.patch.object(self.w.pipeline, "record_start",
@@ -171,7 +341,61 @@ class ListenToggleTest(unittest.TestCase):
             self.addCleanup(p.stop)
         self.assertTrue(self.handle({"cmd": "listen", "phase": "start"})["ok"])
         self.assertTrue(callable(seen["on_silence"]))
+        self.assertTrue(callable(seen["on_early"]))
+        self.assertTrue(callable(seen["early_match"]))
         self.assertGreater(seen["silence_s"], 0)
+
+
+class EarlyMatchTest(unittest.TestCase):
+    def setUp(self):
+        self.w = _wispd()
+        self.state = mock.Mock()
+
+    def test_open_firefox_matches_from_the_app_catalog(self):
+        apps = {"firefox": {"launch": "firefox"}}
+        with mock.patch("wisp.tools.adapters.best_catalog",
+                        return_value=apps),\
+                mock.patch("wisp.policy.gate", return_value=None) as gate:
+            hit = self.w._early_match({}, self.state, "open firefox")
+        self.assertEqual((hit.tool, hit.arg), ("launch", "firefox"))
+        self.assertIsNone(gate.call_args.args[3])
+        self.assertIs(gate.call_args.kwargs.get("state"), self.state)
+
+    def test_confirmable_command_is_never_held_for_early_dispatch(self):
+        with mock.patch("wisp.tools.adapters.best_catalog",
+                        return_value={}),\
+                mock.patch("wisp.policy.gate",
+                           return_value="SKIPPED (key needs user confirmation)"):
+            self.assertIsNone(self.w._early_match({}, self.state,
+                                                  "scroll down"))
+
+    def test_disabled_fast_path_never_holds_an_early_match(self):
+        with mock.patch("wisp.instant.match",
+                        side_effect=AssertionError("must not match")):
+            self.assertIsNone(self.w._early_match(
+                {"brain": {"fast_path": "false"}}, self.state, "scroll down"))
+
+    def test_policy_error_refuses_the_early_match(self):
+        with mock.patch("wisp.tools.adapters.best_catalog",
+                        return_value={}),\
+                mock.patch("wisp.policy.gate",
+                           side_effect=RuntimeError("core down")),\
+                mock.patch.object(self.w, "dlog"):
+            self.assertIsNone(self.w._early_match({}, self.state,
+                                                  "scroll down"))
+
+    def test_unsupported_stt_language_never_admits_an_early_match(self):
+        configs = (
+            {"stt": {"language": "xx"}},
+            {"stt": {"provider": "local", "language": "es",
+                     "whisper_model": "ggml-small.en.bin"}},
+        )
+        for cfg in configs:
+            with self.subTest(cfg=cfg), \
+                    mock.patch("wisp.instant.match",
+                               side_effect=AssertionError("must not match")):
+                self.assertIsNone(self.w._early_match(
+                    cfg, self.state, "scroll down"))
 
 
 class VocabPromptTest(unittest.TestCase):
@@ -299,6 +523,49 @@ class GarbageGuardTest(unittest.TestCase):
         with mock.patch.object(pipeline, "transcribe", return_value=GOOD):
             self.assertTrue(stage_capture.capture_stage(ctx))
         self.assertEqual(ctx.text, GOOD)
+
+    def _voice_ctx(self, text, lang="", cfg=None):
+        sp = _trace.Spans()
+        sp.record("press", sp.t0)
+        sp.set_release()
+        return SimpleNamespace(
+            typed="", voice_text=text, voice_lang=lang, wav=None,
+            state=mock.Mock(), sp=sp, token=mock.Mock(),
+            cfg=cfg or {"stt": {"provider": "openai"}}, turn="t1",
+            lang="", text="")
+
+    def test_pretranscribed_voice_resolves_configured_and_transcript_language(self):
+        cases = (
+            ({"stt": {"provider": "openai", "language": "fr"}}, "", "fr"),
+            ({"stt": {"provider": "openai", "language": "auto"}}, "es", "es"),
+        )
+        for cfg, spoken_lang, expected in cases:
+            ctx = self._voice_ctx("hola", spoken_lang, cfg)
+            press_end = ctx.sp.mark_ns("press")
+            with self.subTest(expected=expected), \
+                    mock.patch("wisp.trace.emit") as emit, \
+                    mock.patch.object(vocab, "build", return_value=""):
+                self.assertTrue(stage_capture.capture_stage(ctx))
+            self.assertEqual(ctx.text, "hola")
+            self.assertEqual(ctx.lang, expected)
+            self.assertEqual(ctx.sp.mark_ns("press"), press_end)
+            self.assertIn("release", ctx.sp.ms)
+            self.assertIn("stt", ctx.sp.ms)
+            if expected != "en":
+                emit.assert_any_call("t1", "language", "stt",
+                                     {"lang": expected})
+
+    def test_pretranscribed_voice_refuses_unsupported_stt_language(self):
+        ctx = self._voice_ctx("scroll down", "",
+                              {"stt": {"provider": "openai",
+                                       "language": "xx"}})
+        with mock.patch.object(pipeline, "notify"), \
+                mock.patch("wisp.speech.speak") as speak, \
+                mock.patch("wisp.trace.emit"):
+            self.assertFalse(stage_capture.capture_stage(ctx))
+        speak.assert_called_once()
+        result = ctx.state.transition.call_args.kwargs.get("result", "")
+        self.assertIn("I can't listen", result)
 
 
 class PersonaCopyTest(unittest.TestCase):

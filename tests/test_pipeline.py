@@ -197,6 +197,25 @@ class LevelSamplerTest(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("-t") + 1], "raw")
 
 
+class PretranscribedVoicePipelineTest(unittest.TestCase):
+    def test_run_listen_passes_pretranscribed_voice_and_language(self):
+        from wisp import trace
+        seen = {}
+
+        def capture(ctx):
+            seen.update(voice_text=ctx.voice_text, voice_lang=ctx.voice_lang)
+            return False
+
+        with mock.patch.object(pipeline, "capture_stage", capture),\
+                mock.patch.object(trace, "emit"):
+            rc = pipeline.run_listen({"audio": {}, "agent": {}},
+                                     mock.Mock(), voice_text="scroll down",
+                                     voice_lang="es")
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen, {"voice_text": "scroll down",
+                                "voice_lang": "es"})
+
+
 class BusPipelineTest(unittest.TestCase):
     def setUp(self):
         import tempfile

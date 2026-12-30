@@ -17,6 +17,8 @@ class TurnCtx:
                  
         self.text = ""
         self.typed = ""                                                                 
+        self.voice_text = ""
+        self.voice_lang = ""
         self.lang = ""                                                           
                  
         self.harness = None
