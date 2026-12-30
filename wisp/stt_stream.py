@@ -110,6 +110,7 @@ class Streamer:
         self._early_attempted = False
         self._early_cancelled = False
         self._early_fired = False
+        self._early_language = ""
         self.early_error: str | None = None
 
     def start(self) -> "Streamer":
@@ -276,6 +277,7 @@ class Streamer:
                 self._early_attempted = True
                 self.early_error = str(e)
             return
+        heard = getattr(raw, "language", "")
         with self._early_lock:
             self._early_attempted = True
         if self._stopped():
@@ -295,14 +297,20 @@ class Streamer:
                 return
             self._early_text = said
             self._early_pos = len(prefix)
+            self._early_language = heard if isinstance(heard, str) else ""
 
-    def _new_speech(self, off: int, pos: int) -> bool:
+    @property
+    def early_language(self) -> str:
+        with self._early_lock:
+            return self._early_language
+
+    def _new_speech(self, off: int, pos: int) -> bool | None:
         try:
             with self.path.open("rb") as f:
                 f.seek(off + pos)
                 data = f.read()
         except OSError:
-            return False
+            return None
         frame = int(RATE * FRAME_S) * SAMPLE_BYTES
         for start in range(0, len(data) - frame + 1, frame):
             if _rms(data[start:start + frame]) >= MIN_RMS:
@@ -317,9 +325,10 @@ class Streamer:
             if not text or self._early_cancelled:
                 return None
         off = self._off
-        if off is None or self._new_speech(off, pos):
+        if off is None or self._new_speech(off, pos) is not False:
             with self._early_lock:
                 self._early_text = None
+                self._early_language = ""
                 self._early_cancelled = True
             return None
         with self._early_lock:

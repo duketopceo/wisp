@@ -149,18 +149,23 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                                 _drop_speculation(ctl)
                         return {"ok": False, "error": "busy"}
                     streamer = rec.get("streamer")
-                    early = (streamer.take_early()
-                             if streamer is not None else None)
                     tid = ctl.pop("turn", None) or st.current_turn()
-                    if early:
-                        st.turn(tid).transition("transcribing")
+                    st.turn(tid).transition("transcribing")
+                    try:
+                        wav = pipeline.record_stop(rec, st.turn(tid))
+                    except RuntimeError as e:
+                        _drop_speculation(ctl)
+                        st.turn(tid).transition("error", error=str(e))
+                        return {"ok": False, "error": str(e)}
+                    early = None
+                    if streamer is not None:
                         try:
-                            pipeline.record_stop(rec, st.turn(tid),
-                                                 discard=True)
-                        except RuntimeError as e:
-                            _drop_speculation(ctl)
-                            st.turn(tid).transition("error", error=str(e))
-                            return {"ok": False, "error": str(e)}
+                            early = streamer.take_early()
+                        except Exception as e:
+                            dlog(f"listen: early check failed: {e}")
+                    if early:
+                        with suppress(Exception):
+                            pipeline.discard_recording(rec, st.turn(tid))
                         ctl["busy"].set()
                         ctl["busy_since"] = time.monotonic()
                         sp = ctl.pop("spans", None) or _trace.Spans()
@@ -172,18 +177,10 @@ def _handler(st: state_mod.StateBus, cfg: dict, ctl: dict,
                                  streamer, "early_calls", 0)})
                         threading.Thread(
                             target=_run_listen,
-                            args=(st, cfg, ctl, None, sp, tid, early),
+                            args=(st, cfg, ctl, None, sp, tid, "", early,
+                                  _early_lang(streamer)),
                             daemon=True).start()
                         return {"ok": True, "stopped": True, "early": True}
-                                                                    
-                                                       
-                    st.turn(tid).transition("transcribing")
-                    try:
-                        wav = pipeline.record_stop(rec, st.turn(tid))
-                    except RuntimeError as e:
-                        _drop_speculation(ctl)
-                        st.turn(tid).transition("error", error=str(e))
-                        return {"ok": False, "error": str(e)}
                     ctl["busy"].set()
                     ctl["busy_since"] = time.monotonic()
                     sp = ctl.pop("spans", None) or _trace.Spans()
@@ -695,7 +692,9 @@ def _early_match(cfg: dict, state, text: str):
     if str((cfg or {}).get("brain", {}).get("fast_path", "true")
            ).strip().lower() == "false":
         return None
-    from wisp import instant, policy
+    from wisp import instant, lang as _lang, policy
+    if _lang.stt_refusal(cfg):
+        return None
     try:
         from wisp.tools import adapters
         apps = adapters.best_catalog(cfg)
@@ -723,22 +722,22 @@ def _early_notify(ctl: dict, st, cfg: dict, streamer) -> None:
                      args=(ctl, st, cfg, streamer), daemon=True).start()
 
 
+def _early_lang(streamer) -> str:
+    value = getattr(streamer, "early_language", "")
+    return value if isinstance(value, str) else ""
+
+
 def _early_dispatch(ctl: dict, st, cfg: dict, streamer) -> None:
     with ctl["rec_lock"]:
         rec = ctl["rec"]
         if rec is None or rec.get("streamer") is not streamer\
                 or ctl.get("mini") is not None:
             return
+        tid = ctl.pop("turn", None) or st.current_turn()
         if ctl["busy"].is_set():
-            tid = ctl.pop("turn", None) or st.current_turn()
             ctl["rec"] = None
-            text = None
             admitted = False
         else:
-            text = streamer.take_early()
-            if not text:
-                return
-            tid = ctl.pop("turn", None) or st.current_turn()
             ctl["rec"] = None
             ctl["busy"].set()
             ctl["busy_since"] = time.monotonic()
@@ -751,26 +750,44 @@ def _early_dispatch(ctl: dict, st, cfg: dict, streamer) -> None:
         with suppress(Exception):
             _drop_speculation(ctl)
         return
-    dlog("listen: early command dispatched on silence")
     try:
         st.turn(tid).transition("transcribing")
-        pipeline.record_stop(rec, st.turn(tid), discard=True)
+        wav = pipeline.record_stop(rec, st.turn(tid))
     except Exception as e:
         dlog(f"listen: early dispatch failed: {e}")
         try:
             st.turn(tid).transition("error", error=str(e))
         except Exception as nested:
             dlog(f"listen: early error transition failed: {nested}")
+        with suppress(Exception):
+            _drop_speculation(ctl)
         with ctl["rec_lock"]:
             ctl["busy"].clear()
             ctl.pop("busy_since", None)
         return
+    try:
+        early = streamer.take_early()
+    except Exception as e:
+        dlog(f"listen: early recheck failed: {e}")
+        early = None
+    sp = ctl.pop("spans", None) or _trace.Spans()
+    sp.set_release()
+    if not early:
+        threading.Thread(
+            target=_run_listen,
+            args=(st, cfg, ctl, wav, sp, tid),
+            daemon=True).start()
+        return
+    dlog("listen: early command dispatched on silence")
+    with suppress(Exception):
+        pipeline.discard_recording(rec, st.turn(tid))
     _trace.emit(tid, "early_command", "stt",
-                {"via": "silence", "text": text[:80],
+                {"via": "silence", "text": early[:80],
                  "early_stt_calls": getattr(streamer, "early_calls", 0)})
     threading.Thread(
         target=_run_listen,
-        args=(st, cfg, ctl, None, None, tid, text),
+        args=(st, cfg, ctl, None, sp, tid, "", early,
+              _early_lang(streamer)),
         daemon=True).start()
 
 
@@ -932,7 +949,8 @@ def _spoken_stop(st, ctl: dict, text: str) -> dict:
 
 
 def _run_listen(st: state_mod.StateBus, cfg: dict, ctl: dict,
-                wav=None, spans=None, turn_id=None, typed="") -> None:
+                wav=None, spans=None, turn_id=None, typed="",
+                voice_text="", voice_lang="") -> None:
     turn_id = turn_id or st.current_turn()
     token = ctl.get("token")
     if token is None:
@@ -943,7 +961,8 @@ def _run_listen(st: state_mod.StateBus, cfg: dict, ctl: dict,
                             wait_for_choice=_wait_for_choice(ctl, token),
                             interrupted=ctl["interrupt"].is_set,
                             wav=wav, spans=spans, turn_id=turn_id,
-                            cancel=token, speculative=spec, typed=typed)
+                            cancel=token, speculative=spec, typed=typed,
+                            voice_text=voice_text, voice_lang=voice_lang)
         dlog(f"turn done: status={st.status} "
              f"transcript={st.transcript!r} result={st.result!r}")
     except Exception as e:

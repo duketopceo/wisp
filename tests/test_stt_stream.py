@@ -182,6 +182,28 @@ class EarlyPassTests(Base):
         self.assertIsNone(s.take_early())
         self.assertTrue(s._early_cancelled)
 
+    def test_unreadable_audio_does_not_confirm_silence(self):
+        s, fn = self.make(tone(1.0) + quiet(0.5))
+        s._early_tick(44)
+        with mock.patch.object(pathlib.Path, "open",
+                               side_effect=OSError("unreadable")):
+            self.assertIsNone(s.take_early())
+        self.assertTrue(s._early_cancelled)
+        self.assertIsNone(s.take_early())
+
+    def test_early_match_carries_detected_language(self):
+        from wisp import lang
+
+        class LangFn(FakeFn):
+            def __call__(self, path):
+                super().__call__(path)
+                return lang.Transcript("part1", "es")
+
+        s, fn = self.make(tone(1.0) + quiet(0.5), fn=LangFn())
+        s._early_tick(44)
+        self.assertEqual(s.early_language, "es")
+        self.assertEqual(s.take_early(), "part1")
+
     def test_longer_than_four_seconds_never_gets_an_early_pass(self):
         pcm = tone(4.2) + quiet(0.5)
         s, fn = self.make(pcm)
