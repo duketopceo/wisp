@@ -161,6 +161,21 @@ class TestAppScenes(unittest.TestCase):
     def test_every_app_component_has_a_scene(self):
         self.assertEqual(self.components - set(self.scenes), set())
 
+    def test_every_app_component_is_registered_in_qmldir(self):
+        qmldir = APP / "components" / "qmldir"
+        declared = {}
+        for line in qmldir.read_text().splitlines():
+            parts = line.split()
+            if not parts or parts[0].startswith("#"):
+                continue
+            self.assertGreaterEqual(len(parts), 3, line)
+            declared[parts[0]] = parts[2]
+        self.assertEqual(set(declared), self.components,
+                         "components must match qmldir")
+        for name, filename in declared.items():
+            self.assertEqual(filename, f"{name}.qml")
+            self.assertTrue((qmldir.parent / filename).is_file(), filename)
+
     def test_new_scenes_point_at_app_components(self):
         for name in self.components:
             scene = self.scenes[name]
