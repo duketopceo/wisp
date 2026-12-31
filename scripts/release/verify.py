@@ -16,6 +16,9 @@ REQUIRED = {
     "wisp/skills_seed/self-checkup/SKILL.md",
     "wisp/skills_seed/apps/github/SKILL.md",
     "assets/desktop/wisp.desktop", "assets/icons/hicolor/scalable/apps/wisp.svg",
+    "apps/wisp-gui/wisp-gui", "apps/wisp-gui/shell.qml",
+    "apps/wisp-gui/CoreService.qml", "apps/wisp-gui/pages/Keys.qml",
+    "apps/wisp-gui/pages/Settings.qml", "apps/wisp-gui/components/WControlBar.qml",
     "shell-plugin/manifest.json", "shell-plugin/shaders/wisp.frag.qsb",
     "shells/settings/shell.qml", "shells/settings/WispService.qml",
     "shells/settings/components/Icon.qml",
@@ -150,7 +153,7 @@ def run_cli(root, home, mode):
 
 def verify_install(root, home, metadata):
     opt = home / ".local" / "opt" / "wisp"
-    runtime_trees = ("wisp", "shells", "scripts", "assets", "bin")
+    runtime_trees = ("wisp", "shells", "apps", "scripts", "assets", "bin")
     expected = {p.relative_to(root).as_posix(): p
                 for tree in runtime_trees for p in (root / tree).rglob("*")
                 if p.is_file()}
@@ -180,8 +183,15 @@ def verify_install(root, home, metadata):
     unit = home / ".config" / "systemd" / "user" / "wispd.service"
     if unit.read_bytes() != (root / "scripts/units/wispd.service").read_bytes():
         raise ValueError("isolated install daemon unit mismatch")
+    gui = home / ".local" / "bin" / "wisp-gui"
+    if not gui.is_file() or not os.access(gui, os.X_OK):
+        raise ValueError("isolated install missing executable ~/.local/bin/wisp-gui")
     desktop = home / ".local/share/applications/wisp.desktop"
-    if not desktop.is_file() or "@WISPD@" in desktop.read_text():
+    entry = desktop.read_text() if desktop.is_file() else ""
+    execs = [line for line in entry.splitlines() if line.startswith("Exec=")]
+    if (not entry or "@WISPD@" in entry or "@WISPGUI@" in entry
+            or not any("wisp-gui" in line or str(gui) in line for line in execs)
+            or "Actions=Listen;Stop;Hotkeys;Settings;" not in entry):
         raise ValueError("isolated install desktop entry missing or unrendered")
     return len(expected)
 

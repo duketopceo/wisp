@@ -34,6 +34,18 @@ wispd spend                                    # today's and this month's totals
 wispd eval                                     # first-time-correct rate per turn kind
 ```
 
+## Controls in the desktop app
+
+The spend figure in the bottom control bar shows today's spend against the
+daily cap, or `Paused at cap` when the cap blocks paid calls. Click it to
+open the budget card in Settings. The card shows today and this month
+against their caps and warns near or at a cap. Editing daily or monthly caps
+and pressing Save caps writes `[budget] daily_usd` and `[budget] monthly_usd`;
+a blank field removes that cap and `0` blocks gated paid calls. The Stop at
+cap switch writes `[budget] gate_primary`: on stops the main paid model too,
+off stops paid fallbacks while the main model keeps running. These controls
+change config and caps; they do not refund or rewrite the usage ledger.
+
 ## Comparison table
 
 `site/compare.json`: every cell about another product names a source URL and

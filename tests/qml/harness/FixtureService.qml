@@ -75,6 +75,13 @@ Item {
   property var receiptRequests: []
   
   
+  readonly property var state: ({
+    status: root.status,
+    result: root.result,
+    transcript: root.transcript,
+    spend: root.spend,
+    tasks: root.tasks
+  })
   readonly property string ratePromptTurn: ratePrompt ? String(ratePrompt.turn || "") : ""
   
   
@@ -102,6 +109,12 @@ Item {
   property string runError: ""
   property string selectedTask: ""
   property var config: ({})
+  property string actionError: ""
+  property bool actionBusy: false
+  property var binds: ({})
+  property bool bindsLoaded: false
+  property bool bindsLoading: false
+  property string bindsError: ""
   property string configError: ""
   property string configSaving: ""
   property var submitRequests: []
@@ -148,8 +161,11 @@ Item {
   }
   function skipRatePrompt() { return false; }
   
+  signal configUpdated()
   property int loadConfigCalls: 0
   property var configSetCalls: []
+  property var configSetManyCalls: []
+  property var configSetManyImpl: null
   function loadConfig() { root.loadConfigCalls += 1; }
   function submitTask(text, callback) {
     var value = String(text || "").trim();
@@ -187,11 +203,28 @@ Item {
   function setConfig(key, value) {
     root.configSetCalls = root.configSetCalls.concat([{ key: String(key), value: String(value) }]);
   }
+  function setConfigs(patch, callback) {
+    root.configSetManyCalls = root.configSetManyCalls.concat([patch]);
+    if (root.configSetManyImpl) {
+      root.configSetManyImpl(patch, callback);
+      return true;
+    }
+    var next = {};
+    for (var k in root.config) next[k] = root.config[k];
+    for (var key in patch) next[key] = String(patch[key]);
+    root.config = next;
+    root.configValues = next;
+    root.configSaved = "budget";
+    root.configUpdated();
+    if (callback) callback(true);
+    return true;
+  }
   function retrySettings() {}
   function loadConnectors() {}
   function connectAdd(alias) { return false; }
   function disableRecap() { root.weeklyRecap = null; return true; }
   function loadDev() {}
+  function loadBinds() {}
 
   function ui(key) { return Copy.string(key); }
   function pickLabel(pick) { return Copy.pickLabel(pick); }
@@ -213,6 +246,10 @@ Item {
     root.runError = mods && mods.runError ? String(mods.runError) : "";
     root.selectedTask = mods && mods.selectedTask ? String(mods.selectedTask) : "";
     root.config = mods && mods.config ? mods.config : ({});
+    root.binds = mods && mods.binds ? mods.binds : ({});
+    root.bindsLoaded = mods ? mods.bindsLoaded === true : false;
+    root.bindsLoading = mods ? mods.bindsLoading === true : false;
+    root.bindsError = mods && mods.bindsError ? String(mods.bindsError) : "";
     root.configValues = root.config;
     root.configLoaded = !(mods && mods.configLoaded === false);
     root.configError = mods && mods.configError ? String(mods.configError)

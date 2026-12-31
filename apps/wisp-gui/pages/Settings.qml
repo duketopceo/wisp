@@ -11,6 +11,21 @@ Item {
   property string query: ""
   property var drafts: ({})
   property var base: ({})
+  property string budgetError: ""
+  property string budgetNotice: ""
+  property var budgetPending: ({})
+  property var keyPending: ({})
+
+  readonly property var spend: Model.spendSummary(
+    service !== null && service.state ? service.state : ({}))
+  readonly property var dailyCap: root.spend.dailyCap
+  readonly property var monthlyCap: root.spend.monthlyCap
+  readonly property bool budgetDirty: edited("budget.daily_usd") ||
+    edited("budget.monthly_usd")
+
+  onDailyCapChanged: root.syncDrafts()
+  onMonthlyCapChanged: root.syncDrafts()
+  readonly property bool gateOn: coreValue("budget.gate_primary").toLowerCase() === "true"
 
   readonly property var configMap: service !== null && service.config ? service.config : ({})
   readonly property var keys: Model.filterConfig(configMap, query)
@@ -51,7 +66,18 @@ Item {
   }
 
   function coreValue(key) {
-    return root.configMap[key] === undefined ? "" : String(root.configMap[key])
+    if (root.configMap[key] !== undefined) return String(root.configMap[key])
+    if (key === "budget.daily_usd") {
+      if (root.configMap["brain.daily_cap_usd"] !== undefined)
+        return String(root.configMap["brain.daily_cap_usd"])
+      return root.spend.dailyCap === null || root.spend.dailyCap === undefined
+        ? "" : String(root.spend.dailyCap)
+    }
+    if (key === "budget.monthly_usd") {
+      return root.spend.monthlyCap === null || root.spend.monthlyCap === undefined
+        ? "" : String(root.spend.monthlyCap)
+    }
+    return ""
   }
 
   function draftValue(key) {
@@ -62,25 +88,58 @@ Item {
     return root.draftValue(key) !== root.coreValue(key)
   }
 
+  function edited(key) {
+    return root.drafts[key] !== undefined &&
+      root.draftValue(key) !== String(root.base[key] === undefined
+        ? "" : root.base[key])
+  }
+
   function syncDrafts() {
     var next = {}
     var baseNext = {}
-    for (var key in root.configMap) {
+    var capKeys = ["budget.daily_usd", "budget.monthly_usd"]
+    var saved = root.service !== null
+      ? String(root.service.configSaved || "") : ""
+    var savedBatch = saved === "budget"
+    var savedKey = !savedBatch && saved.length > 0 ? saved : ""
+    var pending = root.budgetPending || {}
+    var keyPending = root.keyPending || {}
+    if (savedBatch && Object.keys(pending).length > 0)
+      root.budgetPending = ({})
+    var consumedKey = savedKey && keyPending[savedKey] !== undefined
+    if (consumedKey) {
+      var remaining = {}
+      for (var pendingKey in keyPending) {
+        if (pendingKey !== savedKey) remaining[pendingKey] = keyPending[pendingKey]
+      }
+      root.keyPending = remaining
+    }
+    function merge(key) {
       var core = root.coreValue(key)
       baseNext[key] = core
-      var dirty = root.drafts[key] !== undefined &&
-        root.base[key] !== undefined &&
-        root.draftValue(key) !== String(root.base[key])
-      next[key] = dirty ? root.draftValue(key) : core
+      var draft = root.drafts[key]
+      var dirty = root.edited(key)
+      var budgetAck = savedBatch && pending[key] !== undefined &&
+        root.draftValue(key) === String(pending[key])
+      var keyAck = savedKey === key && keyPending[key] !== undefined &&
+        root.draftValue(key) === String(keyPending[key])
+      if (budgetAck || keyAck) {
+        next[key] = core
+        return
+      }
+      next[key] = draft !== undefined && dirty ? root.draftValue(key) : core
     }
-    if (root.service !== null && root.service.configSaved.length > 0) {
-      next[root.service.configSaved] = root.coreValue(root.service.configSaved)
-    }
+    for (var key in root.configMap) merge(key)
+    for (var i = 0; i < capKeys.length; i++) merge(capKeys[i])
     root.base = baseNext
     root.drafts = next
   }
 
   function editDraft(key, value) {
+    if (key === "budget.daily_usd" || key === "budget.monthly_usd") {
+      root.budgetError = ""
+      root.budgetNotice = ""
+    }
     if (root.draftValue(key) === String(value)) return
     var next = {}
     for (var existing in root.drafts) next[existing] = root.drafts[existing]
@@ -90,7 +149,49 @@ Item {
 
   function save(key) {
     if (root.service === null) return
+    var pending = {}
+    for (var existing in root.keyPending) pending[existing] = root.keyPending[existing]
+    pending[key] = root.draftValue(key)
+    root.keyPending = pending
     root.service.setConfig(key, root.draftValue(key))
+  }
+
+  function saveBudget() {
+    if (root.service === null) return
+    var daily = root.draftValue("budget.daily_usd").trim()
+    var monthly = root.draftValue("budget.monthly_usd").trim()
+    root.budgetNotice = ""
+    if (!Model.validUsd(daily)) {
+      root.budgetError = root.tr("ui.budget.error.daily")
+      return
+    }
+    if (!Model.validUsd(monthly)) {
+      root.budgetError = root.tr("ui.budget.error.monthly")
+      return
+    }
+    var patch = {}
+    if (root.edited("budget.daily_usd")) patch["budget.daily_usd"] = daily
+    if (root.edited("budget.monthly_usd")) patch["budget.monthly_usd"] = monthly
+    root.budgetError = ""
+    if (Object.keys(patch).length === 0) {
+      root.budgetNotice = root.tr("ui.budget.notice.none")
+      return
+    }
+    root.budgetPending = patch
+    var normalized = {}
+    for (var existing in root.drafts) normalized[existing] = root.drafts[existing]
+    for (var key in patch) normalized[key] = String(patch[key])
+    root.drafts = normalized
+    root.service.setConfigs(patch, function (ok) {
+      root.budgetPending = ({})
+      root.budgetNotice = ok ? root.tr("ui.budget.notice.saved") : ""
+    })
+  }
+
+  function toggleGate() {
+    if (root.service === null) return
+    root.budgetNotice = ""
+    root.service.setConfig("budget.gate_primary", root.gateOn ? "false" : "true")
   }
 
   Connections {
@@ -397,6 +498,241 @@ Item {
       Column {
         id: settingsColumn
         width: listScroller.width
+        spacing: Theme.spaceMd
+
+        Rectangle {
+          id: budgetCard
+          width: settingsColumn.width
+          height: budgetBody.implicitHeight + Theme.spaceLg * 2
+          radius: Theme.radiusMd
+          color: Theme.surface
+          border.width: 1
+          border.color: root.spend.blocked ? Theme.fail
+            : root.spend.nearCap ? Theme.warn : Theme.keyline
+
+          Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: Theme.radiusMd
+            anchors.bottomMargin: Theme.radiusMd
+            width: 4
+            color: root.spend.blocked ? Theme.fail
+              : root.spend.nearCap ? Theme.warn : Theme.accent
+          }
+
+          Column {
+            id: budgetBody
+            x: Theme.spaceLg
+            y: Theme.spaceLg
+            width: parent.width - Theme.spaceLg * 2
+            spacing: Theme.spaceMd
+
+            Row {
+              width: parent.width
+              spacing: Theme.spaceMd
+
+              Column {
+                width: parent.width - spendState.width - Theme.spaceMd
+                spacing: 2
+
+                Text {
+                  width: parent.width
+                  text: root.tr("ui.budget.title")
+                  color: Theme.ink
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontLg
+                  font.weight: Theme.fontBold
+                }
+
+                Text {
+                  width: parent.width
+                  text: root.tr("ui.budget.intro")
+                  color: Theme.inkMuted
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontSm
+                  wrapMode: Text.WordWrap
+                }
+              }
+
+              Rectangle {
+                id: spendState
+                anchors.verticalCenter: parent.verticalCenter
+                width: spendStateText.implicitWidth + Theme.spaceMd * 2
+                height: 28
+                radius: Theme.radiusPill
+                color: Theme.canvas
+                border.width: 1
+                border.color: root.spend.blocked ? Theme.fail
+                  : root.spend.nearCap ? Theme.warn : Theme.ok
+
+                Text {
+                  id: spendStateText
+                  anchors.centerIn: parent
+                  text: root.spend.blocked ? root.tr("ui.budget.state.paused")
+                    : root.spend.nearCap ? root.tr("ui.budget.state.near")
+                    : root.tr("ui.budget.state.within")
+                  color: root.spend.blocked ? Theme.fail
+                    : root.spend.nearCap ? Theme.warn : Theme.ok
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontXs
+                  font.weight: Theme.fontBold
+                }
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Theme.spaceLg
+
+              Column {
+                width: (parent.width - Theme.spaceLg) / 2
+                spacing: Theme.spaceXs
+
+                Text {
+                  width: parent.width
+                  text: root.spend.todayText
+                  color: Theme.ink
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontMd
+                  font.weight: Theme.fontBold
+                  elide: Text.ElideRight
+                }
+
+                Rectangle {
+                  width: parent.width
+                  height: 8
+                  radius: Theme.radiusPill
+                  color: Theme.raised
+
+                  Rectangle {
+                    width: parent.width * root.spend.todayPercent / 100
+                    height: parent.height
+                    radius: Theme.radiusPill
+                    color: root.spend.blocked ? Theme.fail
+                      : root.spend.nearCap ? Theme.warn : Theme.accent
+                  }
+                }
+              }
+
+              Column {
+                width: (parent.width - Theme.spaceLg) / 2
+                spacing: Theme.spaceXs
+
+                Text {
+                  width: parent.width
+                  text: root.spend.monthText
+                  color: Theme.ink
+                  font.family: Theme.fontFamily
+                  font.pixelSize: Theme.fontMd
+                  font.weight: Theme.fontBold
+                  elide: Text.ElideRight
+                }
+
+                Rectangle {
+                  width: parent.width
+                  height: 8
+                  radius: Theme.radiusPill
+                  color: Theme.raised
+
+                  Rectangle {
+                    width: parent.width * root.spend.monthPercent / 100
+                    height: parent.height
+                    radius: Theme.radiusPill
+                    color: root.spend.blocked ? Theme.fail
+                      : root.spend.nearCap ? Theme.warn : Theme.info
+                  }
+                }
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Theme.spaceMd
+
+              WField {
+                id: dailyField
+                width: (parent.width - saveBudgetButton.width - Theme.spaceMd * 2) / 2
+                label: root.tr("ui.budget.daily.label")
+                text: root.draftValue("budget.daily_usd")
+                placeholder: root.tr("ui.budget.no_cap")
+                onTextChanged: root.editDraft("budget.daily_usd", text)
+                onAccepted: root.saveBudget()
+              }
+
+              WField {
+                id: monthlyField
+                width: (parent.width - saveBudgetButton.width - Theme.spaceMd * 2) / 2
+                label: root.tr("ui.budget.monthly.label")
+                text: root.draftValue("budget.monthly_usd")
+                placeholder: root.tr("ui.budget.no_cap")
+                onTextChanged: root.editDraft("budget.monthly_usd", text)
+                onAccepted: root.saveBudget()
+              }
+
+              WButton {
+                id: saveBudgetButton
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.configSaving === "budget" ? root.tr("ui.budget.saving")
+                  : root.tr("ui.budget.save")
+                kind: "primary"
+                enabled: root.service !== null && root.online &&
+                  root.budgetDirty && root.configSaving.length === 0
+                onClicked: root.saveBudget()
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Theme.spaceMd
+
+              WButton {
+                text: root.gateOn ? root.tr("ui.budget.gate.on")
+                  : root.tr("ui.budget.gate.off")
+                kind: root.gateOn ? "primary" : "secondary"
+                enabled: root.service !== null && root.online &&
+                  root.configSaving.length === 0
+                accessibleName: root.gateOn
+                  ? root.tr("ui.budget.gate.on_accessible")
+                  : root.tr("ui.budget.gate.off_accessible")
+                onClicked: root.toggleGate()
+              }
+
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - parent.children[0].width - Theme.spaceMd
+                text: root.gateOn
+                  ? root.tr("ui.budget.gate.on_detail")
+                  : root.tr("ui.budget.gate.off_detail")
+                color: Theme.inkMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSm
+                wrapMode: Text.WordWrap
+              }
+            }
+
+            Text {
+              visible: root.budgetError.length > 0
+              width: parent.width
+              text: root.budgetError
+              color: Theme.fail
+              font.family: Theme.fontFamily
+              font.pixelSize: Theme.fontSm
+              wrapMode: Text.WordWrap
+              Accessible.role: Accessible.AlertMessage
+              Accessible.name: text
+            }
+
+            Text {
+              visible: root.budgetNotice.length > 0
+              width: parent.width
+              text: root.budgetNotice
+              color: Theme.ok
+              font.family: Theme.fontFamily
+              font.pixelSize: Theme.fontSm
+            }
+          }
+        }
 
         Repeater {
           model: root.keys

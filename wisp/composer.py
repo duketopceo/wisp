@@ -2,7 +2,7 @@ import time
 
 TAP_S = 0.25                                                    
 DOUBLE_S = 0.35                                           
-DEFAULT_FALLBACK = "SUPER + SHIFT + SPACE"
+DEFAULT_FALLBACK = "SUPER + ALT + X"
 
 
 def _section(cfg) -> dict:

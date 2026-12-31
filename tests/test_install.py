@@ -37,6 +37,12 @@ def make_repo(root: pathlib.Path) -> pathlib.Path:
     (repo / "assets" / "desktop").mkdir(parents=True)
     shutil.copy2(cli_env.ROOT / "assets" / "desktop" / "wisp.desktop",
                  repo / "assets" / "desktop" / "wisp.desktop")
+    apps = repo / "apps" / "wisp-gui"
+    (apps / "pages").mkdir(parents=True)
+    for name in ("wisp-gui", "shell.qml", "CoreService.qml"):
+        (apps / name).write_text("#!/bin/sh\n" if name == "wisp-gui" else "//\n")
+    (apps / "wisp-gui").chmod(0o755)
+    (apps / "pages" / "Keys.qml").write_text("//\n")
                                                                         
                                              
     (repo / "scripts" / "units").mkdir(parents=True)

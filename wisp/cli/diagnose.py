@@ -647,11 +647,10 @@ def spend(ctx, a):
 
 @command("binds", "Show the push-to-talk hotkey and its Hyprland binds",
          ["wispd binds", "wispd binds --json"],
-         {"hotkey": "dict", "hyprland": "bool", "binds": "list"})
+         {"hotkey": "dict", "hyprland": "bool", "binds": "list",
+          "actions": "list"})
 def binds(ctx, a):
-    from .. import hypr
-    hk = ctx.cfg.get("hotkey", {})
-    mod, key = hk.get("mod", "SUPER"), hk.get("key", "D")
+    from .. import hotkeys, hypr
     found, up = [], False
     try:
         up = hypr.available()
@@ -662,16 +661,18 @@ def binds(ctx, a):
                     found.append({"key": b.get("key", ""),
                                   "modmask": b.get("modmask", 0),
                                   "arg": b.get("arg", ""),
-                                  "submap": b.get("submap", "") or ""})
+                                  "submap": b.get("submap", "") or "",
+                                  "description": b.get("description", "") or "",
+                                  "release": bool(b.get("release", False))})
     except Exception:                                  
         up = False
-    data = {"hotkey": {"mod": mod, "key": key, "chord": f"{mod}+{key}"},
-            "hyprland": up, "binds": found}
-    rows = [["hotkey", f"{mod}+{key} (hold to talk)"],
-            ["hyprland", "reachable" if up else "not reachable"]]
-    rows += [["bind", f"{b['key']} {b['arg']}".strip()] for b in found]
+    data = hotkeys.inventory(ctx.cfg, found, up)
+    rows = [["hyprland", "reachable" if up else "not reachable"]]
+    rows += [[str(a.get("title", "key")),
+              f"{a.get('keys', '')} — {a.get('description', '')} "
+              f"[{str(a.get('state', '')).replace('_', ' ')}]"] for a in data["actions"]]
     if up and not found:
-        rows.append(["bind", "none registered: run wispd daemon install"])
+        rows.append(["bind", "none registered: run wispd install, then restart wispd"])
     return ctx.emit(data, ctx.table(["", ""], rows, header=False))
 
 

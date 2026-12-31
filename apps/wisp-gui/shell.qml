@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "./components"
 import "./pages"
 import "./theme"
@@ -28,13 +29,32 @@ FloatingWindow {
   function wakeCore() {
     core.refreshStatus()
     if (!core.configLoaded) core.loadConfig()
+    if (!core.bindsLoaded) core.loadBinds()
     if (win.tab === "Receipts") receiptsPage.activate()
+    if (win.tab === "Keys") keysPage.activate()
+    if (win.tab === "Settings") settingsPage.activate()
   }
 
   function openTab(name) {
     win.tab = name
     if (name === "Settings") settingsPage.activate()
     if (name === "Receipts") receiptsPage.activate()
+    if (name === "Keys") keysPage.activate()
+  }
+
+  function showPage(name) {
+    var page = String(name || "").toLowerCase()
+    if (page === "settings") win.openTab("Settings")
+    else if (page === "keys") win.openTab("Keys")
+    else if (page === "receipts") win.openTab("Receipts")
+    else if (page === "run") win.openTab("Run")
+    else win.openTab("Command")
+    win.visible = true
+  }
+
+  IpcHandler {
+    target: "wisp"
+    function page(name: string): void { win.showPage(name) }
   }
 
   Connections {
@@ -45,9 +65,22 @@ FloatingWindow {
     }
   }
 
+  onClosed: Qt.quit()
+
   Component.onCompleted: {
+    var initial = String(Quickshell.env("WISP_GUI_PAGE") || "")
+    if (initial === "settings") win.tab = "Settings"
+    else if (initial === "keys") win.tab = "Keys"
     core.refreshStatus()
     core.loadConfig()
+    core.loadBinds()
+    if (win.tab === "Settings") settingsPage.activate()
+    if (win.tab === "Keys") keysPage.activate()
+  }
+
+  Shortcut {
+    sequences: ["Ctrl+Q", "Ctrl+W"]
+    onActivated: win.close()
   }
 
   Timer {
@@ -66,7 +99,15 @@ FloatingWindow {
       id: masthead
       width: parent.width
       height: 56
-      color: Theme.canvas
+      color: Theme.surface
+
+      Rectangle {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        width: 5
+        height: parent.height
+        color: Theme.accent
+      }
 
       Row {
         anchors.left: parent.left
@@ -101,7 +142,7 @@ FloatingWindow {
         anchors.leftMargin: 112
         anchors.verticalCenter: parent.verticalCenter
         height: masthead.height
-        tabs: ["Command", "Run", "Receipts", "Settings"]
+        tabs: ["Command", "Run", "Receipts", "Keys", "Settings"]
         current: win.tab
         onSelected: function (name) { win.openTab(name) }
       }
@@ -197,6 +238,7 @@ FloatingWindow {
       id: pageHost
       width: parent.width
       height: win.height - masthead.height - mastheadRule.height - banner.height
+        - controlBar.height
 
       Command {
         anchors.fill: parent
@@ -222,12 +264,28 @@ FloatingWindow {
         service: core
       }
 
+      Keys {
+        id: keysPage
+        anchors.fill: parent
+        visible: win.tab === "Keys"
+        service: core
+        onOpenSettings: win.openTab("Settings")
+      }
+
       Settings {
         id: settingsPage
         anchors.fill: parent
         visible: win.tab === "Settings"
         service: core
       }
+    }
+
+    WControlBar {
+      id: controlBar
+      width: parent.width
+      service: core
+      onOpenBudget: win.openTab("Settings")
+      onCloseRequested: win.close()
     }
   }
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import configparser
+import os
 import pathlib
 import shutil
 import subprocess
@@ -60,23 +61,25 @@ class TestTemplate(unittest.TestCase):
         cp = parse(desktop.render(pathlib.Path("/o")))
         self.assertEqual(cp["Desktop Entry"]["Name"], "Wisp")
         acts = cp["Desktop Entry"]["Actions"].rstrip(";").split(";")
-        self.assertEqual(acts, ["Listen", "Stop", "Settings"])
+        self.assertEqual(acts, ["Listen", "Stop", "Hotkeys", "Settings"])
         self.assertNotIn("Desktop Action Panel", cp)
         for a in acts:
             self.assertIn(f"Desktop Action {a}", cp)
             self.assertTrue(cp[f"Desktop Action {a}"]["Name"])
 
     def test_action_command_mapping(self):
-        cp = parse(desktop.render(pathlib.Path("/o")))
+        opt = pathlib.Path("/home/a/.local/opt/wisp")
+        cp = parse(desktop.render(opt))
         self.assertEqual(cp["Desktop Action Listen"]["Exec"],
-                         "/o/wispd trigger")
+                         f"{opt}/wispd trigger start")
         self.assertEqual(cp["Desktop Action Stop"]["Exec"],
-                         "/o/wispd interrupt")
-                                                                      
-                                                                   
+                         f"{opt}/wispd interrupt")
+        self.assertEqual(cp["Desktop Action Hotkeys"]["Exec"],
+                         "/home/a/.local/bin/wisp-gui --keys")
         self.assertEqual(cp["Desktop Action Settings"]["Exec"],
-                         "/o/wispd settings")
-        self.assertEqual(cp["Desktop Entry"]["Exec"], "/o/wispd settings")
+                         "/home/a/.local/bin/wisp-gui --settings")
+        self.assertEqual(cp["Desktop Entry"]["Exec"],
+                         "/home/a/.local/bin/wisp-gui")
 
     def test_no_console_or_panel_entry(self):
         text = desktop.render(pathlib.Path("/o"))
@@ -86,11 +89,12 @@ class TestTemplate(unittest.TestCase):
         self.assertNotIn("console", text.lower())
 
     def test_exec_quoting_for_spaces(self):
-        cp = parse(desktop.render(pathlib.Path("/home/a b/opt")))
+        cp = parse(desktop.render(pathlib.Path("/home/a b/opt"),
+                                  home=pathlib.Path("/home/a b")))
         self.assertEqual(cp["Desktop Action Listen"]["Exec"],
-                         '"/home/a b/opt/wispd" trigger')
+                         '"/home/a b/opt/wispd" trigger start')
         self.assertEqual(cp["Desktop Entry"]["Exec"],
-                         '"/home/a b/opt/wispd" settings')
+                         '"/home/a b/.local/bin/wisp-gui"')
 
     def test_exec_quote_escapes(self):
         self.assertEqual(desktop.exec_arg('/a"b'), '"/a\\\\"b"')
@@ -218,7 +222,10 @@ class TestInstall(unittest.TestCase):
              mock.patch.object(w.subprocess, "run"),\
              mock.patch("wisp.platform.current", return_value="linux"):
             w.install_files()
-        self.assertIn("Actions=Listen;Stop;Settings;", self.app.read_text())
+        self.assertIn("Actions=Listen;Stop;Hotkeys;Settings;", self.app.read_text())
+        self.assertIn("Exec=" + str(self.home / ".local/bin/wisp-gui"),
+                      self.app.read_text())
+        self.assertTrue(os.access(self.home / ".local/bin/wisp-gui", os.X_OK))
         with mock.patch.object(config, "HOME", self.home),\
              mock.patch("wisp.platform.current", return_value="linux"):
             before = self.app.read_text()

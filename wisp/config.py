@@ -41,8 +41,11 @@ DEFAULT_CONFIG = """\
 [hotkey]
 # Super + D = push-to-talk. mod is a Hyprland modmask token (SUPER, ALT,
 # SHIFT, CTRL) or a keysym like ALT_R (multi-key bind, side-specific).
+# cancel_key sits beside the talk key under the spare modifier (SUPER+ALT+C
+# by default).
 mod = "SUPER"
 key = "D"
+cancel_key = "C"
 
 [audio]
 seconds = 60
@@ -246,7 +249,7 @@ weekly_recap = "false"
 # ask, Esc closes it. If the Control binds cannot be installed,
 # `fallback_chord` opens it instead. false turns it off.
 enabled = "true"
-fallback_chord = "SUPER + SHIFT + SPACE"
+fallback_chord = "SUPER + ALT + X"
 
 [selection]
 # Selected or copied text, a copied image, or a file path you pointed at
@@ -653,7 +656,7 @@ def _apps_toml() -> str:
 
 def _default_cfg_dict() -> dict:
     return {
-        "hotkey": {"mod": "SUPER", "key": "D"},
+        "hotkey": {"mod": "SUPER", "key": "D", "cancel_key": "C"},
         "audio": {"seconds": "60", "whisper_model": "ggml-small.en.bin"},
         "agent": {
             "model": "typesafe/jev-1.13",
@@ -679,7 +682,7 @@ def _default_cfg_dict() -> dict:
         "chips": {"enabled": "true", "days": "7"},
         "growth": {"weekly_recap": "false"},
         "composer": {"enabled": "true",
-                     "fallback_chord": "SUPER + SHIFT + SPACE"},
+                     "fallback_chord": "SUPER + ALT + X"},
         "selection": {"enabled": "true", "clipboard": "true"},
         "images": {"allow": "", "max_kb": "4096", "timeout_s": "8"},
         "verify": {"judge_timeout_s": "20", "pixel_landed_min": "0.02",
@@ -882,7 +885,8 @@ def load_harness() -> dict | None:
         return None
 
 
-def set_config(section: str, key: str, value: str) -> None:
+def validate_config_value(section: str, key: str, value: str) -> str:
+    """Validate one setting and return the value that set_config writes."""
     if any(c in value for c in '"\\#\n'):
         raise ValueError("config values may not contain \" \\ # or newline")
     if (section, key) == ("wakeword", "enabled")\
@@ -907,6 +911,11 @@ def set_config(section: str, key: str, value: str) -> None:
         if not _re.fullmatch(pat, part or ""):
             raise ValueError("config section/key must match "
                              "[A-Za-z0-9_.-]+ / [A-Za-z0-9_-]+")
+    return value
+
+
+def set_config(section: str, key: str, value: str) -> None:
+    value = validate_config_value(section, key, value)
     CFG_DIR.mkdir(parents=True, exist_ok=True)
     if not CFG_FILE.exists():
         CFG_FILE.write_text(DEFAULT_CONFIG + _apps_toml(),

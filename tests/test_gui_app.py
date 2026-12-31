@@ -29,19 +29,23 @@ def _node(script: str) -> None:
 class TestGuiFiles(unittest.TestCase):
     def test_shell_and_pages_exist(self):
         for rel in ("shell.qml", "CoreService.qml", "pages/Command.qml",
-                    "pages/Run.qml", "pages/Receipts.qml", "pages/Settings.qml",
+                    "pages/Run.qml", "pages/Receipts.qml", "pages/Keys.qml",
+                    "pages/Settings.qml", "components/WControlBar.qml",
                     "lib/model.js", "wisp-gui", "wisp-gui.desktop",
                     "wisp-gui.service"):
             self.assertTrue((APP / rel).is_file(), rel)
 
     def test_pages_and_shell_use_only_theme_tokens(self):
         for path in [APP / "shell.qml", APP / "CoreService.qml",
-                     *sorted((APP / "pages").glob("*.qml"))]:
+                     *sorted((APP / "pages").glob("*.qml")),
+                     *sorted((APP / "components").glob("*.qml"))]:
             self.assertIsNone(HEX.search(path.read_text()),
                               f"{path}: use Theme tokens")
 
     def test_pages_do_not_talk_to_core_directly(self):
-        for path in sorted((APP / "pages").glob("*.qml")):
+        paths = [*sorted((APP / "pages").glob("*.qml")),
+                 *sorted((APP / "components").glob("*.qml"))]
+        for path in paths:
             src = path.read_text()
             for forbidden in ("Quickshell", "Socket", "SplitParser",
                               "wispd.sock", "FileView", "Process"):
@@ -60,10 +64,13 @@ class TestGuiFiles(unittest.TestCase):
 
     def test_shell_wires_tabs_banner_and_theme(self):
         src = (APP / "shell.qml").read_text()
-        for text in ('["Command", "Run", "Receipts", "Settings"]', "CoreService",
+        for text in ('["Command", "Run", "Receipts", "Keys", "Settings"]',
+                     "CoreService", "WControlBar", "Keys {",
                      "Theme.canvas", "Theme.mode", "ui.theme",
                      "win.openTab", "settingsPage.activate()",
-                     "receiptsPage.activate()", "win.visible"):
+                     "receiptsPage.activate()", "keysPage.activate()",
+                     "win.visible", "WISP_GUI_PAGE", "core.loadBinds()",
+                     "Ctrl+Q", "onCloseRequested", "IpcHandler"):
             self.assertIn(text, src)
 
     def test_pages_call_the_core_service_contract(self):
@@ -77,7 +84,30 @@ class TestGuiFiles(unittest.TestCase):
         settings = (APP / "pages" / "Settings.qml").read_text()
         self.assertIn("service.loadConfig", settings)
         self.assertIn("service.setConfig", settings)
+        self.assertIn("service.setConfigs", settings)
         self.assertIn("Model.filterConfig", settings)
+        self.assertIn("Model.spendSummary", settings)
+        self.assertIn("Model.validUsd", settings)
+        self.assertIn('budget.gate_primary', settings)
+        self.assertIn('budget.daily_usd', settings)
+        self.assertIn("ui.budget.title", settings)
+        self.assertIn('root.configMap["brain.daily_cap_usd"]', settings)
+        self.assertIn('root.spend.dailyCap', settings)
+        self.assertIn('if (root.edited("budget.daily_usd"))', settings)
+        self.assertIn("setConfigs(patch", settings)
+        keys = (APP / "pages" / "Keys.qml").read_text()
+        self.assertIn("service.loadBinds", keys)
+        self.assertIn("service.binds", keys)
+        self.assertIn("ui.keys.refresh", keys)
+        self.assertIn("ui.keys.state.in_turn", keys)
+        self.assertIn("ui.keys.instructions", keys)
+        bar = (APP / "components" / "WControlBar.qml").read_text()
+        for text in ("service.startListening", "service.finishListening",
+                     "service.cancelListening", "service.stopWisp",
+                     "service.actionBusy", "root.openBudget()",
+                     "Model.hotkeyInfo", "Model.spendSummary",
+                     "ui.controls.cancel"):
+            self.assertIn(text, bar)
         receipts = (APP / "pages" / "Receipts.qml").read_text()
         self.assertIn("service.loadReceipts", receipts)
         self.assertIn("service.openReceipt", receipts)
@@ -95,7 +125,59 @@ class TestGuiFiles(unittest.TestCase):
         src = launcher.read_text()
         self.assertIn("readlink -f", src)
         self.assertIn('exec "$qs" -n -p "$dir"', src)
+        self.assertIn('ipc -p "$dir" call wisp page "$page"', src)
         self.assertIn("quickshell", src)
+        self.assertIn("WISP_GUI_PAGE", src)
+        self.assertIn("--keys", src)
+        self.assertIn("--settings", src)
+
+    def _fake_quickshell(self, tmp: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+        probe = subprocess.run(["readlink", "-f", "/"], capture_output=True)
+        if probe.returncode != 0:
+            self.skipTest("readlink -f is required by the launcher")
+        log = tmp / "qs.log"
+        qs = tmp / "fake-qs"
+        qs.write_text(r"""#!/bin/sh
+printf '%s\n' "$*" >>"$WISP_TEST_LOG"
+if [ "$1" = ipc ]; then exit "${WISP_TEST_IPC_RC:-1}"; fi
+if [ "$1" = -n ]; then printf 'page:%s\n' "${WISP_GUI_PAGE:-}" >>"$WISP_TEST_LOG"; exit 0; fi
+exit 2
+""")
+        qs.chmod(0o755)
+        return qs, log
+
+    def test_launcher_uses_running_app_ipc(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = pathlib.Path(raw)
+            qs, log = self._fake_quickshell(tmp)
+            env = dict(os.environ, WISP_QUICKSHELL=str(qs),
+                       WISP_TEST_LOG=str(log), WISP_TEST_IPC_RC="0")
+            env.pop("WISP_GUI_PAGE", None)
+            p = subprocess.run([str(APP / "wisp-gui"), "--keys"],
+                               env=env, capture_output=True, text=True,
+                               timeout=10)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual(log.read_text().splitlines(),
+                             [f"ipc -p {APP} call wisp page keys"])
+
+    def test_launcher_falls_back_to_new_window_with_page(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = pathlib.Path(raw)
+            qs, log = self._fake_quickshell(tmp)
+            env = dict(os.environ, WISP_QUICKSHELL=str(qs),
+                       WISP_TEST_LOG=str(log), WISP_TEST_IPC_RC="1")
+            env.pop("WISP_GUI_PAGE", None)
+            p = subprocess.run([str(APP / "wisp-gui"), "--settings"],
+                               env=env, capture_output=True, text=True,
+                               timeout=10)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual(log.read_text().splitlines(), [
+                f"ipc -p {APP} call wisp page settings",
+                f"-n -p {APP}",
+                "page:settings",
+            ])
 
     def test_desktop_entry(self):
         parser = configparser.ConfigParser(interpolation=None)
@@ -179,6 +261,35 @@ class TestGuiPageStates(unittest.TestCase):
             "Unsaved change", "Saving…", "ui.set.loading", "ui.set.empty",
             "ui.set.saving", "ui.set.saved", "ui.gui.set.offline",
             "ui.gui.set.error", "WField", "WButton", "Model.filterConfig",
+            "budgetError", "budgetNotice", "budgetDirty", "saveBudget()",
+            "Model.spendSummary", "Model.validUsd",
+            "budget.gate_primary", "ui.budget.gate.on", "ui.budget.save",
+            "ui.budget.state.within", "ui.budget.state.near",
+            "ui.budget.state.paused",
+        ):
+            self.assertIn(marker, src, marker)
+
+    def test_keys_page_states(self):
+        src = self._src("pages/Keys.qml")
+        for marker in (
+            "service.loadBinds", "service.binds", "bindsLoaded",
+            "bindsLoading", "bindsError", "info.actions", "ui.keys.refresh",
+            "ui.keys.state.not_installed", "ui.keys.state.partial",
+            "ui.keys.state.unavailable", "ui.keys.state.in_turn",
+            "ui.keys.change", "ui.keys.instructions",
+        ):
+            self.assertIn(marker, src, marker)
+
+    def test_control_bar_states(self):
+        src = self._src("components/WControlBar.qml")
+        for marker in (
+            "ui.controls.send_run", "ui.controls.stop_wisp",
+            "ui.controls.talk", "ui.controls.cancel", "ui.controls.close",
+            "service.startListening", "service.finishListening",
+            "service.cancelListening", "service.stopWisp",
+            "service.actionBusy", "actionError", "ui.controls.paused",
+            "root.hotkeys.talk", "root.hotkeys.cancel", "openBudget()",
+            "closeRequested()",
         ):
             self.assertIn(marker, src, marker)
 
@@ -299,11 +410,91 @@ assert.strictEqual(m.receiptDetail({summary: "Nothing recorded"}), "Nothing reco
 assert.strictEqual(m.receiptDetail(null), "");
 """)
 
+    def test_control_hotkey_and_cost_model(self):
+        _node(r"""
+const assert = require("assert");
+const m = require(process.argv[1]);
+assert.deepStrictEqual(m.requestBinds(), {cmd: "binds"});
+assert.strictEqual(m.requestListen("start").cmd, "listen");
+assert.strictEqual(m.requestListen("start").phase, "start");
+assert.strictEqual(m.requestListen("CANCEL").phase, "cancel");
+assert.strictEqual(m.requestListen("stop").phase, "stop");
+assert.strictEqual(m.requestListen("wat"), null);
+assert.deepStrictEqual(m.requestInterrupt(), {cmd: "interrupt"});
+assert.deepStrictEqual(m.requestConfigSetMany({"budget.daily_usd": "2", "budget.monthly_usd": "20"}), {cmd: "config", set: {"budget.daily_usd": "2", "budget.monthly_usd": "20"}});
+assert.strictEqual(m.requestConfigSetMany({}), null);
+assert.strictEqual(m.requestConfigSetMany(null), null);
+assert.strictEqual(m.requestConfigSetMany([]), null);
+for (const ok of ["", "0", "1", "1.25", "100000", "100000.00"]) assert.strictEqual(m.validUsd(ok), true, ok);
+for (const bad of ["-1", "abc", "1,2", "1.2.3", ".5", "1.", "100000.01"]) assert.strictEqual(m.validUsd(bad), false, bad);
+assert.strictEqual(m.money(0), "$0.00");
+assert.strictEqual(m.money(1), "$1.00");
+assert.strictEqual(m.money(0.0208), "$0.0208");
+assert.strictEqual(m.money(2.5), "$2.50");
+const s = m.spendSummary({spend: {today_usd: 0.2, month_usd: 0.9, cap_usd: 1, monthly_cap_usd: 10, blocked: false}});
+assert.strictEqual(s.todayText, "$0.2000 of $1.00 today");
+assert.strictEqual(s.monthText, "$0.9000 of $10.00 this month");
+assert.strictEqual(s.todayPercent, 20);
+assert.strictEqual(s.nearCap, false);
+assert.strictEqual(m.spendSummary({spend: {today_usd: 1, cap_usd: 1, blocked: true}}).blocked, true);
+assert.strictEqual(m.spendSummary({spend: {today_usd: 0.8, cap_usd: 1}}).nearCap, true);
+assert.strictEqual(m.spendSummary({}).todayText, "$0.00 today · no daily cap");
+const h = m.hotkeyInfo({});
+assert.strictEqual(h.talk, "SUPER + D");
+assert.strictEqual(h.cancel, "SUPER + ALT + C");
+assert.strictEqual(h.rate, "SUPER + ALT + D");
+assert.strictEqual(h.fallback, "SUPER + ALT + X");
+const alt = m.hotkeyInfo({"hotkey.mod": "alt", "hotkey.key": "c", "hotkey.cancel_key": "c"});
+assert.strictEqual(alt.talk, "ALT + C");
+assert.strictEqual(alt.cancel, "ALT + CTRL + X");
+const ckey = m.hotkeyInfo({"hotkey.mod": "SUPER", "hotkey.key": "C", "hotkey.cancel_key": "C"});
+assert.strictEqual(ckey.cancel, "SUPER + ALT + V");
+const cfallback = m.hotkeyInfo({"hotkey.mod": "SUPER", "hotkey.key": "D", "hotkey.cancel_key": "X"});
+assert.strictEqual(cfallback.cancel, "SUPER + ALT + C");
+const nofallback = m.hotkeyInfo({"composer.fallback_chord": ""});
+assert.strictEqual(nofallback.fallback, "");
+const alias = m.hotkeyInfo({"hotkey.mod": "ALT + SUPER", "hotkey.key": "D", "hotkey.cancel_key": "X"});
+assert.strictEqual(alias.rate, "ALT + SUPER + CTRL + D");
+assert.strictEqual(alias.cancel, "ALT + SUPER + CTRL + X");
+const sideAlt = m.hotkeyInfo({"hotkey.mod": "ALT_R", "hotkey.key": "D",
+    "hotkey.cancel_key": "C", "composer.fallback_chord": "CTRL + C"});
+assert.strictEqual(sideAlt.talk, "ALT_R + D");
+assert.strictEqual(sideAlt.rate, "ALT_R + CTRL + D");
+assert.strictEqual(sideAlt.cancel, "ALT_R + CTRL + C");
+for (const chord of ["CTRL + C", "ALT + CTRL + C", "ALT_L + CTRL + C"]) {
+  const side = m.hotkeyInfo({"hotkey.mod": "ALT_R", "hotkey.key": "D",
+      "hotkey.cancel_key": "C", "composer.fallback_chord": chord});
+  assert.strictEqual(side.cancel, "ALT_R + CTRL + C", chord);
+}
+const sideFb = m.hotkeyInfo({"hotkey.mod": "ALT_R", "hotkey.key": "D",
+    "hotkey.cancel_key": "C",
+    "composer.fallback_chord": "CTRL + ALT_R + C"});
+assert.strictEqual(sideFb.cancel, "ALT_R + CTRL + X");
+const modOne = m.hotkeyInfo({"hotkey.mod": "MOD1", "hotkey.key": "D",
+    "hotkey.cancel_key": "C"});
+assert.strictEqual(modOne.rate, "MOD1 + CTRL + D");
+assert.strictEqual(modOne.cancel, "MOD1 + CTRL + C");
+const genericFb = m.hotkeyInfo({"hotkey.mod": "ALT", "hotkey.key": "D",
+    "hotkey.cancel_key": "C",
+    "composer.fallback_chord": "ALT + CTRL + C"});
+assert.strictEqual(genericFb.cancel, "ALT + CTRL + X");
+assert.strictEqual(m.statusAction("listening"), "finish");
+assert.strictEqual(m.statusAction("acting"), "stop");
+assert.strictEqual(m.statusAction("idle"), "talk");
+""")
+
+    def test_core_service_reports_unconfirmed_timeout_state(self):
+        src = (APP / "CoreService.qml").read_text()
+        for text in ("lastFailureTimedOut", "ui.core.error.control_timeout",
+                     "ui.core.error.budget_timeout", "root.refreshStatus()"):
+            self.assertIn(text, src)
     def test_requests_match_core_protocol_shapes(self):
         src = (APP / "CoreService.qml").read_text()
         for text in ("Model.requestStatus", "Model.requestConfig",
                      "Model.requestAgent", "Model.requestCancel",
-                     "Model.requestConfigSet", "Model.requestReceipts",
+                     "Model.requestConfigSet", "Model.requestConfigSetMany",
+                     "Model.requestBinds", "Model.requestListen",
+                     "Model.requestInterrupt", "Model.requestReceipts",
                      "Model.requestReceipt", "Model.parseSpawn"):
             self.assertIn(text, src)
 

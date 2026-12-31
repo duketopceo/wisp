@@ -282,7 +282,7 @@ class TestDaemonTrigger(unittest.TestCase):
         with mock.patch.object(self.w.pipeline,
                                "speculative_context") as again:
             r = self.handle({"cmd": "listen", "phase": "start"})
-        self.assertEqual(r, {"ok": True, "recording": True})
+        self.assertEqual(r, {"ok": True, "recording": True, "duplicate": True})
         again.assert_not_called()
         self.assertIs(self.ctl["spec"], first)
 

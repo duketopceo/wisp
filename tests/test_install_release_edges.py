@@ -31,6 +31,10 @@ class InstallReleaseEdges(unittest.TestCase):
                 (ROOT / "assets/desktop/wisp.desktop").read_text(),
             "assets/icons/hicolor/scalable/apps/wisp.svg": "<svg/>\n",
             "bin/wispd-rs": "synthetic binary, never executed\n",
+            "apps/wisp-gui/wisp-gui": "#!/bin/sh\n",
+            "apps/wisp-gui/shell.qml": "// shell\n",
+            "apps/wisp-gui/CoreService.qml": "// core\n",
+            "apps/wisp-gui/pages/Keys.qml": "// keys\n",
             "scripts/units/wispd.service":
                 (ROOT / "scripts/units/wispd.service").read_text(),
             "scripts/cua/PIN": "fixture\n",
@@ -45,6 +49,7 @@ class InstallReleaseEdges(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
         (self.source / "bin" / "wispd-rs").chmod(0o755)
+        (self.source / "apps" / "wisp-gui" / "wisp-gui").chmod(0o755)
 
     def install(self, home, dry_run=False):
         with mock.patch.object(config, "HOME", home),\
@@ -157,7 +162,8 @@ class InstallReleaseEdges(unittest.TestCase):
         self.assertFalse((opt / "shells" / "debug").exists())
         self.assertTrue((opt / "shells/settings/Main.qml").is_file())
         text = entry.read_text()
-        self.assertIn(f"Exec={opt}/wispd settings\n", text)
+        self.assertIn(f"Exec={home}/.local/bin/wisp-gui\n", text)
+        self.assertIn("Actions=Listen;Stop;Hotkeys;Settings;", text)
         self.assertNotIn(str(opt / "shells" / "debug"), text)
         self.assertNotIn("Panel", text)
         self.assertEqual(list(entry.parent.glob("*.bak*")), [])

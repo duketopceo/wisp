@@ -44,9 +44,21 @@ def _managed_pristine(text: str) -> bool:
             and head[len(_MARK):] == hashlib.sha256(body.encode()).hexdigest())
 
 
-def render(opt: pathlib.Path, src: pathlib.Path = None) -> str:
+def _home_for(opt: pathlib.Path, home: pathlib.Path | None) -> pathlib.Path:
+    if home is not None:
+        return home
+    if (opt.name == "wisp" and opt.parent.name == "opt"
+            and opt.parent.parent.name == ".local"):
+        return opt.parents[2]
+    return pathlib.Path.home()
+
+
+def render(opt: pathlib.Path, src: pathlib.Path = None,
+           home: pathlib.Path | None = None) -> str:
     src = src or pathlib.Path(__file__).resolve().parent.parent
-    body = template(src).replace("@WISPD@", exec_arg(str(opt / "wispd")))
+    gui = _home_for(opt, home) / ".local" / "bin" / "wisp-gui"
+    body = (template(src).replace("@WISPD@", exec_arg(str(opt / "wispd")))
+            .replace("@WISPGUI@", exec_arg(str(gui))))
     return stamp(body)
 
 
@@ -73,7 +85,7 @@ def install(src: pathlib.Path, home: pathlib.Path, opt: pathlib.Path,
         for f in icons_src.rglob("*"):
             if f.is_file():
                 refuse_links(icons_dst / f.relative_to(icons_src))
-    text = render(opt, src)
+    text = render(opt, src, home)
     cur = entry.read_text() if entry.is_file() else None
     if cur != text:
         if cur is not None and not _managed_pristine(cur):

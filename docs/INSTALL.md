@@ -132,7 +132,7 @@ user   say yes to that plan, then the agent runs: python3 wispd install
 user   put the model key in ~/.config/wisp/.env yourself (the agent must not read or write it)
 agent  python3 wispd onboard --status        # show the first-run checklist
 user   allow the microphone when asked, and confirm the Hyprland bind before it is added
-agent  python3 wispd binds                   # shows the hotkey and the lines it adds
+agent  python3 wispd binds                   # shows each key, what it does, and whether Hyprland has it registered
 user   hold Super+D and say "what time is it", then tell the agent what you heard
 agent  python3 wispd doctor                  # exit 0 or 4: report what is still missing
 ```
@@ -153,11 +153,14 @@ python3 wispd install   # core files + service + plugin + menu entry
 - `~/.local/opt/wisp/` — the Python core (`wisp/`), launcher (`wispd`),
   GUI (`shells/`), runtime assets, binary, scripts, public docs/baseline/task data,
   release metadata and plugin ownership records
-- `~/.local/bin/wispd` + `wisp-trigger` on PATH
+- `~/.local/bin/wispd`, `wisp-trigger` and `wisp-gui` on PATH; the desktop
+  app itself lives at `~/.local/opt/wisp/apps/wisp-gui/`
 - `~/.local/share/applications/wisp.desktop` — "Wisp" in the app menu
-  opens the management app; right-click actions: Listen (`wispd
-  trigger`), Stop (`wispd interrupt`), Panel (the management app).
-  Template: `assets/desktop/wisp.desktop`. An edited file is kept as
+  opens the desktop app (`wisp-gui`); right-click actions: Start listening
+  (`wispd trigger start`), Cancel or stop (`wispd interrupt`), Hotkeys
+  (`wisp-gui --keys`), and Settings and cost controls (`wisp-gui --settings`).
+  Close quits the app; the daemon keeps running. Template:
+  `assets/desktop/wisp.desktop`. An edited file is kept as
   `wisp.desktop.bak`; `wispd install --dry-run` previews the change.
 - hicolor icons under `~/.local/share/icons/hicolor/` (16 to 512 px
   plus scalable); `update-desktop-database` and `gtk-update-icon-cache`

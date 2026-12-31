@@ -212,8 +212,8 @@ class ReleasePackagingTest(unittest.TestCase):
     def source_copy(self):
         source = self.work / "source"
         source.mkdir()
-        for name in ("wisp", "shells", "shell-plugin", "assets", "docs", "scripts",
-                     "browser-extension"):
+        for name in ("wisp", "shells", "shell-plugin", "apps", "assets", "docs",
+                     "scripts", "browser-extension"):
             shutil.copytree(ROOT / name, source / name, symlinks=True,
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc",
                                                          "release", "build",

@@ -151,7 +151,9 @@ def extract(archive, destination):
             raise ValueError("Archive must have one top-level directory.")
         top = next(iter(tops))
         required = ("wispd", "wisp/__init__.py", "assets/desktop/wisp.desktop",
-                    "scripts/units/wispd.service", "shell-plugin/manifest.json")
+                    "scripts/units/wispd.service", "shell-plugin/manifest.json",
+                    "apps/wisp-gui/shell.qml", "apps/wisp-gui/CoreService.qml",
+                    "apps/wisp-gui/wisp-gui", "apps/wisp-gui/pages/Keys.qml")
         regular = {m.name for m in members if m.isfile()}
         if any(top + "/" + p not in regular for p in required):
             raise ValueError("Incomplete Wisp release archive.")

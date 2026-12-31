@@ -6,4 +6,18 @@ if [ -z "$qs" ]; then
   echo "wisp-gui: quickshell is not installed" >&2
   exit 1
 fi
+page="${WISP_GUI_PAGE:-}"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --keys) page=keys; shift ;;
+    --settings) page=settings; shift ;;
+    *) break ;;
+  esac
+done
+if [ -n "$page" ]; then
+  if "$qs" ipc -p "$dir" call wisp page "$page" >/dev/null 2>&1; then
+    exit 0
+  fi
+  export WISP_GUI_PAGE="$page"
+fi
 exec "$qs" -n -p "$dir" "$@"
