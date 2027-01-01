@@ -239,6 +239,37 @@ class CaptureSignature(Files):
         self.assertEqual(seen, [None])
         self.assertIsNone(stage_capture.take_capture_signature(p))
 
+    def test_the_screenshot_tool_clears_a_reused_path_before_a_dom_capture(self):
+        import datetime as _dt
+        from wisp.actloop import progress
+        from wisp.tools import system
+        ident = ("0x1", "firefox", "Reused path", 1, ("0x1",), None)
+        p = self.d / "shots" / "shot-20260101-120000.png"
+        p.parent.mkdir()
+        with mock.patch.object(stage_capture, "_file_rgb",
+                               return_value=(1, 1, b"\xff\x00\x00")), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)):
+            self.assertIsNotNone(stage_capture.note_capture_signature(p))
+        seen = []
+
+        class FixedDateTime(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 1, 1, 12, 0, 0)
+
+        def dom_shot(path, cfg):
+            seen.append(stage_capture.take_capture_signature(path))
+            return f"SHOT {path}"
+        with mock.patch.object(system, "_dom_shot", dom_shot), \
+                mock.patch.object(system, "config") as config, \
+                mock.patch.object(_dt, "datetime", FixedDateTime):
+            config.DATA_DIR = self.d
+            out = system.screenshot("", {"screen": {"dom_page": "page"}})
+        self.assertEqual(out, f"SHOT {p}")
+        self.assertEqual(seen, [None])
+        self.assertIsNone(stage_capture.take_capture_signature(p))
+
     def test_raw_screen_rgb_reads_ppm_without_scaling(self):
         ppm = b"P6\n2 1\n255\n" + b"\xff\x00\x00\x00\xff\x00"
         run = mock.Mock(return_value=mock.Mock(returncode=0, stdout=ppm))

@@ -76,6 +76,8 @@ def screenshot(arg: str = "", cfg: dict | None = None) -> str:
     out.mkdir(parents=True, exist_ok=True)
     from datetime import datetime
     f = out / f"shot-{datetime.now().strftime('%Y%m%d-%H%M%S')}.png"
+    from .. import stage_capture
+    stage_capture.discard_capture_signature(f)
     dom_page = (cfg or {}).get("screen", {}).get("dom_page")
     if dom_page:
         return _dom_shot(f, cfg)
@@ -96,8 +98,6 @@ def screenshot(arg: str = "", cfg: dict | None = None) -> str:
     if not cmd:
         return (f"SKIP (no screenshot tool — "
                 f"{platform.missing_deps_hint()})")
-    from .. import stage_capture
-    stage_capture.discard_capture_signature(f)
     try:
                                                                   
                                                
