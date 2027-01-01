@@ -105,12 +105,18 @@ def screenshot(arg: str = "", cfg: dict | None = None) -> str:
         f.unlink(missing_ok=True)
         return "SKIP (screenshot timed out — output powered off?)"
     if r.returncode == 0 and f.exists():
+        if not output:
+            from .. import stage_capture
+            stage_capture.note_capture_signature(f)
         ruler = (cfg or {}).get("screen", {}).get("_ruler")
         _normalize_shot(f, output or None,
                         **({"tenths": True} if ruler == "norm1000" else {}))
         from .. import redact
         why = redact.apply(f, cfg, output=output or None)
         if why:
+            if not output:
+                from .. import stage_capture
+                stage_capture.discard_capture_signature(f)
             f.unlink(missing_ok=True)
             return f"SKIP (screenshot skipped: {why})"
         return f"SHOT {f}"

@@ -247,20 +247,17 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
 
     initial_sig = getattr(initial_image, "sig", None)
     if not initial_image and vision:
-        from .. import stage_capture
-        pre_sig = stage_capture.screen_signature(signature_frame)
         shot = tools.run("screenshot", "", cfg, harness)
         from .. import screen_state as _ss
         if _ss.is_unavailable(shot):
             return shot
         if shot.startswith("SHOT "):
-            post_sig = stage_capture.screen_signature(signature_frame)
+            from .. import stage_capture
             import pathlib as _pl
             from ..tools.system import model_image
-            initial_image = model_image(_pl.Path(shot[5:].strip()))
-            if initial_image:
-                initial_sig = (pre_sig if pre_sig is not None
-                               and pre_sig == post_sig else None)
+            path = _pl.Path(shot[5:].strip())
+            initial_sig = stage_capture.take_capture_signature(path)
+            initial_image = model_image(path)
 
     dims = act._img_dims(initial_image.split(",", 1)[-1])\
         if vision and initial_image else None
@@ -379,39 +376,43 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
         return bool(base) and any(m is base for m in messages) and _has_image(base)
 
     def attach_shot(why="", first=False, force=False):
-        sig = None
-        if vision:
+        base_sig = st.get("sent_sig")
+        if (vision and not force and isinstance(base_sig, tuple)
+                and len(base_sig) == 2 and _baseline_present()):
             from .. import stage_capture
-            sig = stage_capture.screen_signature(signature_frame)
-        if (vision and not force and sig is not None
-                and _baseline_present() and st.get("sent_sig") == sig):
-            messages.append({"role": "user", "content": SCREEN_UNCHANGED})
-            st["dirty"] = False
-            st["stale"] = False
-            ident = sig[1] if isinstance(sig, tuple) and len(sig) > 1 else ()
-            try:
-                _trace.emit(_trace.current(), "screen_capture_skipped",
-                            "act", {"reason": "unchanged",
-                                    "frame": sig[0],
-                                    "app": ident[1] if len(ident) > 1 else "",
-                                    "title": ident[2] if len(ident) > 2 else "",
-                                    "why": why})
-            except Exception:
-                pass
-            return "SKIP (screen unchanged)"
+            current = stage_capture.screen_identity()
+            sig = (stage_capture.screen_signature(signature_frame)
+                   if current == base_sig[1] else None)
+            if sig is not None and sig == base_sig:
+                messages.append({"role": "user", "content": SCREEN_UNCHANGED})
+                st["dirty"] = False
+                st["stale"] = False
+                ident = sig[1]
+                try:
+                    _trace.emit(_trace.current(), "screen_capture_skipped",
+                                "act", {"reason": "unchanged",
+                                        "frame": sig[0],
+                                        "app": (ident[1]
+                                                if len(ident) > 1 else ""),
+                                        "title": (ident[2]
+                                                  if len(ident) > 2 else ""),
+                                        "why": why})
+                except Exception:
+                    pass
+                return "SKIP (screen unchanged)"
         shot = tools.run("screenshot", "", cfg, harness)
         if vision and shot.startswith("SHOT "):
             from .. import stage_capture
-            post_sig = stage_capture.screen_signature(signature_frame)
+            path = shot[5:].strip()
+            shot_sig = stage_capture.take_capture_signature(path)
             seen = len(messages)
-            act._attach_image(messages, shot[5:].strip(), cfg, why=why,
+            act._attach_image(messages, path, cfg, why=why,
                               **({"norm": True} if norm else {}))
             st["dirty"] = False
             if len(messages) > seen and _has_image(messages[-1]):
                 st["stale"] = False
                 st["shot_msg"] = messages[-1]
-                st["sent_sig"] = (sig if sig is not None
-                                  and sig == post_sig else None)
+                st["sent_sig"] = shot_sig
                 if norm:
                     url = messages[-1]["content"][1]["image_url"]["url"]
                     st["dims"] = act._img_dims(url.split(",", 1)[1])\

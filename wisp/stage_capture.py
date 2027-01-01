@@ -511,6 +511,8 @@ def capture_screen_meta(window: bool = False, output: str | None = None
         r = _cancel.run(cmd, capture_output=True,
                         timeout=10, env=_pl().hypr_env())
         if r.returncode == 0 and out.exists():
+            if not window and not output:
+                note_capture_signature(out)
                                                                        
                                                                         
             origin = None
@@ -529,6 +531,7 @@ def capture_screen_meta(window: bool = False, output: str | None = None
                 from .tools.system import _tenths_jpeg
                 copies["copies"] = [_tenths_jpeg(out)]
             if redact.apply(out, config.load_config(), **copies):
+                discard_capture_signature(out)
                 out.unlink(missing_ok=True)
                 _drop_copy(out)
                 return None, None
@@ -560,32 +563,134 @@ def _framed(shot: str, tenths: str | None = None, sig=None) -> str:
     return out
 
 
-def screen_signature(frame=None) -> tuple | None:
-    """Return a cheap signature for the current screen, or None if unknown.
+def raw_screen_rgb() -> tuple | None:
+    """Capture the current screen as unscaled PPM pixels, without saving it."""
+    r = None
+    try:
+        r = subprocess.run(["grim", "-t", "ppm", "-"], capture_output=True,
+                           timeout=5, env=hypr_env())
+    except (OSError, subprocess.SubprocessError):
+        return None
+    from . import settle
+    m = settle._PPM.match(r.stdout) if r.returncode == 0 else None
+    if not m:
+        return None
+    width, height = int(m.group(1)), int(m.group(2))
+    count = width * height * 3
+    pixels = r.stdout[m.end():m.end() + count]
+    if not count or len(pixels) < count:
+        return None
+    return width, height, pixels
 
-    Uses a color-preserving coarse grim frame plus the compositor focus, title
-    and window list. Callers fail open: no signature means a full capture.
+
+def _frame_digest(width: int, height: int, pixels: bytes) -> str:
+    body = f"{width}x{height}:".encode("ascii") + pixels
+    return hashlib.sha256(body).hexdigest()[:16]
+
+
+def screen_identity() -> tuple | None:
+    """Return the compositor focus, title and window list, or None."""
+    try:
+        from .actloop import progress
+        identity, _rect = progress.hypr_state()
+        return identity or None
+    except Exception:
+        return None
+
+
+def screen_signature(frame=None) -> tuple | None:
+    """Return a signature for the current screen, or None if unknown.
+
+    Without an injected frame, hashes the unscaled pixels from the same grim
+    capture basis as a saved screenshot, plus the compositor focus, title and
+    window list. Callers fail open: no signature means a full capture.
     """
     try:
         if frame is None:
-            from . import settle
-            sample = settle.grim_rgb(None, settle.GRIM_SCALE)
+            sample = raw_screen_rgb()
             if not sample:
                 return None
-            width, height, pixels, _region = sample
-            pixels = f"{width}x{height}:".encode("ascii") + pixels
+            width, height, pixels = sample
+            digest = _frame_digest(width, height, pixels)
         else:
             pixels = frame() if callable(frame) else frame
             if not pixels:
                 return None
+            digest = hashlib.sha256(pixels).hexdigest()[:16]
+        identity = screen_identity()
+        if not identity:
+            return None
+        return digest, identity
+    except Exception:
+        return None
+
+
+_CAPTURE_SIGS: dict[str, tuple] = {}
+_CAPTURE_SIGS_LOCK = threading.Lock()
+
+
+def _file_rgb(path) -> tuple | None:
+    """Decode a saved PNG to its original RGB pixels for a frame signature."""
+    import shutil
+    import struct
+    try:
+        head = pathlib.Path(path).read_bytes()[:24]
+    except OSError:
+        return None
+    if len(head) < 24 or head[:8] != bytes([137, 80, 78, 71, 13, 10, 26, 10]):
+        return None
+    width, height = struct.unpack(">II", head[16:24])
+    magick = shutil.which("magick")
+    if not width or not height or not magick:
+        return None
+    try:
+        r = subprocess.run([magick, str(path), "-depth", "8", "rgb:-"],
+                           capture_output=True, timeout=10, env=hypr_env())
+    except (OSError, subprocess.SubprocessError):
+        return None
+    count = width * height * 3
+    pixels = r.stdout if r.returncode == 0 else b""
+    if len(pixels) != count:
+        return None
+    return width, height, pixels
+
+
+def note_capture_signature(path) -> tuple | None:
+    """Bind a signature to the new screenshot, before normalization."""
+    try:
+        sample = _file_rgb(path)
+        if not sample:
+            return None
         from .actloop import progress
         identity, _rect = progress.hypr_state()
         if not identity:
             return None
-        digest = hashlib.sha256(pixels).hexdigest()[:16]
-        return digest, identity
+        width, height, pixels = sample
+        sig = (_frame_digest(width, height, pixels), identity)
+        key = str(path)
+        with _CAPTURE_SIGS_LOCK:
+            if len(_CAPTURE_SIGS) >= 64:
+                _CAPTURE_SIGS.pop(next(iter(_CAPTURE_SIGS)), None)
+            _CAPTURE_SIGS[key] = sig
+        return sig
     except Exception:
         return None
+
+
+def take_capture_signature(path) -> tuple | None:
+    """Return and forget the signature bound to a saved screenshot path."""
+    if not path:
+        return None
+    with _CAPTURE_SIGS_LOCK:
+        return _CAPTURE_SIGS.pop(str(path), None)
+
+
+def discard_capture_signature(path) -> None:
+    """Forget a bound signature when its screenshot is not delivered."""
+    if not path:
+        return
+    with _CAPTURE_SIGS_LOCK:
+        _CAPTURE_SIGS.pop(str(path), None)
 
 
 def _wants_tenths(cfg: dict | None) -> bool:
@@ -680,10 +785,8 @@ def turn_screenshot(cfg: dict, speculative=None) -> str | None:
 def _vetted_b64(cfg: dict | None = None):
     pl = _pl()
     shots = []
-    before_sigs = []
 
     def capture(**kw):
-        before_sigs.append(screen_signature())
         shot = pl.capture_screen(**kw)
         shots.append(shot)
         return shot
@@ -692,15 +795,16 @@ def _vetted_b64(cfg: dict | None = None):
     try:
         got = _blank.vet(capture(), retry=lambda: capture(window=True),
                          trace=_trace_blank)
+        sig = None
         for shot in shots:
+            shot_sig = take_capture_signature(shot)
+            if shot == got:
+                sig = shot_sig
             if shot and shot != got:
                 from .tools.system import _model_jpeg
                 pathlib.Path(_model_jpeg(shot)).unlink(missing_ok=True)
         if isinstance(got, _blank.Blind) or got is None:
             return got
-        post_sig = screen_signature()
-        pre_sig = before_sigs[-1] if before_sigs else None
-        sig = pre_sig if pre_sig is not None and pre_sig == post_sig else None
         from .tools.system import _take_tenths
         tenths = _take_tenths(got) if _TENTHS.get() else ""
         url = _png_b64(got)

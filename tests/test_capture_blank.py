@@ -89,6 +89,33 @@ class Files(unittest.TestCase):
         return p
 
 
+class CaptureSignature(Files):
+    @unittest.skipUnless(shutil.which("magick"), "no ImageMagick")
+    def test_signature_comes_from_the_png_pixels_and_is_taken_once(self):
+        from wisp.actloop import progress
+        p = self.save([[(255, 0, 0), (0, 255, 0)]])
+        ident = ("0x1", "firefox", "Ordinary page", 1, ("0x1",), None)
+        want = stage_capture._frame_digest(
+            2, 1, b"\xff\x00\x00\x00\xff\x00")
+        with mock.patch.object(progress, "hypr_state",
+                               return_value=(ident, None)):
+            sig = stage_capture.note_capture_signature(p)
+            self.assertEqual(sig, (want, ident))
+            self.assertEqual(stage_capture.take_capture_signature(p), sig)
+            self.assertIsNone(stage_capture.take_capture_signature(p))
+            stage_capture.note_capture_signature(p)
+            stage_capture.discard_capture_signature(p)
+            self.assertIsNone(stage_capture.take_capture_signature(p))
+
+    def test_raw_screen_rgb_reads_ppm_without_scaling(self):
+        ppm = b"P6\n2 1\n255\n" + b"\xff\x00\x00\x00\xff\x00"
+        run = mock.Mock(return_value=mock.Mock(returncode=0, stdout=ppm))
+        with mock.patch.object(stage_capture.subprocess, "run", run):
+            got = stage_capture.raw_screen_rgb()
+        self.assertEqual(got, (2, 1, b"\xff\x00\x00\x00\xff\x00"))
+        self.assertEqual(run.call_args.args[0], ["grim", "-t", "ppm", "-"])
+
+
 class Verdict(Files):
     def test_black_frame_is_blank(self):
         self.assertEqual(blank.blank_reason(self.save(black())), "black")
