@@ -89,6 +89,196 @@ class Files(unittest.TestCase):
         return p
 
 
+class CaptureSignature(Files):
+    @unittest.skipUnless(shutil.which("magick"), "no ImageMagick")
+    def test_signature_comes_from_the_png_pixels_and_is_taken_once(self):
+        from wisp.actloop import progress
+        p = self.save([[(255, 0, 0), (0, 255, 0)]])
+        ident = ("0x1", "firefox", "Ordinary page", 1, ("0x1",), None)
+        want = stage_capture._frame_digest(
+            2, 1, b"\xff\x00\x00\x00\xff\x00")
+        with mock.patch.object(progress, "hypr_state",
+                               return_value=(ident, None)):
+            sig = stage_capture.note_capture_signature(p)
+            self.assertEqual(sig, (want, ident))
+            self.assertEqual(stage_capture.take_capture_signature(p), sig)
+            self.assertIsNone(stage_capture.take_capture_signature(p))
+            stage_capture.note_capture_signature(p)
+            stage_capture.discard_capture_signature(p)
+            self.assertIsNone(stage_capture.take_capture_signature(p))
+
+    def test_a_failed_new_signature_clears_the_old_bound_frame(self):
+        from wisp.actloop import progress
+        ident = ("0x1", "firefox", "Reused path", 1, ("0x1",), None)
+        p = self.d / "reused.png"
+        with mock.patch.object(stage_capture, "_file_rgb",
+                               return_value=(1, 1, b"\xff\x00\x00")), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)):
+            self.assertIsNotNone(stage_capture.note_capture_signature(p))
+        with mock.patch.object(stage_capture, "_file_rgb", return_value=None), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)):
+            self.assertIsNone(stage_capture.note_capture_signature(p))
+        self.assertIsNone(stage_capture.take_capture_signature(p))
+
+    def test_reusing_a_capture_path_clears_its_old_signature_before_capture(self):
+        from wisp.actloop import progress
+        from wisp.tools import system
+        ident = ("0x1", "firefox", "Reused path", 1, ("0x1",), None)
+        p = self.d / "screen.png"
+        with mock.patch.object(stage_capture, "_file_rgb",
+                               return_value=(1, 1, b"\xff\x00\x00")), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)):
+            self.assertIsNotNone(stage_capture.note_capture_signature(p))
+        seen = []
+
+        def run(cmd, **kw):
+            seen.append(stage_capture.take_capture_signature(p))
+            pathlib.Path(cmd[-1]).write_bytes(png(dark_ui()))
+            return mock.Mock(returncode=0)
+        with mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
+                mock.patch.object(platform, "screenshot_cmd",
+                                  lambda out, output=None: ["grim", str(out)]), \
+                mock.patch.object(stage_capture._cancel, "run", run), \
+                mock.patch.object(system, "_normalize_shot",
+                                  return_value=(0, 0)), \
+                mock.patch("wisp.redact.apply", return_value=""), \
+                mock.patch.object(stage_capture, "_file_rgb", return_value=None), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)), \
+                mock.patch("wisp.config.RUN_DIR", self.d):
+            self.assertEqual(stage_capture.capture_screen(), p)
+        self.assertEqual(seen, [None])
+        self.assertIsNone(stage_capture.take_capture_signature(p))
+
+    def test_the_screenshot_tool_clears_a_reused_filename_before_capture(self):
+        import datetime as _dt
+        from wisp.actloop import progress
+        from wisp.tools import system
+        ident = ("0x1", "firefox", "Reused path", 1, ("0x1",), None)
+        p = self.d / "shots" / "shot-20260101-120000.png"
+        p.parent.mkdir()
+        with mock.patch.object(stage_capture, "_file_rgb",
+                               return_value=(1, 1, b"\xff\x00\x00")), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)):
+            self.assertIsNotNone(stage_capture.note_capture_signature(p))
+        seen = []
+
+        class FixedDateTime(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 1, 1, 12, 0, 0)
+
+        def run(cmd, **kw):
+            seen.append(stage_capture.take_capture_signature(p))
+            pathlib.Path(cmd[-1]).write_bytes(png(dark_ui()))
+            return mock.Mock(returncode=0)
+        with mock.patch.object(system, "hypr_env", return_value={}), \
+                mock.patch.object(system, "_cancel") as cancel, \
+                mock.patch.object(platform, "screenshot_cmd",
+                                  lambda out, output=None: ["grim", str(out)]), \
+                mock.patch.object(system, "_normalize_shot"), \
+                mock.patch("wisp.redact.apply", return_value=""), \
+                mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
+                mock.patch("wisp.screen_state.unavailable", return_value=""), \
+                mock.patch.object(system, "config") as config, \
+                mock.patch.object(stage_capture, "_file_rgb", return_value=None), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)), \
+                mock.patch.object(_dt, "datetime", FixedDateTime):
+            cancel.run.side_effect = run
+            config.DATA_DIR = self.d
+            out = system.screenshot("", {})
+        self.assertEqual(out, f"SHOT {p}")
+        self.assertEqual(seen, [None])
+        self.assertIsNone(stage_capture.take_capture_signature(p))
+
+    def test_the_screenshot_tool_clears_a_reused_path_for_a_specific_output(self):
+        import datetime as _dt
+        from wisp.actloop import progress
+        from wisp.tools import system
+        ident = ("0x1", "firefox", "Reused path", 1, ("0x1",), None)
+        p = self.d / "shots" / "shot-20260101-120000.png"
+        p.parent.mkdir()
+        with mock.patch.object(stage_capture, "_file_rgb",
+                               return_value=(1, 1, b"\xff\x00\x00")), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)):
+            self.assertIsNotNone(stage_capture.note_capture_signature(p))
+        seen = []
+
+        class FixedDateTime(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 1, 1, 12, 0, 0)
+
+        def run(cmd, **kw):
+            seen.append(stage_capture.take_capture_signature(p))
+            pathlib.Path(cmd[-1]).write_bytes(png(dark_ui()))
+            return mock.Mock(returncode=0)
+        with mock.patch.object(system, "hypr_env", return_value={}), \
+                mock.patch.object(system, "_cancel") as cancel, \
+                mock.patch.object(platform, "screenshot_cmd",
+                                  lambda out, output=None: ["grim", str(out)]), \
+                mock.patch.object(system, "_normalize_shot"), \
+                mock.patch("wisp.redact.apply", return_value=""), \
+                mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
+                mock.patch("wisp.screen_state.unavailable", return_value=""), \
+                mock.patch.object(system, "config") as config, \
+                mock.patch.object(stage_capture, "_file_rgb", return_value=None), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)), \
+                mock.patch.object(_dt, "datetime", FixedDateTime):
+            cancel.run.side_effect = run
+            config.DATA_DIR = self.d
+            out = system.screenshot("", {"screen": {"output": "DP-1"}})
+        self.assertEqual(out, f"SHOT {p}")
+        self.assertEqual(seen, [None])
+        self.assertIsNone(stage_capture.take_capture_signature(p))
+
+    def test_the_screenshot_tool_clears_a_reused_path_before_a_dom_capture(self):
+        import datetime as _dt
+        from wisp.actloop import progress
+        from wisp.tools import system
+        ident = ("0x1", "firefox", "Reused path", 1, ("0x1",), None)
+        p = self.d / "shots" / "shot-20260101-120000.png"
+        p.parent.mkdir()
+        with mock.patch.object(stage_capture, "_file_rgb",
+                               return_value=(1, 1, b"\xff\x00\x00")), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)):
+            self.assertIsNotNone(stage_capture.note_capture_signature(p))
+        seen = []
+
+        class FixedDateTime(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 1, 1, 12, 0, 0)
+
+        def dom_shot(path, cfg):
+            seen.append(stage_capture.take_capture_signature(path))
+            return f"SHOT {path}"
+        with mock.patch.object(system, "_dom_shot", dom_shot), \
+                mock.patch.object(system, "config") as config, \
+                mock.patch.object(_dt, "datetime", FixedDateTime):
+            config.DATA_DIR = self.d
+            out = system.screenshot("", {"screen": {"dom_page": "page"}})
+        self.assertEqual(out, f"SHOT {p}")
+        self.assertEqual(seen, [None])
+        self.assertIsNone(stage_capture.take_capture_signature(p))
+
+    def test_raw_screen_rgb_reads_ppm_without_scaling(self):
+        ppm = b"P6\n2 1\n255\n" + b"\xff\x00\x00\x00\xff\x00"
+        run = mock.Mock(return_value=mock.Mock(returncode=0, stdout=ppm))
+        with mock.patch.object(stage_capture.subprocess, "run", run):
+            got = stage_capture.raw_screen_rgb()
+        self.assertEqual(got, (2, 1, b"\xff\x00\x00\x00\xff\x00"))
+        self.assertEqual(run.call_args.args[0], ["grim", "-t", "ppm", "-"])
+
+
 class Verdict(Files):
     def test_black_frame_is_blank(self):
         self.assertEqual(blank.blank_reason(self.save(black())), "black")

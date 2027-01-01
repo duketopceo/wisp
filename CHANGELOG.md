@@ -17,6 +17,7 @@ How this file is kept:
 
 ## Unreleased
 
+- While Wisp works on a task, it no longer takes another screenshot when the screen, focus and title are unchanged. The model is told the previous screen still applies.
 - The Wisp desktop app now has a bottom control bar with the current state, Talk / Send & run / Stop Wisp, Cancel, today's spend and Close. Close closes the app window while Wisp keeps running.
 - A Keys tab shows every shortcut, what it does, how to use it, and whether Hyprland has that exact chord registered now.
 - Settings now has a budget card with today and this month against their caps, daily and monthly cap fields, and a Stop at cap switch. The bottom-bar spend figure opens it.

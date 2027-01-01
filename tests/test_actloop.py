@@ -121,13 +121,13 @@ class Rig:
                                        "key": "KEY x",
                                        "launch": "LAUNCHED x"}.get(name, "ok"))
 
-    def go(self, task="open Finished"):
+    def go(self, task="open Finished", initial_image="aGk="):
         with mock.patch.object(tools, "run", side_effect=self.run_tool),\
              ordinary_window(),\
              mock.patch.object(send, "release_all") as rel:
             self.released = rel
             return actloop.run(
-                task, self.cfg, initial_image="aGk=",
+                task, self.cfg, initial_image=initial_image,
                 _stream=self.stream, _frame=self.screen.frame,
                 _sleep=self.clock.sleep, _clock=self.clock.now,
                 _table=self.table_fn, _proof=Proven())
@@ -472,7 +472,10 @@ class StaleCoordinates(unittest.TestCase):
 
         def attach(messages, path, cfg=None, **kw):
             if attaches:
-                messages.append({"role": "user", "content": "[new screen]"})
+                messages.append({"role": "user", "content": [
+                    {"type": "text", "text": "[new screen]"},
+                    {"type": "image_url", "image_url": {
+                        "url": "data:image/png;base64,AAAA"}}]})
         for p in (mock.patch.object(brain, "provider",
                                     return_value={"vision": "true"}),
                   mock.patch.object(act, "_attach_image", side_effect=attach)):
@@ -571,6 +574,313 @@ class StaleCoordinates(unittest.TestCase):
                                    return_value={"vision": "false"}):
                 rig.go()
             self.assertEqual(self.names(rig), want, repr(table))
+
+
+class ChangeTriggeredCaptures(unittest.TestCase):
+    def sees(self, rig, state, *, attaches=True, on_call=None,
+             capture_sig=None):
+        from wisp import act as _act, brain, stage_capture, trace
+        from wisp.actloop import progress
+        real = rig.run_tool
+
+        def run_tool(name, arg, cfg, harness=None):
+            if name == "screenshot":
+                rig.shots += 1
+                out = "SHOT /tmp/s.png"
+            else:
+                out = real(name, arg, cfg, harness)
+            if on_call:
+                on_call(name, arg)
+            return out
+        rig.run_tool = run_tool
+
+        def attach(messages, path, cfg=None, **kw):
+            if attaches:
+                kept = 0
+                for m in reversed(messages):
+                    c = m.get("content")
+                    if isinstance(c, list):
+                        imgs = [p for p in c if isinstance(p, dict)
+                                and p.get("type") == "image_url"]
+                        if imgs:
+                            kept += 1
+                            if kept >= _act.MAX_IMAGES:
+                                m["content"] = [
+                                    p for p in c
+                                    if p.get("type") != "image_url"]
+                messages.append({"role": "user", "content": [
+                    {"type": "text", "text": "[new screen]"},
+                    {"type": "image_url", "image_url": {
+                        "url": "data:image/png;base64,AAAA"}}]})
+
+        def hypr():
+            return (("0x1", "firefox", state["title"], 1, ("0x1",)),
+                    None)
+        self.skips = []
+
+        def emit(turn, step, kind, data=None, **kw):
+            if step == "screen_capture_skipped":
+                self.skips.append(dict(data or {}))
+
+        def take(path):
+            if capture_sig:
+                got = capture_sig(path)
+                if got is not None:
+                    return got
+            return stage_capture.screen_signature(rig.screen.frame)
+
+        patches = [
+            mock.patch.object(brain, "provider",
+                              return_value={"vision": "true"}),
+            mock.patch.object(_act, "_attach_image", side_effect=attach),
+            mock.patch.object(stage_capture, "take_capture_signature",
+                              side_effect=take),
+            mock.patch.object(progress, "hypr_state", side_effect=hypr),
+            mock.patch.object(trace, "emit", side_effect=emit),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        return rig
+
+    def test_unchanged_screen_skips_capture_and_records_trace(self):
+        state = {"title": "Ordinary page"}
+        rig = Rig(self, ["scroll 5 5 0 3", "click 10 20",
+                         'done shows "Finished" "ok"'])
+        self.sees(rig, state)
+        r = rig.go()
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 1)
+        self.assertEqual([c[0] for c in rig.calls], ["scroll", "click"])
+        self.assertIn(actloop.turn.SCREEN_UNCHANGED, rig.fed_back(2))
+        self.assertEqual(len(self.skips), 1)
+        self.assertEqual(self.skips[0]["reason"], "unchanged")
+        self.assertEqual(self.skips[0]["app"], "firefox")
+        self.assertEqual(self.skips[0]["title"], "Ordinary page")
+
+    def test_title_only_change_captures(self):
+        state = {"title": "Ordinary page"}
+        rig = Rig(self, ["scroll 5 5 0 3", "scroll 5 5 0 4",
+                         'done shows "Finished" "ok"'])
+
+        def changed(name, arg):
+            if name == "scroll" and arg == "down 4":
+                state["title"] = "Saved - Editor"
+        self.sees(rig, state, on_call=changed)
+        r = rig.go()
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(state["title"], "Saved - Editor")
+        self.assertEqual(rig.shots, 2)
+        self.assertEqual(rig.fed_back(1).count("[new screen]"), 1)
+        self.assertEqual(rig.fed_back(2).count("[new screen]"), 2)
+        self.assertEqual(self.skips, [])
+
+    def test_failed_upload_does_not_become_the_baseline(self):
+        state = {"title": "Ordinary page"}
+        rig = Rig(self, ["scroll 5 5 0 3", "wait 100",
+                         'done shows "Finished" "ok"'])
+        self.sees(rig, state, attaches=False)
+        r = rig.go()
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 2)
+        self.assertEqual(self.skips, [])
+
+    def test_a_proof_read_always_captures(self):
+        state = {"title": "Ordinary page"}
+        rig = Rig(self, ["scroll 5 5 0 3",
+                         'type "hi"\ndone shows "Finished" "ok"',
+                         'done shows "Finished" "ok"'])
+        self.sees(rig, state)
+        r = rig.go()
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 2)
+        self.assertIn(act._VERIFY_DONE_NUDGE, rig.fed_back(2))
+
+    def test_a_marked_capture_keeps_the_screen_signature(self):
+        from wisp import scribble, stage_capture
+        sig = ("abc", ("0x1", "firefox", "Ordinary page", 1,
+                        ("0x1",), None))
+        shot = stage_capture._framed(
+            "data:image/png;base64,AAAA", "tenths", sig)
+        marks = {"strokes": [[[1, 2], [3, 4]]]}
+        with mock.patch.object(scribble, "apply",
+                               side_effect=[("marked", "hint"),
+                                            ("drawn", "")]):
+            out, hint = stage_capture._marked(shot, marks)
+        self.assertEqual(hint, "hint")
+        self.assertEqual(out, "marked")
+        self.assertEqual(getattr(out, "sig", None), sig)
+        self.assertEqual(out.tenths, "drawn")
+        self.assertEqual(getattr(out.tenths, "sig", None), sig)
+
+    def test_a_marked_capture_without_tenths_keeps_the_signature(self):
+        from wisp import scribble, stage_capture
+        sig = ("abc", ("0x1", "firefox", "Ordinary page", 1,
+                        ("0x1",), None))
+        shot = stage_capture._framed("data:image/png;base64,AAAA", sig=sig)
+        marks = {"strokes": [[[1, 2], [3, 4]]]}
+        with mock.patch.object(scribble, "apply",
+                               return_value=("marked", "hint")):
+            out, hint = stage_capture._marked(shot, marks)
+        self.assertEqual(hint, "hint")
+        self.assertEqual(out, "marked")
+        self.assertEqual(getattr(out, "sig", None), sig)
+        self.assertIsNone(getattr(out, "tenths", None))
+
+    def test_a_vetted_retry_uses_the_signature_of_the_kept_capture(self):
+        from wisp import pipeline, stage_capture
+        order = []
+        ident = ("0x1", "firefox", "Ordinary page", 1, ("0x1",), None)
+        stale = ("retry", ident)
+        kept = ("kept", ident)
+        shots = iter(["/tmp/blank.png", "/tmp/kept.png"])
+
+        def capture(**kw):
+            order.append("capture")
+            return next(shots)
+
+        def vet(shot, retry=None, **kw):
+            order.append("vet")
+            return retry()
+
+        def take(path):
+            order.append(("take", path))
+            return stale if path == "/tmp/blank.png" else kept
+
+        with mock.patch.object(stage_capture, "_wants_tenths",
+                               return_value=False), \
+                mock.patch.object(stage_capture, "take_capture_signature",
+                                  side_effect=take), \
+                mock.patch.object(pipeline, "capture_screen",
+                                  side_effect=capture), \
+                mock.patch.object(stage_capture._blank, "vet",
+                                  side_effect=vet), \
+                mock.patch.object(stage_capture, "_png_b64",
+                                  return_value="aGk="):
+            out = stage_capture._vetted_b64(None)
+        self.assertEqual(out, "aGk=")
+        self.assertEqual(getattr(out, "sig", None), kept)
+        self.assertEqual(order,
+                         ["capture", "vet", "capture",
+                          ("take", "/tmp/blank.png"),
+                          ("take", "/tmp/kept.png")])
+
+    def test_a_vetted_capture_without_a_bound_frame_gets_no_signature(self):
+        from wisp import pipeline, stage_capture
+        with mock.patch.object(stage_capture, "_wants_tenths",
+                               return_value=False), \
+                mock.patch.object(stage_capture, "take_capture_signature",
+                                  return_value=None), \
+                mock.patch.object(pipeline, "capture_screen",
+                                  return_value="/tmp/kept.png"), \
+                mock.patch.object(stage_capture._blank, "vet",
+                                  side_effect=lambda shot, **kw: shot), \
+                mock.patch.object(stage_capture, "_png_b64",
+                                  return_value="aGk="):
+            out = stage_capture._vetted_b64(None)
+        self.assertEqual(out, "aGk=")
+        self.assertIsNone(getattr(out, "sig", None))
+
+    def test_a_fallback_initial_screenshot_seeds_the_baseline(self):
+        state = {"title": "Ordinary page"}
+        rig = Rig(self, ["scroll 5 5 0 3", "click 10 20",
+                         'done shows "Finished" "ok"'])
+        self.sees(rig, state)
+        with mock.patch("wisp.tools.system.model_image",
+                        return_value="aGk="):
+            r = rig.go(initial_image=None)
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 1)
+        self.assertEqual(len(self.skips), 2)
+
+    def test_screen_signature_preserves_color_changes(self):
+        from wisp import stage_capture
+        from wisp.actloop import progress
+        ident = ("0x1", "firefox", "Ordinary page", 1, ("0x1",), None)
+        samples = iter([(1, 1, b"\xff\x00\x00"),
+                        (1, 1, b"\x00\xff\x00")])
+        with mock.patch.object(stage_capture, "raw_screen_rgb",
+                               side_effect=lambda: next(samples)), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)):
+            red = stage_capture.screen_signature()
+            green = stage_capture.screen_signature()
+        self.assertIsNotNone(red)
+        self.assertIsNotNone(green)
+        self.assertNotEqual(red[0], green[0])
+
+    def test_a_pruned_baseline_image_forces_a_new_capture(self):
+        state = {"title": "Ordinary page"}
+        replies = (["scroll 5 5 0 3"] + ["inspect 10 20 30 40"] * 3
+                   + ["scroll 5 5 0 4", 'done shows "Finished" "ok"'])
+        rig = Rig(self, replies)
+        rig.results["observe"] = "SHOT /tmp/o.png"
+        self.sees(rig, state)
+        r = rig.go()
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 2)
+        self.assertEqual(self.skips, [])
+
+    def test_a_capture_of_b_does_not_match_a_later_a_frame(self):
+        state = {"title": "A"}
+        rig = Rig(self, ["scroll 5 5 0 3", "scroll 5 5 0 4",
+                         'done shows "Finished" "ok"'])
+        ident = ("0x1", "firefox", "A", 1, ("0x1",), None)
+        captured_b = ("captured-b", ident)
+        taken = []
+
+        def capture_sig(path):
+            taken.append(path)
+            if len(taken) == 1:
+                return captured_b
+            return None
+        self.sees(rig, state, capture_sig=capture_sig)
+        r = rig.go()
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 2)
+        self.assertEqual(rig.fed_back(1).count("[new screen]"), 1)
+        self.assertEqual(rig.fed_back(2).count("[new screen]"), 2)
+        self.assertEqual(self.skips, [])
+
+    def test_fallback_initial_capture_of_b_does_not_match_a_later_a(self):
+        state = {"title": "A"}
+        rig = Rig(self, ["scroll 5 5 0 3",
+                         'done shows "Finished" "ok"'])
+        ident = ("0x1", "firefox", "A", 1, ("0x1",), None)
+        captured_b = ("captured-b", ident)
+        taken = []
+
+        def capture_sig(path):
+            taken.append(path)
+            if len(taken) == 1:
+                return captured_b
+            return None
+        self.sees(rig, state, capture_sig=capture_sig)
+        with mock.patch("wisp.tools.system.model_image",
+                        return_value="aGk="):
+            r = rig.go(initial_image=None)
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 2)
+        self.assertEqual(self.skips, [])
+
+    def test_a_vetted_capture_carries_the_screen_signature(self):
+        from wisp import pipeline, stage_capture
+        sig = ("abc", ("0x1", "firefox", "Ordinary page", 1, ("0x1",),
+                        None))
+        with mock.patch.object(stage_capture, "_wants_tenths",
+                               return_value=False), \
+                mock.patch.object(stage_capture, "take_capture_signature",
+                                  return_value=sig), \
+                mock.patch.object(pipeline, "capture_screen",
+                                  return_value="/tmp/s.png"), \
+                mock.patch.object(stage_capture._blank, "vet",
+                                  side_effect=lambda shot, **kw: shot), \
+                mock.patch.object(stage_capture, "_png_b64",
+                                  return_value="aGk="):
+            out = stage_capture._vetted_b64(None)
+        self.assertEqual(out, "aGk=")
+        self.assertEqual(getattr(out, "sig", None), sig)
+        self.assertIsNone(getattr(out, "tenths", None))
 
 
 class ScreenChanging(unittest.TestCase):

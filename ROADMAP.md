@@ -156,7 +156,7 @@ Current order: Phase 0 and Phase 0b, the v1.0 tag, Phase 1b, then Phase 1 and Ph
 | Item | Status | Notes |
 |---|---|---|
 | Unit 1b.5 — Early short commands | In progress | Plan U7 implemented; owner traces pending |
-| Unit 1b.2 — Change-triggered screen capture | Planned | Plan U8 |
+| Unit 1b.2 — Change-triggered screen capture | In progress | Plan U8 implemented; owner traces pending |
 | Unit 1b.1 — Mid-action steering and takeover pause | Planned | Plan U9, U10 and U11 |
 | Unit 1b.3 — Pointer speed, custom instructions | Deferred | After Units 1b.1, 1b.2 and 1b.5; double-Esc dropped |
 | Unit 1b.4 — Safety and privacy docs (assistant-class) | Deferred | After Units 1b.1, 1b.2 and 1b.5 |
