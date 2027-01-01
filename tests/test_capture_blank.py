@@ -196,6 +196,49 @@ class CaptureSignature(Files):
         self.assertEqual(seen, [None])
         self.assertIsNone(stage_capture.take_capture_signature(p))
 
+    def test_the_screenshot_tool_clears_a_reused_path_for_a_specific_output(self):
+        import datetime as _dt
+        from wisp.actloop import progress
+        from wisp.tools import system
+        ident = ("0x1", "firefox", "Reused path", 1, ("0x1",), None)
+        p = self.d / "shots" / "shot-20260101-120000.png"
+        p.parent.mkdir()
+        with mock.patch.object(stage_capture, "_file_rgb",
+                               return_value=(1, 1, b"\xff\x00\x00")), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)):
+            self.assertIsNotNone(stage_capture.note_capture_signature(p))
+        seen = []
+
+        class FixedDateTime(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 1, 1, 12, 0, 0)
+
+        def run(cmd, **kw):
+            seen.append(stage_capture.take_capture_signature(p))
+            pathlib.Path(cmd[-1]).write_bytes(png(dark_ui()))
+            return mock.Mock(returncode=0)
+        with mock.patch.object(system, "hypr_env", return_value={}), \
+                mock.patch.object(system, "_cancel") as cancel, \
+                mock.patch.object(platform, "screenshot_cmd",
+                                  lambda out, output=None: ["grim", str(out)]), \
+                mock.patch.object(system, "_normalize_shot"), \
+                mock.patch("wisp.redact.apply", return_value=""), \
+                mock.patch("wisp.cua_safety.capture_blocked", return_value=""), \
+                mock.patch("wisp.screen_state.unavailable", return_value=""), \
+                mock.patch.object(system, "config") as config, \
+                mock.patch.object(stage_capture, "_file_rgb", return_value=None), \
+                mock.patch.object(progress, "hypr_state",
+                                  return_value=(ident, None)), \
+                mock.patch.object(_dt, "datetime", FixedDateTime):
+            cancel.run.side_effect = run
+            config.DATA_DIR = self.d
+            out = system.screenshot("", {"screen": {"output": "DP-1"}})
+        self.assertEqual(out, f"SHOT {p}")
+        self.assertEqual(seen, [None])
+        self.assertIsNone(stage_capture.take_capture_signature(p))
+
     def test_raw_screen_rgb_reads_ppm_without_scaling(self):
         ppm = b"P6\n2 1\n255\n" + b"\xff\x00\x00\x00\xff\x00"
         run = mock.Mock(return_value=mock.Mock(returncode=0, stdout=ppm))
