@@ -563,18 +563,21 @@ def _framed(shot: str, tenths: str | None = None, sig=None) -> str:
 def screen_signature(frame=None) -> tuple | None:
     """Return a cheap signature for the current screen, or None if unknown.
 
-    Uses the same coarse grim frame as the U5 change check plus the compositor
-    focus, title and window list. Callers fail open: no signature means a
-    full capture.
+    Uses a color-preserving coarse grim frame plus the compositor focus, title
+    and window list. Callers fail open: no signature means a full capture.
     """
     try:
         if frame is None:
             from . import settle
-            pixels = settle.grim_frame()
+            sample = settle.grim_rgb(None, settle.GRIM_SCALE)
+            if not sample:
+                return None
+            width, height, pixels, _region = sample
+            pixels = f"{width}x{height}:".encode("ascii") + pixels
         else:
             pixels = frame() if callable(frame) else frame
-        if not pixels:
-            return None
+            if not pixels:
+                return None
         from .actloop import progress
         identity, _rect = progress.hypr_state()
         if not identity:
@@ -677,8 +680,10 @@ def turn_screenshot(cfg: dict, speculative=None) -> str | None:
 def _vetted_b64(cfg: dict | None = None):
     pl = _pl()
     shots = []
+    before_sigs = []
 
     def capture(**kw):
+        before_sigs.append(screen_signature())
         shot = pl.capture_screen(**kw)
         shots.append(shot)
         return shot
@@ -693,7 +698,9 @@ def _vetted_b64(cfg: dict | None = None):
                 pathlib.Path(_model_jpeg(shot)).unlink(missing_ok=True)
         if isinstance(got, _blank.Blind) or got is None:
             return got
-        sig = screen_signature()
+        post_sig = screen_signature()
+        pre_sig = before_sigs[-1] if before_sigs else None
+        sig = pre_sig if pre_sig is not None and pre_sig == post_sig else None
         from .tools.system import _take_tenths
         tenths = _take_tenths(got) if _TENTHS.get() else ""
         url = _png_b64(got)

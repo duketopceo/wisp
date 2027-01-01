@@ -166,7 +166,8 @@ def run(task: str, cfg: dict, state=None, harness: dict | None = None,
         result = _run(act, brain, _goals, stream, frame, sleep, clock,
                       _table, task, cfg, state, harness, confirm,
                       initial_image, interrupted, steps, ask, user_request,
-                      lang, out_dir, _decider, probe, _proof, engine=eng)
+                      lang, out_dir, _decider, probe, _proof, engine=eng,
+                      signature_frame=_frame)
         if eng is not None:
             try:
                 outcome, summary = _receipt_outcome(result)
@@ -227,7 +228,8 @@ def _emit_engine_degraded(error) -> None:
 
 def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
          state, harness, confirm, initial_image, interrupted, steps, ask,
-         user_request, lang, out_dir, dec, probe, reader, engine=None):
+         user_request, lang, out_dir, dec, probe, reader, engine=None,
+         signature_frame=None):
     import os as _os
     from .. import (act_guards, bgwriter, cua_safety, framing, grounding,
                     ledger, realinput)
@@ -245,17 +247,20 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
 
     initial_sig = getattr(initial_image, "sig", None)
     if not initial_image and vision:
+        from .. import stage_capture
+        pre_sig = stage_capture.screen_signature(signature_frame)
         shot = tools.run("screenshot", "", cfg, harness)
         from .. import screen_state as _ss
         if _ss.is_unavailable(shot):
             return shot
         if shot.startswith("SHOT "):
+            post_sig = stage_capture.screen_signature(signature_frame)
             import pathlib as _pl
             from ..tools.system import model_image
             initial_image = model_image(_pl.Path(shot[5:].strip()))
             if initial_image:
-                from .. import stage_capture
-                initial_sig = stage_capture.screen_signature(frame)
+                initial_sig = (pre_sig if pre_sig is not None
+                               and pre_sig == post_sig else None)
 
     dims = act._img_dims(initial_image.split(",", 1)[-1])\
         if vision and initial_image else None
@@ -334,7 +339,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
           "hard": False, "verify_used": False, "done_nudges": 0,
           "empty_nudges": 0, "table_text": "", "early_failed": False,
           "stale": False, "mark": None, "dims": dims,
-          "sent_sig": initial_sig}
+          "sent_sig": initial_sig, "shot_msg": None}
     tracker = repeat.Tracker()
     moved = progress.Guard(probe)
     feedback: list = []
@@ -363,13 +368,23 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             _emit_engine_degraded(e)
             return None
 
+    def _has_image(message):
+        content = message.get("content") if isinstance(message, dict) else None
+        return isinstance(content, list) and any(
+            isinstance(part, dict) and part.get("type") == "image_url"
+            for part in content)
+
+    def _baseline_present():
+        base = st.get("shot_msg")
+        return bool(base) and any(m is base for m in messages) and _has_image(base)
+
     def attach_shot(why="", first=False, force=False):
         sig = None
         if vision:
             from .. import stage_capture
-            sig = stage_capture.screen_signature(frame)
+            sig = stage_capture.screen_signature(signature_frame)
         if (vision and not force and sig is not None
-                and st.get("sent_sig") == sig):
+                and _baseline_present() and st.get("sent_sig") == sig):
             messages.append({"role": "user", "content": SCREEN_UNCHANGED})
             st["dirty"] = False
             st["stale"] = False
@@ -386,13 +401,17 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             return "SKIP (screen unchanged)"
         shot = tools.run("screenshot", "", cfg, harness)
         if vision and shot.startswith("SHOT "):
+            from .. import stage_capture
+            post_sig = stage_capture.screen_signature(signature_frame)
             seen = len(messages)
             act._attach_image(messages, shot[5:].strip(), cfg, why=why,
                               **({"norm": True} if norm else {}))
             st["dirty"] = False
-            if len(messages) > seen:
+            if len(messages) > seen and _has_image(messages[-1]):
                 st["stale"] = False
-                st["sent_sig"] = sig
+                st["shot_msg"] = messages[-1]
+                st["sent_sig"] = (sig if sig is not None
+                                  and sig == post_sig else None)
                 if norm:
                     url = messages[-1]["content"][1]["image_url"]["url"]
                     st["dims"] = act._img_dims(url.split(",", 1)[1])\
@@ -667,8 +686,11 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             if first:
                 img = first_image_part()
                 if img:
-                    messages.append({"role": "user", "content": [
-                        {"type": "text", "text": img[0] + text}, img[1]]})
+                    shot_msg = {"role": "user", "content": [
+                        {"type": "text", "text": img[0] + text}, img[1]]}
+                    messages.append(shot_msg)
+                    if _has_image(shot_msg):
+                        st["shot_msg"] = shot_msg
                 else:
                     messages.append({"role": "user", "content": text})
             else:
