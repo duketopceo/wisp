@@ -96,6 +96,9 @@ def screenshot(arg: str = "", cfg: dict | None = None) -> str:
     if not cmd:
         return (f"SKIP (no screenshot tool — "
                 f"{platform.missing_deps_hint()})")
+    if not output:
+        from .. import stage_capture
+        stage_capture.discard_capture_signature(f)
     try:
                                                                   
                                                

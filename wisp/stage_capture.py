@@ -506,6 +506,7 @@ def capture_screen_meta(window: bool = False, output: str | None = None
         cmd = platform.screenshot_cmd(out, output or None)
     if not cmd:
         return None, None
+    discard_capture_signature(out)
     try:
         config.RUN_DIR.mkdir(parents=True, exist_ok=True)
         r = _cancel.run(cmd, capture_output=True,
@@ -657,6 +658,7 @@ def _file_rgb(path) -> tuple | None:
 
 def note_capture_signature(path) -> tuple | None:
     """Bind a signature to the new screenshot, before normalization."""
+    discard_capture_signature(path)
     try:
         sample = _file_rgb(path)
         if not sample:
