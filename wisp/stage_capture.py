@@ -599,11 +599,17 @@ def _wants_tenths(cfg: dict | None) -> bool:
 
 def _marked(shot: str | None, marks) -> tuple:
     from . import scribble
+    sig = getattr(shot, "sig", None)
     tenths = getattr(shot, "tenths", None)
     out, hint = scribble.apply(shot, marks)
-    if tenths is not None and marks:
-        out = _framed(
-            out, scribble.apply(tenths, marks)[0] if tenths else "")
+    if marks:
+        if tenths is not None:
+            drawn = scribble.apply(tenths, marks)[0] if tenths else ""
+            if drawn and sig is not None:
+                drawn = _framed(drawn, sig=sig)
+            out = _framed(out, drawn, sig)
+        elif sig is not None:
+            out = _framed(out, sig=sig)
     return out, hint
 
 
@@ -676,7 +682,6 @@ def _vetted_b64(cfg: dict | None = None):
         shot = pl.capture_screen(**kw)
         shots.append(shot)
         return shot
-    sig = screen_signature()
     token = _VETTING.set(True)
     wants = _TENTHS.set(_wants_tenths(cfg))
     try:
@@ -688,6 +693,7 @@ def _vetted_b64(cfg: dict | None = None):
                 pathlib.Path(_model_jpeg(shot)).unlink(missing_ok=True)
         if isinstance(got, _blank.Blind) or got is None:
             return got
+        sig = screen_signature()
         from .tools.system import _take_tenths
         tenths = _take_tenths(got) if _TENTHS.get() else ""
         url = _png_b64(got)

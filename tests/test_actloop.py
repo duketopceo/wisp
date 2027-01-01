@@ -121,13 +121,13 @@ class Rig:
                                        "key": "KEY x",
                                        "launch": "LAUNCHED x"}.get(name, "ok"))
 
-    def go(self, task="open Finished"):
+    def go(self, task="open Finished", initial_image="aGk="):
         with mock.patch.object(tools, "run", side_effect=self.run_tool),\
              ordinary_window(),\
              mock.patch.object(send, "release_all") as rel:
             self.released = rel
             return actloop.run(
-                task, self.cfg, initial_image="aGk=",
+                task, self.cfg, initial_image=initial_image,
                 _stream=self.stream, _frame=self.screen.frame,
                 _sleep=self.clock.sleep, _clock=self.clock.now,
                 _table=self.table_fn, _proof=Proven())
@@ -667,6 +667,84 @@ class ChangeTriggeredCaptures(unittest.TestCase):
         self.assertTrue(r.startswith("ACTED"), r)
         self.assertEqual(rig.shots, 2)
         self.assertIn(act._VERIFY_DONE_NUDGE, rig.fed_back(2))
+
+    def test_a_marked_capture_keeps_the_screen_signature(self):
+        from wisp import scribble, stage_capture
+        sig = ("abc", ("0x1", "firefox", "Ordinary page", 1,
+                        ("0x1",), None))
+        shot = stage_capture._framed(
+            "data:image/png;base64,AAAA", "tenths", sig)
+        marks = {"strokes": [[[1, 2], [3, 4]]]}
+        with mock.patch.object(scribble, "apply",
+                               side_effect=[("marked", "hint"),
+                                            ("drawn", "")]):
+            out, hint = stage_capture._marked(shot, marks)
+        self.assertEqual(hint, "hint")
+        self.assertEqual(out, "marked")
+        self.assertEqual(getattr(out, "sig", None), sig)
+        self.assertEqual(out.tenths, "drawn")
+        self.assertEqual(getattr(out.tenths, "sig", None), sig)
+
+    def test_a_marked_capture_without_tenths_keeps_the_signature(self):
+        from wisp import scribble, stage_capture
+        sig = ("abc", ("0x1", "firefox", "Ordinary page", 1,
+                        ("0x1",), None))
+        shot = stage_capture._framed("data:image/png;base64,AAAA", sig=sig)
+        marks = {"strokes": [[[1, 2], [3, 4]]]}
+        with mock.patch.object(scribble, "apply",
+                               return_value=("marked", "hint")):
+            out, hint = stage_capture._marked(shot, marks)
+        self.assertEqual(hint, "hint")
+        self.assertEqual(out, "marked")
+        self.assertEqual(getattr(out, "sig", None), sig)
+        self.assertIsNone(getattr(out, "tenths", None))
+
+    def test_a_vetted_retry_uses_the_post_vet_signature(self):
+        from wisp import pipeline, stage_capture
+        order = []
+        post = ("after-vet", ("0x1", "firefox", "Ordinary page", 1,
+                              ("0x1",), None))
+        pre = ("before-vet", post[1])
+        shots = iter(["/tmp/blank.png", "/tmp/kept.png"])
+
+        def capture(**kw):
+            order.append("capture")
+            return next(shots)
+
+        def vet(shot, retry=None, **kw):
+            order.append("vet")
+            return retry()
+
+        def signature():
+            order.append("signature")
+            return post if "vet" in order else pre
+
+        with mock.patch.object(stage_capture, "_wants_tenths",
+                               return_value=False), \
+                mock.patch.object(stage_capture, "screen_signature",
+                                  side_effect=signature), \
+                mock.patch.object(pipeline, "capture_screen",
+                                  side_effect=capture), \
+                mock.patch.object(stage_capture._blank, "vet",
+                                  side_effect=vet), \
+                mock.patch.object(stage_capture, "_png_b64",
+                                  return_value="aGk="):
+            out = stage_capture._vetted_b64(None)
+        self.assertEqual(out, "aGk=")
+        self.assertEqual(getattr(out, "sig", None), post)
+        self.assertLess(order.index("vet"), order.index("signature"))
+
+    def test_a_fallback_initial_screenshot_seeds_the_baseline(self):
+        state = {"title": "Ordinary page"}
+        rig = Rig(self, ["scroll 5 5 0 3", "click 10 20",
+                         'done shows "Finished" "ok"'])
+        self.sees(rig, state)
+        with mock.patch("wisp.tools.system.model_image",
+                        return_value="aGk="):
+            r = rig.go(initial_image=None)
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 1)
+        self.assertEqual(len(self.skips), 2)
 
     def test_a_vetted_capture_carries_the_screen_signature(self):
         from wisp import pipeline, stage_capture

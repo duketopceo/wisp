@@ -243,6 +243,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     prev_txt = act._prev_turn(state, cfg)
     task_text = "\n\n".join(t for t in (goal_txt, prev_txt, task) if t)
 
+    initial_sig = getattr(initial_image, "sig", None)
     if not initial_image and vision:
         shot = tools.run("screenshot", "", cfg, harness)
         from .. import screen_state as _ss
@@ -252,6 +253,9 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             import pathlib as _pl
             from ..tools.system import model_image
             initial_image = model_image(_pl.Path(shot[5:].strip()))
+            if initial_image:
+                from .. import stage_capture
+                initial_sig = stage_capture.screen_signature(frame)
 
     dims = act._img_dims(initial_image.split(",", 1)[-1])\
         if vision and initial_image else None
@@ -330,7 +334,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
           "hard": False, "verify_used": False, "done_nudges": 0,
           "empty_nudges": 0, "table_text": "", "early_failed": False,
           "stale": False, "mark": None, "dims": dims,
-          "sent_sig": getattr(initial_image, "sig", None)}
+          "sent_sig": initial_sig}
     tracker = repeat.Tracker()
     moved = progress.Guard(probe)
     feedback: list = []
