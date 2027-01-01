@@ -13,6 +13,9 @@ MAX_TURNS = 6
 FIRST_TOKEN_S = 8.0
 MAX_TOKENS = 400
 SETTLE_S = 1.5
+SCREEN_UNCHANGED = (
+    "[screen unchanged: pixels, focus, and title match the last image you "
+    "saw; its coordinates are still current]")
 _ENTER = ("enter", "return", "kp_enter")
 
 
@@ -326,7 +329,8 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
     st = {"errors": 0, "dirty": not initial_image, "dirty_step": "",
           "hard": False, "verify_used": False, "done_nudges": 0,
           "empty_nudges": 0, "table_text": "", "early_failed": False,
-          "stale": False, "mark": None, "dims": dims}
+          "stale": False, "mark": None, "dims": dims,
+          "sent_sig": getattr(initial_image, "sig", None)}
     tracker = repeat.Tracker()
     moved = progress.Guard(probe)
     feedback: list = []
@@ -355,7 +359,27 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             _emit_engine_degraded(e)
             return None
 
-    def attach_shot(why="", first=False):
+    def attach_shot(why="", first=False, force=False):
+        sig = None
+        if vision:
+            from .. import stage_capture
+            sig = stage_capture.screen_signature(frame)
+        if (vision and not force and sig is not None
+                and st.get("sent_sig") == sig):
+            messages.append({"role": "user", "content": SCREEN_UNCHANGED})
+            st["dirty"] = False
+            st["stale"] = False
+            ident = sig[1] if isinstance(sig, tuple) and len(sig) > 1 else ()
+            try:
+                _trace.emit(_trace.current(), "screen_capture_skipped",
+                            "act", {"reason": "unchanged",
+                                    "frame": sig[0],
+                                    "app": ident[1] if len(ident) > 1 else "",
+                                    "title": ident[2] if len(ident) > 2 else "",
+                                    "why": why})
+            except Exception:
+                pass
+            return "SKIP (screen unchanged)"
         shot = tools.run("screenshot", "", cfg, harness)
         if vision and shot.startswith("SHOT "):
             seen = len(messages)
@@ -364,6 +388,7 @@ def _run(act, brain, _goals, stream, frame, sleep, clock, table_fn, task, cfg,
             st["dirty"] = False
             if len(messages) > seen:
                 st["stale"] = False
+                st["sent_sig"] = sig
                 if norm:
                     url = messages[-1]["content"][1]["image_url"]["url"]
                     st["dims"] = act._img_dims(url.split(",", 1)[1])\
@@ -944,7 +969,8 @@ def _handle_done(act, _goals, state, task, steps, vision, st, nochange,
     summary = (done_cmd.args.get("summary") or "").strip()
     if vision and st["dirty"] and st["dirty_step"] and not st["verify_used"]:
         st["verify_used"] = True
-        shot = attach_shot(why=f"verify: after '{st['dirty_step']}'")
+        shot = attach_shot(why=f"verify: after '{st['dirty_step']}'",
+                           force=True)
         if shot.startswith("SHOT "):
             feedback.append(act._VERIFY_DONE_NUDGE)
             return None

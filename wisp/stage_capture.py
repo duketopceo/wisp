@@ -1,5 +1,6 @@
 import base64
 from contextlib import suppress
+import hashlib
 from contextvars import ContextVar
 import json
 import math
@@ -546,13 +547,42 @@ def _drop_copy(path: pathlib.Path) -> None:
 
 
 class _Framed(str):
-    tenths = ""
+    sig = None
+    tenths = None
 
 
-def _framed(shot: str, tenths: str) -> str:
+def _framed(shot: str, tenths: str | None = None, sig=None) -> str:
     out = _Framed(shot)
-    out.tenths = tenths
+    if tenths is not None:
+        out.tenths = tenths
+    if sig is not None:
+        out.sig = sig
     return out
+
+
+def screen_signature(frame=None) -> tuple | None:
+    """Return a cheap signature for the current screen, or None if unknown.
+
+    Uses the same coarse grim frame as the U5 change check plus the compositor
+    focus, title and window list. Callers fail open: no signature means a
+    full capture.
+    """
+    try:
+        if frame is None:
+            from . import settle
+            pixels = settle.grim_frame()
+        else:
+            pixels = frame() if callable(frame) else frame
+        if not pixels:
+            return None
+        from .actloop import progress
+        identity, _rect = progress.hypr_state()
+        if not identity:
+            return None
+        digest = hashlib.sha256(pixels).hexdigest()[:16]
+        return digest, identity
+    except Exception:
+        return None
 
 
 def _wants_tenths(cfg: dict | None) -> bool:
@@ -646,6 +676,7 @@ def _vetted_b64(cfg: dict | None = None):
         shot = pl.capture_screen(**kw)
         shots.append(shot)
         return shot
+    sig = screen_signature()
     token = _VETTING.set(True)
     wants = _TENTHS.set(_wants_tenths(cfg))
     try:
@@ -660,7 +691,13 @@ def _vetted_b64(cfg: dict | None = None):
         from .tools.system import _take_tenths
         tenths = _take_tenths(got) if _TENTHS.get() else ""
         url = _png_b64(got)
-        return _framed(url, tenths) if url and _TENTHS.get() else url
+        if not url:
+            return url
+        if _TENTHS.get():
+            if tenths:
+                tenths = _framed(tenths, sig=sig)
+            return _framed(url, tenths, sig)
+        return _framed(url, sig=sig) if sig is not None else url
     finally:
         if _TENTHS.get():
             from .tools.system import _tenths_jpeg

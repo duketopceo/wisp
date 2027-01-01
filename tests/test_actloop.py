@@ -573,6 +573,121 @@ class StaleCoordinates(unittest.TestCase):
             self.assertEqual(self.names(rig), want, repr(table))
 
 
+class ChangeTriggeredCaptures(unittest.TestCase):
+    def sees(self, rig, state, *, attaches=True, on_call=None):
+        from wisp import act as _act, brain, trace
+        from wisp.actloop import progress
+        real = rig.run_tool
+
+        def run_tool(name, arg, cfg, harness=None):
+            if name == "screenshot":
+                rig.shots += 1
+                out = "SHOT /tmp/s.png"
+            else:
+                out = real(name, arg, cfg, harness)
+            if on_call:
+                on_call(name, arg)
+            return out
+        rig.run_tool = run_tool
+
+        def attach(messages, path, cfg=None, **kw):
+            if attaches:
+                messages.append({"role": "user", "content": "[new screen]"})
+
+        def hypr():
+            return (("0x1", "firefox", state["title"], 1, ("0x1",)),
+                    None)
+        self.skips = []
+
+        def emit(turn, step, kind, data=None, **kw):
+            if step == "screen_capture_skipped":
+                self.skips.append(dict(data or {}))
+
+        patches = [
+            mock.patch.object(brain, "provider",
+                              return_value={"vision": "true"}),
+            mock.patch.object(_act, "_attach_image", side_effect=attach),
+            mock.patch.object(progress, "hypr_state", side_effect=hypr),
+            mock.patch.object(trace, "emit", side_effect=emit),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        return rig
+
+    def test_unchanged_screen_skips_capture_and_records_trace(self):
+        state = {"title": "Ordinary page"}
+        rig = Rig(self, ["scroll 5 5 0 3", "click 10 20",
+                         'done shows "Finished" "ok"'])
+        self.sees(rig, state)
+        r = rig.go()
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 1)
+        self.assertEqual([c[0] for c in rig.calls], ["scroll", "click"])
+        self.assertIn(actloop.turn.SCREEN_UNCHANGED, rig.fed_back(2))
+        self.assertEqual(len(self.skips), 1)
+        self.assertEqual(self.skips[0]["reason"], "unchanged")
+        self.assertEqual(self.skips[0]["app"], "firefox")
+        self.assertEqual(self.skips[0]["title"], "Ordinary page")
+
+    def test_title_only_change_captures(self):
+        state = {"title": "Ordinary page"}
+        rig = Rig(self, ["scroll 5 5 0 3", "scroll 5 5 0 4",
+                         'done shows "Finished" "ok"'])
+
+        def changed(name, arg):
+            if name == "scroll" and arg == "down 4":
+                state["title"] = "Saved - Editor"
+        self.sees(rig, state, on_call=changed)
+        r = rig.go()
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(state["title"], "Saved - Editor")
+        self.assertEqual(rig.shots, 2)
+        self.assertEqual(rig.fed_back(1).count("[new screen]"), 1)
+        self.assertEqual(rig.fed_back(2).count("[new screen]"), 2)
+        self.assertEqual(self.skips, [])
+
+    def test_failed_upload_does_not_become_the_baseline(self):
+        state = {"title": "Ordinary page"}
+        rig = Rig(self, ["scroll 5 5 0 3", "wait 100",
+                         'done shows "Finished" "ok"'])
+        self.sees(rig, state, attaches=False)
+        r = rig.go()
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 2)
+        self.assertEqual(self.skips, [])
+
+    def test_a_proof_read_always_captures(self):
+        state = {"title": "Ordinary page"}
+        rig = Rig(self, ["scroll 5 5 0 3",
+                         'type "hi"\ndone shows "Finished" "ok"',
+                         'done shows "Finished" "ok"'])
+        self.sees(rig, state)
+        r = rig.go()
+        self.assertTrue(r.startswith("ACTED"), r)
+        self.assertEqual(rig.shots, 2)
+        self.assertIn(act._VERIFY_DONE_NUDGE, rig.fed_back(2))
+
+    def test_a_vetted_capture_carries_the_screen_signature(self):
+        from wisp import pipeline, stage_capture
+        sig = ("abc", ("0x1", "firefox", "Ordinary page", 1, ("0x1",),
+                        None))
+        with mock.patch.object(stage_capture, "_wants_tenths",
+                               return_value=False), \
+                mock.patch.object(stage_capture, "screen_signature",
+                                  return_value=sig), \
+                mock.patch.object(pipeline, "capture_screen",
+                                  return_value="/tmp/s.png"), \
+                mock.patch.object(stage_capture._blank, "vet",
+                                  side_effect=lambda shot, **kw: shot), \
+                mock.patch.object(stage_capture, "_png_b64",
+                                  return_value="aGk="):
+            out = stage_capture._vetted_b64(None)
+        self.assertEqual(out, "aGk=")
+        self.assertEqual(getattr(out, "sig", None), sig)
+        self.assertIsNone(getattr(out, "tenths", None))
+
+
 class ScreenChanging(unittest.TestCase):
     def test_every_verb_is_classified_from_the_command_kinds(self):
         from wisp import commands
